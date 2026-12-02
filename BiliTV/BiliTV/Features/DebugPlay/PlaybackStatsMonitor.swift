@@ -1,0 +1,173 @@
+import AVFoundation
+import CoreMedia
+import Combine
+
+/// Polls the current `AVPlayerItem` once a second and publishes human-readable stats.
+@MainActor
+final class PlaybackStatsMonitor: ObservableObject {
+    struct Stats: Equatable {
+        var requested = "—"
+        var resolution = "—"
+        var videoRange = "—"
+        var codec = "—"
+        var indicatedBitrate = "—"
+        var observedBitrate = "—"
+        var stalls = 0
+        var droppedFrames = 0
+        var bufferAhead = "—"
+        var displayCriteria = "—"
+        var status = "—"
+    }
+
+    @Published private(set) var stats = Stats()
+
+    private weak var player: AVPlayer?
+    private var pollTask: Task<Void, Never>?
+    private var observers: [NSObjectProtocol] = []
+    private var notifiedStalls = 0
+    private var variants: [AVAssetVariant] = []
+    private var trackRange: (range: String, codec: String)?
+
+    func attach(to player: AVPlayer, requested: VideoQuality, sourceURL: URL) {
+        detach()
+        self.player = player
+        stats = Stats()
+        stats.requested = requested.label
+        notifiedStalls = 0
+
+        observers.append(NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.playbackStalledNotification, object: player.currentItem, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.notifiedStalls += 1 }
+        })
+
+        if let asset = player.currentItem?.asset as? AVURLAsset {
+            Task { [weak self] in
+                let variants = (try? await asset.load(.variants)) ?? []
+                self?.variants = variants
+                if let criteria = try? await asset.load(.preferredDisplayCriteria) {
+                    self?.stats.displayCriteria = Self.describe(criteria)
+                }
+            }
+        }
+
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refresh()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    func detach() {
+        pollTask?.cancel()
+        pollTask = nil
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers.removeAll()
+        variants = []
+        trackRange = nil
+    }
+
+    private func refresh() async {
+        guard let player, let item = player.currentItem else { return }
+        var s = stats
+
+        let size = item.presentationSize
+        s.resolution = size == .zero ? "—" : "\(Int(size.width))×\(Int(size.height))"
+
+        let event = item.accessLog()?.events.last
+        if let event {
+            s.indicatedBitrate = Self.mbps(event.indicatedBitrate)
+            s.observedBitrate = Self.mbps(event.observedBitrate)
+            s.droppedFrames = max(0, event.numberOfDroppedVideoFrames)
+        }
+        let loggedStalls = item.accessLog()?.events.reduce(0) { $0 + max(0, $1.numberOfStalls) } ?? 0
+        s.stalls = max(loggedStalls, notifiedStalls)
+
+        if let range = item.loadedTimeRanges.first?.timeRangeValue {
+            let ahead = CMTimeGetSeconds(CMTimeRangeGetEnd(range)) - CMTimeGetSeconds(item.currentTime())
+            s.bufferAhead = String(format: "%.1f s", max(0, ahead))
+        }
+
+        // Video range: prefer the matching HLS variant (by indicated bitrate), else the track format.
+        if let variant = matchingVariant(indicated: event?.indicatedBitrate),
+           let attrs = variant.videoAttributes {
+            s.videoRange = Self.describe(attrs.videoRange, codecs: attrs.codecTypes)
+            s.codec = attrs.codecTypes.map(Self.fourCC).joined(separator: ", ")
+        } else {
+            if trackRange == nil { trackRange = await Self.rangeFromTracks(item) }
+            if let trackRange { s.videoRange = trackRange.range; s.codec = trackRange.codec }
+        }
+
+        switch player.timeControlStatus {
+        case .playing: s.status = "playing"
+        case .paused: s.status = item.status == .failed ? "failed: \(item.error?.localizedDescription ?? "?")" : "paused"
+        case .waitingToPlayAtSpecifiedRate: s.status = "buffering (\(player.reasonForWaitingToPlay?.rawValue ?? "?"))"
+        @unknown default: s.status = "?"
+        }
+
+        if s != stats { stats = s }
+    }
+
+    private func matchingVariant(indicated: Double?) -> AVAssetVariant? {
+        guard let indicated, indicated > 0, !variants.isEmpty else { return nil }
+        return variants.min {
+            abs(($0.peakBitRate ?? $0.averageBitRate ?? 0) - indicated) <
+            abs(($1.peakBitRate ?? $1.averageBitRate ?? 0) - indicated)
+        }
+    }
+
+    private static func rangeFromTracks(_ item: AVPlayerItem) async -> (String, String)? {
+        for track in item.tracks {
+            guard let assetTrack = track.assetTrack, assetTrack.mediaType == .video,
+                  let descs = try? await assetTrack.load(.formatDescriptions),
+                  let desc = descs.first else { continue }
+            let codec = CMFormatDescriptionGetMediaSubType(desc)
+            let transfer = CMFormatDescriptionGetExtension(desc, extensionKey: kCMFormatDescriptionExtension_TransferFunction) as? String
+            let range: String
+            if [fourCC("dvh1"), fourCC("dvhe"), fourCC("dva1"), fourCC("dvav")].contains(codec) {
+                range = "Dolby Vision"
+            } else if transfer == (kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ as String) {
+                range = "HDR10 (PQ)"
+            } else if transfer == (kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG as String) {
+                range = "HLG"
+            } else {
+                range = "SDR"
+            }
+            return (range, fourCC(codec))
+        }
+        return nil
+    }
+
+    // MARK: - Formatting
+
+    private static func describe(_ range: AVVideoRange?, codecs: [CMVideoCodecType]) -> String {
+        let isDV = codecs.contains { [fourCC("dvh1"), fourCC("dvhe"), fourCC("dva1"), fourCC("dvav")].contains($0) }
+        switch range {
+        case .pq?: return isDV ? "Dolby Vision (PQ)" : "HDR10 (PQ)"
+        case .hlg?: return isDV ? "Dolby Vision (HLG)" : "HLG"
+        case .sdr?: return "SDR"
+        case let other?: return other.rawValue
+        case nil: return isDV ? "Dolby Vision" : "unknown"
+        }
+    }
+
+    private static func describe(_ criteria: AVDisplayCriteria) -> String {
+        // AVDisplayCriteria is opaque (no public getters); AVKit applies it when Match Content is on.
+        _ = criteria
+        return "present (auto-applied)"
+    }
+
+    private static func mbps(_ bps: Double) -> String {
+        bps > 0 ? String(format: "%.1f Mbps", bps / 1_000_000) : "—"
+    }
+
+    nonisolated static func fourCC(_ code: FourCharCode) -> String {
+        let bytes = [24, 16, 8, 0].map { UInt8((code >> $0) & 0xFF) }
+        return String(bytes: bytes, encoding: .ascii)?.trimmingCharacters(in: .whitespaces) ?? "\(code)"
+    }
+
+    nonisolated static func fourCC(_ string: String) -> FourCharCode {
+        string.utf8.reduce(0) { ($0 << 8) | FourCharCode($1) }
+    }
+}

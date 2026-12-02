@@ -1,0 +1,65 @@
+name: BiliTV
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    tvOS: "17.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+
+# BiliPlayback pulls in BiliKit and BTRCore (all local packages in this repo).
+packages:
+  BiliKit:
+    path: ../BiliKit
+  BTRCore:
+    path: ../BTRCore
+  BiliPlayback:
+    path: ../BiliPlayback
+
+targets:
+  BiliTV:
+    type: application
+    platform: tvOS
+    sources:
+      - path: BiliTV
+    # Team ID + bundle id come from Config/Base.xcconfig, overridable in the gitignored Config/Local.xcconfig.
+    configFiles:
+      Debug: Config/Base.xcconfig
+      Release: Config/Base.xcconfig
+    dependencies:
+      - package: BiliKit
+      - package: BTRCore
+      - package: BiliPlayback
+    settings:
+      base:
+        PRODUCT_NAME: BiliTV
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: BiliTV/Resources/Info.plist
+        TARGETED_DEVICE_FAMILY: "3"
+    info:
+      path: BiliTV/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: BiliTV
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIRequiredDeviceCapabilities: [arm64]
+        # Local BTR proxy is plain http://127.0.0.1; Bilibili CDNs sometimes hand out http URLs too.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: BiliTV runs a local proxy to stream video.
+
+schemes:
+  BiliTV:
+    build:
+      targets:
+        BiliTV: all
+    run:
+      config: Debug
+    archive:
+      config: Release

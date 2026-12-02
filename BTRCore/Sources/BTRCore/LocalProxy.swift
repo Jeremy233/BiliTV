@@ -1,0 +1,482 @@
+import Foundation
+import Network
+
+// HTTP/1.1 server on 127.0.0.1:<random>. AVPlayer fetches playlists and byte ranges from it;
+// media ranges are answered by a `ByteSource` (the BTR Downloader in the app, a file in tests).
+//
+// Priorities: a request AVPlayer is blocked on is urgent; the first `startupSegments` segments of
+// a session (start or seek) are startup; after each segment request, every following sidx segment
+// that starts within `bufferAheadSeconds` (BTR 预缓冲时长, default 45 s) of the playhead — or of the
+// requested segment when the app reports no playhead — is prefetched at normal priority. When the
+// sidx durations are unknown, the next `fallbackPrefetchSegments` segments are prefetched instead. A prefetch that AVPlayer then asks for is
+// joined (not re-downloaded) and promoted to urgent by the Downloader.
+
+/// Where the bytes of a proxied media file come from.
+public protocol ByteSource: Sendable {
+    /// Read `range`, delivering bytes in order. `total` is the file length when known.
+    func read(_ range: ByteRange, priority: RequestPriority, deadline: Double?,
+              onChunk: @escaping @Sendable (_ data: Data, _ total: Int?) async throws -> Void) async throws
+    /// Warm the cache for `range` (best effort).
+    func prefetch(_ range: ByteRange) async
+}
+
+/// Bytes from the BTR Downloader.
+public struct DownloaderByteSource: ByteSource {
+    public let downloader: Downloader
+    public let id: String
+    public init(downloader: Downloader, id: String) { self.downloader = downloader; self.id = id }
+
+    public func read(_ range: ByteRange, priority: RequestPriority, deadline: Double?,
+                     onChunk: @escaping @Sendable (Data, Int?) async throws -> Void) async throws {
+        final class Failure: @unchecked Sendable { var error: Error? }
+        let failure = Failure()
+        _ = try await downloader.fetch(id: id, range: range, priority: priority, deadline: deadline) { _, data, total in
+            guard failure.error == nil else { return }
+            do { try await onChunk(data, total) } catch { failure.error = error }
+        }
+        if let e = failure.error { throw e }
+    }
+
+    public func prefetch(_ range: ByteRange) async { await downloader.prefetch(id: id, range: range) }
+}
+
+/// Bytes from a local file (tests, offline cache).
+public struct FileByteSource: ByteSource {
+    public let url: URL
+    public let chunkSize: Int
+    public init(url: URL, chunkSize: Int = 64 * 1024) { self.url = url; self.chunkSize = chunkSize }
+
+    public func read(_ range: ByteRange, priority: RequestPriority, deadline: Double?,
+                     onChunk: @escaping @Sendable (Data, Int?) async throws -> Void) async throws {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let total = Int(try handle.seekToEnd())
+        guard range.end < total else { throw TransferFailure(.http(416), "range beyond file") }
+        try handle.seek(toOffset: UInt64(range.start))
+        var remaining = range.length
+        while remaining > 0 {
+            let d = handle.readData(ofLength: min(chunkSize, remaining))
+            guard !d.isEmpty else { throw TransferFailure(.invalid, "short read") }
+            remaining -= d.count
+            try await onChunk(d, total)
+        }
+    }
+
+    public func prefetch(_ range: ByteRange) async {}
+}
+
+/// A media file served by the proxy.
+public struct ProxyResource: Sendable {
+    public var source: ByteSource
+    public var contentType: String
+    public var totalLength: Int?
+    public var initRange: ByteRange?
+    /// Media segments in file order (from sidx), used for priority / prefetch / deadlines.
+    public var segments: [HLSSegment]
+    /// Rewrite hev1→hvc1 / dvhe→dvh1 in the init segment.
+    public var patchInitSegment: Bool
+
+    public init(source: ByteSource, contentType: String = "video/mp4", totalLength: Int? = nil, initRange: ByteRange? = nil,
+                segments: [HLSSegment] = [], patchInitSegment: Bool = true) {
+        self.source = source; self.contentType = contentType; self.totalLength = totalLength
+        self.initRange = initRange; self.segments = segments; self.patchInitSegment = patchInitSegment
+    }
+}
+
+public struct ProxyStats: Sendable {
+    public var requests: Int
+    public var bytesServed: Int
+    public var openClientConnections: Int
+    public var lastSegment: [String: Int]
+    /// Live downloader stats (speed, per-CDN status, active upstream connections).
+    public var downloader: DownloaderStats?
+}
+
+struct HTTPRequest {
+    var method: String
+    var path: String
+    var headers: [String: String]
+    var keepAlive: Bool
+}
+
+public final class LocalProxy: @unchecked Sendable {
+    public let startupSegments: Int
+    /// Used only when segment durations are unknown.
+    public let fallbackPrefetchSegments: Int
+    private let settingsLock = NSLock()
+    private var _bufferAheadSeconds: Double
+    /// Seconds of media kept prefetched ahead (BTR `bufferAheadSeconds`). 0 disables prefetch.
+    public var bufferAheadSeconds: Double {
+        get { settingsLock.withLock { _bufferAheadSeconds } }
+        set { settingsLock.withLock { _bufferAheadSeconds = max(0, newValue) } }
+    }
+    /// Called on a new session (first request / seek) so the Downloader can open with more threads.
+    public var onNewSession: (@Sendable () async -> Void)?
+    public var statsProvider: (@Sendable () async -> DownloaderStats)?
+
+    private let queue = DispatchQueue(label: "btr.proxy")
+    private var listener: NWListener?
+    private let state = ProxyState()
+    public private(set) var baseURL: URL?
+
+    public init(bufferAheadSeconds: Double = BTRSettings.defaults.bufferAheadSeconds, fallbackPrefetchSegments: Int = 3,
+                startupSegments: Int = 2) {
+        _bufferAheadSeconds = max(0, bufferAheadSeconds)
+        self.fallbackPrefetchSegments = fallbackPrefetchSegments
+        self.startupSegments = startupSegments
+    }
+
+    public convenience init(downloader: Downloader, bufferAheadSeconds: Double = BTRSettings.defaults.bufferAheadSeconds,
+                            fallbackPrefetchSegments: Int = 3, startupSegments: Int = 2) {
+        self.init(bufferAheadSeconds: bufferAheadSeconds, fallbackPrefetchSegments: fallbackPrefetchSegments, startupSegments: startupSegments)
+        onNewSession = { await downloader.newSession() }
+        statsProvider = { await downloader.stats() }
+    }
+
+    /// Start listening on 127.0.0.1 with a random port; returns the base URL.
+    @discardableResult
+    public func start() async throws -> URL {
+        if let baseURL { return baseURL }
+        let params = NWParameters.tcp
+        params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        params.allowLocalEndpointReuse = true
+        let listener = try NWListener(using: params)
+        listener.newConnectionHandler = { [weak self] conn in self?.accept(conn) }
+        self.listener = listener
+        final class Once: @unchecked Sendable { var done = false }
+        let once = Once()
+        let port: UInt16 = try await withCheckedThrowingContinuation { c in
+            listener.stateUpdateHandler = { state in
+                guard !once.done else { return }
+                switch state {
+                case .ready: once.done = true; c.resume(returning: listener.port?.rawValue ?? 0)
+                case let .failed(e): once.done = true; c.resume(throwing: e)
+                case .cancelled: once.done = true; c.resume(throwing: TransferFailure(.cancelled, "listener cancelled"))
+                default: break
+                }
+            }
+            listener.start(queue: queue)
+        }
+        let url = URL(string: "http://127.0.0.1:\(port)")!
+        baseURL = url
+        return url
+    }
+
+    public func stop() {
+        listener?.cancel()
+        listener = nil
+        baseURL = nil
+        Task { await state.closeAll() }
+    }
+
+    // MARK: Content
+
+    public func setPlaylist(path: String, body: String) async { await state.setPlaylist(path, body) }
+    public func addResource(path: String, _ resource: ProxyResource) async { await state.setResource(path, resource) }
+    public func removeAll() async { await state.clear() }
+    public func url(for path: String) -> URL? { baseURL.map { URL(string: path, relativeTo: $0)!.absoluteURL } }
+
+    /// Current playhead, for deadlines. Call a few times a second (or on seek / rate change).
+    public func updatePlayback(position: Double, rate: Double) async { await state.setPlayback(position: position, rate: rate) }
+
+    public func stats() async -> ProxyStats {
+        var s = await state.snapshot()
+        s.downloader = await statsProvider?()
+        return s
+    }
+
+    /// Live stats every `interval` seconds.
+    public func statsStream(interval: Double = 1) -> AsyncStream<ProxyStats> {
+        AsyncStream { continuation in
+            let task = Task {
+                while !Task.isCancelled {
+                    continuation.yield(await self.stats())
+                    try? await Task.sleep(nanoseconds: UInt64(interval * 1e9))
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    // MARK: Connections
+
+    private func accept(_ conn: NWConnection) {
+        conn.start(queue: queue)
+        Task {
+            await state.opened(conn)
+            await serve(conn)
+            conn.cancel()
+            await state.closed(conn)
+        }
+    }
+
+    private func serve(_ conn: NWConnection) async {
+        var buffer = Data()
+        while true {
+            guard let request = await readRequest(conn, &buffer) else { return }
+            let keep = await handle(request, conn)
+            if !keep || !request.keepAlive { return }
+        }
+    }
+
+    private func readRequest(_ conn: NWConnection, _ buffer: inout Data) async -> HTTPRequest? {
+        let separator = Data("\r\n\r\n".utf8)
+        while buffer.range(of: separator) == nil {
+            guard let chunk = try? await conn.receiveChunk() else { return nil }
+            buffer.append(chunk)
+            if buffer.count > 32 * 1024 { return nil }
+        }
+        let end = buffer.range(of: separator)!
+        let text = String(decoding: buffer[..<end.lowerBound], as: UTF8.self)
+        buffer.removeSubrange(..<end.upperBound)
+        let lines = text.components(separatedBy: "\r\n")
+        let parts = lines[0].split(separator: " ")
+        guard parts.count >= 3 else { return nil }
+        var headers: [String: String] = [:]
+        for line in lines.dropFirst() {
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        }
+        let version = String(parts[2])
+        let connection = headers["connection"]?.lowercased()
+        let keepAlive = version == "HTTP/1.1" ? connection != "close" : connection == "keep-alive"
+        let rawPath = String(parts[1])
+        let path = URLComponents(string: rawPath)?.path ?? rawPath
+        return HTTPRequest(method: String(parts[0]).uppercased(), path: path, headers: headers, keepAlive: keepAlive)
+    }
+
+    private func head(_ status: Int, _ reason: String, _ headers: [(String, String)], keepAlive: Bool) -> Data {
+        var s = "HTTP/1.1 \(status) \(reason)\r\n"
+        for (k, v) in headers { s += "\(k): \(v)\r\n" }
+        s += "Connection: \(keepAlive ? "keep-alive" : "close")\r\nServer: BTRCore\r\n\r\n"
+        return Data(s.utf8)
+    }
+
+    private func simple(_ conn: NWConnection, _ status: Int, _ reason: String, keepAlive: Bool) async -> Bool {
+        let body = Data(reason.utf8)
+        do {
+            try await conn.sendAsync(head(status, reason, [("Content-Type", "text/plain"), ("Content-Length", "\(body.count)")], keepAlive: keepAlive) + body)
+            return keepAlive
+        } catch { return false }
+    }
+
+    /// Returns whether the connection may be kept.
+    private func handle(_ req: HTTPRequest, _ conn: NWConnection) async -> Bool {
+        guard req.method == "GET" || req.method == "HEAD" else { return await simple(conn, 405, "Method Not Allowed", keepAlive: req.keepAlive) }
+        await state.countRequest()
+        if let playlist = await state.playlist(req.path) {
+            let body = Data(playlist.utf8)
+            do {
+                try await conn.sendAsync(head(200, "OK", [("Content-Type", "application/vnd.apple.mpegurl"), ("Content-Length", "\(body.count)"),
+                                                          ("Cache-Control", "no-cache")], keepAlive: req.keepAlive) + (req.method == "HEAD" ? Data() : body))
+                return req.keepAlive
+            } catch { return false }
+        }
+        guard let resource = await state.resource(req.path) else { return await simple(conn, 404, "Not Found", keepAlive: req.keepAlive) }
+        return await serveMedia(req, path: req.path, resource: resource, conn)
+    }
+
+    private func serveMedia(_ req: HTTPRequest, path: String, resource: ProxyResource, _ conn: NWConnection) async -> Bool {
+        let total = resource.totalLength
+        var range: ByteRange
+        var partial = true
+        if let header = req.headers["range"] {
+            guard let r = RangeCore.parseRequestRange(header) else { return await simple(conn, 416, "Range Not Satisfiable", keepAlive: req.keepAlive) }
+            if let total, r.start >= total {
+                _ = try? await conn.sendAsync(head(416, "Range Not Satisfiable", [("Content-Range", "bytes */\(total)"), ("Content-Length", "0")], keepAlive: req.keepAlive))
+                return req.keepAlive
+            }
+            var end = r.end ?? (total.map { $0 - 1 } ?? Self.openEndedFallback(start: r.start, segments: resource.segments))
+            if let total { end = min(end, total - 1) }
+            range = ByteRange(start: r.start, end: end)
+        } else {
+            guard let total, total > 0 else { return await simple(conn, 416, "Range Required", keepAlive: req.keepAlive) }
+            range = ByteRange(start: 0, end: total - 1)
+            partial = false
+        }
+
+        // Priority / deadline / prefetch from the sidx map.
+        let segIndex = resource.segments.firstIndex { $0.range.contains(ByteRange(start: range.start, end: range.start)) }
+        let plan = await state.plan(path: path, segment: segIndex, segments: resource.segments, startupSegments: startupSegments)
+        if plan.newSession { await onNewSession?() }
+
+        if req.method == "HEAD" {
+            var h = [("Content-Type", resource.contentType), ("Accept-Ranges", "bytes"), ("Content-Length", "\(range.length)")]
+            if partial { h.append(("Content-Range", "bytes \(range.start)-\(range.end)/\(total.map(String.init) ?? "*")")) }
+            do { try await conn.sendAsync(head(partial ? 206 : 200, partial ? "Partial Content" : "OK", h, keepAlive: req.keepAlive)) } catch { return false }
+            return req.keepAlive
+        }
+
+        final class Writer: @unchecked Sendable {
+            var headerSent = false
+            var sent = 0
+        }
+        let writer = Writer()
+        let contentType = resource.contentType
+        let keepAlive = req.keepAlive
+        let fixedRange = range, isPartial = partial
+        let sendHeader: @Sendable (Int?) async throws -> Void = { [self] fileTotal in
+            guard !writer.headerSent else { return }
+            writer.headerSent = true
+            var h = [("Content-Type", contentType), ("Accept-Ranges", "bytes"), ("Content-Length", "\(fixedRange.length)")]
+            if isPartial { h.append(("Content-Range", "bytes \(fixedRange.start)-\(fixedRange.end)/\(fileTotal.map(String.init) ?? "*")")) }
+            try await conn.sendAsync(self.head(isPartial ? 206 : 200, isPartial ? "Partial Content" : "OK", h, keepAlive: keepAlive))
+        }
+        let write: @Sendable (Data, Int?) async throws -> Void = { data, fileTotal in
+            try await sendHeader(fileTotal ?? total)
+            try await conn.sendAsync(data)
+            writer.sent += data.count
+        }
+
+        do {
+            var cursor = range.start
+            // Init segment: fetch whole, patch the sample entry, serve the requested slice.
+            if resource.patchInitSegment, let initRange = resource.initRange, range.start <= initRange.end, range.end >= initRange.start {
+                let patched = try await state.patchedInit(path: path) {
+                    final class Acc: @unchecked Sendable { var d = Data(); var total: Int? }
+                    let acc = Acc()
+                    try await resource.source.read(initRange, priority: .urgent, deadline: nil) { d, t in acc.d.append(d); acc.total = t }
+                    return (InitSegmentPatcher.patch(acc.d).data, acc.total)
+                }
+                if range.start < initRange.start {
+                    try await resource.source.read(ByteRange(start: range.start, end: initRange.start - 1), priority: .urgent, deadline: nil, onChunk: write)
+                }
+                let from = max(range.start, initRange.start), to = min(range.end, initRange.end)
+                try await write(patched.data.subdata(in: (from - initRange.start)..<(to - initRange.start + 1)), patched.total)
+                cursor = to + 1
+            }
+            if cursor <= range.end {
+                try await resource.source.read(ByteRange(start: cursor, end: range.end), priority: plan.priority, deadline: plan.deadline, onChunk: write)
+            }
+            await state.served(writer.sent)
+        } catch {
+            if !writer.headerSent {
+                let status = (error as? TransferFailure)?.status == 416 ? 416 : 502
+                return await simple(conn, status, status == 416 ? "Range Not Satisfiable" : "Bad Gateway", keepAlive: req.keepAlive)
+            }
+            return false // mid-body failure: the only honest signal is closing the connection
+        }
+
+        // Keep `bufferAheadSeconds` prefetched ahead.
+        if let i = segIndex {
+            let indices = Self.prefetchIndices(segments: resource.segments, after: i, playhead: await state.playhead(),
+                                               bufferAheadSeconds: bufferAheadSeconds, fallbackCount: fallbackPrefetchSegments)
+            if !indices.isEmpty {
+                let source = resource.source, segments = resource.segments
+                // One task, in order: the downloader queues them in playback order (cached or
+                // in-flight ranges are skipped there).
+                Task { for j in indices { await source.prefetch(segments[j].range) } }
+            }
+        }
+        return req.keepAlive
+    }
+
+    /// Segments to prefetch after segment `i` was requested: every later segment starting before
+    /// `anchor + bufferAheadSeconds`, where anchor is the playhead when known, else segment `i`'s
+    /// start. Falls back to the next `fallbackCount` segments when any duration is unknown (≤ 0).
+    public static func prefetchIndices(segments: [HLSSegment], after i: Int, playhead: Double?,
+                                       bufferAheadSeconds: Double, fallbackCount: Int) -> [Int] {
+        guard i >= 0, i + 1 < segments.count, bufferAheadSeconds > 0 else { return [] }
+        guard segments.allSatisfy({ $0.duration > 0 && $0.duration.isFinite }) else {
+            return Array((i + 1)..<min(segments.count, i + 1 + max(0, fallbackCount)))
+        }
+        var starts: [Double] = []
+        starts.reserveCapacity(segments.count)
+        var t = 0.0
+        for s in segments { starts.append(t); t += s.duration }
+        let anchor = playhead.flatMap { $0.isFinite ? $0 : nil } ?? starts[i]
+        let horizon = anchor + bufferAheadSeconds
+        return ((i + 1)..<segments.count).filter { starts[$0] < horizon }
+    }
+
+    static func openEndedFallback(start: Int, segments: [HLSSegment]) -> Int {
+        if let s = segments.first(where: { $0.range.end >= start }) { return max(start, s.range.end) }
+        return start + 1024 * 1024 - 1
+    }
+}
+
+/// Mutable proxy state, isolated.
+actor ProxyState {
+    struct Plan { var priority: RequestPriority; var deadline: Double?; var newSession: Bool }
+
+    private var playlists: [String: String] = [:]
+    private var resources: [String: ProxyResource] = [:]
+    private var patchedInits: [String: Task<(data: Data, total: Int?), Error>] = [:]
+    private var connections: [ObjectIdentifier: NWConnection] = [:]
+    private var lastSegment: [String: Int] = [:]
+    private var sessionServed = 0
+    private var requests = 0, bytesServed = 0
+    private var playback: (position: Double, rate: Double, at: Double)?
+
+    func setPlaylist(_ p: String, _ b: String) { playlists[p] = b }
+    func setResource(_ p: String, _ r: ProxyResource) { resources[p] = r; patchedInits[p] = nil }
+    func clear() { playlists.removeAll(); resources.removeAll(); patchedInits.removeAll(); lastSegment.removeAll(); sessionServed = 0 }
+    func playlist(_ p: String) -> String? { playlists[p] }
+    func resource(_ p: String) -> ProxyResource? { resources[p] }
+    func opened(_ c: NWConnection) { connections[ObjectIdentifier(c)] = c }
+    func closed(_ c: NWConnection) { connections[ObjectIdentifier(c)] = nil }
+    func closeAll() { connections.values.forEach { $0.cancel() }; connections.removeAll() }
+    func countRequest() { requests += 1 }
+    func served(_ n: Int) { bytesServed += n }
+    func setPlayback(position: Double, rate: Double) { playback = (position, rate, systemMilliseconds()) }
+    /// Current playhead extrapolated from the last report, nil when never reported.
+    func playhead() -> Double? {
+        guard let p = playback else { return nil }
+        return p.position + max(0, systemMilliseconds() - p.at) / 1000 * max(0, p.rate)
+    }
+
+    func snapshot() -> ProxyStats {
+        ProxyStats(requests: requests, bytesServed: bytesServed, openClientConnections: connections.count, lastSegment: lastSegment, downloader: nil)
+    }
+
+    func patchedInit(path: String, load: @escaping @Sendable () async throws -> (data: Data, total: Int?)) async throws -> (data: Data, total: Int?) {
+        if let t = patchedInits[path] { return try await t.value }
+        let t = Task { try await load() }
+        patchedInits[path] = t
+        do { return try await t.value } catch { patchedInits[path] = nil; throw error }
+    }
+
+    /// Classify a segment request: a jump (not the next segment) starts a new session.
+    func plan(path: String, segment: Int?, segments: [HLSSegment], startupSegments: Int) -> Plan {
+        let now = systemMilliseconds()
+        guard let segment else { return Plan(priority: .urgent, deadline: nil, newSession: false) }
+        let previous = lastSegment[path]
+        let newSession = previous == nil ? lastSegment.isEmpty : !(segment == previous! + 1 || segment == previous!)
+        if newSession { sessionServed = 0 }
+        lastSegment[path] = segment
+        sessionServed += 1
+        let start = segments[..<segment].reduce(0) { $0 + $1.duration }
+        var deadline: Double
+        if let p = playback, p.rate > 0 {
+            let position = p.position + (now - p.at) / 1000 * p.rate
+            deadline = now + max(0, (start - position) / p.rate * 1000)
+        } else {
+            // Without a playhead: AVPlayer asks for what it needs soon; treat it as ~3 s away
+            // so hedging only kicks in when the transfer is close to stalling.
+            deadline = now + 3_000
+        }
+        // The first segments of a session (counted over video + audio) are startup.
+        let priority: RequestPriority = sessionServed <= startupSegments * 2 ? .startup : .urgent
+        if priority == .startup { deadline = min(deadline, now + 2_000) }
+        return Plan(priority: priority, deadline: deadline, newSession: newSession)
+    }
+}
+
+extension NWConnection {
+    func receiveChunk() async throws -> Data? {
+        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Data?, Error>) in
+            receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { data, _, complete, error in
+                if let error { return c.resume(throwing: error) }
+                if let data, !data.isEmpty { return c.resume(returning: data) }
+                c.resume(returning: complete ? nil : Data())
+            }
+        }
+    }
+
+    func sendAsync(_ data: Data) async throws {
+        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+            send(content: data, completion: .contentProcessed { e in if let e { c.resume(throwing: e) } else { c.resume() } })
+        }
+    }
+}

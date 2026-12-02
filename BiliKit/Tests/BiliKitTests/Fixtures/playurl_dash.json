@@ -1,0 +1,351 @@
+{
+  "code": 0,
+  "message": "0",
+  "ttl": 1,
+  "data": {
+    "from": "local",
+    "result": "suee",
+    "message": "",
+    "quality": 127,
+    "format": "hdflv2",
+    "timelength": 212345,
+    "accept_format": "hdflv2,hdflv2,hdflv2,flv,flv720,flv480,mp4",
+    "accept_description": [
+      "杜比视界",
+      "真彩 HDR",
+      "超清 4K",
+      "高清 1080P",
+      "高清 720P",
+      "清晰 480P",
+      "流畅 360P"
+    ],
+    "accept_quality": [
+      126,
+      125,
+      120,
+      80,
+      64,
+      32,
+      16
+    ],
+    "video_codecid": 12,
+    "seek_param": "start",
+    "seek_type": "offset",
+    "dash": {
+      "duration": 213,
+      "minBufferTime": 1.5,
+      "min_buffer_time": 1.5,
+      "video": [
+        {
+          "id": 126,
+          "baseUrl": "https://xy0x0x0x0xy.mcdn.bilivideo.cn:4483/upgcxcode/00/00/100000001/100000001-1-30126.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform",
+          "backupUrl": [
+            "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30126.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=1,3",
+            "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30126.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=2,3"
+          ],
+          "mimeType": "video/mp4",
+          "startWithSap": 1,
+          "SegmentBase": {
+            "Initialization": "0-1301",
+            "indexRange": "1302-2201"
+          },
+          "base_url": "https://xy0x0x0x0xy.mcdn.bilivideo.cn:4483/upgcxcode/00/00/100000001/100000001-1-30126.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform",
+          "backup_url": [
+            "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30126.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=1,3",
+            "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30126.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=2,3"
+          ],
+          "mime_type": "video/mp4",
+          "start_with_sap": 1,
+          "segment_base": {
+            "initialization": "0-1301",
+            "index_range": "1302-2201"
+          },
+          "bandwidth": 14532110,
+          "codecs": "dvh1.08.07",
+          "codecid": 12,
+          "width": 3840,
+          "height": 2160,
+          "sar": "1:1",
+          "frameRate": "29.970",
+          "frame_rate": "29.970"
+        },
+        {
+          "id": 125,
+          "baseUrl": "https://xy0x0x0x0xy.mcdn.bilivideo.cn:4483/upgcxcode/00/00/100000001/100000001-1-30125.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform",
+          "backupUrl": [
+            "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30125.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=1,3",
+            "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30125.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=2,3"
+          ],
+          "mimeType": "video/mp4",
+          "startWithSap": 1,
+          "SegmentBase": {
+            "Initialization": "0-1159",
+            "indexRange": "1160-2019"
+          },
+          "base_url": "https://xy0x0x0x0xy.mcdn.bilivideo.cn:4483/upgcxcode/00/00/100000001/100000001-1-30125.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform",
+          "backup_url": [
+            "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30125.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=1,3",
+            "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30125.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=2,3"
+          ],
+          "mime_type": "video/mp4",
+          "start_with_sap": 1,
+          "segment_base": {
+            "initialization": "0-1159",
+            "index_range": "1160-2019"
+          },
+          "bandwidth": 16012345,
+          "codecs": "hev1.2.4.L156.90",
+          "codecid": 12,
+          "width": 3840,
+          "height": 2160,
+          "sar": "1:1",
+          "frameRate": "29.970",
+          "frame_rate": "29.970"
+        },
+        {
+          "id": 120,
+          "base_url": "https://xy0x0x0x0xy.mcdn.bilivideo.cn:4483/upgcxcode/00/00/100000001/100000001-1-30120.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform",
+          "backup_url": [
+            "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30120.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=1,3",
+            "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30120.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=2,3"
+          ],
+          "mime_type": "video/mp4",
+          "start_with_sap": 1,
+          "segment_base": {
+            "initialization": "0-1159",
+            "index_range": "1160-2019"
+          },
+          "bandwidth": 12887001,
+          "codecs": "hev1.1.6.L156.90",
+          "codecid": 12,
+          "width": 3840,
+          "height": 2160,
+          "sar": "1:1",
+          "frame_rate": "29.970"
+        },
+        {
+          "id": 120,
+          "baseUrl": "https://xy0x0x0x0xy.mcdn.bilivideo.cn:4483/upgcxcode/00/00/100000001/100000001-1-100050.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform",
+          "backupUrl": [
+            "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-100050.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=1,3",
+            "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-100050.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=2,3"
+          ],
+          "mimeType": "video/mp4",
+          "startWithSap": 1,
+          "SegmentBase": {
+            "Initialization": "0-1159",
+            "indexRange": "1160-2019"
+          },
+          "bandwidth": 9877001,
+          "codecs": "av01.0.12M.10.0.110.01.01.01.0",
+          "codecid": 13,
+          "width": 3840,
+          "height": 2160,
+          "sar": "1:1",
+          "frameRate": "29.970"
+        },
+        {
+          "id": 80,
+          "baseUrl": "https://xy0x0x0x0xy.mcdn.bilivideo.cn:4483/upgcxcode/00/00/100000001/100000001-1-30080.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform",
+          "backupUrl": [
+            "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30080.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=1,3",
+            "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30080.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=2,3"
+          ],
+          "mimeType": "video/mp4",
+          "startWithSap": 1,
+          "SegmentBase": {
+            "Initialization": "0-1159",
+            "indexRange": "1160-2019"
+          },
+          "base_url": "https://xy0x0x0x0xy.mcdn.bilivideo.cn:4483/upgcxcode/00/00/100000001/100000001-1-30080.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform",
+          "backup_url": [
+            "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30080.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=1,3",
+            "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30080.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=2,3"
+          ],
+          "mime_type": "video/mp4",
+          "start_with_sap": 1,
+          "segment_base": {
+            "initialization": "0-1159",
+            "index_range": "1160-2019"
+          },
+          "bandwidth": 2312000,
+          "codecs": "avc1.640032",
+          "codecid": 7,
+          "width": 1920,
+          "height": 1080,
+          "sar": "1:1",
+          "frameRate": "29.970",
+          "frame_rate": "29.970"
+        }
+      ],
+      "audio": [
+        {
+          "id": 30280,
+          "baseUrl": "https://xy0x0x0x0xy.mcdn.bilivideo.cn:4483/upgcxcode/00/00/100000001/100000001-1-30280.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform",
+          "backupUrl": [
+            "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30280.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=1,3",
+            "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30280.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=2,3"
+          ],
+          "mimeType": "audio/mp4",
+          "startWithSap": 1,
+          "SegmentBase": {
+            "Initialization": "0-907",
+            "indexRange": "908-1495"
+          },
+          "base_url": "https://xy0x0x0x0xy.mcdn.bilivideo.cn:4483/upgcxcode/00/00/100000001/100000001-1-30280.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform",
+          "backup_url": [
+            "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30280.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=1,3",
+            "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30280.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=2,3"
+          ],
+          "mime_type": "audio/mp4",
+          "start_with_sap": 1,
+          "segment_base": {
+            "initialization": "0-907",
+            "index_range": "908-1495"
+          },
+          "bandwidth": 319112,
+          "codecs": "mp4a.40.2",
+          "codecid": 0,
+          "width": 0,
+          "height": 0,
+          "sar": "",
+          "frameRate": "",
+          "frame_rate": ""
+        },
+        {
+          "id": 30216,
+          "baseUrl": "https://xy0x0x0x0xy.mcdn.bilivideo.cn:4483/upgcxcode/00/00/100000001/100000001-1-30216.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform",
+          "backupUrl": [
+            "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30216.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=1,3",
+            "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30216.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=2,3"
+          ],
+          "mimeType": "audio/mp4",
+          "startWithSap": 1,
+          "SegmentBase": {
+            "Initialization": "0-907",
+            "indexRange": "908-1495"
+          },
+          "base_url": "https://xy0x0x0x0xy.mcdn.bilivideo.cn:4483/upgcxcode/00/00/100000001/100000001-1-30216.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform",
+          "backup_url": [
+            "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30216.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=1,3",
+            "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30216.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=2,3"
+          ],
+          "mime_type": "audio/mp4",
+          "start_with_sap": 1,
+          "segment_base": {
+            "initialization": "0-907",
+            "index_range": "908-1495"
+          },
+          "bandwidth": 67213,
+          "codecs": "mp4a.40.5",
+          "codecid": 0,
+          "width": 0,
+          "height": 0,
+          "sar": "",
+          "frameRate": "",
+          "frame_rate": ""
+        }
+      ],
+      "dolby": {
+        "type": 2,
+        "audio": [
+          {
+            "id": 30250,
+            "baseUrl": "https://xy0x0x0x0xy.mcdn.bilivideo.cn:4483/upgcxcode/00/00/100000001/100000001-1-30250.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform",
+            "backupUrl": [
+              "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30250.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=1,3",
+              "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30250.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=2,3"
+            ],
+            "mimeType": "audio/mp4",
+            "startWithSap": 1,
+            "SegmentBase": {
+              "Initialization": "0-1023",
+              "indexRange": "1024-1611"
+            },
+            "base_url": "https://xy0x0x0x0xy.mcdn.bilivideo.cn:4483/upgcxcode/00/00/100000001/100000001-1-30250.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform",
+            "backup_url": [
+              "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30250.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=1,3",
+              "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30250.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=2,3"
+            ],
+            "mime_type": "audio/mp4",
+            "start_with_sap": 1,
+            "segment_base": {
+              "initialization": "0-1023",
+              "index_range": "1024-1611"
+            },
+            "bandwidth": 769000,
+            "codecs": "ec-3",
+            "codecid": 0,
+            "width": 0,
+            "height": 0,
+            "sar": "",
+            "frameRate": "",
+            "frame_rate": ""
+          }
+        ]
+      },
+      "flac": {
+        "display": true,
+        "audio": {
+          "id": 30251,
+          "baseUrl": "https://xy0x0x0x0xy.mcdn.bilivideo.cn:4483/upgcxcode/00/00/100000001/100000001-1-30251.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform",
+          "backupUrl": [
+            "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30251.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=1,3",
+            "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30251.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=2,3"
+          ],
+          "mimeType": "audio/mp4",
+          "startWithSap": 1,
+          "SegmentBase": {
+            "Initialization": "0-1111",
+            "indexRange": "1112-1699"
+          },
+          "base_url": "https://xy0x0x0x0xy.mcdn.bilivideo.cn:4483/upgcxcode/00/00/100000001/100000001-1-30251.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform",
+          "backup_url": [
+            "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30251.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=1,3",
+            "https://upos-sz-mirror08c.bilivideo.com/upgcxcode/00/00/100000001/100000001-1-30251.m4s?e=REDACTED\u0026uipk=5\u0026nbs=1\u0026deadline=0\u0026gen=playurlv3\u0026os=mcdn\u0026platform=pc\u0026upsig=REDACTED\u0026uparams=e,uipk,nbs,deadline,gen,os,platform\u0026orderid=2,3"
+          ],
+          "mime_type": "audio/mp4",
+          "start_with_sap": 1,
+          "segment_base": {
+            "initialization": "0-1111",
+            "index_range": "1112-1699"
+          },
+          "bandwidth": 1622000,
+          "codecs": "fLaC",
+          "codecid": 0,
+          "width": 0,
+          "height": 0,
+          "sar": "",
+          "frameRate": "",
+          "frame_rate": ""
+        }
+      }
+    },
+    "support_formats": [
+      {
+        "quality": 126,
+        "format": "hdflv2",
+        "new_description": "杜比视界",
+        "display_desc": "杜比视界",
+        "superscript": "",
+        "codecs": [
+          "dvh1.08.07"
+        ]
+      },
+      {
+        "quality": 120,
+        "format": "hdflv2",
+        "new_description": "4K 超清",
+        "display_desc": "4K",
+        "superscript": "",
+        "codecs": [
+          "av01.0.12M.10.0.110.01.01.01.0",
+          "hev1.1.6.L156.90"
+        ]
+      }
+    ],
+    "high_format": null,
+    "last_play_time": 0,
+    "last_play_cid": 0
+  }
+}

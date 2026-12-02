@@ -1,0 +1,781 @@
+import Foundation
+
+// Ported from Bilibili-thread-ripper (MIT, © 2026 Bilibili-thread-ripper contributors),
+// https://github.com/MrTangLuyao/Bilibili-thread-ripper — see THIRD-PARTY-NOTICES.md.
+
+// Port of BTR src/idm-downloader.js as a Swift actor.
+//
+// A range is split into pieces (RangeCore.splitRange), pieces are spread over CDN nodes by
+// measured speed (assignPrimaries), each piece runs through up to 3 rounds of candidates, a
+// second copy ("hedge") starts only when the first is close to stalling, and a failed attempt
+// that already received ≥32 KiB is resumed instead of restarted. Every network request holds a
+// slot of a 3-class priority semaphore (urgent / startup / normal, with aging), and each slot
+// maps to a worker index so per-worker transports open one TCP connection per slot.
+
+/// Queue class. A class never waits behind a lower one.
+public enum RequestPriority: Int, Comparable, Sendable, CaseIterable {
+    /// AVPlayer is blocked on this request (or init/index metadata).
+    case urgent = 0
+    /// The first segments of a session.
+    case startup = 1
+    /// Prefetch.
+    case normal = 2
+    public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+}
+
+public struct DownloaderSettings: Sendable {
+    /// Fixed thread count when `autoConcurrency` is off. BTR allows 4/8/16/32/64/128.
+    public var concurrency = 8
+    /// 自动线程数: follow `AutoConcurrency` (8 → 64).
+    public var autoConcurrency = true
+    public var minChunkBytes = 64 * 1024
+    public var firstByteTimeoutMs = 5_500.0
+    public var stallTimeoutMs = 4_000.0
+    public var attemptTimeoutMs = 15_000.0
+    public var hedgeDelayMs = 900.0
+    /// Byte cap of the per-video memory (LRU range cache, cleared by `newVideo()`). BTR
+    /// 2026.12.1.1 keeps up to 256 MB per video so seeking back is served from memory.
+    public var cacheBytes = BTRSettings.defaultMemoryLimitBytes
+    /// 音频加速: off → audio ranges are one piece on one connection, no startup race.
+    public var audioAcceleration = true
+    public var headers: [String: String] = defaultBilibiliHeaders
+    /// BTR default: mainland.
+    public var mode: CDNMode = .mainland
+    public var customHosts: [String] = []
+    public var hostConfig: CDNHostConfig = .builtIn
+    public init() {}
+}
+
+public struct FetchResult: Sendable {
+    public let data: Data
+    /// Total file length from Content-Range, when known.
+    public let total: Int?
+    public let hosts: [String]
+    public let pieceCount: Int
+    public let fromCache: Bool
+}
+
+public struct DownloaderStats: Sendable {
+    public var bytesPerSecond: Double
+    public var totalBytes: Int
+    public var activeRequests: Int
+    public var queuedRequests: Int
+    public var concurrencyLimit: Int
+    public var autoReason: String
+    /// Distinct TCP connections that carried data in the last 5 s.
+    public var activeConnections: Int
+    public var recentConnections: [ConnectionInfo]
+    public var nodes: [CDNNodeStatus]
+    public var cacheBytes: Int
+    public var cacheHits: Int
+    public var hedges: Int
+    public var retries: Int
+}
+
+public actor Downloader {
+    // BTR constants.
+    public static let pieceRounds = 3
+    public static let pieceRetryWindowMs = 25_000.0
+    public static let resumeMinBytes = 32 * 1024
+    public static let hedgeSlackMs = 1_500.0
+    public static let hedgePace = 0.6
+    public static let hedgeFaster = 1.5
+    public static let queueAgingPerMs = 20.0 / 900.0
+    public static let speedSampleMinBytes = 48 * 1024
+    static func roundPauseMs(_ round: Int) -> Double { min(2_000, 500 * pow(2, Double(round - 1))) }
+
+    public nonisolated let transport: RangeTransport
+    public private(set) var settings: DownloaderSettings
+    let clock: MillisecondClock
+    public let auto: AutoConcurrency
+    let cache: RangeCache
+    public let bans = BanList()
+    private var resolvers: [String: CDNResolver] = [:]
+    private var audioIDs = Set<String>()
+
+    public init(transport: RangeTransport = URLSessionTransport(strategy: .perWorker), settings: DownloaderSettings = .init(),
+                clock: @escaping MillisecondClock = systemMilliseconds) {
+        self.transport = transport
+        self.settings = settings
+        self.clock = clock
+        self.auto = AutoConcurrency(now: clock)
+        self.cache = RangeCache(limitBytes: settings.cacheBytes)
+        self.limit = settings.autoConcurrency ? auto.threads : settings.concurrency
+    }
+
+    /// Build from the user-facing settings.
+    public init(settings: BTRSettings, transport: RangeTransport = URLSessionTransport(strategy: .perWorker),
+                clock: @escaping MillisecondClock = systemMilliseconds) {
+        self.init(transport: transport, settings: settings.downloaderSettings, clock: clock)
+    }
+
+    // MARK: Resources
+
+    /// Register a representation under an id (e.g. "v-30120" / "a-30280").
+    /// `isAudio` lets 音频加速 = off fetch this track without multi-threading.
+    public func register(id: String, source: MediaSource, isAudio: Bool = false) {
+        if isAudio { audioIDs.insert(id) } else { audioIDs.remove(id) }
+        resolvers[id] = CDNResolver(source: source, mode: settings.mode, customHosts: settings.customHosts,
+                                    hosts: settings.hostConfig, bans: bans, now: clock)
+    }
+
+    public func unregister(id: String) { resolvers[id] = nil; audioIDs.remove(id) }
+
+    /// Drop cached bytes down to `bytes` (least recently used first), e.g. on a memory warning.
+    public func trimCache(toBytes bytes: Int = 0) {
+        let keep = cache.limit
+        cache.limit = max(0, bytes)
+        cache.limit = keep
+    }
+
+    public var cacheSize: Int { cache.size }
+
+    /// A new video: ban list, cache and resolvers start over; auto concurrency opens a session.
+    public func newVideo() {
+        bans.reset()
+        cache.clear()
+        resolvers.removeAll()
+        audioIDs.removeAll()
+        newSession()
+    }
+
+    /// New playback session (start or seek outside the buffer).
+    public func newSession() {
+        if settings.autoConcurrency { auto.newSession(); applyLimit() }
+    }
+
+    /// Apply user-facing settings at runtime (keeps timeouts and headers).
+    public func apply(_ s: BTRSettings) { update { s.apply(to: &$0) } }
+
+    public func update(_ mutate: (inout DownloaderSettings) -> Void) {
+        mutate(&settings)
+        cache.limit = settings.cacheBytes
+        for r in resolvers.values { r.mode = settings.mode; r.customHosts = settings.customHosts }
+        applyLimit()
+    }
+
+    /// The player stalled.
+    public func reportStall() { if settings.autoConcurrency { auto.stall(); applyLimit() } }
+    /// Seconds buffered ahead of the playhead.
+    public func reportBuffer(ahead: Double, playing: Bool) {
+        if settings.autoConcurrency { auto.buffer(ahead: ahead, playing: playing); applyLimit() }
+    }
+
+    func resolver(_ id: String) throws -> CDNResolver {
+        guard let r = resolvers[id] else { throw TransferFailure(.invalid, "unknown resource \(id)") }
+        return r
+    }
+
+    public func nodeStatus(id: String) -> [CDNNodeStatus] { resolvers[id]?.status() ?? [] }
+
+    // MARK: Semaphore (3-class priority queue with aging and deadline urgency)
+
+    struct Waiter {
+        let id: Int
+        var queueClass: RequestPriority
+        let priority: Double
+        let deadline: Double?
+        let queuedAt: Double
+        let group: String?
+        let continuation: CheckedContinuation<Int, Error>
+    }
+
+    private(set) var limit: Int
+    private var active = 0
+    private var busyWorkers = Set<Int>()
+    private var waiters: [Waiter] = []
+    private var waiterSeq = 0
+    private var groupClass: [String: RequestPriority] = [:]
+
+    private func applyLimit() {
+        limit = max(1, min(512, settings.autoConcurrency ? auto.threads : settings.concurrency))
+        drain()
+    }
+
+    private func urgency(_ deadline: Double?, _ t: Double) -> Double {
+        guard let deadline else { return 0 }
+        let remaining = deadline - t
+        if remaining <= 0 { return 12 }
+        if remaining <= 750 { return 9 }
+        if remaining <= 2000 { return 6 }
+        return 0
+    }
+
+    private func drain() {
+        defer { if settings.autoConcurrency { auto.demand(active: active, limit: limit, queued: waiters.count) } }
+        guard active < limit, !waiters.isEmpty else { return }
+        let t = clock()
+        func rank(_ w: Waiter) -> Double {
+            let ages = w.queueClass == .normal && w.deadline != nil
+            return w.priority + urgency(w.deadline, t) + (ages ? (t - w.queuedAt) * Self.queueAgingPerMs : 0)
+        }
+        while active < limit, !waiters.isEmpty {
+            var best = 0
+            for i in 1..<waiters.count {
+                let a = waiters[i], b = waiters[best]
+                if a.queueClass != b.queueClass { if a.queueClass < b.queueClass { best = i }; continue }
+                let ra = rank(a), rb = rank(b)
+                if ra != rb { if ra > rb { best = i }; continue }
+                if a.id < b.id { best = i }
+            }
+            let w = waiters.remove(at: best)
+            w.continuation.resume(returning: takeWorker())
+        }
+    }
+
+    private func takeWorker() -> Int {
+        active += 1
+        var id = 0
+        while busyWorkers.contains(id) { id += 1 }
+        busyWorkers.insert(id)
+        return id
+    }
+
+    func acquire(_ queueClass: RequestPriority, priority: Double, deadline: Double?, group: String?) async throws -> Int {
+        try Task.checkCancellation()
+        let cls = min(queueClass, group.flatMap { groupClass[$0] } ?? queueClass)
+        if active < limit && waiters.isEmpty {
+            let w = takeWorker()
+            if settings.autoConcurrency { auto.demand(active: active, limit: limit, queued: 0) }
+            return w
+        }
+        waiterSeq += 1
+        let id = waiterSeq
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (c: CheckedContinuation<Int, Error>) in
+                waiters.append(Waiter(id: id, queueClass: cls, priority: priority, deadline: deadline,
+                                      queuedAt: clock(), group: group, continuation: c))
+                drain()
+            }
+        } onCancel: {
+            Task { await self.cancelWaiter(id) }
+        }
+    }
+
+    private func cancelWaiter(_ id: Int) {
+        guard let i = waiters.firstIndex(where: { $0.id == id }) else { return }
+        waiters.remove(at: i).continuation.resume(throwing: TransferFailure(.cancelled, "queue cancelled"))
+    }
+
+    func release(_ worker: Int) {
+        guard busyWorkers.remove(worker) != nil else { return }
+        active = max(0, active - 1)
+        drain()
+    }
+
+    /// Raise every queued and future request of `group` to at least `to` (a prefetch that
+    /// AVPlayer is now waiting on becomes urgent).
+    public func promote(group: String, to cls: RequestPriority) {
+        groupClass[group] = min(cls, groupClass[group] ?? cls)
+        for i in waiters.indices where waiters[i].group == group && cls < waiters[i].queueClass { waiters[i].queueClass = cls }
+        drain()
+    }
+
+    // MARK: Metering & stats
+
+    private var connectionBps: Double = 0
+    private var pieceMs: Double = 0
+    private var finishedBytes = 0
+    private var liveRecorders: [ObjectIdentifier: ByteRecorder] = [:]
+    private var speedSamples: [(t: Double, bytes: Int)] = []
+    private var connectionsSeen: [String: (info: ConnectionInfo, at: Double)] = [:]
+    private var cacheHits = 0, hedges = 0, retries = 0
+
+    private func recordMeter(bytes: Int, elapsedMs: Double) {
+        guard bytes >= Self.speedSampleMinBytes, elapsedMs > 0 else { return }
+        let bps = Double(bytes) * 1000 / elapsedMs
+        connectionBps = connectionBps > 0 ? connectionBps * 0.7 + bps * 0.3 : bps
+        pieceMs = pieceMs > 0 ? pieceMs * 0.7 + elapsedMs * 0.3 : elapsedMs
+    }
+
+    /// A sub-chunk should keep its connection busy for a good part of a second; 64 KiB floor
+    /// while speed is unknown, ≤1 MiB, and at least one piece per node.
+    func adaptiveMinChunk(rangeLength: Int, pieceLimit: Int, hostCount: Int) -> Int {
+        guard connectionBps > 0 else { return settings.minChunkBytes }
+        let target = Int(connectionBps * 0.6 / 65536) * 65536
+        let spread = Int((Double(rangeLength) / Double(max(1, min(max(4, hostCount), pieceLimit)))).rounded(.up))
+        return max(settings.minChunkBytes, min(1024 * 1024, target, spread))
+    }
+
+    func hedgeDelayMs(startup: Bool, hasDeadline: Bool) -> Double {
+        let measured = pieceMs > 0 ? max(250, min(settings.hedgeDelayMs, (pieceMs * 1.5).rounded())) : settings.hedgeDelayMs
+        return startup ? min(hasDeadline ? 200 : 250, measured) : measured
+    }
+
+    public func stats() -> DownloaderStats {
+        let t = clock()
+        let live = liveRecorders.values.reduce(0) { $0 + $1.count }
+        let total = finishedBytes + live
+        speedSamples.append((t, total))
+        speedSamples.removeAll { t - $0.t > 3_000 }
+        var bps = 0.0
+        if let first = speedSamples.first, t - first.t > 200 { bps = Double(total - first.bytes) * 1000 / (t - first.t) }
+        connectionsSeen = connectionsSeen.filter { t - $0.value.at < 5_000 }
+        var byHost: [String: CDNNodeStatus] = [:]
+        for r in resolvers.values {
+            for s in r.status() {
+                if let old = byHost[s.host], old.bytesPerSecond >= s.bytesPerSecond, old.state != .untested { continue }
+                byHost[s.host] = s
+            }
+        }
+        return DownloaderStats(
+            bytesPerSecond: bps, totalBytes: total, activeRequests: active, queuedRequests: waiters.count,
+            concurrencyLimit: limit, autoReason: settings.autoConcurrency ? auto.reason : "手动",
+            activeConnections: connectionsSeen.count + 0,
+            recentConnections: connectionsSeen.values.map(\.info).sorted { ($0.localPort ?? 0) < ($1.localPort ?? 0) },
+            nodes: byHost.values.sorted { $0.host < $1.host }, cacheBytes: cache.size, cacheHits: cacheHits,
+            hedges: hedges, retries: retries)
+    }
+
+    /// Stats once per `interval` seconds until the consumer stops listening.
+    public nonisolated func statsStream(interval: Double = 1) -> AsyncStream<DownloaderStats> {
+        AsyncStream { continuation in
+            let task = Task {
+                while !Task.isCancelled {
+                    continuation.yield(await self.stats())
+                    try? await Task.sleep(nanoseconds: UInt64(interval * 1e9))
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    // MARK: One attempt
+
+    struct AttemptError: Error { let failure: TransferFailure; let partial: Data }
+
+    final class TimeoutReason: @unchecked Sendable {
+        private let lock = NSLock(); private var _value: String?
+        var value: String? { lock.lock(); defer { lock.unlock() }; return _value }
+        func set(_ v: String) { lock.lock(); if _value == nil { _value = v }; lock.unlock() }
+    }
+
+    /// Acquire a slot, ask `begin()` what is already held (resume base), fetch the rest with
+    /// first-byte / stall / total timeouts. Returns the whole piece (base + new bytes).
+    func attempt(piece: ByteRange, url: URL, resolverID: String, queueClass: RequestPriority, priority: Double,
+                 deadline: Double?, group: String?, begin: @Sendable (ByteRecorder) -> Data,
+                 total outTotal: TotalBox) async throws -> Data {
+        let worker: Int
+        do { worker = try await acquire(queueClass, priority: priority, deadline: deadline, group: group) }
+        catch { throw AttemptError(failure: TransferFailure(.cancelled, "queue"), partial: Data()) }
+        defer { release(worker) }
+        let recorder = ByteRecorder(clock: clock)
+        let base = begin(recorder)
+        let ask = ByteRange(start: piece.start + base.count, end: piece.end)
+        let resolver = try self.resolver(resolverID)
+        let key = ObjectIdentifier(recorder)
+        liveRecorders[key] = recorder
+        let startedAt = clock()
+        let request = TransportRequest(url: url, range: ask, worker: worker, headers: settings.headers)
+        let transport = self.transport
+        let fetch = Task { try await transport.fetch(request, into: recorder) }
+        let reason = TimeoutReason()
+        let (fb, st, tot, clock) = (settings.firstByteTimeoutMs, settings.stallTimeoutMs, settings.attemptTimeoutMs, self.clock)
+        let watchdog = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 50_000_000)
+                let t = clock()
+                if recorder.count == 0 && t - startedAt > fb { reason.set("CDN 首字节超时") }
+                else if recorder.count > 0 && t - recorder.lastProgressAt > st { reason.set("CDN 子块停止传输") }
+                else if t - startedAt > tot { reason.set("CDN 子块总耗时超限") }
+                if reason.value != nil { fetch.cancel(); return }
+            }
+        }
+        defer {
+            watchdog.cancel()
+            liveRecorders[key] = nil
+            finishedBytes += recorder.count
+        }
+        do {
+            let response = try await withTaskCancellationHandler { try await fetch.value } onCancel: { fetch.cancel() }
+            let body = recorder.data()
+            guard body.count == ask.length else {
+                throw TransferFailure(.invalid, "子块长度不符：\(body.count)/\(ask.length)")
+            }
+            let elapsed = max(1, clock() - startedAt)
+            recordMeter(bytes: body.count, elapsedMs: elapsed)
+            resolver.success(url, bps: body.count >= Self.speedSampleMinBytes ? Double(body.count) * 1000 / elapsed : 0)
+            if let c = response.connection { connectionsSeen[c.key] = (c, clock()) }
+            if let t = response.contentRange.total { outTotal.set(t) }
+            if settings.autoConcurrency { auto.activity() }
+            return base + body
+        } catch {
+            var failure = (error as? TransferFailure) ?? TransferFailure(.network, "\(error)")
+            if let r = reason.value { failure = TransferFailure(.timeout, r) }
+            else if Task.isCancelled { failure = TransferFailure(.cancelled, "cancelled") }
+            let got = recorder.count
+            if failure.isCancelled && got >= Self.speedSampleMinBytes {
+                resolver.sample(url, bps: Double(got) * 1000 / max(1, clock() - startedAt))
+            }
+            resolver.failure(url, error: failure, receivedBytes: got)
+            if settings.autoConcurrency {
+                if failure.status == 412 || failure.status == 429 { auto.pushback(status: failure.status!); applyLimit() }
+                else if failure.kind == .timeout && got == 0 { auto.slow(); applyLimit() }
+            }
+            throw AttemptError(failure: failure, partial: base + recorder.data())
+        }
+    }
+
+    final class TotalBox: @unchecked Sendable {
+        private let lock = NSLock(); private var values: [Int] = []
+        func set(_ v: Int) { lock.lock(); values.append(v); lock.unlock() }
+        var all: [Int] { lock.lock(); defer { lock.unlock() }; return values }
+    }
+
+    // MARK: One piece (rounds × candidate pairs, hedging, resume)
+
+    /// Bounded early-hedge budget per range (BTR createEarlyHedge).
+    final class EarlyHedge: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stale: Int
+        init(limit: Int) { stale = max(1, limit) }
+        func claimStale() -> Bool { lock.lock(); defer { lock.unlock() }; if stale <= 0 { return false }; stale -= 1; return true }
+    }
+
+    /// Shared by the first copy and its hedge.
+    final class RaceState: @unchecked Sendable {
+        private let lock = NSLock()
+        var firstRecorder: ByteRecorder?
+        var firstBase = Data()
+        var firstStartedAt: Double?
+        var firstFailed = false
+        var seenBytes = 0
+        var seenAt: Double = 0
+        func with<T>(_ body: (RaceState) -> T) -> T { lock.lock(); defer { lock.unlock() }; return body(self) }
+    }
+
+    final class Prefix: @unchecked Sendable {
+        private let lock = NSLock(); private var _data = Data()
+        var data: Data { lock.lock(); defer { lock.unlock() }; return _data }
+        func keep(_ d: Data, pieceLength: Int) { lock.lock(); if d.count > _data.count && d.count < pieceLength { _data = d }; lock.unlock() }
+    }
+
+    func pieceCandidates(pieceIndex: Int, resolver: CDNResolver, preferred: [URL], round: Int) -> [URL] {
+        let off = preferred.isEmpty ? 0 : round % preferred.count
+        let rotated = Array(preferred[off...] + preferred[..<off])
+        let rescue = resolver.rescueCandidates().filter { !rotated.contains($0) }
+        let rest = (Array(rotated.dropFirst()) + rescue).sorted { resolver.speed($0) > resolver.speed($1) }
+        var candidates = rotated.isEmpty ? rest : [rotated[0]] + rest
+        for url in resolver.ordered(pieceIndex: pieceIndex) where !candidates.contains(url) { candidates.append(url) }
+        return candidates
+    }
+
+    /// BTR hedgeDue: should the second copy start now?
+    nonisolated static func hedgeDue(state: RaceState, delayMs: Double, deadline: Double?, copyBps: Double,
+                                     connectionBps: Double, pieceLength: Int, now: Double, rescue: EarlyHedge?) -> Bool {
+        state.with { s in
+            guard let started = s.firstStartedAt, let rec = s.firstRecorder else { return false }
+            let ran = now - started
+            let got = rec.count
+            if got != s.seenBytes { s.seenBytes = got; s.seenAt = now }
+            if ran < delayMs { return false }
+            // No data yet, or nothing new for a whole delay: close to stalling.
+            if got == 0 || now - s.seenAt >= delayMs { return true }
+            guard let deadline else { return false } // no deadline: only stalls warrant a copy
+            let rate = Double(got) * 1000 / ran
+            let remaining = Double(max(0, pieceLength - s.firstBase.count - got))
+            let finish = now + remaining * 1000 / rate
+            if finish <= deadline - hedgeSlackMs { return false }
+            if copyBps > rate * hedgeFaster { return true }
+            if !(connectionBps > 0) || rate < connectionBps * hedgePace { return true }
+            if !(copyBps > 0) { return true }
+            return finish > deadline && (rescue?.claimStale() ?? false)
+        }
+    }
+
+    enum Outcome: Sendable { case won(Data), lost(AttemptError?), skipped }
+
+    func downloadPiece(_ piece: RangePiece, resolverID: String, preferred: [URL], queueClass: RequestPriority,
+                       priority: Double, deadline: Double?, group: String?, earlyHedge: EarlyHedge?,
+                       total: TotalBox) async throws -> (Data, URL) {
+        let resolver = try self.resolver(resolverID)
+        let startedAt = clock()
+        let prefix = Prefix()
+        var lastError: TransferFailure?
+        for round in 0..<Self.pieceRounds {
+            if round > 0 {
+                if clock() - startedAt > Self.pieceRetryWindowMs { break }
+                retries += 1
+                try await Task.sleep(nanoseconds: UInt64(Self.roundPauseMs(round) * 1e6))
+            }
+            let candidates = pieceCandidates(pieceIndex: piece.index, resolver: resolver, preferred: preferred, round: round)
+            let maxTries = min(8, candidates.count)
+            var tried = Set<URL>()
+            while tried.count < maxTries {
+                try Task.checkCancellation()
+                let untried = candidates.filter { !tried.contains($0) }
+                let open = untried.filter(resolver.allows)
+                let pair = Array((open.isEmpty ? untried : open).prefix(2))
+                guard let first = pair.first else { break }
+                pair.forEach { tried.insert($0) }
+                do {
+                    let data = try await race(piece: piece, first: first, hedge: pair.count > 1 ? pair[1] : nil, resolverID: resolverID,
+                                              queueClass: queueClass, priority: priority, deadline: deadline, group: group,
+                                              prefix: prefix, earlyHedge: earlyHedge, total: total)
+                    if settings.autoConcurrency { auto.delivered(piece.length); applyLimit() }
+                    return data
+                } catch let e as AttemptError {
+                    lastError = e.failure
+                    if Task.isCancelled { throw TransferFailure(.cancelled, "cancelled") }
+                }
+            }
+        }
+        throw lastError ?? TransferFailure(.network, "没有可用 CDN")
+    }
+
+    private func race(piece: RangePiece, first: URL, hedge: URL?, resolverID: String, queueClass: RequestPriority,
+                      priority: Double, deadline: Double?, group: String?, prefix: Prefix, earlyHedge: EarlyHedge?,
+                      total: TotalBox) async throws -> (Data, URL) {
+        let state = RaceState()
+        let pieceLength = piece.length
+        let delay = hedgeDelayMs(startup: queueClass <= .startup, hasDeadline: deadline != nil)
+        let connBps = connectionBps
+        let resolver = try self.resolver(resolverID)
+        let copyBps = hedge.map { resolver.speed($0) } ?? 0
+        let clock = self.clock
+        let resumeMin = Self.resumeMinBytes
+
+        return try await withThrowingTaskGroup(of: (Int, Outcome).self) { group_ in
+            group_.addTask {
+                do {
+                    let d = try await self.attempt(
+                        piece: piece.range, url: first, resolverID: resolverID, queueClass: queueClass, priority: priority,
+                        deadline: deadline, group: group, begin: { rec in
+                            let held = prefix.data
+                            let base = held.count >= resumeMin ? held : Data()
+                            state.with { s in s.firstRecorder = rec; s.firstBase = base; s.firstStartedAt = clock(); s.seenAt = clock() }
+                            return base
+                        }, total: total)
+                    return (0, .won(d))
+                } catch let e as AttemptError {
+                    prefix.keep(e.partial, pieceLength: pieceLength)
+                    state.with { $0.firstFailed = true }
+                    return (0, .lost(e))
+                } catch { state.with { $0.firstFailed = true }; return (0, .lost(nil)) }
+            }
+            if let hedge {
+                group_.addTask {
+                    // Wait until the first copy is close to stalling (or failed).
+                    while true {
+                        if Task.isCancelled { return (1, .skipped) }
+                        try? await Task.sleep(nanoseconds: 50_000_000)
+                        if state.with({ $0.firstFailed }) { break }
+                        if Self.hedgeDue(state: state, delayMs: delay, deadline: deadline, copyBps: copyBps, connectionBps: connBps,
+                                         pieceLength: pieceLength, now: clock(), rescue: earlyHedge) { break }
+                    }
+                    if Task.isCancelled { return (1, .skipped) }
+                    await self.countHedge()
+                    do {
+                        let d = try await self.attempt(
+                            piece: piece.range, url: hedge, resolverID: resolverID, queueClass: queueClass, priority: priority + 20,
+                            deadline: deadline, group: group, begin: { _ in
+                                var base = prefix.data
+                                if base.count < resumeMin { base = Data() }
+                                let live: Data = state.with { s in s.firstRecorder.map { s.firstBase + $0.data() } ?? Data() }
+                                if live.count >= resumeMin && live.count > base.count { base = live }
+                                return base.count >= pieceLength ? Data() : base
+                            }, total: total)
+                        return (1, .won(d))
+                    } catch let e as AttemptError {
+                        prefix.keep(e.partial, pieceLength: pieceLength)
+                        return (1, .lost(e))
+                    } catch { return (1, .lost(nil)) }
+                }
+            }
+            var lastError: AttemptError?
+            for try await (index, outcome) in group_ {
+                switch outcome {
+                case let .won(d):
+                    group_.cancelAll()
+                    return (d, index == 0 ? first : hedge!)
+                case let .lost(e): if let e { lastError = e }
+                case .skipped: break
+                }
+            }
+            throw lastError ?? AttemptError(failure: TransferFailure(.network, "no attempt"), partial: Data())
+        }
+    }
+
+    private func countHedge() { hedges += 1 }
+
+    // MARK: Piece assignment
+
+    private var assignTurn = 0
+    private var trialWaited: [String: Int] = [:]
+    private var trialCursor: [String: Int] = [:]
+
+    /// Spread `count` pieces over `urls` weighted by measured speed (BTR assignPrimaries).
+    func assignPrimaries(_ urlsIn: [URL], resolverID: String, resolver: CDNResolver, count countIn: Int) -> [URL] {
+        guard !urlsIn.isEmpty, countIn > 0 else { return [] }
+        if urlsIn.count == 1 { return Array(repeating: urlsIn[0], count: countIn) }
+        var urls = urlsIn, count = countIn
+        let turn = assignTurn
+        assignTurn = (assignTurn + 1) % 4096
+        var known = urls.map { max(0, resolver.speed($0)) }
+        if !known.contains(where: { $0 > 0 }) { return (0..<count).map { urls[($0 + turn) % urls.count] } }
+        let top = known.max()!
+        let eligible = urls.indices.filter { known[$0] == 0 || known[$0] >= top / 12 }.map { urls[$0] }
+        if !eligible.isEmpty && eligible.count < urls.count { urls = eligible; known = urls.map { max(0, resolver.speed($0)) } }
+        let unknown = urls.indices.filter { known[$0] == 0 }.map { urls[$0] }
+        var trials = min(unknown.count * 2, count / 4)
+        if trials == 0 && !unknown.isEmpty && count >= 2 {
+            trialWaited[resolverID, default: 0] += 1
+            if trialWaited[resolverID]! >= 4 { trials = 1 }
+        }
+        if trials > 0 { trialWaited[resolverID] = 0 }
+        if !unknown.isEmpty {
+            urls = urls.indices.filter { known[$0] > 0 }.map { urls[$0] }
+            known = urls.map { max(0, resolver.speed($0)) }
+            count -= trials
+        }
+        let weights = known.map { max($0, top * 0.05) }
+        let totalWeight = weights.reduce(0, +)
+        var credit = Array(repeating: 0.0, count: urls.count)
+        let order = urls.indices.map { ($0 + turn) % urls.count }
+        var primaries: [URL] = []
+        for _ in 0..<max(0, count) {
+            var best = order[0]
+            for i in order { credit[i] += weights[i]; if credit[i] > credit[best] { best = i } }
+            credit[best] -= totalWeight
+            primaries.append(urls[best])
+        }
+        let cursor = trialCursor[resolverID, default: 0]
+        for i in 0..<trials { primaries.append(unknown[(i + cursor) % unknown.count]) }
+        trialCursor[resolverID] = (cursor + trials) % 4096
+        return primaries
+    }
+
+    // MARK: Ranges
+
+    private var inflight: [String: Task<FetchResult, Error>] = [:]
+
+    /// Cached bytes, if fully held.
+    public func cached(id: String, range: ByteRange) -> FetchResult? {
+        guard let r = resolvers[id], let hit = cache.get(r.source.fileKey, start: range.start, end: range.end) else { return nil }
+        cacheHits += 1
+        return FetchResult(data: hit.bytes, total: hit.total, hosts: [], pieceCount: 0, fromCache: true)
+    }
+
+    /// Download `range` of resource `id`. Identical concurrent requests share one download
+    /// (a later, more urgent caller promotes it). `onPiece` receives the bytes in order as
+    /// pieces complete (offset relative to `range.start`) — use it to stream to the player.
+    public func fetch(id: String, range: ByteRange, priority: RequestPriority, deadline: Double? = nil,
+                      onPiece: (@Sendable (_ offset: Int, _ data: Data, _ total: Int?) async -> Void)? = nil) async throws -> FetchResult {
+        if let hit = cached(id: id, range: range) {
+            await onPiece?(0, hit.data, hit.total)
+            return hit
+        }
+        let key = "\(id)|\(range)"
+        if let existing = inflight[key] {
+            promote(group: key, to: priority)
+            let result = try await existing.value
+            await onPiece?(0, result.data, result.total)
+            return result
+        }
+        let task = Task { try await self.download(id: id, range: range, priority: priority, deadline: deadline, group: key, onPiece: onPiece) }
+        inflight[key] = task
+        defer { inflight[key] = nil; groupClass[key] = nil }
+        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+    }
+
+    /// Fire-and-forget download into the cache (normal priority).
+    public func prefetch(id: String, range: ByteRange) {
+        guard cached(id: id, range: range) == nil, inflight["\(id)|\(range)"] == nil else { return }
+        Task { _ = try? await self.fetch(id: id, range: range, priority: .normal) }
+    }
+
+    /// Small metadata ranges (init + sidx): race the first 3 startup candidates with 0 / 120 /
+    /// 300 ms stagger, 3 rounds (BTR downloadStartupRange).
+    public func fetchMeta(id: String, range: ByteRange) async throws -> FetchResult {
+        if let hit = cached(id: id, range: range) { return hit }
+        let resolver = try self.resolver(id)
+        let startedAt = clock()
+        var lastError: TransferFailure?
+        for round in 0..<Self.pieceRounds {
+            if round > 0 {
+                if clock() - startedAt > Self.pieceRetryWindowMs { break }
+                try await Task.sleep(nanoseconds: UInt64(Self.roundPauseMs(round) * 1e6))
+            }
+            var candidates = Array(resolver.startupCandidates().prefix(3))
+            if candidates.isEmpty && round > 0 { candidates = Array(resolver.ordered(pieceIndex: round).prefix(3)) }
+            if candidates.isEmpty { break }
+            let total = TotalBox()
+            do {
+                let (data, url) = try await withThrowingTaskGroup(of: (Data, URL)?.self) { g in
+                    for (i, url) in candidates.enumerated() {
+                        g.addTask {
+                            let wait = [0, 120, 300][min(i, 2)]
+                            if wait > 0 { try await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000) }
+                            do {
+                                let d = try await self.attempt(piece: range, url: url, resolverID: id, queueClass: .urgent, priority: 220,
+                                                               deadline: nil, group: nil, begin: { _ in Data() }, total: total)
+                                return (d, url)
+                            } catch let e as AttemptError { throw e.failure }
+                        }
+                    }
+                    var last: Error?
+                    while true {
+                        do {
+                            guard let r = try await g.next() else { break }
+                            if let r { g.cancelAll(); return r }
+                        } catch { last = error }
+                    }
+                    throw last ?? TransferFailure(.network, "no candidate")
+                }
+                if let t = total.all.first { cache.put(resolver.source.fileKey, start: range.start, bytes: data, total: t) }
+                return FetchResult(data: data, total: total.all.first, hosts: [CDN.host(of: url)], pieceCount: 1, fromCache: false)
+            } catch {
+                if Task.isCancelled { throw TransferFailure(.cancelled, "cancelled") }
+                lastError = (error as? TransferFailure) ?? TransferFailure(.network, "\(error)")
+            }
+        }
+        throw lastError ?? TransferFailure(.network, "没有可用 CDN")
+    }
+
+    private func download(id: String, range: ByteRange, priority: RequestPriority, deadline: Double?, group: String,
+                          onPiece: (@Sendable (Int, Data, Int?) async -> Void)?) async throws -> FetchResult {
+        let resolver = try self.resolver(id)
+        // 音频加速 off: one piece over one connection, and no startup class (BTR maxConcurrency 1, startup false).
+        let plain = audioIDs.contains(id) && !settings.audioAcceleration
+        let priority = plain && priority == .startup ? RequestPriority.urgent : priority
+        let concurrency = plain ? 1 : limit
+        let rescueReserve = concurrency >= 8 ? min(8, max(1, Int((Double(concurrency) / 8).rounded(.up)))) : 0
+        let pieceConcurrency = priority == .startup ? max(1, min(22, concurrency)) : max(1, concurrency - rescueReserve)
+        let preferred = CDN.unique(resolver.rangeCandidates())
+        let minChunk = adaptiveMinChunk(rangeLength: range.length, pieceLimit: pieceConcurrency, hostCount: preferred.count)
+        let pieces = RangeCore.splitRange(range, concurrency: pieceConcurrency, minChunkBytes: minChunk)
+        let primaries = assignPrimaries(preferred, resolverID: id, resolver: resolver, count: pieces.count)
+        let earlyHedge = EarlyHedge(limit: rescueReserve)
+        let total = TotalBox()
+        let basePriority: Double = priority == .urgent ? 100 : priority == .startup ? 120 : 50
+
+        var results: [Int: (Data, URL)] = [:]
+        var next = 0
+        try await withThrowingTaskGroup(of: (Int, Data, URL).self) { g in
+            for piece in pieces {
+                let primary = primaries.indices.contains(piece.index) ? primaries[piece.index] : nil
+                let pref = primary.map { p in [p] + preferred.filter { $0 != p } } ?? preferred
+                g.addTask {
+                    let (d, u) = try await self.downloadPiece(piece, resolverID: id, preferred: pref, queueClass: priority,
+                                                              priority: basePriority - Double(min(20, piece.index)),
+                                                              deadline: deadline, group: group, earlyHedge: earlyHedge, total: total)
+                    return (piece.index, d, u)
+                }
+            }
+            for try await (index, data, url) in g {
+                results[index] = (data, url)
+                while let (d, _) = results[next] {
+                    await onPiece?(pieces[next].start - range.start, d, total.all.first)
+                    next += 1
+                }
+            }
+        }
+        let totals = Set(total.all)
+        if totals.count > 1 { throw TransferFailure(.invalid, "不同 CDN 返回的文件总长度不一致") }
+        let data = try RangeCore.concatChunks(pieces.map { results[$0.index]!.0 }, expectedLength: range.length)
+        if let t = totals.first { cache.put(resolver.source.fileKey, start: range.start, bytes: data, total: t) }
+        return FetchResult(data: data, total: totals.first, hosts: Array(Set(results.values.map { CDN.host(of: $0.1) })).sorted(),
+                           pieceCount: pieces.count, fromCache: false)
+    }
+}

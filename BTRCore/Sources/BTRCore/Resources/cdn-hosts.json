@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "source": "Bilibili-thread-ripper src/cdn-resolver.js",
+  "mainland": [
+    "upos-sz-mirrorali.bilivideo.com",
+    "upos-sz-mirrorhw.bilivideo.com",
+    "upos-sz-mirrorbos.bilivideo.com",
+    "upos-sz-mirror08c.bilivideo.com",
+    "upos-sz-mirrorbd.bilivideo.com",
+    "upos-sz-mirror14b.bilivideo.com",
+    "upos-sz-estgoss.bilivideo.com",
+    "upos-sz-mirrorcos.bilivideo.com",
+    "upos-sz-mirrorcoso1.bilivideo.com"
+  ],
+  "overseas": [
+    "upos-sz-mirrorcosov.bilivideo.com",
+    "upos-sz-mirroraliov.bilivideo.com",
+    "cn-hk-eq-01-01.bilivideo.com",
+    "cn-hk-eq-01-03.bilivideo.com"
+  ]
+}

@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Blocks commits that contain personal or sensitive data.
+# Enabled via: git config core.hooksPath scripts/git-hooks
+set -euo pipefail
+
+files=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$files" ] && exit 0
+
+fail=0
+report() { echo "✗ $1"; fail=1; }
+
+# 1. Forbidden file types / names
+while IFS= read -r f; do
+  case "$f" in
+    *.p12|*.p8|*.cer|*.mobileprovision|*.provisionprofile|*.har|*.chls|*.proxymanlogv2|.env|.env.*|*/Config/Local.xcconfig|Config/Local.xcconfig)
+      [ "$f" != ".env.example" ] && report "forbidden file staged: $f" ;;
+  esac
+done <<< "$files"
+
+# 2. Secret-looking content in added lines
+patterns=(
+  'SESSDATA=[A-Za-z0-9%,*]{20,}'                              # bilibili session cookie
+  '"?SESSDATA"?[[:space:]]*[:=][[:space:]]*"[A-Za-z0-9%,*]{20,}'
+  'bili_jct[" ]*[:=][[:space:]]*"?[0-9a-f]{32}'               # CSRF token
+  'DedeUserID__ckMd5[" ]*[:=][[:space:]]*"?[0-9a-f]{16}'
+  'refresh_token[" ]*[:=][[:space:]]*"?[0-9a-f]{32}'
+  'access_key[" ]*[:=][[:space:]]*"?[0-9a-f]{32}'
+  '-----BEGIN [A-Z ]*PRIVATE KEY-----'
+  'DEVELOPMENT_TEAM[[:space:]]*[:=][[:space:]]*"?[A-Z0-9]{10}"?'  # Apple team ID — use Config/Local.xcconfig
+  'ghp_[A-Za-z0-9]{36}'
+  '/Users/[A-Za-z0-9._-]+/'                                   # absolute home paths leak your macOS username
+)
+for p in "${patterns[@]}"; do
+  hits=$(git diff --cached -U0 -- . ':(exclude)scripts/git-hooks/pre-commit' ':(exclude).gitignore' \
+         | grep -E '^\+' | grep -v '^+++' | grep -En -- "$p" || true)
+  [ -n "$hits" ] && report "pattern /$p/ matched:"$'\n'"$(echo "$hits" | head -5)"
+done
+
+# 3. Large binaries (likely video captures)
+while IFS= read -r f; do
+  [ -f "$f" ] || continue
+  size=$(wc -c < "$f")
+  [ "$size" -gt 5000000 ] && report "file over 5 MB: $f ($size bytes)"
+done <<< "$files"
+
+if [ $fail -ne 0 ]; then
+  echo
+  echo "Commit blocked: sensitive data detected. Remove it, or if it's a false positive: git commit --no-verify"
+  exit 1
+fi
