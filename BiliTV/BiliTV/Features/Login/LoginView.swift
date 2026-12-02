@@ -8,11 +8,33 @@ final class LoginViewModel: ObservableObject {
         case idle
         case loading
         case showing(QRLoginTicket, QRPollStatus)
+        case signedIn(BiliCredentials)
         case failed(String)
     }
 
     @Published private(set) var phase: Phase = .idle
     private var pollTask: Task<Void, Never>?
+
+    /// Use the saved login (Keychain) if there is one; otherwise start the QR flow.
+    func resume(auth: any AuthService) {
+        pollTask?.cancel()
+        phase = .loading
+        pollTask = Task { [weak self] in
+            if let creds = await auth.currentCredentials() {
+                self?.phase = .signedIn(creds)
+            } else if !Task.isCancelled {
+                self?.start(auth: auth)
+            }
+        }
+    }
+
+    func signOut(auth: any AuthService) {
+        pollTask?.cancel()
+        Task { [weak self] in
+            await auth.logout()
+            self?.start(auth: auth)
+        }
+    }
 
     func start(auth: any AuthService) {
         pollTask?.cancel()
@@ -25,7 +47,7 @@ final class LoginViewModel: ObservableObject {
                     try await Task.sleep(for: .seconds(2))
                     let status = try await auth.poll(key: ticket.key)
                     self?.phase = .showing(ticket, status)
-                    if case .success = status { return }
+                    if case .success(let creds) = status { self?.phase = .signedIn(creds); return }
                     if case .expired = status { return }
                 }
             } catch is CancellationError {
@@ -52,12 +74,16 @@ struct LoginView: View {
                 Text("Open the Bilibili app on your phone and scan the code.")
                     .foregroundStyle(.secondary)
                 statusLine
-                Button("Refresh QR code") { model.start(auth: services.auth) }
+                if case .signedIn = model.phase {
+                    Button("Sign out") { model.signOut(auth: services.auth) }
+                } else {
+                    Button("Refresh QR code") { model.start(auth: services.auth) }
+                }
             }
             .frame(maxWidth: 700, alignment: .leading)
         }
         .padding(80)
-        .onAppear { if model.phase == .idle { model.start(auth: services.auth) } }
+        .onAppear { if model.phase == .idle { model.resume(auth: services.auth) } }
         .onDisappear { model.stop() }
     }
 
@@ -67,6 +93,10 @@ struct LoginView: View {
             ProgressView()
         case .failed:
             Image(systemName: "exclamationmark.triangle").font(.system(size: 120))
+        case .signedIn:
+            Image(systemName: "person.crop.circle.badge.checkmark")
+                .font(.system(size: 200))
+                .foregroundStyle(.green)
         case .showing(let ticket, let status):
             ZStack {
                 RoundedRectangle(cornerRadius: 24).fill(.white)
@@ -88,6 +118,9 @@ struct LoginView: View {
             Label("Requesting QR code…", systemImage: "hourglass")
         case .failed(let message):
             Label(message, systemImage: "xmark.octagon").foregroundStyle(.red)
+        case .signedIn(let creds):
+            Label("Signed in as \(creds.displayName). The login is saved on this Apple TV.", systemImage: "checkmark.seal.fill")
+                .foregroundStyle(.green)
         case .showing(_, let status):
             switch status {
             case .waitingForScan:

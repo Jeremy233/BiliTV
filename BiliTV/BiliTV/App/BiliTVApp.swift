@@ -1,8 +1,18 @@
 import SwiftUI
+import BTRCore
+import AVFoundation
 
 @main
 struct BiliTVApp: App {
     @State private var services = AppServices.makeDefault()
+
+    init() {
+        #if DEBUG
+        BTRLog.handler = { print("[BTR] \($0)") }
+        let modes = AVPlayer.availableHDRModes
+        print("[Display] eligibleForHDR=\(AVPlayer.eligibleForHDRPlayback) hlg=\(modes.contains(.hlg)) hdr10=\(modes.contains(.hdr10)) dolbyVision=\(modes.contains(.dolbyVision))")
+        #endif
+    }
 
     var body: some Scene {
         WindowGroup {

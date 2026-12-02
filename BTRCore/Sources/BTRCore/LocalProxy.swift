@@ -265,6 +265,7 @@ public final class LocalProxy: @unchecked Sendable {
     private func handle(_ req: HTTPRequest, _ conn: NWConnection) async -> Bool {
         guard req.method == "GET" || req.method == "HEAD" else { return await simple(conn, 405, "Method Not Allowed", keepAlive: req.keepAlive) }
         await state.countRequest()
+        BTRLog.log("req \(req.method) \(req.path) \(req.headers["range"] ?? "")")
         if let playlist = await state.playlist(req.path) {
             let body = Data(playlist.utf8)
             do {
@@ -273,7 +274,10 @@ public final class LocalProxy: @unchecked Sendable {
                 return req.keepAlive
             } catch { return false }
         }
-        guard let resource = await state.resource(req.path) else { return await simple(conn, 404, "Not Found", keepAlive: req.keepAlive) }
+        guard let resource = await state.resource(req.path) else {
+            BTRLog.log("proxy 404 \(req.path)")
+            return await simple(conn, 404, "Not Found", keepAlive: req.keepAlive)
+        }
         return await serveMedia(req, path: req.path, resource: resource, conn)
     }
 
@@ -313,6 +317,7 @@ public final class LocalProxy: @unchecked Sendable {
             var sent = 0
         }
         let writer = Writer()
+        let requestStarted = Date()
         let contentType = resource.contentType
         let keepAlive = req.keepAlive
         let fixedRange = range, isPartial = partial
@@ -330,6 +335,9 @@ public final class LocalProxy: @unchecked Sendable {
         }
 
         do {
+            // Answer at once: AVPlayer abandons a request with no response after ~5 s (-12889),
+            // and the first bytes can take longer than that when a CDN node is slow.
+            if let total { try await sendHeader(total) }
             var cursor = range.start
             // Init segment: fetch whole, patch the sample entry, serve the requested slice.
             if resource.patchInitSegment, let initRange = resource.initRange, range.start <= initRange.end, range.end >= initRange.start {
@@ -347,10 +355,35 @@ public final class LocalProxy: @unchecked Sendable {
                 cursor = to + 1
             }
             if cursor <= range.end {
-                try await resource.source.read(ByteRange(start: cursor, end: range.end), priority: plan.priority, deadline: plan.deadline, onChunk: write)
+                // AVPlayer treats an error on a segment as fatal ("resource unavailable"), so as long
+                // as it is still connected, retry downloader failures (resuming after the bytes
+                // already sent) for up to `retryWindowSeconds` instead of answering 502.
+                let bodyStart = cursor, sentBefore = writer.sent
+                let began = Date()
+                var attempt = 0
+                while true {
+                    let pos = bodyStart + (writer.sent - sentBefore)
+                    if pos > range.end { break }
+                    do {
+                        try await resource.source.read(ByteRange(start: pos, end: range.end),
+                                                       priority: attempt == 0 ? plan.priority : .urgent,
+                                                       deadline: plan.deadline, onChunk: write)
+                        break
+                    } catch let f as TransferFailure where !f.isCancelled && f.status != 416
+                                && Date().timeIntervalSince(began) < Self.retryWindowSeconds {
+                        attempt += 1
+                        BTRLog.log("proxy retry \(attempt) \(path) from \(pos): \(f)")
+                        try await Task.sleep(nanoseconds: UInt64(min(2.0, 0.3 * Double(attempt)) * 1e9))
+                    }
+                }
             }
             await state.served(writer.sent)
+            if range.length > 256 * 1024 {
+                BTRLog.log(String(format: "served %@ %.1f MB in %.0f ms (%@)", path, Double(writer.sent) / 1_048_576,
+                                  Date().timeIntervalSince(requestStarted) * 1000, "\(plan.priority)"))
+            }
         } catch {
+            BTRLog.log("proxy error \(path) bytes=\(range.start)-\(range.end) sent=\(writer.sent) headerSent=\(writer.headerSent): \(error)")
             if !writer.headerSent {
                 let status = (error as? TransferFailure)?.status == 416 ? 416 : 502
                 return await simple(conn, status, status == 416 ? "Range Not Satisfiable" : "Bad Gateway", keepAlive: req.keepAlive)
@@ -375,6 +408,9 @@ public final class LocalProxy: @unchecked Sendable {
     /// Segments to prefetch after segment `i` was requested: every later segment starting before
     /// `anchor + bufferAheadSeconds`, where anchor is the playhead when known, else segment `i`'s
     /// start. Falls back to the next `fallbackCount` segments when any duration is unknown (≤ 0).
+    /// How long one request AVPlayer is waiting on is retried before the proxy gives up.
+    public static let retryWindowSeconds: Double = 60
+
     public static func prefetchIndices(segments: [HLSSegment], after i: Int, playhead: Double?,
                                        bufferAheadSeconds: Double, fallbackCount: Int) -> [Int] {
         guard i >= 0, i + 1 < segments.count, bufferAheadSeconds > 0 else { return [] }

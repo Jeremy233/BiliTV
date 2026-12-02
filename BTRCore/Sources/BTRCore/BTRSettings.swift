@@ -35,6 +35,10 @@ public struct BTRSettings: Codable, Hashable, Sendable {
     /// Byte cap of the per-video memory (RangeCache). Not a BTR setting: 256 MB is BTR's constant;
     /// lower it on memory pressure.
     public var memoryLimitBytes = BTRSettings.defaultMemoryLimitBytes
+    /// BiliTV A/B switch. Off = plain pass-through like a normal player: each player range is one
+    /// HTTP request to Bilibili's own base URL (backups only on failure), no host swapping,
+    /// splitting, hedging or prefetch. See `DownloaderSettings.passthrough`.
+    public var acceleration = true
 
     public init() {}
 
@@ -65,6 +69,7 @@ public struct BTRSettings: Codable, Hashable, Sendable {
         audioAcceleration = (try? c.decode(Bool.self, forKey: .audioAcceleration)) ?? d.audioAcceleration
         autoQualityMax = (try? c.decode(Int.self, forKey: .autoQualityMax)) ?? d.autoQualityMax
         memoryLimitBytes = (try? c.decode(Int.self, forKey: .memoryLimitBytes)) ?? d.memoryLimitBytes
+        acceleration = (try? c.decode(Bool.self, forKey: .acceleration)) ?? d.acceleration
         self = normalized()
     }
 
@@ -77,6 +82,7 @@ public struct BTRSettings: Codable, Hashable, Sendable {
         d.autoConcurrency = s.autoConcurrency
         d.audioAcceleration = s.audioAcceleration
         d.cacheBytes = s.memoryLimitBytes
+        d.passthrough = !s.acceleration
     }
 
     public var downloaderSettings: DownloaderSettings {

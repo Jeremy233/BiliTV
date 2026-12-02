@@ -141,4 +141,14 @@ final class CDNResolverTests: XCTestCase {
         let urls = CDN.representationURLs(primary: mediaURL("upos-sz-mirrorali.bilivideo.com"), backups: [mediaURL("upos-sz-mirrorcosov.bilivideo.com")], mode: .overseas)
         XCTAssertEqual(urls.map(CDN.host), ["upos-sz-mirrorcosov.bilivideo.com", "upos-sz-mirroraliov.bilivideo.com", "cn-hk-eq-01-01.bilivideo.com", "cn-hk-eq-01-03.bilivideo.com"])
     }
+
+    /// BiliTV change: the overseas addresses Bilibili returned stay available (last) in mainland mode.
+    func testMainlandKeepsReturnedOverseasURLsAsFallback() {
+        let akam = akamaiURL("akam"), cosov = mediaURL("upos-sz-mirrorcosov.bilivideo.com")
+        let r = CDNResolver(source: MediaSource(primary: akam, backups: [cosov]), mode: .mainland)
+        let urls = r.urls()
+        XCTAssertTrue(urls.contains(akam))
+        XCTAssertTrue(urls.contains(cosov))
+        XCTAssertTrue(CDNHostConfig.builtIn.mainland.contains(CDN.host(of: urls[0])), "mainland nodes still come first")
+    }
 }

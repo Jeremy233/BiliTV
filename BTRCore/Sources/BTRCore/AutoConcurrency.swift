@@ -27,7 +27,7 @@ public final class AutoConcurrency {
     static let activityMs = 1_500.0
 
     struct Trial { var from: Int; var level: Int; var at: Double; var baseline: Double; var stalled: Bool }
-    struct Rest { var until: Double; var hard: Bool }
+    struct Rest { var until: Double; var hard: Bool; var noGain = false }
     struct Startup { var base: Int; var until: Double }
 
     let now: MillisecondClock
@@ -96,10 +96,14 @@ public final class AutoConcurrency {
         let at = now()
         if at - changedAt < Self.stepCooldownMs { return false }
         if restingAt(level, at)?.hard == true { return false }
+        // BiliTV: one trial at a time. Weak signals used to stack 16→24→32→64 within seconds,
+        // so no trial was ever judged; on a bandwidth-bound link that only split it thinner.
+        if !strong && trial != nil { return false }
         var next = level + 1
         while next < Self.ladder.count {
             guard let rest = restingAt(next, at) else { break }
-            if rest.hard || !strong { return false }
+            // A level measured as not faster stays off-limits even to a stall (BiliTV).
+            if rest.hard || rest.noGain || !strong { return false }
             next += 1
         }
         if next >= Self.ladder.count { return false }
@@ -116,8 +120,8 @@ public final class AutoConcurrency {
     }
 
     @discardableResult
-    private func stepDown(_ target: Int, restLevel: Int, _ why: String, restMs: Double, hard: Bool) -> Bool {
-        resting[restLevel] = Rest(until: now() + restMs, hard: hard)
+    private func stepDown(_ target: Int, restLevel: Int, _ why: String, restMs: Double, hard: Bool, noGain: Bool = false) -> Bool {
+        resting[restLevel] = Rest(until: now() + restMs, hard: hard, noGain: noGain)
         if target >= level { return false }
         setLevel(target, why, trial: nil)
         return true
@@ -128,7 +132,7 @@ public final class AutoConcurrency {
         trial = nil
         if t.stalled || saturation(at) < 0.6 || t.baseline <= 0 { return }
         if throughput(at) < t.baseline {
-            stepDown(t.from, restLevel: t.level, "\(Self.ladder[t.level]) 线程没有比 \(Self.ladder[t.from]) 线程更快", restMs: Self.restMs, hard: false)
+            stepDown(t.from, restLevel: t.level, "\(Self.ladder[t.level]) 线程没有比 \(Self.ladder[t.from]) 线程更快", restMs: Self.restMs, hard: false, noGain: true)
         }
     }
 

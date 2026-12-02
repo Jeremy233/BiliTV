@@ -41,7 +41,7 @@ struct MockPlayURLService: PlayURLService {
     func playInfo(bvid: String, quality: VideoQuality) async throws -> PlayInfo {
         try await Task.sleep(for: .milliseconds(300))
         let url: URL = switch quality {
-        case .uhd4K: Self.sdrHEVC
+        case .p1080_60, .uhd4K: Self.sdrHEVC
         case .hdr, .dolbyVision: Self.dolbyVision   // contains HDR10 + DV variants
         }
         return PlayInfo(bvid: bvid, cid: 0, quality: quality, durationSeconds: 0, streams: [], directHLSURL: url)

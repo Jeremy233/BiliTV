@@ -13,7 +13,7 @@ import Foundation
 // Needs a login from `bilikit-cli login` (cookies in Keychain). Prints a status line per second
 // and a summary; exits non-zero if playback never started or failed.
 
-let usage = "usage: bili-play <BV> [--mode mainland|overseas|custom] [--threads N] [--qn 126] [--seconds 60] [--headless] [--codec hevc|avc|av1] [--page N]"
+let usage = "usage: bili-play <BV> [--mode mainland|overseas|custom] [--threads N] [--qn 126] [--seconds 60] [--headless] [--codec hevc|avc|av1] [--page N] [--btr on|off] [--mute]  (--headless implies --mute)"
 var args = Array(CommandLine.arguments.dropFirst())
 func option(_ name: String) -> String? {
     guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
@@ -29,9 +29,12 @@ let seconds = option("--seconds").flatMap(Double.init) ?? 60
 let codec = option("--codec").flatMap { StreamSelection.VideoCodec(rawValue: $0.uppercased()) }
 let page = option("--page").flatMap(Int.init) ?? 1
 let headless = flag("--headless")
+/// Headless runs are always silent (unattended benchmarks); `--mute` also silences a windowed run.
+let muted = flag("--mute") || headless
 var btrSettings = BTRSettings.defaults
 if let m = option("--mode").flatMap(CDNMode.init(rawValue:)) { btrSettings.mode = m }
 if let n = option("--threads").flatMap(Int.init) { btrSettings.concurrency = n; btrSettings.autoConcurrency = false }
+if let b = option("--btr") { btrSettings.acceleration = b.lowercased() != "off" }
 let bvid: String = args.first ?? { print(usage); exit(2) }()
 
 func log(_ s: String) { print(s); fflush(stdout) }
@@ -70,12 +73,14 @@ final class Runner: NSObject {
     var stalls = 0
     var failed: String?
     var ticks = 0
+    var stallSeconds = 0.0
+    var buffers: [Double] = []
 
     func run() async {
         do {
             var sel = StreamSelection(quality: qn)
             if let codec { sel.codecPreference = [codec] + sel.codecPreference.filter { $0 != codec } }
-            log("→ preparing \(bvid) qn≤\(qn) mode=\(btrSettings.mode.rawValue) threads=\(btrSettings.autoConcurrency ? "auto" : String(btrSettings.concurrency)) …")
+            log("→ preparing \(bvid) qn≤\(qn) btr=\(btrSettings.acceleration ? "on" : "off") mode=\(btrSettings.mode.rawValue) threads=\(btrSettings.autoConcurrency ? "auto" : String(btrSettings.concurrency)) …")
             started = Date()
             let p = try await bili.prepare(bvid: bvid, page: page, selection: sel)
             let prepTime = Date().timeIntervalSince(started!)
@@ -96,6 +101,7 @@ final class Runner: NSObject {
                 MainActor.assumeIsolated { self.failed = "\(n.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] ?? "?")" }
             }
             player.replaceCurrentItem(with: item)
+            player.isMuted = muted
             if !headless { showWindow(title: p.title) }
             player.play()
 
@@ -130,6 +136,10 @@ final class Runner: NSObject {
         case .waitingToPlayAtSpecifiedRate: "wait"
         @unknown default: "?"
         }
+        if firstPlay != nil {
+            buffers.append(ahead)
+            if player.timeControlStatus == .waitingToPlayAtSpecifiedRate { stallSeconds += 1 }
+        }
         log(String(format: "  t=%6.1f %@ buf=%5.1fs size=%.0fx%.0f dl=%@ conns=%d active=%d queued=%d limit=%d",
                    t, status, ahead, item.presentationSize.width, item.presentationSize.height,
                    mb(d?.bytesPerSecond ?? 0), d?.activeConnections ?? 0, d?.activeRequests ?? 0,
@@ -143,7 +153,10 @@ final class Runner: NSObject {
         if let e = item.error { log("error: \(e)") }
         if let f = failed { log("failed to play to end: \(f)") }
         if let fp = firstPlay { log(String(format: "startup: %.2f s", fp.timeIntervalSince(started!))) } else { log("startup: never started") }
-        log(String(format: "played to: %.1f s, stalls: %d", player.currentTime().seconds, stalls))
+        log(String(format: "played to: %.1f s, stalls: %d, stall time: ~%.0f s", player.currentTime().seconds, stalls, stallSeconds))
+        if !buffers.isEmpty {
+            log(String(format: "buffer ahead after start: min %.1f s, avg %.1f s", buffers.min()!, buffers.reduce(0, +) / Double(buffers.count)))
+        }
         log("video track: \(await describeVideo(item))")
         if let ev = item.accessLog()?.events.last {
             log(String(format: "access log: indicated=%.0f kbps observed=%.0f kbps stalls=%d dropped=%d",

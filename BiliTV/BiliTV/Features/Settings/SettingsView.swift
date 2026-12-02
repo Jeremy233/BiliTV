@@ -6,6 +6,7 @@ enum SettingsKeys {
     static let threadCount = "settings.threadCount"
     static let bufferAhead = "settings.bufferAheadSeconds"
     static let audioAcceleration = "settings.audioAcceleration"
+    static let btrEnabled = "settings.btrEnabled"
 
     static func proxyConfiguration(_ defaults: UserDefaults = .standard) -> ProxyConfiguration {
         var config = ProxyConfiguration()
@@ -15,6 +16,10 @@ enum SettingsKeys {
         let ahead = defaults.double(forKey: bufferAhead)
         if ahead > 0 { config.bufferAheadSeconds = ahead }
         if defaults.object(forKey: audioAcceleration) != nil { config.audioAcceleration = defaults.bool(forKey: audioAcceleration) }
+        if defaults.object(forKey: btrEnabled) != nil { config.btrEnabled = defaults.bool(forKey: btrEnabled) }
+        // `-btr off|on` launch argument (A/B runs) wins over the stored setting.
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-btr"), i + 1 < args.count { config.btrEnabled = args[i + 1].lowercased() != "off" }
         return config
     }
 }
@@ -25,6 +30,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKeys.threadCount) private var threadCount = 0
     @AppStorage(SettingsKeys.bufferAhead) private var bufferAhead = 45.0
     @AppStorage(SettingsKeys.audioAcceleration) private var audioAcceleration = true
+    @AppStorage(SettingsKeys.btrEnabled) private var btrEnabled = true
 
     /// BTR's choices; 0 = automatic.
     private let threadOptions = [0, 4, 8, 16, 32, 64, 128]
@@ -34,9 +40,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("CDN mode", selection: $cdnMode) {
-                        ForEach(CDNMode.allCases) { Text($0.label).tag($0) }
-                    }
+                    CycleRow(title: "CDN mode", selection: $cdnMode, options: CDNMode.allCases) { $0.label }
                     if cdnMode == .custom {
                         TextField("Custom CDN host (e.g. upos-sz-mirrorali.bilivideo.com)", text: $customHost)
                             .textInputAutocapitalization(.never)
@@ -45,16 +49,18 @@ struct SettingsView: View {
                 } header: {
                     Text("Network")
                 } footer: {
-                    Text("Mainland multi-thread: keep the mainland CDN URL and download each segment over many parallel range requests (BTR-style). Overseas: rewrite to an overseas upos host.")
+                    Text("Press a row to switch to the next value. Mainland (BTR default): mainland CDN nodes, many parallel range requests. Overseas: overseas upos nodes plus the overseas URLs Bilibili returned.")
+                }
+
+                Section {
+                    Toggle("BTR acceleration", isOn: $btrEnabled)
+                } footer: {
+                    Text("Off: plain pass-through like a normal player (one request per range to Bilibili's own address, no multi-connection download or prefetch). For comparing.")
                 }
 
                 Section("Downloader") {
-                    Picker("Threads per stream", selection: $threadCount) {
-                        ForEach(threadOptions, id: \.self) { Text($0 == 0 ? "Auto (8–64)" : "\($0)").tag($0) }
-                    }
-                    Picker("Buffer ahead", selection: $bufferAhead) {
-                        ForEach(bufferOptions, id: \.self) { Text("\(Int($0)) s").tag($0) }
-                    }
+                    CycleRow(title: "Threads per stream", selection: $threadCount, options: threadOptions) { $0 == 0 ? "Auto (8–64)" : "\($0)" }
+                    CycleRow(title: "Buffer ahead", selection: $bufferAhead, options: bufferOptions) { "\(Int($0)) s" }
                     Toggle("Accelerate audio", isOn: $audioAcceleration)
                 }
 
@@ -64,6 +70,24 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+        }
+    }
+}
+
+/// One row that steps through its options on each press. Used instead of `Picker`, whose
+/// pushed option list renders blank on tvOS 27 inside this TabView + NavigationStack.
+struct CycleRow<Value: Hashable>: View {
+    let title: String
+    @Binding var selection: Value
+    let options: [Value]
+    let label: (Value) -> String
+
+    var body: some View {
+        Button {
+            let i = options.firstIndex(of: selection) ?? -1
+            selection = options[(i + 1) % options.count]
+        } label: {
+            LabeledContent(title, value: label(selection))
         }
     }
 }

@@ -36,6 +36,7 @@ protocol AuthService: Sendable {
 
 /// Bilibili `qn` quality codes the debug screen cares about.
 enum VideoQuality: Int, CaseIterable, Identifiable, Sendable {
+    case p1080_60 = 116
     case uhd4K = 120
     case hdr = 125
     case dolbyVision = 126
@@ -43,6 +44,7 @@ enum VideoQuality: Int, CaseIterable, Identifiable, Sendable {
     var id: Int { rawValue }
     var label: String {
         switch self {
+        case .p1080_60: "1080P60 (116)"
         case .uhd4K: "4K (120)"
         case .hdr: "HDR (125)"
         case .dolbyVision: "Dolby Vision (126)"
@@ -104,6 +106,9 @@ struct ProxyConfiguration: Equatable, Sendable {
     var bufferAheadSeconds: Double = 45
     /// BTR 音频加速.
     var audioAcceleration = true
+    /// BTR acceleration. Off = plain pass-through baseline (one request per player range to
+    /// Bilibili's own URL), for A/B comparison.
+    var btrEnabled = true
 }
 
 protocol PlaybackProxy: Sendable {

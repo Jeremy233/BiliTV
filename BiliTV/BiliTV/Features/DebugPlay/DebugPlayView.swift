@@ -23,9 +23,7 @@ struct DebugPlayView: View {
                     TextField("BV id", text: $bvid)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    Picker("Quality", selection: $quality) {
-                        ForEach(VideoQuality.allCases) { Text($0.label).tag($0) }
-                    }
+                    CycleRow(title: "Quality", selection: $quality, options: VideoQuality.allCases) { $0.label }
                     Button {
                         play(bvid)
                     } label: {
@@ -47,6 +45,22 @@ struct DebugPlayView: View {
         .fullScreenCover(item: $request) { req in
             PlayerScreen(request: req)
         }
+        .task { autoStart() }
+    }
+
+    /// Debug launch arguments: `-autoplay BVxxxx [-qn 126]` opens the player at once;
+    /// `-probe BVxxxx [-qn 126]` runs the CDN bandwidth probe (console only).
+    private func autoStart() {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        func value(_ k: String) -> String? { args.firstIndex(of: k).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
+        let qn = value("-qn").flatMap(Int.init) ?? VideoQuality.dolbyVision.rawValue
+        if let bv = value("-probe") {
+            Task.detached { await NetProbe.run(bvid: bv, qn: qn, client: RealServices.client) }
+        } else if let bv = value("-autoplay"), request == nil {
+            request = PlayRequest(bvid: bv, quality: VideoQuality(rawValue: qn) ?? .dolbyVision)
+        }
+        #endif
     }
 
     private func play(_ raw: String) {

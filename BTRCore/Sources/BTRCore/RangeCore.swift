@@ -142,6 +142,27 @@ public enum RangeCore {
         splitRange(start: range.start, end: range.end, concurrency: concurrency, minChunkBytes: minChunkBytes)
     }
 
+    /// BiliTV: `splitRange`'s piece count, but sizes ramp linearly from ¼ to 1¾ of the even
+    /// share. The pieces run in parallel, so on a bandwidth-bound link the small head pieces
+    /// finish first and in-order bytes reach the player early instead of all at the end (when
+    /// equal pieces finish together). Total time is unchanged when the link is the limit.
+    public static func splitRangeRamped(_ range: ByteRange, concurrency: Int, minChunkBytes: Int = defaultMinChunkBytes) -> [RangePiece] {
+        let even = splitRange(range, concurrency: concurrency, minChunkBytes: minChunkBytes)
+        let n = even.count
+        guard n >= 3 else { return even }
+        let weights = (0..<n).map { 0.25 + 1.5 * Double($0) / Double(n - 1) }
+        let sum = weights.reduce(0, +)
+        var sizes = weights.map { max(1, Int(Double(range.length) * $0 / sum)) }
+        sizes[n - 1] += range.length - sizes.reduce(0, +)
+        var pieces: [RangePiece] = []
+        var cursor = range.start
+        for (i, size) in sizes.enumerated() {
+            pieces.append(RangePiece(index: i, range: ByteRange(start: cursor, end: cursor + size - 1)))
+            cursor += size
+        }
+        return pieces
+    }
+
     /// Stitch pieces, verifying the total equals `expectedLength`.
     public static func concatChunks<S: Sequence>(_ chunks: S, expectedLength: Int) throws -> Data where S.Element == Data {
         var output = Data(capacity: expectedLength)

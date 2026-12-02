@@ -88,7 +88,19 @@ The player sets `AVPlayerViewController.appliesPreferredDisplayCriteriaAutomatic
 2. Open `BiliTV/BiliTV.xcodeproj`, pick the **BiliTV** scheme and your Apple TV as the destination, and press ⌘R.
 3. Command line alternative: `xcodebuild -scheme BiliTV -destination 'platform=tvOS,name=<Apple TV name>' -allowProvisioningUpdates build`, then install from Xcode.
 
-Debug Play opens with `BV19u8BzREBk` (public, has 杜比视界 qn 126). Log in on the Login tab first. With `-useMocks`, the quality setting maps to Apple's public sample streams instead. The overlay shows resolution, video range, indicated/observed bitrate, stall count, dropped frames and buffer.
+Debug Play opens with `BV19u8BzREBk` (public, has 杜比视界 qn 126). Log in on the Login tab first. With `-useMocks`, the quality setting maps to Apple's public sample streams instead. The overlay shows BTR on/off, resolution, video range, codec, frame rate, indicated/observed bitrate, stall count, dropped frames and buffer.
+
+Debug launch arguments (Debug builds; put them after `--` with `xcrun devicectl device process launch … com.example.bilitv -- …`):
+
+| Argument | Effect |
+|---|---|
+| `-autoplay <BV> [-qn 126]` | Open the player at once (qn 116 1080P60, 120 4K, 125 HDR, 126 Dolby Vision) |
+| `-btr on\|off` | Override Settings › BTR acceleration. Off = plain player baseline: one request per player range to Bilibili's own URL, no extra connections, hedging or prefetch |
+| `-tab login\|play\|settings` | Start on that tab |
+| `-probe <BV> [-qn N]` | Console-only CDN bandwidth probe (1 vs N connections per host) |
+| `-useMocks` | Offline mocks instead of BiliKit + BTRCore |
+
+Console logs (`--console`): `[Player]` once per second (startup, buffer, fps, bitrate, stalls, BTR) and `[BTR] stats` every 5 s (speed, connections, per-CDN-host speed and state; host names only, never signed URLs).
 
 ## End-to-end test on the Mac (`bili-play`)
 
@@ -99,6 +111,14 @@ cd BiliPlayback && swift run bili-play BV19u8BzREBk --qn 126 --seconds 60
 ```
 
 It opens a window with AVPlayer playing through the local BTR proxy and prints one status line per second plus a summary (startup time, stalls, video range / Dolby Vision as AVFoundation sees it, per-CDN speed). Options: `--headless`, `--mode mainland|overseas|custom`, `--threads N`, `--codec hevc|avc|av1`.
+
+## 24-hour BTR on/off benchmark
+
+```bash
+scripts/ab-benchmark.sh [BV] [qn] [hours] [seconds-per-run]   # defaults: BV19u8BzREBk 126 24 120
+```
+
+Every hour it plays the video headless and muted with `bili-play --btr off` and `--btr on` (order alternates) and appends a row to `~/Library/Caches/bilitv-ab/<start>/summary.tsv`: local and Beijing time, startup, stalls, stall time, min/avg buffer. Run it under `caffeinate -i -s` so the Mac doesn't sleep. To run it on another Mac without Xcode, build universal binaries (`swift build -c release --arch arm64 --arch x86_64`), copy `bili-play`, `bilikit-cli` and `BTRCore_BTRCore.bundle` next to the script, and set `BILI_PLAY` to the `bili-play` path.
 
 ## How the app uses the packages
 

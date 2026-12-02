@@ -12,7 +12,7 @@ struct PlayerView: UIViewControllerRepresentable {
         vc.player = player
         // Lets tvOS switch the display mode (frame rate + SDR/HDR10/Dolby Vision) to match the
         // asset's `preferredDisplayCriteria` when the user has Match Content enabled.
-        vc.appliesPreferredDisplayCriteriaAutomatically = true
+        vc.appliesPreferredDisplayCriteriaAutomatically = !ProcessInfo.processInfo.arguments.contains("-noMatchContent")
 
         let host = UIHostingController(rootView: StatsOverlay(monitor: monitor))
         host.sizingOptions = .intrinsicContentSize
@@ -43,9 +43,11 @@ struct StatsOverlay: View {
         let s = monitor.stats
         VStack(alignment: .leading, spacing: 6) {
             row("Requested", s.requested)
+            row("BTR", s.btr)
             row("Resolution", s.resolution)
             row("Video range", s.videoRange)
             row("Codec", s.codec)
+            row("Frame rate", s.frameRate)
             row("Indicated", s.indicatedBitrate)
             row("Observed", s.observedBitrate)
             row("Stalls", "\(s.stalls)")

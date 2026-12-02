@@ -7,6 +7,8 @@ import Combine
 final class PlaybackStatsMonitor: ObservableObject {
     struct Stats: Equatable {
         var requested = "—"
+        var btr = "—"
+        var frameRate = "—"
         var resolution = "—"
         var videoRange = "—"
         var codec = "—"
@@ -27,12 +29,16 @@ final class PlaybackStatsMonitor: ObservableObject {
     private var notifiedStalls = 0
     private var variants: [AVAssetVariant] = []
     private var trackRange: (range: String, codec: String)?
+    /// Stream's nominal frame rate (from the video track), loaded once.
+    private var nominalFPS: Float?
 
-    func attach(to player: AVPlayer, requested: VideoQuality, sourceURL: URL) {
+    func attach(to player: AVPlayer, requested: VideoQuality, sourceURL: URL, btrEnabled: Bool) {
         detach()
         self.player = player
         stats = Stats()
+        ticks = 0; firstPlayTick = nil; stallSeconds = 0
         stats.requested = requested.label
+        stats.btr = btrEnabled ? "on" : "off (pass-through)"
         notifiedStalls = 0
 
         observers.append(NotificationCenter.default.addObserver(
@@ -66,6 +72,7 @@ final class PlaybackStatsMonitor: ObservableObject {
         observers.removeAll()
         variants = []
         trackRange = nil
+        nominalFPS = nil
     }
 
     private func refresh() async {
@@ -74,6 +81,21 @@ final class PlaybackStatsMonitor: ObservableObject {
 
         let size = item.presentationSize
         s.resolution = size == .zero ? "—" : "\(Int(size.width))×\(Int(size.height))"
+
+        // Frame rate: what is being displayed now (currentVideoFrameRate) and the stream's own rate.
+        if let track = item.tracks.first(where: { $0.assetTrack?.mediaType == .video }) {
+            if nominalFPS == nil, let at = track.assetTrack {
+                nominalFPS = try? await at.load(.nominalFrameRate)
+            }
+            let now = track.currentVideoFrameRate
+            let nominal = nominalFPS.flatMap { $0 > 0 ? $0 : nil }
+            switch (now > 0, nominal) {
+            case (true, let n?): s.frameRate = String(format: "%.1f fps (stream %.0f)", now, n)
+            case (true, nil): s.frameRate = String(format: "%.1f fps", now)
+            case (false, let n?): s.frameRate = String(format: "— (stream %.0f)", n)
+            default: s.frameRate = "—"
+            }
+        }
 
         let event = item.accessLog()?.events.last
         if let event {
@@ -106,8 +128,20 @@ final class PlaybackStatsMonitor: ObservableObject {
         @unknown default: s.status = "?"
         }
 
+        #if DEBUG
+        ticks += 1
+        // A/B metrics: time to first playing, and seconds spent waiting after that.
+        if firstPlayTick == nil, player.timeControlStatus == .playing { firstPlayTick = ticks }
+        else if firstPlayTick != nil, player.timeControlStatus == .waitingToPlayAtSpecifiedRate { stallSeconds += 1 }
+        if ticks % 5 == 0 {
+            print("[Player] start=\(firstPlayTick.map { "\($0)s" } ?? "-") stallTime=\(stallSeconds)s t=\(Int(item.currentTime().seconds)) \(s.status) buf=\(s.bufferAhead) \(s.resolution) \(s.videoRange) \(s.codec) ind=\(s.indicatedBitrate) obs=\(s.observedBitrate) stalls=\(s.stalls) dropped=\(s.droppedFrames) fps=\(s.frameRate) btr=\(s.btr)")
+        }
+        #endif
         if s != stats { stats = s }
     }
+    private var ticks = 0
+    private var firstPlayTick: Int?
+    private var stallSeconds = 0
 
     private func matchingVariant(indicated: Double?) -> AVAssetVariant? {
         guard let indicated, indicated > 0, !variants.isEmpty else { return nil }

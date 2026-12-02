@@ -38,6 +38,7 @@ public final class ByteRecorder: @unchecked Sendable {
     private var chunks: [Data] = []
     private var _count = 0
     private var _lastProgressAt: Double
+    private var _firstByteAt: Double?
     private let clock: MillisecondClock
     public let startedAt: Double
 
@@ -50,8 +51,21 @@ public final class ByteRecorder: @unchecked Sendable {
     public func append(_ data: Data) {
         guard !data.isEmpty else { return }
         let t = clock()
-        lock.lock(); chunks.append(data); _count += data.count; _lastProgressAt = t; lock.unlock()
+        lock.lock(); chunks.append(data); _count += data.count; _lastProgressAt = t; if _firstByteAt == nil { _firstByteAt = t }; lock.unlock()
     }
+    /// Bytes from `offset` on (for streaming a transfer while it runs).
+    public func data(from offset: Int) -> Data {
+        lock.lock(); defer { lock.unlock() }
+        guard offset < _count else { return Data() }
+        var d = Data(capacity: _count - offset); var pos = 0
+        for c in chunks {
+            if pos + c.count > offset { d.append(c.subdata(in: max(0, offset - pos)..<c.count)) }
+            pos += c.count
+        }
+        return d
+    }
+    /// When the first body byte arrived (nil before).
+    public var firstByteAt: Double? { lock.lock(); defer { lock.unlock() }; return _firstByteAt }
     public var count: Int { lock.lock(); defer { lock.unlock() }; return _count }
     public var lastProgressAt: Double { lock.lock(); defer { lock.unlock() }; return _lastProgressAt }
     public func data() -> Data {

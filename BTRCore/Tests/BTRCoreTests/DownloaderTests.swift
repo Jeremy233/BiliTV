@@ -184,6 +184,26 @@ final class DownloaderTests: XCTestCase {
         XCTAssertEqual(mock.count(host), 1)
     }
 
+    /// BTR off: one request per range to Bilibili's own URL, streamed, no prefetch.
+    func testPassthroughIsOneRequestToTheOriginalURL() async throws {
+        let mock = MockTransport()
+        let host = "upos-sz-mirrorcos.bilivideo.com"
+        mock.behaviors = [host: .slow(bytesPerChunk: 64 * 1024, delayMs: 5)]
+        let d = Downloader(transport: mock, settings: settings { $0.concurrency = 16; $0.passthrough = true })
+        await d.register(id: "v", source: MediaSource(primary: mediaURL(host)))
+        let r = ByteRange(start: 0, length: 2 * 1024 * 1024)
+        await d.prefetch(id: "v", range: ByteRange(start: r.end + 1, length: 1024 * 1024))
+        final class Got: @unchecked Sendable { var d = Data(); var calls = 0 }
+        let got = Got()
+        let result = try await d.fetch(id: "v", range: r, priority: .urgent) { off, data, _ in
+            XCTAssertEqual(off, got.d.count); got.d.append(data); got.calls += 1
+        }
+        XCTAssertEqual(result.data, Fixture.pattern(0, r.length))
+        XCTAssertEqual(got.d, result.data)
+        XCTAssertGreaterThan(got.calls, 1, "streamed as it arrives")
+        XCTAssertEqual(mock.allRequests().map(\.host), [host], "one request, original host, no prefetch")
+    }
+
     func testWorkersMapToDistinctSlots() async throws {
         let mock = MockTransport()
         mock.behaviors = Dictionary(uniqueKeysWithValues: CDNHostConfig.builtIn.mainland.map { ($0, MockTransport.Behavior.slow(bytesPerChunk: 64 * 1024, delayMs: 10)) })
@@ -243,8 +263,35 @@ final class DownloaderTests: XCTestCase {
         XCTAssertEqual(auto.threads, 8)
         clock.ms += 2_500
         XCTAssertFalse(auto.slow(), "weak signal does not skip a resting level")
-        XCTAssertTrue(auto.stall(), "a stall does")
-        XCTAssertEqual(auto.threads, 16)
+        // BiliTV change: a level measured as not faster is off-limits to a stall too (on a
+        // bandwidth-bound link a stall means "too little bandwidth", not "too few threads").
+        XCTAssertFalse(auto.stall(), "nor does a stall (BiliTV)")
+        XCTAssertEqual(auto.threads, 8)
+        clock.ms += AutoConcurrency.restMs
+        XCTAssertTrue(auto.stall(), "after the rest a stall steps up again")
+        XCTAssertEqual(auto.threads, 12)
+    }
+
+    /// BiliTV: weak signals cannot stack step-ups while a trial is running.
+    func testAutoConcurrencyOneTrialAtATime() {
+        let clock = TestClock()
+        let auto = AutoConcurrency(now: clock.clock)
+        auto.demand(active: 8, limit: 8, queued: 5)
+        for _ in 0..<20 { clock.ms += 250; auto.delivered(256 * 1024) }
+        XCTAssertTrue(auto.slow())
+        clock.ms += 3_000
+        XCTAssertFalse(auto.slow(), "trial at 12 still running")
+        XCTAssertEqual(auto.threads, 12)
+    }
+
+    func testRampedSplitCoversRangeHeadFirst() {
+        let r = ByteRange(start: 1000, end: 1000 + 9_000_000 - 1)
+        let p = RangeCore.splitRangeRamped(r, concurrency: 14, minChunkBytes: 64 * 1024)
+        XCTAssertEqual(p.count, 14)
+        XCTAssertEqual(p.first?.range.start, r.start)
+        XCTAssertEqual(p.last?.range.end, r.end)
+        for i in 1..<p.count { XCTAssertEqual(p[i].range.start, p[i - 1].range.end + 1) }
+        XCTAssertLessThan(p[0].length * 4, p[13].length, "head piece much smaller than tail")
     }
 
     func testAutoConcurrencyNewSessionStartsAt16AndStepsDown() {

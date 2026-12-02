@@ -65,3 +65,6 @@ xcuserdata/
 .AppleDouble
 .LSOverride
 ._*
+
+# Packaged test kits (built binaries)
+dist/

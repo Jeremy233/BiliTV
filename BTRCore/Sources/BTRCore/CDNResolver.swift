@@ -177,6 +177,11 @@ public final class BanList {
         let node = CDN.host(of: url)
         guard !node.isEmpty else { return false }
         let status = error.status ?? 0
+        // BiliTV: a timeout / network error from a node that has already delivered is not a
+        // ban reason. On a bandwidth-bound link (Apple TV ~3 MB/s) queued requests miss the
+        // first-byte timeout on every node, and BTR's two strikes banned all of them. The
+        // resolver's exponential back-off still steers around a node that keeps failing.
+        if !(status >= 400 && status < 500) && goodNodes.contains(node) { return false }
         let key = "\(node)\n\(CDN.address(of: url))\n\(status >= 400 && status < 500 ? "refused" : "")"
         if emptyReplies[key] == nil { emptyOrder.append(key) }
         emptyReplies[key, default: 0] += 1
@@ -259,8 +264,16 @@ public final class CDNResolver {
     }
     private func notBlocked(_ t: Double) -> (URL) -> Bool { { (self.health[$0]?.blockedUntil ?? 0) <= t } }
 
+    /// The mode's addresses (BTR `representationUrls`), then — BiliTV change — the addresses
+    /// Bilibili itself returned that the mode leaves out (e.g. Akamai / overseas COS in mainland
+    /// mode). On the Apple TV, mainland nodes often missed the 5.5 s first-byte timeout from
+    /// overseas while the returned overseas URLs were fast; without these the downloader had
+    /// nothing left to try. They sit last and are ranked by measured speed like any node.
     public func allURLs() -> [URL] {
-        CDN.representationURLs(primary: source.primary, backups: source.backups, mode: mode, customHosts: customHosts, hosts: hostConfig)
+        let modeURLs = CDN.representationURLs(primary: source.primary, backups: source.backups, mode: mode,
+                                              customHosts: customHosts, hosts: hostConfig)
+        let returned = CDN.unique(([source.primary] + source.backups.map { Optional($0) }).compactMap(CDN.safeMediaURL))
+        return CDN.unique(modeURLs + returned.filter { !CDN.isRelay($0) })
     }
 
     private func unbanned(_ list: [URL]) -> [URL] {
