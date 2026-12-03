@@ -1,68 +1,326 @@
 import SwiftUI
 import BiliKit
 
-/// 首页. A simple first version built from the shared components: a "继续观看" shelf from the
-/// watch history and the recommendation grid. The home agent replaces it with the full design
-/// (stage with the continue-watching deck, more shelves).
+/// 首页 (SPEC 6.1): the 继续观看 stage, the shelves of followed uploaders, 稍后再看 and live streamers,
+/// and the endless 为你推荐 grid.
+///
+/// ⏯ at the top of the page brings a new batch of recommendations; further down it goes back to the top.
 struct HomeScreen: View {
     @Environment(\.services) private var services
     @Environment(PlayerCoordinator.self) private var player
     @Environment(FollowStore.self) private var follows
     @Environment(AccountStore.self) private var account
-    @State private var history: [VideoCard] = []
-    @State private var feed: FeedModel?
+    @Environment(Navigator.self) private var navigator
+    @State private var model: HomeModel?
+    /// The cover in front of the deck: the stage's text and the light follow it.
+    @State private var front: String?
+    /// Bumped when the stage gets new items, so the deck starts again from its first cover.
+    @State private var deckGeneration = 0
+    @State private var stageLit = true
+    @State private var page = ScrollPosition(edge: .top)
+    @FocusState private var focus: HomeFocus?
 
     var body: some View {
         ScreenScroll {
             VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
-                if !history.isEmpty {
-                    Shelf("继续观看", name: "continue", items: history) { card in
-                        VideoLockup(model: LockupModel(card, meta: resumeText(card))) { player.play(.video(card)) }
-                            .videoContextMenu(card)
-                    }
+                if let model {
+                    stage(model)
+                    shelves(model)
+                    recommendations(model)
+                } else {
+                    StageSkeleton()
                 }
-                VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
-                    SectionHeader(title: "为你推荐", note: "按播放键换一批")
-                    recommendations
-                }
-                .padding(.horizontal, Theme.Metrics.safeH)
             }
-            .padding(.vertical, Theme.Metrics.safeV)
+            .padding(.bottom, Theme.Metrics.safeV)
         }
-        .ambientBackground()
+        .scrollPosition($page)
+        .ambientBackground(intensity: stageLit ? 0.62 : 0.34)
         .screenID("home")
-        .onPlayPauseCommand { Task { await feed?.reload() } }
-        .task {
-            if feed == nil {
-                let browse = services.browse
-                feed = FeedModel { token in
-                    let index = token?.index ?? 1
-                    return (try await browse.recommended(index: index), .index(index + 1))
-                }
+        .onPlayPauseCommand(perform: playPause)
+        .navigationDestination(for: HomeDestination.self) { destination in
+            switch destination {
+            case .following: FollowingScreen()
+            case .watchLater: WatchLaterScreen()
+            case .live: LiveScreen()
             }
-            await feed?.loadIfNeeded()
         }
         .task(id: account.isLoggedIn) {
-            history = (try? await services.browse.history(after: nil).cards.filter { ($0.progress ?? 0) > 0 }.prefix(12).map { $0 }) ?? []
+            if model == nil { model = HomeModel(service: services.home) }
+            // At launch the account store may not have asked yet; asking here keeps a signed-in
+            // user from seeing the signed-out stage first.
+            let loggedIn = account.isLoggedIn ? true : await services.auth.currentCredentials() != nil
+            await model?.load(loggedIn: loggedIn)
+        }
+        .onChange(of: stageIDs) { _, ids in
+            guard let first = ids.first, !ids.contains(front ?? "") else { return }
+            let wasOnStage = focus?.isOnStage ?? false
+            front = first
+            deckGeneration += 1
+            if wasOnStage { focus = .stage(first) }
+        }
+        .onChange(of: focus) { _, new in
+            guard let new else { return }
+            if case let .stage(id) = new { front = id }
+            if new.isOnStage != stageLit {
+                withAnimation(.easeInOut(duration: 0.6)) { stageLit = new.isOnStage }
+            }
+        }
+        .task(id: front) {
+            // The 合集 line and play count of the front cover, and of the one behind it.
+            guard let model, let index = stageItems.firstIndex(where: { $0.id == front }) else { return }
+            await model.loadDetails(for: stageItems[index])
+            await model.loadDetails(for: stageItems.dropFirst(index + 1).first)
+        }
+        .onChange(of: player.current) { previous, current in
+            guard previous != nil, current == nil else { return }
+            // The player reports the final position as it closes; read the history once it has.
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                await model?.refreshProgress()
+            }
         }
     }
 
-    @ViewBuilder private var recommendations: some View {
-        if let feed, !feed.cards.isEmpty {
-            LockupGrid(items: feed.cards) { card in
-                VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { player.play(.video(card)) }
-                    .videoContextMenu(card)
-                    .onAppear { Task { await feed.loadMore(after: card) } }
+    // MARK: - Stage
+
+    @ViewBuilder private func stage(_ model: HomeModel) -> some View {
+        switch model.stage {
+        case .loading:
+            StageSkeleton()
+        case let .resume(items):
+            stage(items, kind: .resume, model: model)
+        case let .recommended(items):
+            stage(items, kind: .recommended, model: model)
+        case .empty:
+            VStack(spacing: 30) {
+                EmptyStateView(title: "暂时没有推荐", message: "稍后再来看看，或者换一批试试。", systemImage: "sparkles.tv")
+                Button("换一批", systemImage: "arrow.clockwise") { Task { await model.shuffle() } }
             }
-        } else if case .failed(let message) = feed?.phase {
-            ErrorStateView(message: message) { Task { await feed?.reload() } }
-        } else {
+            .padding(.top, 60)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("home.empty")
+        case let .failed(message):
+            ErrorStateView(message: message) { Task { await model.reload() } }
+                .padding(.top, 60)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("home.error")
+        }
+    }
+
+    private func stage(_ items: [StageItem], kind: HomeStage.Kind, model: HomeModel) -> some View {
+        HomeStage(items: items, kind: kind, details: model.details, front: front, showsLogin: !account.isLoggedIn,
+                  focus: $focus, play: play, menu: { stageMenu($0, kind: kind, model: model) },
+                  login: account.requireLogin)
+            .id(deckGeneration)
+    }
+
+    private var stageItems: [StageItem] {
+        switch model?.stage {
+        case let .resume(items), let .recommended(items): items
+        default: []
+        }
+    }
+
+    private var stageIDs: [String] { stageItems.map(\.id) }
+
+    private func play(_ item: StageItem) {
+        switch item.target {
+        case let .video(card):
+            player.play(.video(card))
+        case let .episode(epID):
+            var request = PlayRequest.episode(epID: epID, title: item.title, cover: item.stageCoverURL)
+            request.startPosition = item.progress.map(Double.init)
+            request.sourceID = item.id
+            player.play(request)
+        }
+    }
+
+    private func stageMenu(_ item: StageItem, kind: HomeStage.Kind, model: HomeModel) -> [MenuAction] {
+        switch kind {
+        case .resume:
+            return [MenuAction(id: "restart", title: "从头播放", systemImage: "arrow.counterclockwise") {
+                switch item.target {
+                case let .video(card):
+                    var request = PlayRequest.video(card)
+                    request.startPosition = nil
+                    player.play(request)
+                case let .episode(epID):
+                    var request = PlayRequest.episode(epID: epID, title: item.title, cover: item.stageCoverURL)
+                    request.sourceID = item.id
+                    player.play(request)
+                }
+            }]
+        case .recommended:
+            guard let card = item.card else { return [] }
+            return [notInterested(card, model: model)]
+        }
+    }
+
+    // MARK: - Shelves
+
+    @ViewBuilder private func shelves(_ model: HomeModel) -> some View {
+        if !model.following.isEmpty {
+            Shelf("关注更新", name: "following", items: ShelfSlot.slots(model.following)) { slot in
+                if let card = slot.item {
+                    VideoLockup(model: LockupModel(card, meta: HomeFormat.ago(card.published))) { player.play(.video(card)) }
+                        .videoContextMenu(card)
+                        .focused($focus, equals: .shelf("following.\(card.bvid)"))
+                } else {
+                    ShowAllCard(title: "全部") { navigator.push(HomeDestination.following) }
+                        .focused($focus, equals: .shelf("following.all"))
+                        .accessibilityIdentifier("home.followingAll")
+                }
+            }
+        }
+        if !model.watchLater.isEmpty {
+            Shelf("稍后再看", name: "watchLater", items: ShelfSlot.slots(model.watchLater)) { slot in
+                if let card = slot.item {
+                    VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { player.play(.video(card)) }
+                        .videoContextMenu(card)
+                        .focused($focus, equals: .shelf("watchLater.\(card.bvid)"))
+                } else {
+                    ShowAllCard(title: "全部 \(model.watchLaterTotal) 个") { navigator.push(HomeDestination.watchLater) }
+                        .focused($focus, equals: .shelf("watchLater.all"))
+                        .accessibilityIdentifier("home.watchLaterAll")
+                }
+            }
+        }
+        if !model.live.isEmpty {
+            Shelf("正在直播", name: "live", note: "\(model.live.count) 位关注的主播", items: ShelfSlot.slots(model.live)) { slot in
+                if let room = slot.item {
+                    AvatarLockup(model: AvatarModel(id: "\(room.roomID)", name: room.streamerName,
+                                                    avatarURL: room.streamerFace.flatMap(Self.avatar), subtitle: room.areaName,
+                                                    isLive: true)) {
+                        player.play(.live(roomID: room.roomID, title: room.title, cover: room.coverURL(width: 1280, height: 720)))
+                    }
+                    .focused($focus, equals: .shelf("live.\(room.roomID)"))
+                } else {
+                    ShowAllCard(title: "全部", round: true) { navigator.push(HomeDestination.live) }
+                        .focused($focus, equals: .shelf("live.all"))
+                        .accessibilityIdentifier("home.liveAll")
+                }
+            }
+        }
+    }
+
+    // MARK: - Recommendations
+
+    @ViewBuilder private func recommendations(_ model: HomeModel) -> some View {
+        switch model.stage {
+        case .resume, .recommended:
+            VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
+                SectionHeader(title: model.resume.isEmpty ? "更多推荐" : "为你推荐",
+                              note: stageLit ? "按播放键换一批" : "按播放键回到顶部")
+                grid(model)
+            }
+            .padding(.horizontal, Theme.Metrics.safeH)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("home.recommendations")
+        case .loading:
+            VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
+                SectionHeader(title: "为你推荐")
+                GridSkeleton()
+            }
+            .padding(.horizontal, Theme.Metrics.safeH)
+        case .empty, .failed:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder private func grid(_ model: HomeModel) -> some View {
+        let cards = model.gridCards
+        if !cards.isEmpty {
+            LockupGrid(items: cards) { card in
+                VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { player.play(.video(card)) }
+                    .videoContextMenu(card, extra: [notInterested(card, model: model)])
+                    .focused($focus, equals: .grid(card.bvid))
+                    .onAppear { Task { await model.feed.loadMore(after: card) } }
+            }
+            if model.feed.isLoadingMore { GridSkeleton(rows: 1) }
+        } else if case let .failed(message) = model.feed.phase {
+            ErrorStateView(message: message) { Task { await model.feed.reload() } }
+        } else if model.feed.phase == .loading || !model.resumeLoaded {
             GridSkeleton()
         }
     }
 
-    private func resumeText(_ card: VideoCard) -> String? {
-        guard let progress = card.progress, progress > 0 else { return nil }
-        return "看到 \(BiliFormat.duration(progress))"
+    /// 不感兴趣: the card folds away, the next one takes its place and focus.
+    private func notInterested(_ card: VideoCard, model: HomeModel) -> MenuAction {
+        MenuAction(id: "dislike", title: "不感兴趣", systemImage: "hand.thumbsdown") {
+            let onStage = stageIDs.contains(card.bvid)
+            let next = Self.neighbour(of: card.bvid, in: onStage ? stageIDs : model.gridCards.map(\.bvid))
+            // On the stage the next cover moves up into the gap, so it becomes the front one.
+            if onStage, let next { front = next }
+            withAnimation(Theme.Motion.spring) { model.dismiss(card) }
+            if let next { focus = onStage ? .stage(next) : .grid(next) }
+            Task {
+                do {
+                    try await model.reportNotInterested(card)
+                    ToastCenter.shared.show(account.isLoggedIn ? "将减少此类推荐" : "已从推荐中移除", systemImage: "hand.thumbsdown")
+                } catch {
+                    ToastCenter.shared.show(actionErrorText(error), systemImage: "exclamationmark.triangle")
+                }
+            }
+        }
+    }
+
+    /// The item after `id`, or the one before it when `id` is the last.
+    private static func neighbour(of id: String, in ids: [String]) -> String? {
+        guard let index = ids.firstIndex(of: id) else { return nil }
+        if index + 1 < ids.count { return ids[index + 1] }
+        return index > 0 ? ids[index - 1] : nil
+    }
+
+    // MARK: - Play/pause
+
+    private func playPause() {
+        guard let model else { return }
+        if focus?.isOnStage ?? true {
+            Task {
+                await model.shuffle()
+                if !model.resume.isEmpty { ToastCenter.shared.show("已换一批推荐", systemImage: "arrow.clockwise") }
+            }
+        } else {
+            focus = front.map(HomeFocus.stage)
+            withAnimation(Theme.Motion.soft) { page.scrollTo(edge: .top) }
+        }
+    }
+
+    /// Avatars from Bilibili's image service at the size they are shown.
+    private static func avatar(_ url: URL) -> URL? {
+        URL(string: "\(url.absoluteString)@320w_320h_1c.webp")
+    }
+}
+
+/// Where the trailing cards of the shelves go.
+enum HomeDestination: Hashable {
+    case following, watchLater, live
+}
+
+/// A shelf's items followed by its trailing card.
+struct ShelfSlot<Item: Identifiable>: Identifiable {
+    /// Nil for the trailing card.
+    let item: Item?
+
+    var id: String { item.map { "\($0.id)" } ?? "all" }
+
+    static func slots(_ items: [Item]) -> [ShelfSlot] { items.map { ShelfSlot(item: $0) } + [ShelfSlot(item: nil)] }
+}
+
+/// The card at the end of a shelf that opens the whole list: "全部", "全部 23 个".
+struct ShowAllCard: View {
+    let title: String
+    /// Round, for a row of avatars.
+    var round = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: "chevron.right")
+                .labelStyle(.titleAndIcon)
+                .font(.callout)
+                .frame(width: round ? 150 : 220, height: round ? 150 : (Theme.Metrics.columnWidth(4) * 9 / 16).rounded())
+        }
+        .buttonBorderShape(round ? .circle : .roundedRectangle)
     }
 }

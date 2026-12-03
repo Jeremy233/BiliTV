@@ -1,0 +1,174 @@
+import SwiftUI
+import Observation
+import BiliKit
+
+/// Everything the home screen shows, loaded in parallel. The stage shows what there is to resume;
+/// when there is nothing (or nobody is signed in) it shows the first recommendations instead.
+@MainActor @Observable
+final class HomeModel {
+    enum StageContent: Equatable {
+        case loading
+        case resume([StageItem])
+        case recommended([StageItem])
+        case empty
+        case failed(String)
+    }
+
+    /// How many recommendations the stage borrows when there is nothing to resume.
+    static let stageRecommendations = 5
+
+    private(set) var resume: [StageItem] = []
+    private(set) var resumeLoaded = false
+    private(set) var following: [VideoCard] = []
+    private(set) var watchLater: [VideoCard] = []
+    private(set) var watchLaterTotal = 0
+    private(set) var live: [LiveRoomCard] = []
+    private(set) var details: [String: StageDetails] = [:]
+    private(set) var dismissed: Set<String> = []
+    let feed: FeedModel
+
+    private let service: any HomeService
+    private var loggedIn = false
+    private var loadedFor: Bool?
+
+    init(service: any HomeService) {
+        self.service = service
+        // The site counts every page and every 换一批 up, and answers each count with a new batch.
+        let counter = RefreshCounter()
+        feed = FeedModel { _ in
+            let refresh = await counter.next()
+            do {
+                return (try await service.recommended(refresh: refresh), .index(refresh + 1))
+            } catch let error as BiliError {
+                throw HomeLoadError(error)
+            }
+        }
+    }
+
+    var stage: StageContent {
+        if !resume.isEmpty { return .resume(resume) }
+        if loggedIn && !resumeLoaded { return .loading }
+        let borrowed = recommendations.prefix(Self.stageRecommendations).map(StageItem.init)
+        if !borrowed.isEmpty { return .recommended(borrowed) }
+        switch feed.phase {
+        case .idle, .loading: return .loading
+        case .failed(let message): return .failed(message)
+        case .loaded, .needsLogin: return .empty
+        }
+    }
+
+    /// The recommendation grid: what the stage has not borrowed. Empty until the stage knows whether
+    /// it borrows, so the grid does not shift once the history arrives.
+    var gridCards: [VideoCard] {
+        guard !loggedIn || resumeLoaded else { return [] }
+        return Array(recommendations.dropFirst(resume.isEmpty ? Self.stageRecommendations : 0))
+    }
+
+    /// Recommendations without the ones marked 不感兴趣.
+    private var recommendations: [VideoCard] {
+        dismissed.isEmpty ? feed.cards : feed.cards.filter { !dismissed.contains($0.bvid) }
+    }
+
+    /// Loads everything for the account state, once per state: coming back to the tab keeps what is
+    /// on screen. Signed out, only the recommendations load.
+    func load(loggedIn: Bool) async {
+        guard loadedFor != loggedIn else { return }
+        self.loggedIn = loggedIn
+        await fetch(fresh: loadedFor != nil)
+        // A load cut short (the account changed under it) is done again next time.
+        if !Task.isCancelled { loadedFor = loggedIn }
+    }
+
+    /// 重试: everything again.
+    func reload() async {
+        await fetch(fresh: true)
+    }
+
+    /// 换一批: a new batch of recommendations.
+    func shuffle() async {
+        dismissed = []
+        await feed.reload()
+    }
+
+    /// After playback: the progress on the stage, from the history the player has just written.
+    /// Items keep their place, so focus and the cover the player shrinks back into stay put.
+    func refreshProgress() async {
+        guard loggedIn, !resume.isEmpty, let newer = try? await service.continueWatching() else { return }
+        let byID = Dictionary(newer.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        resume = resume.map { item in byID[item.id].map(item.updated(from:)) ?? item }
+    }
+
+    /// The 合集 line and play count of a stage video, fetched once.
+    func loadDetails(for item: StageItem?) async {
+        guard let item, case .video = item.target, details[item.id] == nil,
+              let loaded = try? await service.details(bvid: item.id) else { return }
+        details[item.id] = loaded
+    }
+
+    /// 不感兴趣: the card leaves the stage or the grid at once, and the next one takes its place.
+    func dismiss(_ card: VideoCard) {
+        dismissed.insert(card.bvid)
+    }
+
+    /// Tells the server about a 不感兴趣. Signed out there is nobody to tell; the card is gone all the same.
+    func reportNotInterested(_ card: VideoCard) async throws {
+        guard loggedIn else { return }
+        try await service.markNotInterested(card)
+    }
+
+    private func fetch(fresh: Bool) async {
+        resume = []
+        resumeLoaded = !loggedIn
+        details = [:]
+        following = []
+        watchLater = []
+        watchLaterTotal = 0
+        live = []
+        guard loggedIn else { return await loadRecommendations(fresh: fresh) }
+        async let resumeLoad: Void = loadResume()
+        async let shelves: Void = loadShelves()
+        async let recommendations: Void = loadRecommendations(fresh: fresh)
+        _ = await (resumeLoad, shelves, recommendations)
+    }
+
+    private func loadRecommendations(fresh: Bool) async {
+        if fresh { await feed.reload() } else { await feed.loadIfNeeded() }
+    }
+
+    private func loadResume() async {
+        let items = try? await service.continueWatching()
+        guard !Task.isCancelled else { return }
+        resume = items ?? []
+        resumeLoaded = true
+    }
+
+    /// The shelves are extras: one that fails stays hidden instead of failing the screen.
+    private func loadShelves() async {
+        async let following = try? await service.followedVideos()
+        async let later = try? await service.watchLater()
+        async let live = try? await service.liveNow()
+        let loaded = await (following, later, live)
+        guard !Task.isCancelled else { return }
+        self.following = loaded.0 ?? []
+        watchLater = loaded.1?.cards ?? []
+        watchLaterTotal = loaded.1?.total ?? 0
+        self.live = loaded.2 ?? []
+    }
+}
+
+/// A failed load as the screen says it: the reason and its code ("模拟的加载失败（-500）").
+private struct HomeLoadError: LocalizedError {
+    let errorDescription: String?
+
+    init(_ error: BiliError) { errorDescription = actionErrorText(error) }
+}
+
+/// Counts recommendation requests up, across pages and refreshes.
+private actor RefreshCounter {
+    private var value = 0
+
+    func next() -> Int {
+        value += 1
+        return value
+    }
+}
