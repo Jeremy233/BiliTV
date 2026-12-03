@@ -6,15 +6,12 @@ import BiliKit
 struct SettingsScreen: View {
     @Environment(AccountStore.self) private var account
     @State private var confirmSignOut = false
-    /// The first row of each group, so `-settingsGroup <name>` can start there.
-    @FocusState private var focused: SettingsGroup?
 
     var body: some View {
         @Bindable var store = SettingsStore.shared
         Form {
             Section {
                 accountRow
-                    .focused($focused, equals: .account)
                 if account.isLoggedIn {
                     NavigationLink(value: Route.followingList) {
                         Label("关注列表", systemImage: "person.2")
@@ -27,7 +24,6 @@ struct SettingsScreen: View {
 
             Section {
                 ChoiceRow(title: "默认画质", selection: $store.preferredQuality, choices: VideoQuality.allCases.map { ($0, $0.label) })
-                    .focused($focused, equals: .playback)
                     .accessibilityIdentifier("settings.quality")
                 ChoiceRow(title: "编码偏好", selection: $store.codecPreference, choices: CodecPreference.allCases.map { ($0, $0.label) })
                 ChoiceRow(title: "音轨", selection: $store.audioMode, choices: AudioMode.allCases.map { ($0, $0.label) })
@@ -42,7 +38,6 @@ struct SettingsScreen: View {
 
             Section {
                 SwitchRow(title: "显示弹幕", isOn: $store.danmaku.enabled)
-                    .focused($focused, equals: .danmaku)
                     .accessibilityIdentifier("settings.danmaku")
                 ChoiceRow(title: "显示区域", selection: $store.danmaku.area, choices: DanmakuSettings.Area.allCases.map { ($0, $0.label) })
                 ChoiceRow(title: "字号", selection: $store.danmaku.fontScale, choices: DanmakuSettings.fontScales)
@@ -63,7 +58,7 @@ struct SettingsScreen: View {
 
             Section {
                 SwitchRow(title: "默认开启字幕", isOn: $store.subtitlesOn)
-                    .focused($focused, equals: .subtitles)
+                    .accessibilityIdentifier("settings.subtitles")
                 ChoiceRow(title: "首选语言", selection: $store.subtitleLanguage, choices: SubtitleLanguage.allCases.map { ($0, $0.label) })
             } header: {
                 Text("字幕")
@@ -73,7 +68,7 @@ struct SettingsScreen: View {
 
             Section {
                 SwitchRow(title: "多线程加速", isOn: $store.proxy.btrEnabled)
-                    .focused($focused, equals: .network)
+                    .accessibilityIdentifier("settings.network")
                 ChoiceRow(title: "线路", selection: $store.proxy.cdnMode, choices: CDNMode.allCases.map { ($0, $0.label) })
                 if store.proxy.cdnMode == .custom {
                     TextField("自定义节点，例如 upos-sz-mirrorali.bilivideo.com", text: $store.proxy.customHost)
@@ -91,7 +86,7 @@ struct SettingsScreen: View {
 
             Section {
                 InfoRow(title: "版本", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
-                    .focused($focused, equals: .about)
+                    .accessibilityIdentifier("settings.about")
                 InfoRow(title: "服务", value: LaunchOptions.useMocks ? "模拟数据" : "哔哩哔哩")
                 NavigationLink("开源许可") { LicensesView() }
                 SwitchRow(title: "播放统计叠层", isOn: $store.showStats)
@@ -101,7 +96,6 @@ struct SettingsScreen: View {
             }
         }
         .navigationTitle("设置")
-        .defaultFocus($focused, LaunchOptions.value("-settingsGroup").flatMap(SettingsGroup.init(rawValue:)))
         .confirmationDialog("退出登录？", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("退出登录", role: .destructive) { Task { await account.signOut() } }
             Button("取消", role: .cancel) {}
@@ -151,38 +145,17 @@ struct SettingsScreen: View {
     private static let bufferChoices: [(Double, String)] = [30, 45, 90, 180].map { ($0, "\(Int($0)) 秒") }
 }
 
-/// The groups `-settingsGroup <name>` puts focus in (screenshots and tests).
-enum SettingsGroup: String {
-    case account, playback, danmaku, subtitles, network, about
-}
-
-/// A row that opens a menu of choices. (A `Picker` pushes a list that renders blank inside this
-/// TabView and NavigationStack on tvOS 26.)
-struct ChoiceRow<Value: Equatable>: View {
+/// A row that shows its value and opens a menu of the choices, the system's menu-style picker.
+struct ChoiceRow<Value: Hashable>: View {
     let title: String
     @Binding var selection: Value
     let choices: [(Value, String)]
 
     var body: some View {
-        Menu {
-            ForEach(choices.indices, id: \.self) { i in
-                Button {
-                    selection = choices[i].0
-                } label: {
-                    if choices[i].0 == selection { Label(choices[i].1, systemImage: "checkmark") } else { Text(choices[i].1) }
-                }
-            }
-        } label: {
-            LabeledContent(title, value: current)
+        Picker(title, selection: $selection) {
+            ForEach(choices, id: \.0) { value, label in Text(label).tag(value) }
         }
-    }
-
-    /// The label of the current value; a value from an older version shows its nearest choice.
-    private var current: String {
-        if let match = choices.first(where: { $0.0 == selection }) { return match.1 }
-        if let value = selection as? Double, let options = choices as? [(Double, String)] { return DanmakuSettings.label(value, in: options) }
-        if let value = selection as? Int, let options = choices as? [(Int, String)] { return DanmakuSettings.label(value, in: options) }
-        return ""
+        .pickerStyle(.menu)
     }
 }
 

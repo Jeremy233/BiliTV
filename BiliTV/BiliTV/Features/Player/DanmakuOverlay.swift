@@ -80,9 +80,6 @@ final class DanmakuController {
         didSet { if subtitlesVisible != oldValue { layoutSize = .zero; relayoutIfNeeded() } }
     }
 
-    private(set) var shownCount = 0
-    private(set) var droppedCount = 0
-
     static let fixedDuration = 4.0
     static let lookahead = 0.4
     /// The lowest the danmaku area reaches while subtitles show, as a fraction of the height.
@@ -332,7 +329,7 @@ final class DanmakuController {
         // Too old to be worth showing (a fixed comment that is almost over, etc.).
         if mode != .scroll, start + Self.fixedDuration - 0.5 < now { return }
         if mode == .scroll, start + settings.scrollDuration - 1 < now { return }
-        if settings.maxOnScreen > 0, active.count >= settings.maxOnScreen { droppedCount += 1; return }
+        if settings.maxOnScreen > 0, active.count >= settings.maxOnScreen { return }
 
         let fontSize = (baseFontSize * CGFloat(d.fontSize) / 25 * settings.fontScale).rounded()
         guard let image = DanmakuRenderer.render(d.content, fontSize: fontSize, color: d.color,
@@ -351,7 +348,7 @@ final class DanmakuController {
         case .scroll:
             // Speed so that the whole travel (W + w) takes `dur`.
             let speed = Double(W + w) / dur
-            guard let lane = freeScrollLane(start: start, width: w, speed: speed) else { droppedCount += 1; return }
+            guard let lane = freeScrollLane(start: start, width: w, speed: speed) else { return }
             scrollLanes[lane] = (start, w, speed)
             let y = CGFloat(lane) * laneHeight + (laneHeight - h) / 2
             layer.position = CGPoint(x: W, y: y)   // model value: parked off-screen right
@@ -366,7 +363,7 @@ final class DanmakuController {
             add(layer, anim: anim, end: start + dur)
         case .top, .bottom:
             let lanes = mode == .top ? topLanes : bottomLanes
-            guard let lane = lanes.firstIndex(where: { $0 <= start }) else { droppedCount += 1; return }
+            guard let lane = lanes.firstIndex(where: { $0 <= start }) else { return }
             if mode == .top { topLanes[lane] = start + Self.fixedDuration } else { bottomLanes[lane] = start + Self.fixedDuration }
             let areaH = layoutSize.height * areaFraction
             let rowY = mode == .top ? CGFloat(lane) * laneHeight : areaH - CGFloat(lane + 1) * laneHeight
@@ -391,7 +388,6 @@ final class DanmakuController {
         view.container.addSublayer(layer)
         CATransaction.commit()
         active.append(Active(layer: layer, end: end))
-        shownCount += 1
     }
 
     /// A lane is free when the previous comment's tail has fully entered the screen by `start`

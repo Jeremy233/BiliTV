@@ -72,13 +72,24 @@ private struct NextUpCard: View {
     }
 }
 
-/// The card is glass over the picture; focus brightens it.
+/// The card is glass over the picture; focus lifts it a little, as a system control.
 private struct NextUpButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 38, style: .continuous))
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+        CardBody(configuration: configuration)
+    }
+
+    private struct CardBody: View {
+        let configuration: Configuration
+        @Environment(\.isFocused) private var focused
+
+        var body: some View {
+            configuration.label
+                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 38, style: .continuous))
+                .scaleEffect(configuration.isPressed ? 0.98 : (focused ? 1.04 : 1))
+                .shadow(color: .black.opacity(focused ? 0.45 : 0.2), radius: 30, y: 18)
+                .animation(Theme.Motion.spring, value: focused)
+                .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+        }
     }
 }
 

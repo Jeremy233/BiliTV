@@ -110,6 +110,8 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
 
     private func add(_ host: UIHostingController<some View>, to overlay: UIView, constraints: (UIView) -> [NSLayoutConstraint]) {
         host.sizingOptions = .intrinsicContentSize
+        // Placed by its constraints alone: the overlay's safe area would pad it.
+        host.safeAreaRegions = []
         host.view.backgroundColor = .clear
         host.view.isUserInteractionEnabled = false
         host.view.translatesAutoresizingMaskIntoConstraints = false
@@ -121,6 +123,17 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
 
     func refreshStats() {
         statsView?.isHidden = !session.settings.showStats
+    }
+
+    /// The menus, actions and tabs capture the session that owns the controller: let go of them when
+    /// the session ends, so it and its player are freed.
+    func tearDown() {
+        controller.transportBarCustomMenuItems = []
+        controller.contextualActions = []
+        controller.customInfoViewControllers = []
+        controller.player = nil
+        tabs = [:]
+        tabOrder = []
     }
 
     // MARK: - Title, artwork and chapters
@@ -148,8 +161,9 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         }
     }
 
-    /// Adds the cover to what the system player published to Now Playing.
-    private func publishArtwork() {
+    /// Adds the cover to what the system player published to Now Playing. Called again when playback
+    /// starts or resumes, in case the system republished its own entry without it.
+    func publishArtwork() {
         guard let image = artwork else { return }
         let center = MPNowPlayingInfoCenter.default()
         var info = center.nowPlayingInfo ?? [:]

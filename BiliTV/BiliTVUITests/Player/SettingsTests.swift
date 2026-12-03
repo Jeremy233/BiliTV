@@ -2,12 +2,20 @@ import XCTest
 
 /// 设置 (SPEC 6.17): every group, a menu row, a switch, and the account row in both states.
 final class SettingsTests: BiliTVTestCase {
+    /// Presses Down until `identifier` has focus.
+    private func moveDown(to identifier: String, max: Int = 16, file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<max where focusedIdentifier != identifier { press(.down) }
+        assertFocused(identifier, file: file, line: line)
+    }
+
     func testEachGroup() {
-        for group in ["account", "playback", "danmaku", "subtitles", "network", "about"] {
-            launch(tab: "settings", extra: ["-settingsGroup", group])
-            waitFor("screen.settings")
-            enterContent()
-            settle(1)
+        launch(tab: "settings")
+        waitFor("screen.settings")
+        enterContent()
+        attachScreenshot("account")
+        for group in ["quality", "danmaku", "subtitles", "network", "about"] {
+            moveDown(to: "settings.\(group)")
+            settle(0.8)
             attachScreenshot(group)
         }
     }
@@ -22,10 +30,10 @@ final class SettingsTests: BiliTVTestCase {
     }
 
     func testQualityMenu() {
-        launch(tab: "settings", extra: ["-settingsGroup", "playback"])
+        launch(tab: "settings")
         waitFor("screen.settings")
         enterContent()
-        assertFocused("settings.quality")
+        moveDown(to: "settings.quality")
         press(.select)
         settle(1)
         attachScreenshot("quality-menu")
@@ -34,10 +42,10 @@ final class SettingsTests: BiliTVTestCase {
     }
 
     func testDanmakuSwitch() {
-        launch(tab: "settings", extra: ["-settingsGroup", "danmaku"])
+        launch(tab: "settings")
         waitFor("screen.settings")
         enterContent()
-        assertFocused("settings.danmaku")
+        moveDown(to: "settings.danmaku")
         let before = element("settings.danmaku").label
         press(.select)
         settle(0.5)

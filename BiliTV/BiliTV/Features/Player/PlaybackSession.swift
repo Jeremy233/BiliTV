@@ -46,7 +46,10 @@ final class PlaybackSession {
     private(set) var watching: String?
     private(set) var prepared: PreparedPlayback?
     private(set) var quality: VideoQuality
-    private(set) var ending: Ending?
+    /// The end card or the finished state. Danmaku stop with the picture, so they step back meanwhile.
+    private(set) var ending: Ending? {
+        didSet { if (ending == nil) != (oldValue == nil) { UIView.animate(withDuration: 0.3) { [danmaku, ending] in danmaku.view.alpha = ending == nil ? 1 : 0 } } }
+    }
     /// The QR login over the player, for an action that needs an account.
     var showsLogin = false
     var playMode: PlayMode { didSet { chrome?.refreshMenus() } }
@@ -361,6 +364,7 @@ final class PlaybackSession {
                 guard let self, player.timeControlStatus == .playing else { return }
                 if !self.showsPicture { withAnimation(.easeOut(duration: 0.45)) { self.showsPicture = true } }
                 if self.playingSince == nil { self.playingSince = Date() }
+                self.chrome.publishArtwork()
             }
         }
         let proxy = services.proxy
@@ -700,6 +704,7 @@ final class PlaybackSession {
         captions.detach()
         monitor.detach()
         player.replaceCurrentItem(with: nil)
+        chrome.tearDown()
         await services.proxy.stop()
     }
 

@@ -8,10 +8,10 @@ extension MockCatalog {
     // MARK: Video detail
 
     /// The 合集 that `BV1mock0000` opens, in order.
-    static let collectionMembers = [0, 11, 13, 21, 4, 7]
+    static let playerCollectionMembers = [0, 11, 13, 21, 4, 7]
 
     /// Parts of the one multi-part video, `BV1mock0002`.
-    static let parts = ["序：夜班公交", "便利店的灯", "出租车上的人", "天亮之前"]
+    static let playerParts = ["序：夜班公交", "便利店的灯", "出租车上的人", "天亮之前"]
 
     static func videoDetail(bvid: String) throws -> VideoDetail {
         let index = videos.firstIndex { bvid.hasPrefix($0.bvid) } ?? bvid.utf8.reduce(0) { ($0 * 31 + Int($1)) % 9973 } % videos.count
@@ -20,12 +20,12 @@ extension MockCatalog {
         let views = Int(Double(card.viewsText.flatMap(parseCount) ?? 120_000))
         let seconds = card.durationSeconds ?? 900
         let parts: [VideoPart] = index == 2
-            ? Self.parts.enumerated().map { VideoPart(cid: 800_100 + $0.offset, page: $0.offset + 1, title: $0.element, durationSeconds: seconds / 4) }
+            ? Self.playerParts.enumerated().map { VideoPart(cid: 800_100 + $0.offset, page: $0.offset + 1, title: $0.element, durationSeconds: seconds / 4) }
             : [VideoPart(cid: 800_000 + index, page: 1, title: card.title, durationSeconds: seconds)]
-        let collection: VideoCollection? = collectionMembers.contains(index) ? Self.collection : nil
+        let collection: VideoCollection? = playerCollectionMembers.contains(index) ? Self.playerCollection : nil
         return VideoDetail(
             bvid: bvid, aid: 900_000 + index, cid: parts[0].cid, title: card.title, cover: card.cover,
-            description: descriptions[index % descriptions.count], published: card.published, durationSeconds: seconds,
+            description: playerDescriptions[index % playerDescriptions.count], published: card.published, durationSeconds: seconds,
             stats: VideoStats(views: views, danmaku: views / 120, replies: views / 300, favourites: views / 40,
                               coins: views / 60, shares: views / 500, likes: views / 18),
             owner: VideoOwner(mid: up.mid, name: up.name, face: up.face, followers: up.fans, isFollowing: [103, 108].contains(up.mid)),
@@ -36,8 +36,8 @@ extension MockCatalog {
             related: videos.filter { $0.bvid != card.bvid }.map(\.withoutProgress))
     }
 
-    private static var collection: VideoCollection {
-        let episodes = collectionMembers.enumerated().map { position, index in
+    private static var playerCollection: VideoCollection {
+        let episodes = playerCollectionMembers.enumerated().map { position, index in
             let v = videos[index]
             return VideoCollection.Episode(id: 70_000 + position, aid: 900_000 + index, bvid: v.bvid, cid: 800_000 + index,
                                            title: v.title, cover: v.cover, durationSeconds: v.durationSeconds ?? 900,
@@ -48,7 +48,7 @@ extension MockCatalog {
                                sections: [VideoCollection.Section(id: 1, title: "正片", episodes: episodes)])
     }
 
-    private static let descriptions = [
+    private static let playerDescriptions = [
         "这一期我们在火山岛上住了整整七天：凌晨三点爬上火山口等日出，跟着渔民出海，在只有一家小卖部的村子里过了一个台风夜。\n拍摄设备：无人机、两台相机和一只坏掉的三脚架。\n背景音乐见评论区置顶。",
         "从山脚的小镇出发，沿着冰川边缘走完十四公里。路上遇到的每一个人，都把自己的故事讲给我听。",
         "城市在凌晨三点会换一副面孔。这部短片记录了四段夜里的工作和四个还醒着的人。",

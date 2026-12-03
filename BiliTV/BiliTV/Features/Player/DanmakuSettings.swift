@@ -84,6 +84,11 @@ struct DanmakuSettings: Equatable {
         int(Keys.smartLevel, &s.smartLevel)
         bool(Keys.syncBlocklist, &s.syncBlocklist)
         bool(Keys.avoidSubtitles, &s.avoidSubtitles)
+        // Values an older version stored snap to the nearest choice offered now.
+        s.fontScale = nearest(s.fontScale, in: fontScales)
+        s.opacity = nearest(s.opacity, in: opacities)
+        s.scrollDuration = nearest(s.scrollDuration, in: speeds)
+        if !densities.contains(where: { $0.0 == s.maxOnScreen }) { s.maxOnScreen = nearest(s.maxOnScreen, in: densities.filter { $0.0 > 0 }) }
         // `-danmaku off|on` launch argument (tests) wins over the stored setting.
         if let value = LaunchOptions.value("-danmaku") { s.enabled = value.lowercased() != "off" }
         return s
@@ -114,12 +119,12 @@ struct DanmakuSettings: Equatable {
         return true
     }
 
-    /// The label of the option closest to `value`, for values stored by an older version.
-    static func label<V: BinaryFloatingPoint>(_ value: V, in options: [(V, String)]) -> String {
-        options.min { abs($0.0 - value) < abs($1.0 - value) }?.1 ?? ""
+    private static func nearest<V: Comparable & SignedNumeric>(_ value: V, in options: [(V, String)]) -> V {
+        options.min { abs($0.0 - value) < abs($1.0 - value) }?.0 ?? value
     }
 
-    static func label(_ value: Int, in options: [(Int, String)]) -> String {
-        options.first { $0.0 == value }?.1 ?? options.min { abs($0.0 - value) < abs($1.0 - value) }?.1 ?? ""
+    /// The label of an option, for the player's menus.
+    static func label<V: Equatable>(_ value: V, in options: [(V, String)]) -> String {
+        options.first { $0.0 == value }?.1 ?? ""
     }
 }

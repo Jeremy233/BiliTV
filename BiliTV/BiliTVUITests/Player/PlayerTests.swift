@@ -176,30 +176,42 @@ final class PlayerTests: BiliTVTestCase {
         attachScreenshot("next-playing")
     }
 
-    func testResumeOffersRestart() {
-        launch(route: "play:BV1mock0000", extra: ["-playerStart", "40"])
-        waitFor("player")
-        let restart = app.descendants(matching: .any)["从头播放"]
-        XCTAssertTrue(restart.waitForExistence(timeout: 25), "从头播放 is not offered after resuming")
-        settle(0.5)
-        attachScreenshot("resume-restart")
-        // Offered for the first eight seconds only.
-        XCTAssertTrue(restart.waitForNonExistence(timeout: 15), "从头播放 is still offered")
+    /// The elapsed time the transport bar shows ("00:24"), in seconds.
+    private func elapsedSeconds() -> Int? {
+        let labels = app.staticTexts.allElementsBoundByIndex.map(\.label)
+        guard let clock = labels.first(where: { $0.range(of: #"^\d{2}:\d{2}$"#, options: .regularExpression) != nil }) else { return nil }
+        let parts = clock.split(separator: ":").compactMap { Int($0) }
+        return parts[0] * 60 + parts[1]
     }
 
-    func testEpisodeOffersSkipIntro() {
-        launch(route: "play:ep90001")
-        waitFor("player")
-        let skip = app.descendants(matching: .any)["跳过片头"]
-        XCTAssertTrue(skip.waitForExistence(timeout: 25), "跳过片头 is not offered")
+    // Contextual actions (从头播放, 跳过片头) are drawn by the system and are not in the element
+    // tree: these tests look at them in screenshots and check what Select on them does.
+
+    func testResumeOffersRestart() {
+        play(extra: ["-playerStart", "40"])
+        attachScreenshot("resume-restart")
+        press(.select)              // the action has focus while it shows
+        settle(1.5)
+        press(.up)
         settle(1)
+        let elapsed = elapsedSeconds()
+        XCTAssertNotNil(elapsed, "no elapsed time on the transport bar")
+        XCTAssertLessThan(elapsed ?? 99, 15, "从头播放 did not go back to the start")
+        attachScreenshot("restarted")
+    }
+
+    func testEpisodeSkipsIntro() {
+        play("play:ep90001")
         attachScreenshot("episode-skip-intro")
         press(.select)
         settle(1.5)
-        XCTAssertFalse(app.descendants(matching: .any)["跳过片头"].exists, "跳过片头 is still offered after skipping")
         press(.up)
         settle(1)
         XCTAssertTrue(app.staticTexts["星海旅人 第二季"].exists, "the season title is missing from the transport bar")
+        XCTAssertTrue(app.staticTexts["第1话 启航"].exists, "the episode is missing from the transport bar")
+        let elapsed = elapsedSeconds()
+        XCTAssertNotNil(elapsed, "no elapsed time on the transport bar")
+        XCTAssertGreaterThanOrEqual(elapsed ?? 0, 20, "跳过片头 did not skip to the end of the intro")
         attachScreenshot("episode-bar")
     }
 
