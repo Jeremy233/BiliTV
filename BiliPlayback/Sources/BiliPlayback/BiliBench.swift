@@ -2,9 +2,10 @@ import BiliKit
 import BTRCore
 import Foundation
 
-/// One measured playback of a public video, anonymous and read-only: three API requests 2.5 s apart (nav for the WBI
-/// keys, view, playurl), then BTRCore's `PlaybackBench` plays it through the local proxy: start, a fill phase, and
-/// seeks to seeded positions. For `bili-play --bench` on a Mac, and a debug build of the app on the Apple TV.
+/// One measured playback of a public video, read-only: three API requests 2.5 s apart (nav for the WBI keys, view,
+/// playurl), then BTRCore's `PlaybackBench` plays it through the local proxy: start, a fill phase, and seeks to
+/// seeded positions. Anonymous unless the caller passes a client (the app's logged-in one gets 4K, HDR and Dolby
+/// Vision). For `bili-play --bench` on a Mac, and a debug build of the app on the Apple TV.
 public enum BiliBench {
     public struct Options: Sendable {
         public var settings = BTRSettings.defaults
@@ -50,9 +51,9 @@ public enum BiliBench {
         }
     }
 
-    public static func run(bvid: String, page: Int = 1, options: Options,
+    public static func run(bvid: String, page: Int = 1, options: Options, client: BiliClient? = nil,
                            log: @escaping @Sendable (String) -> Void) async throws -> PlaybackBench.Report {
-        let client = BiliClient(persistence: MemoryCookiePersistence())
+        let client = client ?? BiliClient(persistence: MemoryCookiePersistence())
         _ = try await guarded("nav") { try await client.nav() }
         try await Task.sleep(nanoseconds: pause)
         let view = try await guarded("view") { try await client.view(bvid: bvid) }
