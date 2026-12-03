@@ -92,6 +92,12 @@ public struct SeasonResult: Sendable, Hashable, Identifiable {
     /// First badge, e.g. "出品", "独家", "会员专享".
     public let badge: String?
     public var id: Int { seasonID }
+
+    public init(seasonID: Int, mediaID: Int, title: String, cover: URL?, areas: String, styles: String, score: Double?,
+                episodesText: String, typeName: String, badge: String?) {
+        self.seasonID = seasonID; self.mediaID = mediaID; self.title = title; self.cover = cover; self.areas = areas
+        self.styles = styles; self.score = score; self.episodesText = episodesText; self.typeName = typeName; self.badge = badge
+    }
 }
 
 /// A live room, as search results and the dynamic feed show it.
@@ -109,18 +115,27 @@ public struct LiveRoomCard: Sendable, Hashable, Identifiable {
     public let area: String?
     public let isLive: Bool
     public var id: Int { roomID }
+
+    public init(roomID: Int, title: String, cover: URL?, streamerName: String, streamerMID: Int, streamerFace: URL?,
+                viewersText: String?, area: String?, isLive: Bool) {
+        self.roomID = roomID; self.title = title; self.cover = cover; self.streamerName = streamerName
+        self.streamerMID = streamerMID; self.streamerFace = streamerFace; self.viewersText = viewersText
+        self.area = area; self.isLive = isLive
+    }
 }
 
 public struct SeasonSearchPage: Sendable {
     public let seasons: [SeasonResult]
     public let page: Int
     public let numPages: Int
+    public init(seasons: [SeasonResult], page: Int, numPages: Int) { self.seasons = seasons; self.page = page; self.numPages = numPages }
 }
 
 public struct LiveSearchPage: Sendable {
     public let rooms: [LiveRoomCard]
     public let page: Int
     public let numPages: Int
+    public init(rooms: [LiveRoomCard], page: Int, numPages: Int) { self.rooms = rooms; self.page = page; self.numPages = numPages }
 }
 
 /// The 综合 tab: the first page of each result type in one request.
@@ -134,6 +149,12 @@ public struct SearchOverview: Sendable {
     public let liveRooms: [LiveRoomCard]
     /// Hits per type for the tab titles (the service caps them at 1000).
     public let counts: [SearchType: Int]
+
+    public init(videos: SearchPage, bangumi: [SeasonResult], films: [SeasonResult], users: [UserResult],
+                liveRooms: [LiveRoomCard], counts: [SearchType: Int]) {
+        self.videos = videos; self.bangumi = bangumi; self.films = films; self.users = users
+        self.liveRooms = liveRooms; self.counts = counts
+    }
 }
 
 /// One trending search word (热搜).
@@ -147,6 +168,10 @@ public struct TrendingSearch: Sendable, Hashable, Identifiable {
     /// The badge image the site shows after the word (热, 新, 首发, a live icon…); nil for none.
     public let markIcon: URL?
     public var id: String { keyword }
+
+    public init(keyword: String, title: String, rank: Int?, markIcon: URL?) {
+        self.keyword = keyword; self.title = title; self.rank = rank; self.markIcon = markIcon
+    }
 }
 
 // MARK: - Lenient decoding shared by the discovery files
@@ -349,8 +374,8 @@ struct SearchAllResult: Decodable {
         for type in SearchType.allCases {
             if let n = top_tlist?[type.rawValue]?.value { counts[type] = n }
         }
-        return SearchOverview(videos: SearchPage(cards: videos, page: 1, numPages: numPages?.value ?? (videos.isEmpty ? 0 : 1)),
-                              bangumi: seasons("media_bangumi"), films: seasons("media_ft"),
+        let videoPage = SearchPage(cards: videos, page: 1, numPages: numPages?.value ?? (videos.isEmpty ? 0 : 1))
+        return SearchOverview(videos: videoPage, bangumi: seasons("media_bangumi"), films: seasons("media_ft"),
                               users: groups.flatMap(\.users).compactMap(\.userResult),
                               liveRooms: groups.flatMap(\.rooms).compactMap(\.card), counts: counts)
     }
@@ -378,7 +403,7 @@ struct TrendingResult: Decodable {
     let trending: Trending?
 
     var words: [TrendingSearch] {
-        func make(_ w: Word, rank: Int?) -> TrendingSearch? {
+        func make(_ w: Trending.Word, rank: Int?) -> TrendingSearch? {
             guard let keyword = Lenient.text(w.keyword) else { return nil }
             return TrendingSearch(keyword: keyword, title: Lenient.text(w.show_name) ?? keyword, rank: rank,
                                   markIcon: BiliFormat.imageURL(w.icon))
@@ -387,7 +412,6 @@ struct TrendingResult: Decodable {
         let ranked = (trending?.list ?? []).compactMap(\.value).enumerated().compactMap { make($1, rank: $0 + 1) }
         return pinned + ranked
     }
-    typealias Word = Trending.Word
 }
 
 // MARK: - Requests

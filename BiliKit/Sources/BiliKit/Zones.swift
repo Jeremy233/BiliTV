@@ -10,6 +10,7 @@ public struct Zone: Sendable, Hashable, Identifiable {
     /// The zone page is `https://www.bilibili.com/c/<route>/`.
     public let route: String
     public var id: Int { tid }
+    public init(tid: Int, name: String, route: String) { self.tid = tid; self.name = name; self.route = route }
 
     /// The zones of the home page channel list, in the site's order, as the `channel_list` config
     /// embedded in https://www.bilibili.com/ lists them (checked 2026-12-02). Names are the labels the

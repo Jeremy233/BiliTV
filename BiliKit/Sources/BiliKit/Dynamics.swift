@@ -36,6 +36,10 @@ public struct DynamicEpisode: Sendable, Hashable {
     public let cover: URL?
     /// "番剧", "国创", "电视剧"…
     public let badge: String?
+
+    public init(seasonID: Int, episodeID: Int, title: String, cover: URL?, badge: String?) {
+        self.seasonID = seasonID; self.episodeID = episodeID; self.title = title; self.cover = cover; self.badge = badge
+    }
 }
 
 /// One feed item. Text, image, article and forwarded posts are skipped.
@@ -56,6 +60,12 @@ public struct DynamicItem: Sendable, Hashable, Identifiable {
     public let publishedText: String
     public let published: Date?
     public let content: Content
+
+    public init(id: String, authorName: String, authorMID: Int, authorFace: URL?, publishedText: String, published: Date?,
+                content: Content) {
+        self.id = id; self.authorName = authorName; self.authorMID = authorMID; self.authorFace = authorFace
+        self.publishedText = publishedText; self.published = published; self.content = content
+    }
 }
 
 /// One page of the dynamic feed.
@@ -65,6 +75,10 @@ public struct DynamicFeedPage: Sendable {
     public let nextOffset: String?
     /// Keep the first page's value and pass it to ``BiliClient/newDynamicsCount(_:since:)``.
     public let updateBaseline: String?
+
+    public init(items: [DynamicItem], nextOffset: String?, updateBaseline: String?) {
+        self.items = items; self.nextOffset = nextOffset; self.updateBaseline = updateBaseline
+    }
 }
 
 /// A followed uploader in the row above the feed.
@@ -75,6 +89,10 @@ public struct FollowedUploader: Sendable, Hashable, Identifiable {
     /// Posted something the user has not seen yet (the dot on the site).
     public let hasUpdate: Bool
     public var id: Int { mid }
+
+    public init(mid: Int, name: String, face: URL?, hasUpdate: Bool) {
+        self.mid = mid; self.name = name; self.face = face; self.hasUpdate = hasUpdate
+    }
 }
 
 /// The side panels of t.bilibili.com.
@@ -85,6 +103,10 @@ public struct DynamicPortal: Sendable {
     public let moreUploaders: String?
     /// Followed streamers who are live now. Cover, area and viewer count are not part of this list.
     public let liveNow: [LiveRoomCard]
+
+    public init(uploaders: [FollowedUploader], moreUploaders: String?, liveNow: [LiveRoomCard]) {
+        self.uploaders = uploaders; self.moreUploaders = moreUploaders; self.liveNow = liveNow
+    }
 }
 
 // MARK: - DTOs

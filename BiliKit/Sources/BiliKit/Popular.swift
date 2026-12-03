@@ -12,6 +12,7 @@ public struct PopularVideo: Sendable, Hashable, Identifiable {
     /// nil when the list gives none.
     public let reason: String?
     public var id: String { card.bvid }
+    public init(card: VideoCard, reason: String?) { self.card = card; self.reason = reason }
 }
 
 /// One page of 综合热门.
@@ -19,6 +20,7 @@ public struct PopularPage: Sendable {
     public let videos: [PopularVideo]
     /// nil at the end of the list.
     public let nextPage: Int?
+    public init(videos: [PopularVideo], nextPage: Int?) { self.videos = videos; self.nextPage = nextPage }
 }
 
 /// An issue of 每周必看.
@@ -29,6 +31,7 @@ public struct WeeklyIssue: Sendable, Hashable, Identifiable {
     /// Issue and week as the site prints them, e.g. "2026第401期 11.20 - 11.26".
     public let period: String
     public var id: Int { number }
+    public init(number: Int, title: String, period: String) { self.number = number; self.title = title; self.period = period }
 }
 
 /// A tab of the ranking page (https://www.bilibili.com/v/popular/rank/<route>).
@@ -44,6 +47,7 @@ public struct RankingTab: Sendable, Hashable, Identifiable {
     public let route: String
     public let kind: Kind
     public var id: String { route }
+    public init(name: String, route: String, kind: Kind) { self.name = name; self.route = route; self.kind = kind }
 
     /// The 21 tabs in the site's order (the `popular_page_sort` list of the home page's
     /// `channel_list` config, checked 2026-12-02). Zone ids are the new ones: the older
@@ -91,6 +95,12 @@ public struct RankedSeason: Sendable, Hashable, Identifiable {
     /// "大会员", "出品", "独家"…
     public let badge: String?
     public var id: Int { seasonID }
+
+    public init(rank: Int, seasonID: Int, title: String, cover: URL?, episodesText: String?, rating: String?,
+                viewsText: String?, followersText: String?, badge: String?) {
+        self.rank = rank; self.seasonID = seasonID; self.title = title; self.cover = cover; self.episodesText = episodesText
+        self.rating = rating; self.viewsText = viewsText; self.followersText = followersText; self.badge = badge
+    }
 }
 
 /// One ranking, in rank order (the first element is rank 1).
@@ -106,6 +116,7 @@ public struct MusicChartIssue: Sendable, Hashable, Identifiable {
     /// The issue number (第233期).
     public let number: Int
     public let published: Date
+    public init(id: Int, number: Int, published: Date) { self.id = id; self.number = number; self.published = published }
 }
 
 /// A song on 全站音乐榜.
@@ -118,6 +129,10 @@ public struct MusicChartEntry: Sendable, Hashable, Identifiable {
     /// The video the chart links the song to; nil when it has none.
     public let video: VideoCard?
     public var id: String { musicID }
+
+    public init(musicID: String, rank: Int, title: String, singer: String, album: String?, video: VideoCard?) {
+        self.musicID = musicID; self.rank = rank; self.title = title; self.singer = singer; self.album = album; self.video = video
+    }
 }
 
 // MARK: - DTOs
