@@ -95,7 +95,7 @@ struct LoginView: View {
             QRCodeCard(phase: model.phase)
             VStack(alignment: .leading, spacing: 0) {
                 Text("扫码登录").font(.title2.weight(.semibold))
-                Text("登录后可以接着看历史记录，同步稍后再看、收藏和关注。")
+                Text("登录后，观看历史和收藏会与手机同步。")
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .padding(.top, 14)

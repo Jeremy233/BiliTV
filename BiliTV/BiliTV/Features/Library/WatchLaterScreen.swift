@@ -10,6 +10,7 @@ struct WatchLaterScreen: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlayerCoordinator.self) private var player
     @Environment(FollowStore.self) private var follows
+    @Environment(AmbientLight.self) private var ambient
     @State private var videos: [LibraryVideo] = []
     @State private var phase: LibraryPhase = .loading
     @State private var filter: Filter = .all
@@ -30,6 +31,15 @@ struct WatchLaterScreen: View {
         .onAppear {
             if hasAppeared { Task { await refresh() } }
             hasAppeared = true
+        }
+        .onChange(of: focus) { _, focus in
+            // 播放全部 lights the room with the video it starts with.
+            guard focus == .playAll, let url = shown.first?.card.coverURL(width: 672, height: 378) else { return }
+            Task {
+                // The lockup has decoded this cover already, so its colour comes from the cache.
+                let tint = await ImagePipeline.shared.image(for: url, maxPixel: 840)?.tint
+                ambient.focus(imageURL: url, tint: tint)
+            }
         }
         .onChange(of: player.current == nil) { _, closed in
             guard closed else { return }
@@ -178,11 +188,11 @@ struct WatchLaterScreen: View {
                 report(error)
                 return
             }
-            try? await Task.sleep(until: started + LibraryMotion.menuDismissal)
+            let cardHasFocus = await LibraryMotion.menuHasClosed(since: started) { focus == .video(video.id) }
             let next = LibraryMotion.successor(of: video.id, in: shown.map(\.id))
             withAnimation(LibraryMotion.fill) {
                 videos.removeAll { $0.aid == video.aid }
-                focus = next.map { .video($0) } ?? .playAll
+                if cardHasFocus { focus = next.map { .video($0) } ?? .playAll }
             }
             ToastCenter.shared.show("已从稍后再看移除")
         }

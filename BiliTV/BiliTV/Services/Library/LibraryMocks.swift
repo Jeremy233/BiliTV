@@ -135,8 +135,8 @@ extension MockCatalog {
 
     /// The videos of every mock folder, most recently added first.
     static let favFolderVideos: [Int: [LibraryVideo]] = [
-        // The whole catalog in a shuffled order, then six repeats: two pages.
-        1001: (0..<30).map { libraryVideo($0 < 24 ? ($0 * 7) % 24 : $0 + 24) },
+        // The whole catalog in a shuffled order, then six repeats: two pages, and every order starts differently.
+        1001: (0..<30).map { libraryVideo($0 < 24 ? ($0 * 7 + 5) % 24 : $0 + 6) },
         1002: [0, 11, 1, 21, 23, 4, 19, 16].map { libraryVideo($0) },
         1003: [3, 14, 17, 15, 5].map { libraryVideo($0) },
         1004: [13, 15, 4, 5, 0, 8].map { libraryVideo($0) },

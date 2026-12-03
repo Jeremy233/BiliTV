@@ -37,6 +37,19 @@ enum LibraryMotion {
     /// The long-press menu closes before the item collapses, as in the prototype.
     static let menuDismissal: Duration = .milliseconds(380)
 
+    /// The long-press menu hands focus back to the card it opened on as it finishes closing. Waits
+    /// for that (a second at most) and for `menuDismissal` since `start`, so the card collapses only
+    /// once the menu is gone and moving focus off it cannot be undone by the menu. True when the card
+    /// has focus; false when the user has moved on, and focus should be left alone.
+    @MainActor static func menuHasClosed(since start: ContinuousClock.Instant, cardHasFocus: () -> Bool) async -> Bool {
+        try? await Task.sleep(until: start + menuDismissal)
+        for _ in 0..<15 where !cardHasFocus() { try? await Task.sleep(for: .milliseconds(40)) }
+        guard cardHasFocus() else { return false }
+        // Let the card settle back from the menu before it leaves.
+        try? await Task.sleep(for: .milliseconds(120))
+        return true
+    }
+
     /// What gets focus after removing `removed` from `ids`: the item that moves into its place, or
     /// the one before it when it was the last.
     static func successor<ID: Equatable>(of removed: ID, in ids: [ID]) -> ID? {

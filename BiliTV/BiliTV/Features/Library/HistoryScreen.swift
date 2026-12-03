@@ -183,11 +183,11 @@ struct HistoryScreen: View {
                 report(error)
                 return
             }
-            try? await Task.sleep(until: started + LibraryMotion.menuDismissal)
+            let cardHasFocus = await LibraryMotion.menuHasClosed(since: started) { focus == .entry(entry.id) }
             let next = model.successor(of: entry)
             withAnimation(LibraryMotion.fill) {
                 model.remove(entry)
-                focus = next.map { .entry($0.id) } ?? .type
+                if cardHasFocus { focus = next.map { .entry($0.id) } ?? .type }
             }
             ToastCenter.shared.show("已从历史中移除")
         }

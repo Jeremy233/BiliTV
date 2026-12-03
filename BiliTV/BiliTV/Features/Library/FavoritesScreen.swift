@@ -463,11 +463,11 @@ struct FolderContent: View {
                 else { ToastCenter.shared.show(actionErrorText(error), systemImage: "exclamationmark.triangle") }
                 return
             }
-            try? await Task.sleep(until: started + LibraryMotion.menuDismissal)
+            let cardHasFocus = await LibraryMotion.menuHasClosed(since: started) { focus.wrappedValue == .video(video.id) }
             let next = LibraryMotion.successor(of: video.id, in: model.videos.map(\.id))
             withAnimation(LibraryMotion.fill) {
                 model.remove(video)
-                focus.wrappedValue = next.map { .video($0) }
+                if cardHasFocus, let next { focus.wrappedValue = .video(next) }
             }
             onRemoved()
             ToastCenter.shared.show("已取消收藏")
