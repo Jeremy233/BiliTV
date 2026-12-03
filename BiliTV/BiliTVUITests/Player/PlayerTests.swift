@@ -236,6 +236,28 @@ final class PlayerTests: BiliTVTestCase {
         attachScreenshot("episode-list")
     }
 
+    /// Logged out, the video plays; 点赞 asks for the QR login inside the player, and the comments end
+    /// with the note that the rest needs login. There is no AI 总结 tab.
+    func testLoggedOut() {
+        play(extra: ["-loggedOut"])
+        openInfoTab(showing: "player.comments.hot")
+        settle(1)
+        XCTAssertTrue(app.staticTexts["扫码登录后查看全部评论"].exists, "the login note is missing under the comments")
+        attachScreenshot("comments-logged-out")
+        // 评论 is the last tab: Right finds no AI 总结.
+        press(.right)
+        settle(1.5)
+        XCTAssertFalse(element("player.summary").exists, "AI 总结 shows while logged out")
+        for _ in 0..<5 where !element("player.like").exists { press(.left); settle(1.2) }
+        press(.down)
+        assertFocused("player.like")
+        press(.select)
+        waitFor("screen.login", timeout: 8)
+        attachScreenshot("login-in-player")
+        press(.menu)
+        waitForDisappearance(of: "screen.login")
+    }
+
     func testEpisodeThatCannotPlayHere() {
         launch(route: "play:ep90021")
         waitFor("player.problem", timeout: 20)
