@@ -123,3 +123,11 @@ Every hour it plays the video headless and muted with `bili-play --btr off` and 
 ## How the app uses the packages
 
 `AppServices.makeDefault()` returns `RealServices.make()`; pass `-useMocks` for the offline mocks. The protocols in `ServiceProtocols.swift` are app-owned. If BiliKit or BTRCore expose different shapes, change the adapters, not the views.
+
+## Credits
+
+- The download acceleration in `BTRCore` is a Swift port of [Bilibili-thread-ripper](https://github.com/MrTangLuyao/Bilibili-thread-ripper) (MIT). Its license is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Disclaimer
+
+BiliTV is an unofficial, personal project. It is not affiliated with or endorsed by Bilibili. It only plays what the logged-in account can already watch and does not bypass region, membership or DRM restrictions. Login cookies stay in the device Keychain and are never written to the repository.
