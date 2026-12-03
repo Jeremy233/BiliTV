@@ -124,6 +124,12 @@ Every hour it plays the video headless and muted with `bili-play --btr off` and 
 
 `AppServices.makeDefault()` returns `RealServices.make()`; pass `-useMocks` for the offline mocks. The protocols in `ServiceProtocols.swift` are app-owned. If BiliKit or BTRCore expose different shapes, change the adapters, not the views.
 
+## License
+
+BiliTV is free software under the [GNU General Public License v3.0](LICENSE): you may use, study, change and share it, and anything you distribute that is based on it must stay under the GPL with its full source code available.
+
+The parts of `BTRCore` ported from Bilibili-thread-ripper keep their MIT notice (see Credits below); MIT code may be combined into a GPL project.
+
 ## Credits
 
 - The download acceleration in `BTRCore` is a Swift port of [Bilibili-thread-ripper](https://github.com/MrTangLuyao/Bilibili-thread-ripper) (MIT). Its license is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
