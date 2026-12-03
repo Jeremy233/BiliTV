@@ -1104,7 +1104,11 @@ public actor Downloader {
         // BiliTV (after BiliFast `audioFirst`): audio goes before video of its class. Its segments are a few hundred
         // KiB, and at Dolby Vision bitrates an audio read queued behind video pieces runs the audio buffer dry.
         let boost = audio ? (priority == .normal ? Self.audioPrefetchBoost : Self.audioReadBoost) : 0
-        let basePriority: Double = (priority == .urgent ? 100 : priority == .startup ? 120 : 50) + boost
+        // BiliTV: prefetch in playback order. Each piece ranks by its index (−1 each, at most −20), so piece 0 of the
+        // segment after next used to outrank piece 5 of the next one, and the two shared the link. A range now ranks
+        // below every nearer prefetch of its file: the nearer one gets the connections first, the farther the rest.
+        let nearer = priority == .normal ? inflight.values.filter { $0.id == id && $0.range.start < range.start && groupClass[$0.key] == .normal }.count : 0
+        let basePriority: Double = (priority == .urgent ? 100 : priority == .startup ? 120 : 50) + boost - Double(nearer) * 25
 
         var results: [Int: (Data, URL)] = [:]
         var next = 0

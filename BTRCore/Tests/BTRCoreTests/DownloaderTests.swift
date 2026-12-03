@@ -179,6 +179,30 @@ final class DownloaderTests: XCTestCase {
         XCTAssertEqual(log.order, ["urgent", "normal2", "startup", "normal"], "class first, promotion lifts a queued prefetch")
     }
 
+    /// BiliTV: the next segment's pieces all go before the one after it.
+    func testPrefetchRunsInPlaybackOrder() async throws {
+        let mock = MockTransport()
+        let host = "upos-sz-mirrorali.bilivideo.com"
+        mock.behaviors = [host: .slow(bytesPerChunk: 16 * 1024, delayMs: 10)]
+        let d = Downloader(transport: mock, settings: settings { $0.mode = .custom; $0.customHosts = [host]; $0.concurrency = 4 })
+        await d.register(id: "v", source: MediaSource(primary: mediaURL(host)))
+        // Player reads hold two of the four connections.
+        let held = [try await d.acquire(.urgent, priority: 0, deadline: nil, group: nil),
+                    try await d.acquire(.urgent, priority: 0, deadline: nil, group: nil)]
+        let near = ByteRange(start: 0, length: 512 * 1024), far = ByteRange(start: 1024 * 1024, length: 512 * 1024)
+        await d.prefetch(id: "v", range: near)
+        await d.prefetch(id: "v", range: far)
+        try await Task.sleep(nanoseconds: 30_000_000)
+        for w in held { await d.release(w) }
+        for _ in 0..<300 {
+            if await d.cached(id: "v", range: far) != nil { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let order = mock.allRequests().map(\.range)
+        let lastNear = try XCTUnwrap(order.lastIndex { near.contains($0) }), firstFar = try XCTUnwrap(order.firstIndex { far.contains($0) })
+        XCTAssertLessThan(lastNear, firstFar, "every piece of the nearer segment went first")
+    }
+
     func testQueuedRequestCancellation() async throws {
         let d = Downloader(transport: MockTransport(), settings: settings { $0.concurrency = 1 })
         let held = try await d.acquire(.normal, priority: 0, deadline: nil, group: nil)
