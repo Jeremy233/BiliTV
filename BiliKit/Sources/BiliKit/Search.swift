@@ -100,29 +100,8 @@ public struct SeasonResult: Sendable, Hashable, Identifiable {
     }
 }
 
-/// A live room, as search results and the dynamic feed show it.
-public struct LiveRoomCard: Sendable, Hashable, Identifiable {
-    public let roomID: Int
-    /// Highlight markup removed.
-    public let title: String
-    public let cover: URL?
-    public let streamerName: String
-    public let streamerMID: Int
-    public let streamerFace: URL?
-    /// "1029人看过" when the service gives it, else the room's popularity ("1.4万"). nil when unknown.
-    public let viewersText: String?
-    /// Live area, e.g. "原神", "单机游戏"; nil when unknown.
-    public let area: String?
-    public let isLive: Bool
-    public var id: Int { roomID }
-
-    public init(roomID: Int, title: String, cover: URL?, streamerName: String, streamerMID: Int, streamerFace: URL?,
-                viewersText: String?, area: String?, isLive: Bool) {
-        self.roomID = roomID; self.title = title; self.cover = cover; self.streamerName = streamerName
-        self.streamerMID = streamerMID; self.streamerFace = streamerFace; self.viewersText = viewersText
-        self.area = area; self.isLive = isLive
-    }
-}
+// Live rooms in search results use `LiveRoomCard` from LiveRooms.swift, with the highlight markup
+// removed from the title.
 
 public struct SeasonSearchPage: Sendable {
     public let seasons: [SeasonResult]

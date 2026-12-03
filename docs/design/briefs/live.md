@@ -30,8 +30,25 @@ Build 直播. SPEC 6.13.
   it closes.
 
 ## Data
-`docs/api/live.md` and the `Live*` files in BiliKit. Anonymous viewers may get lower qualities and
-masked names in danmaku: show what the service gives.
+`docs/api/live.md` and the `Live*` files in BiliKit.
+
+Facts from the API work that shape this brief:
+- Area room lists (`liveRooms`) are refused by risk control (-352) for logged-out clients, and it
+  is not known whether a logged-in client passes. The site gets through with a page-issued
+  risk-control token; replaying that token is not allowed here. So: the live home works from
+  `liveRecommended` and `liveFollowed`; selecting an area tries `liveRooms` and, when refused, shows
+  an explanatory state with the code ("分区列表暂时无法获取") instead of an empty grid.
+- Logged-out viewers get 超清 at most even though 原画 is listed. Compare the returned quality
+  with the requested one and mark higher ones "登录后可用".
+- Stream URLs expire after about an hour. On a playback failure try the next line (`urls`), then
+  the next variant, then fetch `livePlayInfo` again, before showing an error.
+- The CDN needed no special headers in testing; do not add private header keys to AVPlayer unless a
+  line refuses.
+- Danmaku names are not masked for logged-out viewers and the connection has no time limit.
+- Super chat, stream start and end, and title change events were never seen live; decode them
+  defensively and cover them with mock data.
+- `liveFollowed` needs login and its shape is unverified: show the error state with its code if it
+  fails to decode, and make sure the rest of the live home still works.
 
 ## Launch options to provide
 The live home; an area; a room by id; a room with the controls visible; the offline state; logged

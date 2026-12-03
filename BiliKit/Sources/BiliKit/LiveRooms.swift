@@ -1,6 +1,7 @@
 import Foundation
 
-/// One live room as shown in a grid (home, area, followed), normalised across the list endpoints.
+/// One live room as shown in a grid or a shelf, normalised across the endpoints that list rooms:
+/// the live home, areas, followed streamers, search results and the dynamic feed.
 public struct LiveRoomCard: Sendable, Hashable, Identifiable {
     public var id: Int { roomID }
     /// The real (long) room id; pass it to ``BiliClient/liveRoom(id:)`` and the stream calls.
@@ -19,15 +20,30 @@ public struct LiveRoomCard: Sendable, Hashable, Identifiable {
     public let parentAreaName: String?
     /// What the site shows on the card: "2783人看过" or "90.9万人气".
     public let viewersText: String?
+    /// False only where a list also returns rooms that are offline (search results).
+    public let isLive: Bool
 
     public init(roomID: Int, title: String, cover: URL?, keyframe: URL?, streamerUID: Int, streamerName: String,
                 streamerFace: URL?, areaID: Int?, areaName: String?, parentAreaID: Int?, parentAreaName: String?,
-                viewersText: String?) {
+                viewersText: String?, isLive: Bool = true) {
         self.roomID = roomID; self.title = title; self.cover = cover; self.keyframe = keyframe
         self.streamerUID = streamerUID; self.streamerName = streamerName; self.streamerFace = streamerFace
         self.areaID = areaID; self.areaName = areaName; self.parentAreaID = parentAreaID
-        self.parentAreaName = parentAreaName; self.viewersText = viewersText
+        self.parentAreaName = parentAreaName; self.viewersText = viewersText; self.isLive = isLive
     }
+
+    /// For lists that know only the area's name: search results and the dynamic feed.
+    public init(roomID: Int, title: String, cover: URL?, streamerName: String, streamerMID: Int, streamerFace: URL?,
+                viewersText: String?, area: String?, isLive: Bool) {
+        self.init(roomID: roomID, title: title, cover: cover, keyframe: nil, streamerUID: streamerMID,
+                  streamerName: streamerName, streamerFace: streamerFace, areaID: nil, areaName: area,
+                  parentAreaID: nil, parentAreaName: nil, viewersText: viewersText, isLive: isLive)
+    }
+
+    /// The streamer's user id under the name the rest of the app uses for uploaders.
+    public var streamerMID: Int { streamerUID }
+    /// The area's name, e.g. "原神" or "单机游戏"; nil when unknown.
+    public var area: String? { areaName }
 
     /// Resized cover from Bilibili's image service: `…jpg@672w_378h_1c.webp`.
     public func coverURL(width: Int, height: Int) -> URL? {
