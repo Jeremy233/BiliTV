@@ -1,6 +1,6 @@
 # Brief: sponsor-skip
 
-Add 空降助手 (skipping community-marked segments). SPEC 6.21. This runs after the player is merged.
+Add 空降助手 (skipping community-marked segments). SPEC 6.20. This runs after the player is merged.
 
 ## You own
 - `BiliTV/BiliTV/Features/Player/SponsorSkip/` (new)
@@ -13,7 +13,7 @@ Add 空降助手 (skipping community-marked segments). SPEC 6.21. This runs afte
   documented HTTP API of the BilibiliSponsorBlock project and verify it with anonymous GET requests;
   if no stable public API exists, report that and stop). It returns segments with category, start
   and end for a video and part. Network failures and empty answers are silent.
-- The setting, off by default, with the disclosure text of SPEC 6.21, the handling mode and the
+- The setting, off by default, with the disclosure text of SPEC 6.20, the handling mode and the
   category choices. Nothing is sent to the third-party service while the setting is off.
 - In the player: automatic skip with the "已跳过赞助片段" notice and a five-second "撤销", or the
   "跳过" contextual button, depending on the mode. Manual seeking into a segment does not skip.
