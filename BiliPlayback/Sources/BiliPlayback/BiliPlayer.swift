@@ -37,6 +37,11 @@ public final class BiliPlayer: @unchecked Sendable {
 
     public func prepare(bvid: String, page: Int = 1, selection: StreamSelection = StreamSelection()) async throws -> Prepared {
         let (view, play) = try await client.fetchPlayURL(bvid: bvid, page: page)
+        return try await prepare(view: view, play: play, page: page, selection: selection)
+    }
+
+    /// The second half of ``prepare(bvid:page:selection:)``: view and playurl already fetched.
+    func prepare(view: VideoView, play: PlayURLData, page: Int, selection: StreamSelection) async throws -> Prepared {
         guard let dash = play.dash else { throw StreamSelection.SelectionError.noDash }
         let picked = try selection.pick(from: dash)
         let url = try await session.prepare(tracks: StreamSelection.tracks(picked))

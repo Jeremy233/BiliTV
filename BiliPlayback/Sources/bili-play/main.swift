@@ -12,8 +12,12 @@ import Foundation
 //
 // Needs a login from `bilikit-cli login` (cookies in Keychain). Prints a status line per second
 // and a summary; exits non-zero if playback never started or failed.
+//
+//   swift run -c release bili-play <BV> --bench [--seed N] [--start S] [--seeks N] [--mode …] [--threads N] [--btr on|off]
+//
+// Anonymous and headless: times start, fill and seeks with BTRCore's emulated player (BiliBench), under a minute.
 
-let usage = "usage: bili-play <BV> [--mode mainland|overseas|custom] [--threads N] [--qn 126] [--seconds 60] [--headless] [--codec hevc|avc|av1] [--page N] [--btr on|off] [--mute]  (--headless implies --mute)"
+let usage = "usage: bili-play <BV> [--mode mainland|overseas|custom] [--threads N] [--qn 126] [--seconds 60] [--headless] [--codec hevc|avc|av1] [--page N] [--btr on|off] [--mute]  (--headless implies --mute)\n       bili-play <BV> --bench [--seed N] [--start S] [--seeks N] [--mode …] [--threads N] [--btr on|off] [--qn N]"
 var args = Array(CommandLine.arguments.dropFirst())
 func option(_ name: String) -> String? {
     guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
@@ -35,6 +39,10 @@ var btrSettings = BTRSettings.defaults
 if let m = option("--mode").flatMap(CDNMode.init(rawValue:)) { btrSettings.mode = m }
 if let n = option("--threads").flatMap(Int.init) { btrSettings.concurrency = n; btrSettings.autoConcurrency = false }
 if let b = option("--btr") { btrSettings.acceleration = b.lowercased() != "off" }
+let bench = flag("--bench")
+let seed = option("--seed").flatMap(UInt64.init) ?? 1
+let start = option("--start").flatMap(Double.init) ?? 0
+let seekCount = option("--seeks").flatMap(Int.init) ?? 3
 let bvid: String = args.first ?? { print(usage); exit(2) }()
 
 func log(_ s: String) { print(s); fflush(stdout) }
@@ -187,6 +195,28 @@ final class Runner: NSObject {
         NSApplication.shared.activate(ignoringOtherApps: true)
         window = w
     }
+}
+
+if bench {
+    // Anonymous: never touches the Keychain login.
+    var o = BiliBench.Options()
+    o.settings = btrSettings
+    o.quality = qn
+    o.seed = seed
+    o.start = start
+    o.seeks = seekCount
+    log("→ bench \(bvid) qn≤\(qn) btr=\(btrSettings.acceleration ? "on" : "off") mode=\(btrSettings.mode.rawValue) threads=\(btrSettings.autoConcurrency ? "auto" : String(btrSettings.concurrency)) seed=\(seed)")
+    Task {
+        do {
+            let report = try await BiliBench.run(bvid: bvid, page: page, options: o, log: { log($0) })
+            report.lines.forEach { log($0) }
+            exit(0)
+        } catch {
+            log("✗ \(error)")
+            exit(1)
+        }
+    }
+    dispatchMain()
 }
 
 let runner = MainActor.assumeIsolated { Runner() }
