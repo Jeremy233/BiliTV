@@ -74,6 +74,10 @@ public struct DownloaderStats: Sendable {
     public var retries: Int
     /// Bytes received by attempts that did not deliver (lost hedge races, failures).
     public var wastedBytes: Int = 0
+    /// Transfers that had to open a new connection (TCP + TLS) instead of reusing one, since the downloader began.
+    public var connectionsOpened: Int = 0
+    /// Distinct connections (local port and remote) that delivered data, since the downloader began.
+    public var distinctConnections: Int = 0
 }
 
 public actor Downloader {
@@ -299,6 +303,16 @@ public actor Downloader {
     private var speedSamples: [(t: Double, bytes: Int)] = []
     private var connectionsSeen: [String: (info: ConnectionInfo, at: Double)] = [:]
     private var cacheHits = 0, hedges = 0, retries = 0, wastedBytes = 0
+    private var connectionsOpened = 0
+    private var allConnections = Set<String>()
+
+    /// Counts the connection a finished transfer used.
+    private func note(_ connection: ConnectionInfo?) {
+        guard let c = connection else { return }
+        connectionsSeen[c.key] = (c, clock())
+        if !c.reused { connectionsOpened += 1 }
+        allConnections.insert(c.key)
+    }
 
     private func recordMeter(bytes: Int, elapsedMs: Double) {
         guard bytes >= Self.speedSampleMinBytes, elapsedMs > 0 else { return }
@@ -358,7 +372,8 @@ public actor Downloader {
             activeConnections: connectionsSeen.count + 0,
             recentConnections: connectionsSeen.values.map(\.info).sorted { ($0.localPort ?? 0) < ($1.localPort ?? 0) },
             nodes: byHost.values.sorted { $0.host < $1.host }, cacheBytes: cache.size, cacheHits: cacheHits,
-            hedges: hedges, retries: retries, wastedBytes: wastedBytes)
+            hedges: hedges, retries: retries, wastedBytes: wastedBytes,
+            connectionsOpened: connectionsOpened, distinctConnections: allConnections.count)
     }
 
     /// Stats once per `interval` seconds until the consumer stops listening.
@@ -434,7 +449,7 @@ public actor Downloader {
                 ttfbMs = ttfbMs > 0 ? ttfbMs * 0.8 + v * 0.2 : v
             }
             resolver.success(url, bps: body.count >= Self.speedSampleMinBytes ? Double(body.count) * 1000 / elapsed : 0)
-            if let c = response.connection { connectionsSeen[c.key] = (c, clock()) }
+            note(response.connection)
             if let t = response.contentRange.total { outTotal.set(t) }
             if settings.autoConcurrency { auto.activity() }
             return base + body
@@ -941,6 +956,7 @@ public actor Downloader {
                 let sent = await pump.value
                 let rest = recorder.data(from: sent)
                 total = response.contentRange.total ?? total
+                note(response.connection)
                 if !rest.isEmpty { await onPiece?(base + sent, rest, total) }
                 out.append(recorder.data())
                 liveRecorders[key] = nil; finishedBytes += recorder.count

@@ -217,6 +217,18 @@ final class DownloaderTests: XCTestCase {
         XCTAssertGreaterThan(stats.activeConnections, 1, "distinct (mock) local ports observed")
     }
 
+    func testCountsOpenedAndDistinctConnections() async throws {
+        let mock = MockTransport()
+        let host = "upos-sz-mirrorali.bilivideo.com"
+        let d = Downloader(transport: mock, settings: settings { $0.mode = .custom; $0.customHosts = [host]; $0.concurrency = 4 })
+        await d.register(id: "v", source: MediaSource(primary: mediaURL(host)))
+        _ = try await d.fetch(id: "v", range: ByteRange(start: 0, length: 1024 * 1024), priority: .normal)
+        let stats = await d.stats()
+        // The mock never reuses a connection; it names one per worker slot.
+        XCTAssertEqual(stats.connectionsOpened, mock.allRequests().count)
+        XCTAssertEqual(stats.distinctConnections, Set(mock.allRequests().map(\.worker)).count)
+    }
+
     func testFetchMetaRacesStartupCandidates() async throws {
         let mock = MockTransport()
         mock.behaviors = ["upos-sz-mirrorcosov.bilivideo.com": .dead(403)]
