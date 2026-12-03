@@ -20,8 +20,10 @@ struct LockupModel: Identifiable, Hashable {
     var ownerFace: URL? = nil
     /// After the uploader's name: "12.3 万播放", "2 小时前".
     var meta: String? = nil
-    /// Top-left tag, for example "直播中" or "第 3 名".
+    /// Top-left tag, for example "第 3 名" or "直播中".
     var badge: String? = nil
+    /// Draws the badge in the accent colour. For "直播中" only: every other badge stays neutral.
+    var badgeIsLive = false
     /// Marks the uploader as one the user follows.
     var isFollowed = false
     /// Accessibility identifier for tests. Defaults to `video.<id>`; set `live.<roomid>` for a live card.
@@ -110,7 +112,7 @@ private struct VideoLockupLabel: View {
                 if isFocused { ambient?.focus(imageURL: model.coverURL, tint: loaded.tint) }
             }
             .frame(width: width, height: (width * 9 / 16).rounded())
-            .overlay(alignment: .topLeading) { if let badge = model.badge { TagLabel(text: badge, prominent: true).padding(12) } }
+            .overlay(alignment: .topLeading) { if let badge = model.badge { TagLabel(text: badge, prominent: model.badgeIsLive).padding(12) } }
             .overlay(alignment: .bottomTrailing) { if let text = model.durationText { TagLabel(text: text).padding(12) } }
             .overlay(alignment: .bottom) { if let progress = model.progress { ProgressLine(value: progress) } }
             .clipShape(.rect(cornerRadius: Theme.Metrics.coverRadius, style: .continuous))
@@ -182,7 +184,7 @@ private struct PosterLockupLabel: View {
                 if isFocused { ambient?.focus(imageURL: model.posterURL, tint: loaded.tint) }
             }
             .frame(width: width, height: (width * 1.5).rounded())
-            .overlay(alignment: .topTrailing) { if let badge = model.badge { TagLabel(text: badge, prominent: true).padding(10) } }
+            .overlay(alignment: .topTrailing) { if let badge = model.badge { TagLabel(text: badge).padding(10) } }
             .overlay(alignment: .bottom) { if let progress = model.progress { ProgressLine(value: progress) } }
             .clipShape(.rect(cornerRadius: Theme.Metrics.posterRadius, style: .continuous))
             .hoverEffect(.highlight)
@@ -292,7 +294,7 @@ struct AvatarImage: View {
     }
 }
 
-/// A chip drawn on artwork: duration, rank, "直播中". `prominent` uses the accent colour.
+/// A chip drawn on artwork: duration, rank, score, "直播中". `prominent` uses the accent colour and is for "直播中" only.
 struct TagLabel: View {
     let text: String
     var prominent = false

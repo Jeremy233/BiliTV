@@ -30,6 +30,9 @@ protocol AuthService: Sendable {
     func createQRLogin() async throws -> QRLoginTicket
     func poll(key: String) async throws -> QRPollStatus
     func currentCredentials() async -> BiliCredentials?
+    /// Avatar, level, membership, coins and counts of the signed-in account; nil when signed out
+    /// or when the request fails.
+    func accountProfile() async -> AccountProfile?
     func logout() async
 }
 

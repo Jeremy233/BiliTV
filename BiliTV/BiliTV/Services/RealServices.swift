@@ -68,6 +68,8 @@ actor BiliAuthService: AuthService {
         return c
     }
 
+    func accountProfile() async -> AccountProfile? { try? await client.accountProfile() }
+
     func logout() async {
         try? await client.logout()
         cached = nil
