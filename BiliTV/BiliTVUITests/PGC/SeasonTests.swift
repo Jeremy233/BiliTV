@@ -31,6 +31,18 @@ final class SeasonTests: BiliTVTestCase {
         attachScreenshot("episodes")
     }
 
+    /// Holding Select on 继续看 offers 从头播放, which plays the episode from the beginning.
+    func testLongPressPlaysFromStart() {
+        open(9000)
+        longPressSelect()
+        waitFor("menu.fromStart", timeout: 5)
+        attachScreenshot("from-start-menu")
+        press(.select)
+        waitFor("player")
+        closePlayer()
+        assertFocused("season.play")
+    }
+
     func testUnwatchedSeasonPlaysTheFirstEpisode() {
         open(9004)
         assertFocused("season.play")
@@ -86,6 +98,9 @@ final class SeasonTests: BiliTVTestCase {
         waitFor("player")
         closePlayer()
         assertFocused("episode.900008")
+        // Up from an episode far to the right still comes back to the primary button.
+        press(.up)
+        assertFocused("season.play")
     }
 
     /// A region-locked episode does not start the player; a toast says why.

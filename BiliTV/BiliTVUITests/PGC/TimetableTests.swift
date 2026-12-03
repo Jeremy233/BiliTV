@@ -35,6 +35,21 @@ final class TimetableTests: BiliTVTestCase {
         assertFocused(card)
     }
 
+    /// A card plays on Select, so its season is in the long-press menu.
+    func testLongPressOpensSeason() {
+        open()
+        enterContent()
+        let card = focusedIdentifier
+        longPressSelect()
+        waitFor("menu.seasonDetail", timeout: 5)
+        attachScreenshot("menu")
+        press(.select)
+        waitFor("season.follow")
+        press(.menu)
+        waitForDisappearance(of: "season.follow")
+        assertFocused(card)
+    }
+
     /// Up reaches the day picker on today; Right shows the next day; Down goes into it.
     func testDayPickerChangesDay() {
         open()

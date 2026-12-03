@@ -47,14 +47,18 @@ struct PGCScreen: View {
             if let page = PGCLaunch.takeInitialPage() { navigator.push(page) }
         }
         .onDisappear { isVisible = false }
-        .task(id: PageKey(channel: channel, mid: account.profile?.mid)) {
+        .task(id: channel) {
             // Moving focus along the channel picker selects every channel on the way: a channel
             // switched to loads once focus rests on it.
             if model.phase == .idle, models.values.contains(where: { $0.phase != .idle }) {
                 try? await Task.sleep(for: .milliseconds(350))
                 guard !Task.isCancelled else { return }
             }
-            await model.refresh(services, mid: account.profile?.mid)
+            await model.loadIfNeeded(services)
+        }
+        // The user's own shelf follows the account, separately from the rest of the channel.
+        .task(id: FollowsKey(channel: channel, mid: account.profile?.mid)) {
+            await model.syncFollows(services, mid: account.profile?.mid)
         }
         .onChange(of: heroFocus != nil) { _, inHero in if inHero { lightRoom() } }
         .onChange(of: model.featured) { if heroFocus != nil { lightRoom() } }
@@ -67,7 +71,7 @@ struct PGCScreen: View {
         return SeasonPlan(season: season, isLoggedIn: account.isLoggedIn).refusal == nil ? .play : .follow
     }
 
-    private struct PageKey: Hashable {
+    private struct FollowsKey: Hashable {
         let channel: PGCChannel
         let mid: Int?
     }
@@ -115,9 +119,13 @@ final class PGCChannelModel {
     var currentArt: URL? { currentBanner.flatMap { PGCText.image($0.image, width: 1920, height: 1080) } }
     var hasContent: Bool { !banners.isEmpty || !ranking.isEmpty || !recommended.isEmpty || !follows.isEmpty }
 
-    /// Loads the channel the first time; afterwards only the user's own shelf follows the account.
-    func refresh(_ services: AppServices, mid: Int?) async {
+    /// Loads the channel the first time it is shown (and again after a load was interrupted).
+    func loadIfNeeded(_ services: AppServices) async {
         if phase == .idle { await load(services) }
+    }
+
+    /// Brings 我的追番 in line with the account: loads it for the signed-in user, hides it otherwise.
+    func syncFollows(_ services: AppServices, mid: Int?) async {
         guard followsMID != mid || !followsLoaded else { return }
         if followsLoaded {
             // Another account (or none): the featured details carry the old one's follow state and progress.
@@ -130,7 +138,8 @@ final class PGCChannelModel {
     func reload(_ services: AppServices, mid: Int?) async {
         phase = .idle
         followsLoaded = false
-        await refresh(services, mid: mid)
+        await loadIfNeeded(services)
+        await syncFollows(services, mid: mid)
     }
 
     private func load(_ services: AppServices) async {
@@ -299,6 +308,8 @@ private struct ChannelShelves: View {
                 navigator.push(PGCIndexRoute(channel: channel))
             }
             .padding(.horizontal, Theme.Metrics.safeH)
+            // As wide as the screen, so Down reaches it from a poster anywhere in the row above.
+            .frame(maxWidth: .infinity, alignment: .leading)
             .focusSection()
         }
     }

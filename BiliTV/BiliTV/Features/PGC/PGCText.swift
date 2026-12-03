@@ -157,10 +157,11 @@ struct SeasonPlan: Equatable {
         return numbered ? "播放\(number)" : "播放"
     }
 
-    /// Plays ``episode`` with the episodes after it as the queue.
-    func request(in season: PGCSeason, sourceID: String? = nil) -> PlayRequest? {
+    /// Plays ``episode`` with the episodes after it as the queue, from where the user left off
+    /// unless `fromStart`.
+    func request(in season: PGCSeason, fromStart: Bool = false) -> PlayRequest? {
         guard let episode else { return nil }
-        return PlayRequest.season(season, episode: episode, in: season.episodes, startAt: resume, sourceID: sourceID)
+        return PlayRequest.season(season, episode: episode, in: season.episodes, startAt: fromStart ? nil : resume)
     }
 }
 

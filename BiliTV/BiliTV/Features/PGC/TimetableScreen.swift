@@ -9,7 +9,7 @@ struct TimetableScreen: View {
 
     @Environment(\.services) private var services
     @Environment(PlayerCoordinator.self) private var player
-    /// Optional: a pushed screen is first built without the tab's navigator in the environment.
+    /// Optional: a pushed screen may not find the tab's navigator (see `seasonDestination`).
     @Environment(Navigator.self) private var navigator: Navigator?
 
     private enum Phase: Equatable { case loading, loaded, failed(String) }

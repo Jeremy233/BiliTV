@@ -147,8 +147,7 @@ private struct SeasonContent: View {
     let onSibling: (Int) -> Void
 
     @Environment(PlayerCoordinator.self) private var player
-    // Optional: SwiftUI first builds a pushed screen where the tab's navigator is not in the
-    // environment; it is there by the time the user acts.
+    /// Optional: a pushed screen may not find the tab's navigator (see `seasonDestination`).
     @Environment(Navigator.self) private var navigator: Navigator?
     @State private var showsSynopsis = false
     @State private var opened: SeasonRef?
@@ -159,6 +158,9 @@ private struct SeasonContent: View {
             SeasonHeader(season: season, plan: model.plan, follow: $model.follow, focus: focus,
                          onSynopsis: { showsSynopsis = true }, onPlay: playPrimary)
                 .frame(height: SeasonHeader.height, alignment: .bottomLeading)
+                // One section across the screen: Up from any episode comes back to the buttons.
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .focusSection()
             VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
                 if !season.episodes.isEmpty { episodes }
                 if season.siblings.count > 1 { siblings }
@@ -251,8 +253,8 @@ private struct SeasonContent: View {
         if let navigator { navigator.push(.season(.season(seasonID))) } else { opened = .season(seasonID) }
     }
 
-    private func playPrimary() {
-        guard let plan = model.plan, plan.refusal == nil, let request = plan.request(in: season) else { return }
+    private func playPrimary(fromStart: Bool) {
+        guard let plan = model.plan, plan.refusal == nil, let request = plan.request(in: season, fromStart: fromStart) else { return }
         player.play(request)
     }
 }
@@ -266,7 +268,8 @@ private struct SeasonHeader: View {
     @Binding var follow: FollowState
     var focus: FocusState<SeasonFocus?>.Binding
     let onSynopsis: () -> Void
-    let onPlay: () -> Void
+    /// Plays the primary episode; `true` from the beginning.
+    let onPlay: (_ fromStart: Bool) -> Void
 
     /// From the top of the content to the bottom of the buttons: the first screen, less a glimpse of 选集.
     static let height: CGFloat = 770
@@ -316,7 +319,13 @@ private struct SeasonHeader: View {
                     .padding(.top, 26)
                 }
                 HStack(spacing: 24) {
-                    SeasonPlayButton(title: plan?.title ?? "播放", refusal: plan?.refusal, identifier: "season.play", action: onPlay)
+                    SeasonPlayButton(title: plan?.title ?? "播放", refusal: plan?.refusal, identifier: "season.play") { onPlay(false) }
+                        .contextMenu {
+                            if plan?.isContinuing == true, plan?.refusal == nil {
+                                Button("从头播放", systemImage: "backward.end") { onPlay(true) }
+                                    .accessibilityIdentifier("menu.fromStart")
+                            }
+                        }
                         .focused(focus, equals: .play)
                     FollowButton(seasonID: season.seasonID, channel: season.channel, state: $follow, identifier: "season.follow") {
                         focus.wrappedValue = .follow
