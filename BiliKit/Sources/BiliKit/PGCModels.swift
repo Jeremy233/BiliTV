@@ -96,39 +96,7 @@ public struct PGCSeasonCard: Sendable, Hashable, Identifiable {
     }
 }
 
-// MARK: - Lenient decoding
-
-/// A JSON array that drops the elements it cannot decode, so one odd item never fails a page.
-struct LossyArray<Element: Decodable>: Decodable {
-    let elements: [Element]
-
-    init(from decoder: Decoder) throws {
-        var c = try decoder.unkeyedContainer()
-        var out: [Element] = []
-        while !c.isAtEnd {
-            if let e = try? c.decode(Element.self) {
-                out.append(e)
-            } else {
-                _ = try? c.decode(Skip.self)  // a failed decode does not advance the container
-            }
-        }
-        elements = out
-    }
-
-    private struct Skip: Decodable { init(from decoder: Decoder) throws {} }
-}
-
-/// A flag sent as `true`/`false`, `0`/`1` or `"0"`/`"1"`.
-struct FlexBool: Decodable {
-    let value: Bool
-    init(from decoder: Decoder) throws {
-        let c = try decoder.singleValueContainer()
-        if let b = try? c.decode(Bool.self) { value = b }
-        else if let i = try? c.decode(Int.self) { value = i != 0 }
-        else if let s = try? c.decode(String.self) { value = s == "1" || s == "true" }
-        else { value = false }
-    }
-}
+// MARK: - Lenient decoding (`LossyArray` and `FlexBool` are in LenientDecoding.swift)
 
 /// Text that is sometimes sent as a number: ratings arrive as "9.4分", "9.4" or 9.4.
 struct FlexText: Decodable {

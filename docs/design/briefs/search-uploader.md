@@ -28,6 +28,11 @@ Search by type, suggestions and trending: `docs/api/discovery.md`. Uploader prof
 collections and series: `docs/api/video-library.md`. Uploader endpoints are risk-controlled for
 anonymous clients; show the error state with its code rather than an empty page when that happens.
 
+Use the new functions (`uploaderProfile`, `spaceVideos`, `uploaderCollections`,
+`collectionVideos`, `searchVideos` with `order:`, `trendingSearches`). Do not call the legacy
+`uploaderVideos(mid:page:pageSize:)`: it sends made-up browser-fingerprint parameters to get past
+risk control, and it will be deleted. Never add such parameters anywhere.
+
 ## Launch options to provide
 Open search with a query and a chosen segment; the empty-query state; no results; error. Open an
 uploader by id; open a collection.

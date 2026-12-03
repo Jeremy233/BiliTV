@@ -44,9 +44,21 @@ and the player column of 5.1.
 
 ## Data
 Video detail with collection and related videos, player extras (chapters, people watching, the
-high-energy curve, AI summary), comments and replies, and episode playback: see
+marked highlight moments, AI summary), comments and replies, and episode playback: see
 `docs/api/video-library.md`, `docs/api/pgc.md` and BiliKit. Likes, coins, favourites, follow and
 watch later already exist in `InteractService`.
+
+Facts from the API work that shape this brief:
+- The old high-energy curve endpoint is gone. The player gets marked highlight moments instead
+  (`PlayerExtras.highlights`); show them as the "高能" marks of SPEC 6.14 where the system player
+  allows, otherwise as entries in the chapter list.
+- Logged-out viewers get three comments plus the pinned one and cannot page further; say so at the
+  end of the list with a "扫码登录后查看全部评论" hint.
+- The AI summary needs login; hide the tab when it is unavailable.
+- For episodes use `BiliPlayer.prepare(epID:season:)` when the season is already loaded, catch
+  `PGCPlaybackError` and show its `message`, and report progress with `reportPGCProgress`.
+- Prefer the new functions (`videoDetail`, `videoComments`, `commentReplies`, `playerExtras`,
+  `watchingNow`, `aiSummary`) over the older `view` and `comments`.
 
 ## Launch options to provide
 Play a given video or episode directly; open with the info panel on a given tab; jump near the end

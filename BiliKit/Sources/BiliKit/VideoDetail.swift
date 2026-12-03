@@ -396,33 +396,7 @@ extension BiliClient {
     }
 }
 
-// MARK: - Lenient decoding helpers (shared by the files of this feature set)
-
-/// Lenient Bool: the same flag arrives as `true`, `1` or `"1"` depending on the endpoint.
-struct FlexBool: Decodable, Sendable {
-    let value: Bool
-    init(from decoder: Decoder) throws {
-        let c = try decoder.singleValueContainer()
-        if let b = try? c.decode(Bool.self) { value = b }
-        else if let i = try? c.decode(Int.self) { value = i != 0 }
-        else if let s = try? c.decode(String.self) { value = s == "1" || s.lowercased() == "true" }
-        else { value = false }
-    }
-}
-
-/// An array that drops elements it cannot decode, so one odd item never fails a whole page.
-struct LossyArray<Element: Decodable>: Decodable {
-    let elements: [Element]
-    init(from decoder: Decoder) throws {
-        var c = try decoder.unkeyedContainer()
-        var out: [Element] = []
-        while !c.isAtEnd {
-            if try c.decodeNil() { continue }
-            if let e = try? c.decode(Element.self) { out.append(e) } else { _ = try c.decode(IgnoredPayload.self) }
-        }
-        elements = out
-    }
-}
+// MARK: - Shared helpers (`LossyArray` and `FlexBool` are in LenientDecoding.swift)
 
 extension VideoCard {
     /// A card for a plain archive entry; `nil` without a bvid or title.
