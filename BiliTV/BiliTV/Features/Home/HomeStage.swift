@@ -76,6 +76,8 @@ struct HomeStage: View {
             }
         }
         .frame(width: Theme.Metrics.screenWidth, alignment: .topLeading)
+        // The whole width, so Up from anywhere in the row below finds the stage, not only under the deck.
+        .focusSection()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.stage")
     }

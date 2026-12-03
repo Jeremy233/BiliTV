@@ -1,4 +1,4 @@
-import SwiftUI
+import Foundation
 import Observation
 import BiliKit
 
@@ -6,7 +6,7 @@ import BiliKit
 /// when there is nothing (or nobody is signed in) it shows the first recommendations instead.
 @MainActor @Observable
 final class HomeModel {
-    enum StageContent: Equatable {
+    enum StageContent {
         case loading
         case resume([StageItem])
         case recommended([StageItem])
