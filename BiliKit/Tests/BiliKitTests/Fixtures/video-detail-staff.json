@@ -158,7 +158,7 @@
     "vip": {
      "type": 2,
      "status": 1,
-     "due_date": 2134915200000,
+     "due_date": 0,
      "vip_pay_type": 1,
      "theme_type": 0,
      "label": {
