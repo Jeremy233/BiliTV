@@ -25,6 +25,7 @@ struct SummaryTab: View {
                 }
                 .frame(width: 600, alignment: .leading)
                 .focusable()
+                .accessibilityIdentifier("player.summary")
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         ForEach(Array(summary.outline.enumerated()), id: \.offset) { _, section in
@@ -65,5 +66,6 @@ private struct OutlineRow: View {
         }
         .buttonStyle(PanelCardStyle(cornerRadius: 24, focusedScale: 1.015))
         .padding(.leading, isSection ? 0 : 36)
+        .accessibilityIdentifier("player.summary.\(start)")
     }
 }

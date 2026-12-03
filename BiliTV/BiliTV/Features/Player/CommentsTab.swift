@@ -294,6 +294,7 @@ struct CommentDetail: View {
             .padding(40)
         }
         .background { LinearGradient(colors: [.black.opacity(0.1), .black.opacity(0.7)], startPoint: .leading, endPoint: .trailing).ignoresSafeArea() }
+        .accessibilityIdentifier("comment.detail")
         .task { await loadReplies() }
     }
 

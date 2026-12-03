@@ -7,13 +7,23 @@ struct MockPlayURLService: PlayURLService {
     static let sdrHEVC = URL(string: "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_adv_example_hevc/master.m3u8")!
     static let dolbyVision = URL(string: "https://devstreaming-cdn.apple.com/videos/streaming/examples/adv_dv_atmos/main.m3u8")!
 
+    /// `-playerFail` makes the first play URL fail, so the error state and 重试 can be seen.
+    @MainActor private static var failuresLeft = LaunchOptions.flag("-playerFail") ? 1 : 0
+
     func playInfo(bvid: String, quality: VideoQuality) async throws -> PlayInfo {
         try await Task.sleep(for: .milliseconds(300))
+        if await Self.takeFailure() { throw URLError(.notConnectedToInternet) }
         let url: URL = switch quality {
         case .p1080_60, .uhd4K, .p1080plus, .p1080, .p720, .p480: Self.sdrHEVC
         case .hdr, .dolbyVision: Self.dolbyVision   // contains HDR10 + DV variants
         }
         return PlayInfo(bvid: bvid, cid: 0, quality: quality, durationSeconds: 0, streams: [], directHLSURL: url)
+    }
+
+    @MainActor private static func takeFailure() -> Bool {
+        guard failuresLeft > 0 else { return false }
+        failuresLeft -= 1
+        return true
     }
 }
 

@@ -65,18 +65,18 @@ extension MockCatalog {
 
     // MARK: Player extras
 
-    /// Chapters and highlights for `BV1mock0000`, inside the length of the sample stream; subtitles
-    /// for every video.
+    /// Chapters and highlights for `BV1mock0000`, inside the 98 seconds of the sample stream mock
+    /// playback uses; subtitles for every video.
     static func playerInfo(aid: Int) -> PlayerInfo {
         let subtitles = [SubtitleOption(lan: "ai-zh", name: "中文（自动生成）", url: URL(string: "mock://subtitle/zh")!, isAI: true),
                          SubtitleOption(lan: "en-US", name: "English", url: URL(string: "mock://subtitle/en")!, isAI: false)]
         guard aid == 900_000 else { return PlayerInfo(subtitles: subtitles) }
-        let chapters = [("出发：飞往世界尽头", 0), ("第一天：登岛", 95), ("火山口的清晨", 210), ("岛上的人", 330), ("离开", 470)]
+        let chapters = [("出发：飞往世界尽头", 0), ("第一天：登岛", 16), ("火山口的清晨", 34), ("岛上的人", 55), ("离开", 78)]
         return PlayerInfo(
             chapters: chapters.enumerated().map { i, c in
-                VideoChapter(title: c.0, start: c.1, end: i + 1 < chapters.count ? chapters[i + 1].1 : 600)
+                VideoChapter(title: c.0, start: c.1, end: i + 1 < chapters.count ? chapters[i + 1].1 : 98)
             },
-            highlights: [VideoChapter(title: "火山口日出", start: 240, end: 262), VideoChapter(title: "鲸鱼出现", start: 405, end: 420)],
+            highlights: [VideoChapter(title: "火山口日出", start: 40, end: 48), VideoChapter(title: "鲸鱼出现", start: 70, end: 76)],
             subtitles: subtitles)
     }
 
@@ -93,14 +93,14 @@ extension MockCatalog {
 
     private static let commentRows: [(String, String, Int, Int)] = [
         ("山海纪行", "感谢大家喜欢这一期！下一站去冰岛，想看什么在评论区告诉我。背景音乐是《海上来的风》。", 52_000, 318),
-        ("看海的鲸", "4:05 火山口那段日出我暂停看了好久，这就是坐在电视前看 4K 的意义。", 38_200, 96),
+        ("看海的鲸", "0:41 火山口那段日出我暂停看了好久，这就是坐在电视前看 4K 的意义。", 38_200, 96),
         ("夜航船", "跟着镜头走了一趟，像自己也在岛上住了七天。", 21_400, 41),
-        ("一只柚子", "6:45 鲸鱼出来的时候我在沙发上叫出了声", 18_900, 27),
+        ("一只柚子", "1:10 鲸鱼出来的时候我在沙发上叫出了声", 18_900, 27),
         ("北方有雪", "台风夜那段好真实，小卖部老板太可爱了。", 12_300, 18),
-        ("吃面不加香菜", "求无人机型号！1:35 那个俯冲镜头太稳了", 9_870, 64),
+        ("吃面不加香菜", "求无人机型号！0:25 那个俯冲镜头太稳了", 9_870, 64),
         ("落日飞车", "已三连，期待冰岛篇。", 7_640, 5),
         ("林间小路", "UP 每次都把普通人的故事拍得很温柔。", 6_520, 9),
-        ("木木", "8:20 渔民说的那句话我记下来了：海不欠谁的。", 5_410, 12),
+        ("木木", "1:22 渔民说的那句话我记下来了：海不欠谁的。", 5_410, 12),
         ("Nova", "看完立刻去查了机票，然后默默关掉了。", 4_980, 33),
         ("小满", "背景音乐太适合这个画面了", 3_200, 2),
         ("晚风", "第一次在电视上看 B 站，弹幕不挡脸真的舒服。", 2_150, 4),
@@ -151,17 +151,17 @@ extension MockCatalog {
         return AISummary(
             summary: "UP 主在一座火山岛上住了七天，记录了登岛、凌晨攀登火山口看日出、随渔民出海和台风夜的经历，并穿插岛上居民的生活和对“慢”的理解。",
             outline: [
-                AISummary.Section(title: "登岛与第一印象", start: 95, points: [
-                    AISummary.Point(text: "坐了三趟船才到岛上，全岛只有一家小卖部", start: 110),
-                    AISummary.Point(text: "民宿老板讲岛上为什么不锁门", start: 160),
+                AISummary.Section(title: "登岛与第一印象", start: 16, points: [
+                    AISummary.Point(text: "坐了三趟船才到岛上，全岛只有一家小卖部", start: 19),
+                    AISummary.Point(text: "民宿老板讲岛上为什么不锁门", start: 27),
                 ]),
-                AISummary.Section(title: "火山口的日出", start: 210, points: [
-                    AISummary.Point(text: "凌晨三点出发，两小时爬到火山口", start: 215),
-                    AISummary.Point(text: "日出时云海从火山口溢出来", start: 245),
+                AISummary.Section(title: "火山口的日出", start: 34, points: [
+                    AISummary.Point(text: "凌晨三点出发，两小时爬到火山口", start: 36),
+                    AISummary.Point(text: "日出时云海从火山口溢出来", start: 41),
                 ]),
-                AISummary.Section(title: "出海和台风夜", start: 330, points: [
-                    AISummary.Point(text: "跟着渔民出海，第一次看到鲸鱼", start: 405),
-                    AISummary.Point(text: "台风夜在小卖部躲雨，听老板讲年轻时的事", start: 440),
+                AISummary.Section(title: "出海和台风夜", start: 55, points: [
+                    AISummary.Point(text: "跟着渔民出海，第一次看到鲸鱼", start: 70),
+                    AISummary.Point(text: "台风夜在小卖部躲雨，听老板讲年轻时的事", start: 82),
                 ]),
             ])
     }
@@ -176,8 +176,9 @@ extension MockCatalog {
         case 9000:
             let titles = ["启航", "星图上没有的港口", "旧船长", "第七颗卫星", "回声", "雨季", "灯塔守夜人", "离港", "无风带",
                           "信号", "远方的来信", "归航"]
+            // The sample stream is 98 s long: the intro and outro marks fit inside it.
             return season(id: 9000, title: "星海旅人 第二季", type: 1, poster: 3, cover: 1, titles: titles,
-                          opening: 0...90, ending: 1290...1380)
+                          opening: 0...20, ending: 80...96)
         case 9002:
             return season(id: 9002, title: "群山回响", type: 3, poster: 5, cover: 5,
                           titles: ["雪线以上", "牧场", "河谷", "山里的学校", "迁徙", "回响"], regionLimited: true)
@@ -197,7 +198,7 @@ extension MockCatalog {
             return PGCEpisode(id: firstEpisode ?? id * 10 + number, aid: 910_000 + id * 10 + number, bvid: "BV1mockEp\(id)\(number)",
                               cid: 810_000 + id * 10 + number, title: "\(number)", longTitle: name,
                               displayTitle: isFilm ? name : "第\(number)话 \(name)", cover: URL(string: "mock://cover/\((cover + i) % 12)"),
-                              duration: 1420, badge: regionLimited ? PGCBadge(text: "受限") : (status == 8 ? PGCBadge(text: "付费") : nil),
+                              duration: 98, badge: regionLimited ? PGCBadge(text: "受限") : (status == 8 ? PGCBadge(text: "付费") : nil),
                               status: status, isRegionLimited: regionLimited, published: nil, opening: opening, ending: ending)
         }
         return PGCSeason(

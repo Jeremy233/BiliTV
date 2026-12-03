@@ -33,9 +33,14 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
     private var artworkURL: URL?
     private var artwork: UIImage?
 
-    /// Subtitles sit this far above the bottom edge, and higher while the transport bar shows.
+    /// Subtitles sit this far above the bottom edge, and above the title block while the transport
+    /// bar shows.
     static let captionInset: CGFloat = 96
-    static let captionInsetWithBar: CGFloat = 318
+    static let captionInsetWithBar: CGFloat = 400
+    /// Where the system draws the transport bar's title block on tvOS 26: its left edge, and the top of
+    /// its subtitle line (measured from the bottom of the screen).
+    static let titleLeading: CGFloat = 86
+    static let formatTagBottom: CGFloat = 334
 
     init(session: PlaybackSession) {
         self.session = session
@@ -73,10 +78,11 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
             caption.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, multiplier: 0.8),
         ])
 
+        // The format tag sits on the title block of the system transport bar, above its subtitle line.
         let tag = UIHostingController(rootView: FormatTag(session: session))
         add(tag, to: overlay) { v in
-            [v.leadingAnchor.constraint(equalTo: overlay.leadingAnchor, constant: Theme.Metrics.safeH),
-             v.topAnchor.constraint(equalTo: overlay.topAnchor, constant: Theme.Metrics.safeV)]
+            [v.leadingAnchor.constraint(equalTo: overlay.leadingAnchor, constant: Self.titleLeading),
+             v.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -Self.formatTagBottom)]
         }
 
         let stats = UIHostingController(rootView: StatsOverlay(monitor: session.monitor))

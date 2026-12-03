@@ -143,6 +143,8 @@ final class SettingsStore {
         resumeHint = defaults.object(forKey: SettingsKeys.resumeHint) as? Bool ?? true
         danmaku = DanmakuSettings.load(defaults)
         subtitlesOn = defaults.object(forKey: SettingsKeys.subtitlesOn) as? Bool ?? false
+        // `-subtitles on|off` (tests and screenshots) wins over the stored setting.
+        if let value = LaunchOptions.value("-subtitles") { subtitlesOn = value.lowercased() != "off" }
         subtitleLanguage = defaults.string(forKey: SettingsKeys.subtitleLanguage).flatMap(SubtitleLanguage.init(rawValue:)) ?? .chinese
         proxy = SettingsKeys.proxyConfiguration(defaults)
         showStats = defaults.object(forKey: SettingsKeys.showStats) as? Bool ?? false
