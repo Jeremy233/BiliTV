@@ -28,6 +28,7 @@ private struct NextUpCard: View {
     let play: () -> Void
 
     @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
@@ -64,8 +65,9 @@ private struct NextUpCard: View {
             .accessibilityIdentifier("player.nextUp")
             .padding(.trailing, Theme.Metrics.safeH)
             .padding(.bottom, 262)
-            .offset(y: shown ? 0 : 40)
-            .scaleEffect(shown ? 1 : 0.96, anchor: .bottomTrailing)
+            // With Reduce Motion the card only fades in.
+            .offset(y: shown || reduceMotion ? 0 : 40)
+            .scaleEffect(shown || reduceMotion ? 1 : 0.96, anchor: .bottomTrailing)
             .opacity(shown ? 1 : 0)
         }
         .onAppear { withAnimation(Theme.Motion.spring) { shown = true } }

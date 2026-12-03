@@ -188,6 +188,7 @@ struct FormatTag: View {
     let session: PlaybackSession
     @State private var flashing = false
     @State private var lit = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let text = session.prepared?.formatTag
@@ -200,7 +201,7 @@ struct FormatTag: View {
             .frame(height: 40)
             .background(Color.white.opacity(lit ? 0.9 : 0), in: .rect(cornerRadius: 10))
             .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.55), lineWidth: 1.5) }
-            .scaleEffect(lit ? 1.12 : 1, anchor: .leading)
+            .scaleEffect(lit && !reduceMotion ? 1.12 : 1, anchor: .leading)
             .opacity(text != nil && (session.transportBarVisible || flashing) && session.showsPicture ? 1 : 0)
             .animation(.easeOut(duration: 0.35), value: session.transportBarVisible)
             .onChange(of: session.formatFlash) { flash() }

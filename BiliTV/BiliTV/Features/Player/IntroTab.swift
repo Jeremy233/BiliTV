@@ -226,11 +226,12 @@ private struct TripleBurst: ViewModifier {
     let burst: Int
     let delay: Double
     @State private var burstStart: Date?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
             .overlay {
-                if let burstStart { Sparks(start: burstStart.addingTimeInterval(delay)) }
+                if let burstStart, !reduceMotion { Sparks(start: burstStart.addingTimeInterval(delay)) }
             }
             .onChange(of: burst) {
                 burstStart = Date()

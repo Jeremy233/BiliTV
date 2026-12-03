@@ -38,6 +38,17 @@ final class PlayerTests: BiliTVTestCase {
         attachScreenshot("control-bar")
     }
 
+    /// The system's 章节 tab comes first when the video has chapters; the 高能 moments are its second group.
+    func testChaptersTab() {
+        play()
+        press(.up)
+        press(.down)
+        press(.down)
+        settle(2)
+        XCTAssertTrue(app.staticTexts["火山口的清晨"].exists, "the chapters are missing")
+        attachScreenshot("chapters")
+    }
+
     func testSubtitlesMoveUpWithTheControlBar() {
         play(extra: ["-subtitles", "on"])
         settle(3)
@@ -213,6 +224,16 @@ final class PlayerTests: BiliTVTestCase {
         XCTAssertNotNil(elapsed, "no elapsed time on the transport bar")
         XCTAssertGreaterThanOrEqual(elapsed ?? 0, 20, "跳过片头 did not skip to the end of the intro")
         attachScreenshot("episode-bar")
+        // An episode has no chapters, so the panel opens on the app's 简介, then 选集.
+        press(.down)
+        press(.down)
+        settle(1.5)
+        XCTAssertTrue(element("player.follow").exists, "the episode's 简介 did not open")
+        attachScreenshot("episode-intro")
+        press(.right)
+        settle(1.5)
+        XCTAssertTrue(element("player.episode.ep90001").exists, "the season's episodes are missing")
+        attachScreenshot("episode-list")
     }
 
     func testEpisodeThatCannotPlayHere() {
