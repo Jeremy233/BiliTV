@@ -1,0 +1,18 @@
+{
+ "code": 0,
+ "message": "0",
+ "ttl": 1,
+ "data": {
+  "count": 2,
+  "list": [
+   {"id": 2000001, "fid": 20000, "mid": 10002, "attr": 0, "title": "别人的收藏夹", "cover": "http://i0.hdslb.com/bfs/fixture/fav-2.jpg",
+    "upper": {"mid": 10002, "name": "示例用户2", "face": "https://i0.hdslb.com/bfs/fixture/face-2.jpg"}, "cover_type": 2, "intro": "",
+    "ctime": 1700000000, "mtime": 1700000000, "state": 0, "fav_state": 1, "media_count": 40, "view_count": 100, "type": 11, "link": ""},
+   {"id": 897604, "fid": 0, "mid": 10001, "attr": 0, "title": "示例合集 4K HDR", "cover": "https://archive.biliimg.com/bfs/fixture/season.jpg",
+    "upper": {"mid": 10001, "name": "示例用户1", "face": "https://i0.hdslb.com/bfs/fixture/face-1.jpg"}, "cover_type": 2, "intro": "示例合集简介",
+    "ctime": 1700000000, "mtime": 1700000000, "state": 0, "fav_state": 1, "media_count": 31, "view_count": 0, "type": 21,
+    "link": "bilibili://ugc-season/897604"}
+  ],
+  "has_more": false
+ }
+}
