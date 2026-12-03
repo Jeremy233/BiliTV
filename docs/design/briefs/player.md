@@ -36,8 +36,11 @@ and the player column of 5.1.
 - Settings (SPEC 6.17). The account section uses `AccountStore`. Settings that other features read
   (danmaku defaults, default quality, autoplay) live in one small observable settings store in your
   folder, persisted in `UserDefaults`.
-- If time remains: renew the stream address before it expires on long videos (the first item under
-  "下一步" in `TODO.md`).
+- Preloading, picture in picture and now-playing metadata (SPEC 6.18). `App/PlayerCoordinator.swift`
+  is the one shared file you may edit: add `prewarm(_:)` and `cancelPrewarm(_:)` there. The
+  integrator connects the lockups' focus-dwell to it afterwards.
+- Renew the stream address before it expires on long videos (the first item under "下一步" in
+  `TODO.md`).
 
 ## Data
 Video detail with collection and related videos, player extras (chapters, people watching, the

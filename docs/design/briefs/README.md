@@ -39,9 +39,15 @@ Open `docs/design/prototype/index.html` in a browser to see the look and the mot
 2. For each screen and each state: launch it in the simulator through `scripts/sim-shot.sh`, look at
    the screenshot yourself, compare it with SPEC and the prototype, fix what is off, and repeat.
    Keep the final screenshots under your scratch directory and list them in your report.
-3. Launch once without `-useMocks`, logged out, to your root screen: no crash, and either public
+3. End-to-end tests (SPEC 8.2, mock layer): write UI tests for your screens in
+   `BiliTV/BiliTVUITests/<YourFeature>/` using the shared helpers and the identifier convention in
+   `ARCHITECTURE.md`. Cover, for every screen: the default focus; where focus lands after a move in
+   each of the four directions from representative items; the main flow (select, arrive, go back,
+   focus is where it was); every state; the long-press menu. Run them with `scripts/ui-test.sh` and
+   make them pass. A failing test is fixed in the app or in the test, never skipped or deleted.
+4. Launch once without `-useMocks`, logged out, to your root screen: no crash, and either public
    content or the correct logged-out state.
-4. Everything is committed on your branch and `git status` is clean.
+5. Everything is committed on your branch and `git status` is clean.
 
 The simulator is shared by all agents and only one screenshot run can happen at a time; the script
 waits for its turn. Keep each run short. Disk space on this machine is limited: use only the
