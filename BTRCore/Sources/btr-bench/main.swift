@@ -11,6 +11,10 @@ func masked(_ text: String) -> String {
 // Downloads the first --bytes of <url> once with 1 worker and once with N workers per
 // connection strategy, then prints throughput and how many distinct TCP connections (local
 // ports from URLSessionTaskMetrics / NWPath) carried the data.
+//
+// btr-bench sim [--seed N] [--link MB/s] [--rtt ms] [--mbps N] [--threads N] [--degrade host@seconds]
+//
+// One playback through the whole engine against a simulated CDN (see Sim.swift), timed by an emulated player.
 
 struct Options {
     var url: URL
@@ -25,12 +29,20 @@ struct Options {
 func usage() -> Never {
     print("""
     usage: btr-bench <url> [--threads N] [--bytes MB] [--strategy all|shared|per-worker|nw] [--swap] [--mode overseas|mainland] [--raw]
+           btr-bench sim [--seed N] [--link MB/s] [--rtt ms] [--mbps N] [--threads N] [--degrade host@seconds]
       --threads N      workers for the parallel run (default 16)
       --bytes MB       how much of the file to fetch (default 32, clamped to file size)
       --strategy S     connection strategy to test (default all)
       --swap           also spread pieces over BTR's CDN host list (host swap); default: only the given host
       --mode M         host list for --swap (default overseas)
       --raw            transport only: N equal pieces on N workers, no BTR scheduling, any https URL
+    sim:
+      --seed N         simulation seed: segment sizes, cache misses (default 1)
+      --link MB/s      shared link capacity (default 2.8)
+      --rtt ms         round trip to the CDN; a new connection costs two more (default 160)
+      --mbps N         video bitrate (default 13, Bilibili's 杜比视界)
+      --threads N      fixed thread count (default automatic)
+      --degrade h@s    from s seconds on, node h answers late and at 5% of its speed
     """)
     exit(2)
 }
@@ -146,6 +158,39 @@ func report(_ label: String, _ r: RunResult) {
     print(String(format: "  %@ %7.2f MB/s  %6.2f s  conns=%-3d proto=%@ hosts=%@ hedges=%d retries=%d",
                  label.padding(toLength: 12, withPad: " ", startingAt: 0) as NSString, mbps, r.seconds, r.connections.count,
                  r.protocols.sorted().joined(separator: "+") as NSString, r.hosts.joined(separator: ",") as NSString, r.hedges, r.retries))
+}
+
+func parseSim(_ arguments: [String]) -> Simulation.Options {
+    var args = arguments
+    var o = Simulation.Options()
+    while let a = args.first {
+        args.removeFirst()
+        func value() -> String { guard let v = args.first else { usage() }; args.removeFirst(); return v }
+        switch a {
+        case "--seed": o.seed = UInt64(value()) ?? 1
+        case "--link": o.linkMBps = Double(value()) ?? o.linkMBps
+        case "--rtt": o.rttMs = Double(value()) ?? o.rttMs
+        case "--mbps": o.videoMbps = Double(value()) ?? o.videoMbps
+        case "--threads": o.threads = Int(value())
+        case "--degrade":
+            let p = value().split(separator: "@")
+            guard p.count == 2, let at = Double(p[1]) else { usage() }
+            o.degrade = (String(p[0]), at)
+        default: usage()
+        }
+    }
+    return o
+}
+
+if CommandLine.arguments.dropFirst().first == "sim" {
+    let o = parseSim(Array(CommandLine.arguments.dropFirst(2)))
+    let done = DispatchSemaphore(value: 0)
+    Task {
+        defer { done.signal() }
+        do { try await Simulation.run(o) } catch { print("sim failed: \(error)"); exit(1) }
+    }
+    done.wait()
+    exit(0)
 }
 
 let options = parse()
