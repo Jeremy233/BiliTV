@@ -44,10 +44,11 @@ extension View {
     }
 }
 
-/// One tab's navigation stack. Read it from the environment to push:
+/// One tab's navigation stack. Read it from the environment to push, always as an optional: a
+/// pushed screen is first built in a pass where it is missing, and a non-optional read traps there.
 ///
-///     @Environment(Navigator.self) private var navigator
-///     navigator.push(.uploader(mid: card.ownerMID, name: card.ownerName))
+///     @Environment(Navigator.self) private var navigator: Navigator?
+///     navigator?.push(.uploader(mid: card.ownerMID, name: card.ownerName))
 @MainActor @Observable
 final class Navigator {
     var path = NavigationPath()
