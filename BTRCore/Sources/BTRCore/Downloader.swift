@@ -145,6 +145,9 @@ public actor Downloader {
         resolvers.removeAll()
         audioIDs.removeAll()
         prefetchQueue.removeAll()
+        windows.removeAll()
+        // BiliTV: the last video's downloads would only hold connections the new one needs.
+        for d in inflight.values { d.task.cancel() }
         newSession()
     }
 
@@ -184,7 +187,7 @@ public actor Downloader {
         let id: Int
         var queueClass: RequestPriority
         let priority: Double
-        let deadline: Double?
+        var deadline: Double?
         let queuedAt: Double
         let group: String?
         let continuation: CheckedContinuation<Int, Error>
@@ -245,7 +248,8 @@ public actor Downloader {
 
     func acquire(_ queueClass: RequestPriority, priority: Double, deadline: Double?, group: String?) async throws -> Int {
         try Task.checkCancellation()
-        let cls = min(queueClass, group.flatMap { groupClass[$0] } ?? queueClass)
+        // A download's group class (raised by `promote`, lowered by `demote`) wins over the one it started with.
+        let cls = group.flatMap { groupClass[$0] } ?? queueClass
         if active < limit && waiters.isEmpty {
             let w = takeWorker()
             if settings.autoConcurrency { auto.demand(active: active, limit: limit, queued: 0) }
@@ -288,6 +292,13 @@ public actor Downloader {
         }
         for i in waiters.indices where waiters[i].group == group && cls < waiters[i].queueClass { waiters[i].queueClass = cls }
         drain()
+    }
+
+    /// BiliTV: nobody waits on this download any more; it goes on as prefetch, behind every player read.
+    func demote(group: String) {
+        groupClass[group] = .normal
+        groupDeadline[group] = .infinity
+        for i in waiters.indices where waiters[i].group == group { waiters[i].queueClass = .normal; waiters[i].deadline = nil }
     }
 
     // MARK: Metering & stats
@@ -406,7 +417,7 @@ public actor Downloader {
                  deadline: Double?, group: String?, begin: @Sendable (ByteRecorder) -> Data,
                  total outTotal: TotalBox) async throws -> Data {
         let worker: Int
-        do { worker = try await acquire(queueClass, priority: priority, deadline: deadline, group: group) }
+        do { worker = try await acquire(queueClass, priority: priority, deadline: self.deadline(group: group) ?? deadline, group: group) }
         catch { throw AttemptError(failure: TransferFailure(.cancelled, "queue"), partial: Data()) }
         defer { release(worker) }
         let recorder = ByteRecorder(clock: clock)
@@ -615,8 +626,8 @@ public actor Downloader {
                         if Task.isCancelled { return (1, .skipped) }
                         try? await Task.sleep(nanoseconds: 50_000_000)
                         if state.with({ $0.firstFailed }) { break }
-                        let promoted = await self.deadline(group: group)
-                        let due = deadline ?? promoted
+                        // The group's current deadline wins: raised by a join, infinite once nobody waits.
+                        let due = await self.deadline(group: group) ?? deadline
                         if Self.hedgeDue(state: state, delayMs: delay, deadline: due, copyBps: copyBps, connectionBps: connBps,
                                          pieceLength: pieceLength, now: clock(), rescue: earlyHedge) { break }
                     }
@@ -746,8 +757,21 @@ public actor Downloader {
         }
     }
 
-    struct Inflight { let range: ByteRange; let task: Task<FetchResult, Error>; let broadcast: Broadcast }
+    /// BiliTV: one download in flight, shared by everyone who asked for its range.
+    final class Inflight: @unchecked Sendable {
+        let id: String
+        let range: ByteRange
+        /// Its queue group.
+        let key: String
+        let broadcast = Broadcast()
+        var task: Task<FetchResult, Error>!
+        /// Callers following it (actor-isolated), and how many of them are player reads.
+        var followers = 0, readers = 0
+        init(id: String, range: ByteRange, key: String) { self.id = id; self.range = range; self.key = key }
+    }
     private var inflight: [String: Inflight] = [:]
+    /// BiliTV: per resource, what playback needs since the last jump (`retarget`).
+    private var windows: [String: ByteRange] = [:]
 
     /// Cached bytes, if fully held.
     public func cached(id: String, range: ByteRange) -> FetchResult? {
@@ -759,8 +783,15 @@ public actor Downloader {
     /// Download `range` of resource `id`. Identical concurrent requests share one download
     /// (a later, more urgent caller promotes it). `onPiece` receives the bytes in order as
     /// pieces complete (offset relative to `range.start`) — use it to stream to the player.
+    /// A caller that is cancelled leaves at once (see `leave`).
     public func fetch(id: String, range: ByteRange, priority: RequestPriority, deadline: Double? = nil,
                       onPiece: (@Sendable (_ offset: Int, _ data: Data, _ total: Int?) async -> Void)? = nil) async throws -> FetchResult {
+        try await fetch(id: id, range: range, priority: priority, deadline: deadline, reader: true, onPiece: onPiece)
+    }
+
+    /// `reader`: the caller waits for the bytes (a player read); prefetch is not a reader.
+    func fetch(id: String, range: ByteRange, priority: RequestPriority, deadline: Double?, reader: Bool,
+               onPiece: (@Sendable (Int, Data, Int?) async -> Void)?) async throws -> FetchResult {
         if settings.passthrough { return try await passthroughFetch(id: id, range: range, onPiece: onPiece) }
         if let hit = cached(id: id, range: range) {
             if priority != .normal { BTRLog.log("fetch \(id) \(range) \(priority) cache") }
@@ -768,64 +799,101 @@ public actor Downloader {
             return hit
         }
         let key = "\(id)|\(range)"
+        let entry: Inflight, slice: ByteRange?
         if let existing = inflight[key] {
             if priority != .normal { BTRLog.log("fetch \(id) \(range) \(priority) join") }
             promote(group: key, to: priority, deadline: deadline)
-            return try await Self.follow(existing, onPiece: onPiece)
-        }
-        // BiliTV: a range inside one already downloading (AVPlayer re-asking for the rest of a
-        // segment after dropping a slow connection) joins it instead of fetching the bytes twice.
-        if let (k, existing) = inflight.first(where: { $0.key.hasPrefix("\(id)|") && $0.value.range.start <= range.start && $0.value.range.end >= range.end }) {
+            entry = existing; slice = nil
+        } else if let existing = inflight.values.first(where: { $0.id == id && $0.range.contains(range) }) {
+            // BiliTV: a range inside one already downloading (AVPlayer re-asking for the rest of a
+            // segment after dropping a slow connection) joins it instead of fetching the bytes twice.
             if priority != .normal { BTRLog.log("fetch \(id) \(range) \(priority) join-within \(existing.range)") }
-            promote(group: k, to: priority, deadline: deadline)
-            return try await Self.follow(existing, slice: range, onPiece: onPiece)
-        }
-        if priority != .normal {
-            let overlap = inflight.keys.filter { $0.hasPrefix("\(id)|") }.count
-            BTRLog.log("fetch \(id) \(range) \(priority) new (inflight same id: \(overlap))")
-        }
-        let broadcast = Broadcast()
-        let task = Task {
-            defer { broadcast.finish() }
-            return try await self.download(id: id, range: range, priority: priority, deadline: deadline, group: key) { offset, data, total in
-                broadcast.publish(offset: offset, data: data, total: total)
+            promote(group: existing.key, to: priority, deadline: deadline)
+            entry = existing; slice = range
+        } else {
+            if priority != .normal {
+                let overlap = inflight.values.filter { $0.id == id }.count
+                BTRLog.log("fetch \(id) \(range) \(priority) new (inflight same id: \(overlap))")
             }
+            entry = start(id: id, range: range, priority: priority, deadline: deadline, key: key)
+            slice = nil
         }
-        let entry = Inflight(range: range, task: task, broadcast: broadcast)
-        inflight[key] = entry
-        defer { inflight[key] = nil; groupClass[key] = nil; groupDeadline[key] = nil }
-        return try await withTaskCancellationHandler { try await Self.follow(entry, onPiece: onPiece) } onCancel: { task.cancel() }
+        entry.followers += 1
+        if reader { entry.readers += 1 }
+        do {
+            let result = try await Self.follow(entry, slice: slice, onPiece: onPiece)
+            leave(entry, reader: reader, abandoned: false)
+            return result
+        } catch {
+            let abandoned = Task.isCancelled
+            leave(entry, reader: reader, abandoned: abandoned)
+            throw abandoned ? TransferFailure(.cancelled, "cancelled") : error
+        }
     }
 
-    /// Stream an in-flight download's bytes to `onPiece` as they land, then return its result.
-    /// With `slice`, only that part of the entry's range is passed on (offsets relative to `slice`).
+    private func start(id: String, range: ByteRange, priority: RequestPriority, deadline: Double?, key: String) -> Inflight {
+        let entry = Inflight(id: id, range: range, key: key)
+        groupClass[key] = priority
+        let broadcast = entry.broadcast
+        entry.task = Task {
+            defer { broadcast.finish() }
+            do {
+                let result = try await self.download(id: id, range: range, priority: priority, deadline: deadline, group: key) { offset, data, total in
+                    broadcast.publish(offset: offset, data: data, total: total)
+                }
+                self.finished(entry)
+                return result
+            } catch {
+                self.finished(entry)
+                throw error
+            }
+        }
+        inflight[key] = entry
+        return entry
+    }
+
+    private func finished(_ entry: Inflight) {
+        guard inflight[entry.key] === entry else { return }
+        inflight[entry.key] = nil; groupClass[entry.key] = nil; groupDeadline[entry.key] = nil
+    }
+
+    /// BiliTV: a caller stopped following `entry`. When the last player read walks away (AVPlayer hung up: a seek,
+    /// a switch), the download stops if it lies outside its resource's window, and otherwise goes on as prefetch:
+    /// it used to finish at urgent priority, ahead of the seek's own requests.
+    private func leave(_ entry: Inflight, reader: Bool, abandoned: Bool) {
+        entry.followers -= 1
+        if reader { entry.readers -= 1 }
+        guard abandoned, entry.readers == 0, inflight[entry.key] === entry else { return }
+        if let keep = windows[entry.id], !keep.overlaps(entry.range) { entry.task.cancel() } else { demote(group: entry.key) }
+    }
+
+    /// BiliTV: playback jumped, and of resource `id` it needs only `keep` from now on (the proxy's window at the new
+    /// position). Queued prefetch outside it is dropped, and downloads outside it that no player reads stop.
+    public func retarget(id: String, keep: ByteRange) {
+        windows[id] = keep
+        prefetchQueue[id]?.removeAll { !keep.overlaps($0) }
+        for d in inflight.values where d.id == id && d.readers == 0 && !keep.overlaps(d.range) { d.task.cancel() }
+    }
+
+    /// Stream an in-flight download's bytes to `onPiece` as they land, then return its result. A cancelled caller
+    /// leaves at once; the download goes on for the others. With `slice`, only that part of the entry's range is
+    /// passed on (offsets relative to `slice`).
     private static func follow(_ entry: Inflight, slice: ByteRange? = nil,
                                onPiece: (@Sendable (Int, Data, Int?) async -> Void)?) async throws -> FetchResult {
         let base = entry.range.start
-        func cut(_ result: FetchResult) -> FetchResult {
-            guard let slice else { return result }
-            let d = result.data.subdata(in: (slice.start - base)..<(slice.end - base + 1))
-            return FetchResult(data: d, total: result.total, hosts: result.hosts, pieceCount: result.pieceCount, fromCache: result.fromCache)
+        for await c in entry.broadcast.subscribe() {
+            guard let onPiece else { continue }
+            guard let slice else { await onPiece(c.offset, c.data, c.total); continue }
+            let from = max(base + c.offset, slice.start), to = min(base + c.offset + c.data.count - 1, slice.end)
+            guard from <= to else { continue }
+            let lo = from - (base + c.offset)
+            await onPiece(from - slice.start, c.data.subdata(in: lo..<(lo + to - from + 1)), c.total)
         }
-        guard let onPiece else { return cut(try await entry.task.value) }
-        let stream = entry.broadcast.subscribe()
-        let pump = Task {
-            for await c in stream {
-                guard let slice else { await onPiece(c.offset, c.data, c.total); continue }
-                let from = max(base + c.offset, slice.start), to = min(base + c.offset + c.data.count - 1, slice.end)
-                guard from <= to else { continue }
-                let lo = from - (base + c.offset)
-                await onPiece(from - slice.start, c.data.subdata(in: lo..<(lo + to - from + 1)), c.total)
-            }
-        }
-        do {
-            let result = cut(try await entry.task.value)
-            await pump.value
-            return result
-        } catch {
-            pump.cancel()
-            throw error
-        }
+        try Task.checkCancellation()
+        let result = try await entry.task.value
+        guard let slice else { return result }
+        let d = result.data.subdata(in: (slice.start - base)..<(slice.end - base + 1))
+        return FetchResult(data: d, total: result.total, hosts: result.hosts, pieceCount: result.pieceCount, fromCache: result.fromCache)
     }
 
     /// BiliTV: prefetches running at once per resource. BTR started every range in the window
@@ -852,8 +920,8 @@ public actor Downloader {
             guard cached(id: id, range: range) == nil, inflight["\(id)|\(range)"] == nil else { continue }
             prefetchRunning[id, default: 0] += 1
             Task {
-                _ = try? await self.fetch(id: id, range: range, priority: .normal)
-                await self.prefetchDone(id)
+                _ = try? await self.fetch(id: id, range: range, priority: .normal, deadline: nil, reader: false, onPiece: nil)
+                self.prefetchDone(id)
             }
         }
     }

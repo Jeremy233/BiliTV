@@ -1,0 +1,178 @@
+import XCTest
+@testable import BTRCore
+
+/// BiliTV: what a jump does to the downloads of the old position.
+final class SeekTests: XCTestCase {
+    let host = "upos-sz-mirrorali.bilivideo.com"
+
+    func downloader(_ mock: MockTransport) async -> Downloader {
+        mock.behaviors = [host: .slow(bytesPerChunk: 16 * 1024, delayMs: 20)]
+        var s = DownloaderSettings()
+        s.autoConcurrency = false
+        s.concurrency = 2
+        s.mode = .custom
+        s.customHosts = [host]
+        let d = Downloader(transport: mock, settings: s)
+        await d.register(id: "v", source: MediaSource(primary: mediaURL(host)))
+        return d
+    }
+
+    func idle(_ d: Downloader) async throws {
+        for _ in 0..<100 {
+            if await d.stats().activeRequests == 0 { return }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTFail("downloads still running")
+    }
+
+    let old = ByteRange(start: 0, length: 1024 * 1024)
+    let elsewhere = ByteRange(start: 4 * 1024 * 1024, length: 1024 * 1024)
+
+    func testReadThePlayerStillWaitsOnIsNeverStopped() async throws {
+        let d = await downloader(MockTransport())
+        let read = Task { try await d.fetch(id: "v", range: old, priority: .urgent) }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        await d.retarget(id: "v", keep: elsewhere)
+        let result = try await read.value
+        XCTAssertEqual(result.data, Fixture.pattern(old.start, old.length))
+    }
+
+    func testAbandonedReadOutsideTheWindowStops() async throws {
+        let mock = MockTransport()
+        let d = await downloader(mock)
+        let read = Task { try await d.fetch(id: "v", range: old, priority: .urgent) }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        await d.retarget(id: "v", keep: elsewhere)
+        let hungUp = systemMilliseconds()
+        read.cancel()
+        do { _ = try await read.value; XCTFail("cancelled") } catch {}
+        XCTAssertLessThan(systemMilliseconds() - hungUp, 200, "the reader leaves at once")
+        try await idle(d)
+        let sent = mock.allRequests().count
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(mock.allRequests().count, sent, "nothing more is asked for")
+        let cached = await d.cached(id: "v", range: old)
+        XCTAssertNil(cached)
+    }
+
+    func testAbandonedReadInsideTheWindowFinishesAsPrefetch() async throws {
+        let d = await downloader(MockTransport())
+        let read = Task { try await d.fetch(id: "v", range: old, priority: .urgent) }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        await d.retarget(id: "v", keep: ByteRange(start: 0, length: 2 * 1024 * 1024))
+        read.cancel()
+        _ = try? await read.value
+        for _ in 0..<300 {
+            if await d.cached(id: "v", range: old) != nil { return }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTFail("the download inside the window was not finished")
+    }
+
+    func testRetargetStopsPrefetchOutsideAndKeepsInside() async throws {
+        let d = await downloader(MockTransport())
+        let inside = ByteRange(start: elsewhere.start, length: 256 * 1024)
+        await d.prefetch(id: "v", range: old)
+        await d.prefetch(id: "v", range: inside)
+        try await Task.sleep(nanoseconds: 50_000_000)
+        await d.retarget(id: "v", keep: elsewhere)
+        for _ in 0..<300 {
+            if await d.cached(id: "v", range: inside) != nil { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let kept = await d.cached(id: "v", range: inside)
+        XCTAssertNotNil(kept, "prefetch inside the window carries on")
+        try await idle(d)
+        let dropped = await d.cached(id: "v", range: old)
+        XCTAssertNil(dropped, "prefetch at the old position stopped")
+    }
+
+    func testCancelledFollowerLeavesOthersGetTheirBytes() async throws {
+        let d = await downloader(MockTransport())
+        let first = Task { try await d.fetch(id: "v", range: old, priority: .urgent) }
+        try await Task.sleep(nanoseconds: 20_000_000)
+        let second = Task { try await d.fetch(id: "v", range: old, priority: .urgent) }
+        try await Task.sleep(nanoseconds: 20_000_000)
+        first.cancel()
+        do { _ = try await first.value; XCTFail("cancelled") } catch {}
+        let result = try await second.value
+        XCTAssertEqual(result.data, Fixture.pattern(old.start, old.length))
+    }
+
+    func testNewVideoStopsTheLastVideosDownloads() async throws {
+        let d = await downloader(MockTransport())
+        await d.prefetch(id: "v", range: old)
+        try await Task.sleep(nanoseconds: 50_000_000)
+        await d.newVideo()
+        try await idle(d)
+    }
+
+    // MARK: Proxy
+
+    func segments(_ count: Int) -> [HLSSegment] {
+        (0..<count).map { HLSSegment(range: ByteRange(start: $0 * 1000, length: 1000), duration: 2) }
+    }
+
+    func testJumpNeedsMoreThanOneSegmentBackOrTwoAhead() async {
+        let state = ProxyState()
+        let segs = segments(20)
+        var sessions: [Bool] = []
+        for i in [0, 1, 3, 2, 4, 10, 9, 7] {
+            sessions.append(await state.plan(path: "/v", segment: i, segments: segs, startupSegments: 2).newSession)
+        }
+        XCTAssertEqual(sessions, [true, false, false, false, false, true, false, true])
+    }
+
+    final class Source: ByteSource, @unchecked Sendable {
+        let lock = NSLock()
+        var windows: [ByteRange] = []
+        var cancelled = false
+        let delayMs: UInt64
+        init(delayMs: UInt64 = 0) { self.delayMs = delayMs }
+        func read(_ range: ByteRange, priority: RequestPriority, deadline: Double?,
+                  onChunk: @escaping @Sendable (Data, Int?) async throws -> Void) async throws {
+            var at = range.start
+            while at <= range.end {
+                let n = min(4096, range.end - at + 1)
+                do { try await Task.sleep(nanoseconds: delayMs * 1_000_000) } catch { lock.withLock { cancelled = true }; throw error }
+                try await onChunk(Fixture.pattern(at, n), 1 << 30)
+                at += n
+            }
+        }
+        func prefetch(_ range: ByteRange) async {}
+        func retarget(_ keep: ByteRange) async { lock.withLock { windows.append(keep) } }
+    }
+
+    func testProxyRetargetsOnAJump() async throws {
+        let proxy = LocalProxy(bufferAheadSeconds: 7)
+        try await proxy.start()
+        defer { proxy.stop() }
+        let source = Source(), segs = segments(20)
+        await proxy.addResource(path: "/media/v.m4s", ProxyResource(source: source, totalLength: 20_000, segments: segs, patchInitSegment: false))
+        for i in [0, 1, 8] {
+            var req = URLRequest(url: proxy.url(for: "/media/v.m4s")!)
+            req.setValue(segs[i].range.rangeHeader, forHTTPHeaderField: "Range")
+            _ = try await URLSession.shared.data(for: req)
+        }
+        // From segment 8 (16 s), 7 s ahead: segments 9…11 start before 23 s.
+        XCTAssertEqual(source.lock.withLock { source.windows }, [ByteRange(start: 0, end: 3999), ByteRange(start: 8000, end: 11_999)])
+    }
+
+    func testHangingUpCancelsTheRead() async throws {
+        let proxy = LocalProxy(bufferAheadSeconds: 0)
+        try await proxy.start()
+        defer { proxy.stop() }
+        let source = Source(delayMs: 20)
+        await proxy.addResource(path: "/media/v.m4s", ProxyResource(source: source, totalLength: 1 << 30, patchInitSegment: false))
+        var req = URLRequest(url: proxy.url(for: "/media/v.m4s")!)
+        req.setValue("bytes=0-4000000", forHTTPHeaderField: "Range")
+        let (bytes, _) = try await URLSession.shared.bytes(for: req)
+        for try await _ in bytes { break }
+        bytes.task.cancel()
+        for _ in 0..<200 {
+            if source.lock.withLock({ source.cancelled }) { return }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTFail("the read went on after the client hung up")
+    }
+}
