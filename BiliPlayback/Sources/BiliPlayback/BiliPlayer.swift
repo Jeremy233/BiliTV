@@ -48,6 +48,27 @@ public final class BiliPlayer: @unchecked Sendable {
                         availableQualities: Array(Set(dash.video.map(\.id))).sorted(by: >))
     }
 
+    /// A bangumi / film episode (ep id), played like ``prepare(bvid:page:selection:)``. When the
+    /// episode can't be played here (region, 大会员, purchase, DRM) this throws `PGCPlaybackError`,
+    /// whose `message` is ready for the UI.
+    public func prepare(epID: Int, selection: StreamSelection = StreamSelection()) async throws -> Prepared {
+        let play = try await client.pgcPlayURL(episodeID: epID)
+        let season = try await client.pgcSeason(episodeID: epID)
+        return try await prepare(epID: epID, play: play, season: season, selection: selection)
+    }
+
+    /// The second half of ``prepare(epID:selection:)``: streams and season already fetched.
+    func prepare(epID: Int, play: PlayURLData, season: PGCSeason, selection: StreamSelection) async throws -> Prepared {
+        guard let dash = play.dash else { throw StreamSelection.SelectionError.noDash }
+        let picked = try selection.pick(from: dash)
+        let url = try await session.prepare(tracks: StreamSelection.tracks(picked))
+        let episode = season.episode(id: epID)
+        return Prepared(masterURL: url, title: episode.map { "\(season.title) \($0.displayTitle)" } ?? season.title,
+                        duration: Double(play.timelength ?? 0) / 1000, video: picked.video, audio: picked.audio,
+                        expires: picked.video.deadline, aid: episode?.aid ?? 0, cid: episode?.cid ?? 0,
+                        availableQualities: Array(Set(dash.video.map(\.id))).sorted(by: >))
+    }
+
     /// Feed AVPlayer's position so the proxy prefetches `bufferAheadSeconds` past the playhead.
     public func updatePlayback(position: Double, rate: Double) async {
         await session.proxy.updatePlayback(position: position, rate: rate)

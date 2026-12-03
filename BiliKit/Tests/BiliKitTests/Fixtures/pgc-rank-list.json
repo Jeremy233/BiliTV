@@ -1,0 +1,103 @@
+{
+ "code": 0,
+ "data": {
+  "list": [
+   {
+    "badge": "大会员",
+    "badge_info": {
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "text": "大会员"
+    },
+    "badge_type": 0,
+    "cover": "http://i0.hdslb.com/bfs/bangumi/image/38e2a273f528fd01c34f1fc4df0f69c64487efad.png",
+    "desc": "更新至第1281话",
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "15.3亿"
+    },
+    "new_ep": {
+     "cover": "http://i0.hdslb.com/bfs/archive/30b505f97b8af2ad7734f396ecd343a3a9519107.png",
+     "index_show": "更新至第1281话"
+    },
+    "rank": 1,
+    "rating": "9.4分",
+    "season_id": 33378,
+    "ss_horizontal_cover": "http://i0.hdslb.com/bfs/bangumi/image/6c108526eade13d04882b803f1d1e0dfe2a1886e.png",
+    "stat": {
+     "danmaku": 306793338,
+     "follow": 5259683,
+     "series_follow": 9423827,
+     "view": 1528396260
+    },
+    "title": "名侦探柯南",
+    "url": "https://www.bilibili.com/bangumi/play/ss33378"
+   },
+   {
+    "badge": "大会员",
+    "badge_info": {
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "text": "大会员"
+    },
+    "badge_type": 0,
+    "cover": "http://i0.hdslb.com/bfs/bangumi/6d8bd12e0e1ab2d4d5e8567bdba18240e75d7a1b.jpg",
+    "desc": "全873话",
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "11.7亿"
+    },
+    "new_ep": {
+     "cover": "http://i1.hdslb.com/bfs/archive/6510bd5442b5428a28a674d6bb075c9b9e655009.jpg",
+     "index_show": "全873话"
+    },
+    "rank": 2,
+    "rating": "9.8分",
+    "season_id": 6262,
+    "ss_horizontal_cover": "http://i1.hdslb.com/bfs/archive/6510bd5442b5428a28a674d6bb075c9b9e655009.jpg",
+    "stat": {
+     "danmaku": 3632439,
+     "follow": 1290347,
+     "series_follow": 4325043,
+     "view": 1170330871
+    },
+    "title": "蜡笔小新 第二季（中文）",
+    "url": "https://www.bilibili.com/bangumi/play/ss6262"
+   },
+   {
+    "badge": "大会员",
+    "badge_info": {
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "text": "大会员"
+    },
+    "badge_type": 0,
+    "cover": "http://i0.hdslb.com/bfs/bangumi/image/087b862b772ee4e644478a36c757a26db476193d.png",
+    "desc": "全200话",
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "8.3亿"
+    },
+    "new_ep": {
+     "cover": "http://i0.hdslb.com/bfs/bangumi/3b1040b733cb099150ea3ef99f5853af83969fdc.jpg",
+     "index_show": "全200话"
+    },
+    "rank": 3,
+    "rating": "9.9分",
+    "season_id": 38157,
+    "ss_horizontal_cover": "http://i0.hdslb.com/bfs/bangumi/3b1040b733cb099150ea3ef99f5853af83969fdc.jpg",
+    "stat": {
+     "danmaku": 3466635,
+     "follow": 5186377,
+     "series_follow": 5674798,
+     "view": 834768269
+    },
+    "title": "银魂",
+    "url": "https://www.bilibili.com/bangumi/play/ss38157"
+   }
+  ],
+  "note": "『番剧』投稿在 2026年11月30日 - 2026年12月03日 的数据综合得分，每小时更新一次",
+  "season_type": 1
+ },
+ "message": "success"
+}

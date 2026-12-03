@@ -1,0 +1,629 @@
+{
+ "code": 0,
+ "message": "success",
+ "result": {
+  "actors": "",
+  "alias": "",
+  "areas": [
+   {
+    "id": 1,
+    "name": "中国大陆"
+   }
+  ],
+  "bkg_cover": "https://i0.hdslb.com/bfs/bangumi/image/8a89fc56b03b1cf9d1892f5f822fdb9715a143ff.jpg",
+  "cover": "https://i0.hdslb.com/bfs/bangumi/image/e75c178b55bbb6ca8ecf9df1694ed7256ecee938.png",
+  "delivery_fragment_video": false,
+  "episodes": [
+   {
+    "aid": 117556006356800,
+    "badge": "会员",
+    "badge_info": {
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "text": "会员"
+    },
+    "badge_type": 0,
+    "bvid": "BV1KBxS6DEuc",
+    "cid": 43461705860,
+    "cover": "http://i0.hdslb.com/bfs/archive/951abd18ec4be4edd3da81e250a3509d6a27da83.jpg",
+    "dimension": {
+     "height": 2160,
+     "rotate": 0,
+     "width": 3840
+    },
+    "duration": 3392640,
+    "ep_id": 7374594,
+    "from": "bangumi",
+    "id": 7374594,
+    "is_view_hide": false,
+    "link": "https://www.bilibili.com/bangumi/play/ep7374594",
+    "long_title": "同道中人",
+    "pub_time": 1793847602,
+    "pv": 0,
+    "release_date": "",
+    "rights": {
+     "allow_dm": 1,
+     "allow_download": 1,
+     "area_limit": 0,
+     "cache_auth": 0
+    },
+    "section_type": 0,
+    "share_url": "https://www.bilibili.com/bangumi/play/ep7374594",
+    "short_link": "https://b23.tv/ep7374594",
+    "show_title": "第1集 同道中人",
+    "status": 13,
+    "subtitle": "已观看3456.7万次",
+    "title": "1",
+    "vid": ""
+   },
+   {
+    "aid": 117595365707161,
+    "badge": "会员",
+    "badge_info": {
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "text": "会员"
+    },
+    "badge_type": 0,
+    "bvid": "BV16DWj61EoY",
+    "cid": 43503257947,
+    "cover": "http://i0.hdslb.com/bfs/archive/360c2a3ec26b515c4a144289a4a6b05c893c320b.jpg",
+    "dimension": {
+     "height": 2160,
+     "rotate": 0,
+     "width": 3840
+    },
+    "duration": 3406000,
+    "ep_id": 7519389,
+    "from": "bangumi",
+    "id": 7519389,
+    "is_view_hide": false,
+    "link": "https://www.bilibili.com/bangumi/play/ep7519389",
+    "long_title": "心惊肉跳",
+    "pub_time": 1794452402,
+    "pv": 0,
+    "release_date": "",
+    "rights": {
+     "allow_dm": 1,
+     "allow_download": 1,
+     "area_limit": 0,
+     "cache_auth": 0
+    },
+    "section_type": 0,
+    "share_url": "https://www.bilibili.com/bangumi/play/ep7519389",
+    "short_link": "https://b23.tv/ep7519389",
+    "show_title": "第2集 心惊肉跳",
+    "status": 13,
+    "subtitle": "已观看3456.7万次",
+    "title": "2",
+    "vid": ""
+   },
+   {
+    "aid": 117714869815802,
+    "badge": "预告",
+    "badge_info": {
+     "bg_color": "#00C0FF",
+     "bg_color_night": "#0B91BE",
+     "text": "预告"
+    },
+    "badge_type": 1,
+    "bvid": "BV1cP1rzDEfy",
+    "cid": 44096162844,
+    "cover": "http://i0.hdslb.com/bfs/archive/baa1ba1caf7bf74c4b631c7f0e1e3305f6b424a7.jpg",
+    "dimension": {
+     "height": 2160,
+     "rotate": 0,
+     "width": 3840
+    },
+    "duration": 49000,
+    "ep_id": 8379987,
+    "from": "bangumi",
+    "id": 8379987,
+    "is_view_hide": false,
+    "link": "https://www.bilibili.com/bangumi/play/ep8379987",
+    "long_title": "相契相望",
+    "pub_time": 1796267400,
+    "pv": 0,
+    "release_date": "",
+    "rights": {
+     "allow_dm": 1,
+     "allow_download": 1,
+     "area_limit": 0,
+     "cache_auth": 0
+    },
+    "section_type": 1,
+    "share_url": "https://www.bilibili.com/bangumi/play/ep8379987",
+    "short_link": "https://b23.tv/ep8379987",
+    "show_title": "第6集预告 暗黑烧烤大全！猪天梯是什么？！",
+    "status": 2,
+    "subtitle": "已观看3456.7万次",
+    "title": "6",
+    "vid": ""
+   }
+  ],
+  "evaluate": "《人生一串》第四季延续\"市井烟火、人间至味\"的创作内核，以更深的视角切入烧烤江湖——不止于\"吃什么\"，更聚焦于\"谁在做\"",
+  "hide_ep_vv_vt_dm": 1,
+  "icon_font": {
+   "name": "playdata-square-line@500",
+   "text": "3456.7万"
+  },
+  "jp_title": "",
+  "link": "http://www.bilibili.com/bangumi/media/md20257874/",
+  "media_id": 20257874,
+  "mode": 2,
+  "new_ep": {
+   "desc": "每周四11:00更新",
+   "id": 8108743,
+   "is_new": 1,
+   "title": "5"
+  },
+  "payment": {
+   "discount": 100,
+   "pay_type": {
+    "allow_discount": 0,
+    "allow_pack": 0,
+    "allow_ticket": 0,
+    "allow_time_limit": 0,
+    "allow_vip_discount": 0,
+    "forbid_bb": 0
+   },
+   "price": "0.0",
+   "promotion": "",
+   "tip": "大会员专享观看特权哦~",
+   "view_start_time": 0,
+   "vip_discount": 100,
+   "vip_first_promotion": "",
+   "vip_price": "0",
+   "vip_promotion": "成为大会员抢先看"
+  },
+  "positive": {
+   "id": 95825,
+   "title": "正片"
+  },
+  "publish": {
+   "is_finish": 0,
+   "is_started": 1,
+   "pub_time": "2026-11-05 11:00:00",
+   "pub_time_show": "11月05日11:00",
+   "unknow_pub_date": 0,
+   "weekday": 0
+  },
+  "record": "",
+  "rights": {
+   "allow_bp": 0,
+   "allow_bp_rank": 0,
+   "allow_download": 1,
+   "allow_review": 1,
+   "area_limit": 316,
+   "ban_area_show": 1,
+   "can_watch": 1,
+   "copyright": "dujia",
+   "forbid_pre": 0,
+   "freya_white": 0,
+   "is_cover_show": 0,
+   "is_preview": 1,
+   "is_sponsor": 0,
+   "only_vip_download": 1,
+   "resource": "",
+   "watch_platform": 0
+  },
+  "season_id": 45189,
+  "season_title": "人生一串 第四季",
+  "seasons": [
+   {
+    "badge": "出品",
+    "badge_info": {
+     "bg_color": "#00C0FF",
+     "bg_color_night": "#0B91BE",
+     "text": "出品"
+    },
+    "badge_type": 1,
+    "cover": "http://i0.hdslb.com/bfs/bangumi/7a790c64ff70f12c11888be0532b6981a923afd5.jpg",
+    "horizontal_cover_1610": "http://i0.hdslb.com/bfs/bangumi/image/1e41e8537f5897f60554f0b663271f19a9fbef22.png",
+    "horizontal_cover_169": "http://i0.hdslb.com/bfs/bangumi/image/a184bff977b5995d957adb670e9f1a804ba9c175.png",
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "1.7亿"
+    },
+    "media_id": 97952,
+    "new_ep": {
+     "cover": "http://i0.hdslb.com/bfs/archive/f4dbd401829bd1acf20277d9394edf30ec7635be.png",
+     "id": 234533,
+     "index_show": "全6集"
+    },
+    "season_id": 24439,
+    "season_title": "第一季",
+    "season_type": 3,
+    "stat": {
+     "favorites": 2091522,
+     "series_follow": 4163056,
+     "views": 171510418,
+     "vt": 0
+    }
+   },
+   {
+    "badge": "出品",
+    "badge_info": {
+     "bg_color": "#00C0FF",
+     "bg_color_night": "#0B91BE",
+     "text": "出品"
+    },
+    "badge_type": 1,
+    "cover": "http://i0.hdslb.com/bfs/bangumi/7db272b2e887bb3615a8aee29cf4ed839dc54e82.png",
+    "horizontal_cover_1610": "http://i0.hdslb.com/bfs/bangumi/image/c8df8a446ad8422621572b5466fa91ba25dc35d5.png",
+    "horizontal_cover_169": "http://i0.hdslb.com/bfs/bangumi/image/288f3535c2853badb159e8e40f3b9a45d366337f.png",
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "1.6亿"
+    },
+    "media_id": 28220912,
+    "new_ep": {
+     "cover": "http://i0.hdslb.com/bfs/archive/a93cdfd3a06f0c0db2e0eedd54c9c9b7664c18e2.png",
+     "id": 280823,
+     "index_show": "全6集"
+    },
+    "season_id": 27759,
+    "season_title": "第二季",
+    "season_type": 3,
+    "stat": {
+     "favorites": 2475074,
+     "series_follow": 4163056,
+     "views": 156511325,
+     "vt": 0
+    }
+   },
+   {
+    "badge": "出品",
+    "badge_info": {
+     "bg_color": "#00C0FF",
+     "bg_color_night": "#0B91BE",
+     "text": "出品"
+    },
+    "badge_type": 1,
+    "cover": "http://i0.hdslb.com/bfs/bangumi/image/6c05210675336fc19583ef76c38c893ac6ce46b0.jpg",
+    "horizontal_cover_1610": "http://i0.hdslb.com/bfs/bangumi/image/8605cb5477f1fc071aa2157b332f317a7709ad3b.jpg",
+    "horizontal_cover_169": "http://i0.hdslb.com/bfs/bangumi/image/05868e28585d9995b0344f8bd44586adc53e28bd.png",
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "4.4亿"
+    },
+    "media_id": 28234880,
+    "new_ep": {
+     "cover": "http://i0.hdslb.com/bfs/archive/5f0257225198099246a6fe01d31650f3da8fbeed.jpg",
+     "id": 429801,
+     "index_show": "全6集"
+    },
+    "season_id": 39188,
+    "season_title": "第三季",
+    "season_type": 3,
+    "stat": {
+     "favorites": 3675102,
+     "series_follow": 4163056,
+     "views": 436848352,
+     "vt": 0
+    }
+   },
+   {
+    "badge": "出品",
+    "badge_info": {
+     "bg_color": "#00C0FF",
+     "bg_color_night": "#0B91BE",
+     "text": "出品"
+    },
+    "badge_type": 1,
+    "cover": "https://i0.hdslb.com/bfs/bangumi/image/e75c178b55bbb6ca8ecf9df1694ed7256ecee938.png",
+    "horizontal_cover_1610": "https://i0.hdslb.com/bfs/bangumi/image/4534aecdd856d3874898050ef63dfcbe8da2e75d.png",
+    "horizontal_cover_169": "https://i0.hdslb.com/bfs/bangumi/image/bc121486d8288e33bc253564f95b325182128f80.png",
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "3456.7万"
+    },
+    "media_id": 20257874,
+    "new_ep": {
+     "cover": "http://i0.hdslb.com/bfs/archive/b43a696c289343a37f589649d1709dda4981e37c.jpg",
+     "id": 8108743,
+     "index_show": "更新至第5集"
+    },
+    "season_id": 45189,
+    "season_title": "第四季",
+    "season_type": 3,
+    "stat": {
+     "favorites": 4068998,
+     "series_follow": 4163056,
+     "views": 34567497,
+     "vt": 0
+    }
+   }
+  ],
+  "section": [
+   {
+    "attr": 1,
+    "episode_id": 0,
+    "episode_ids": [],
+    "episodes": [
+     {
+      "aid": 117638114051952,
+      "badge": "",
+      "badge_info": {
+       "bg_color": "#FB7299",
+       "bg_color_night": "#D44E7D",
+       "text": ""
+      },
+      "badge_type": 0,
+      "bvid": "BV1HHsQ6jEif",
+      "cid": 43718410455,
+      "cover": "http://i0.hdslb.com/bfs/archive/cdbaa3b389a1d919080e7eed4915bcae93a12be9.jpg",
+      "dimension": {
+       "height": 1080,
+       "rotate": 0,
+       "width": 1920
+      },
+      "duration": 277000,
+      "ep_id": 8165091,
+      "from": "bangumi",
+      "icon_font": {
+       "name": "playdata-square-line@500",
+       "text": "143.3万"
+      },
+      "id": 8165091,
+      "is_view_hide": false,
+      "link": "https://www.bilibili.com/bangumi/play/ep8165091",
+      "long_title": "这才是真正的“一串四”！",
+      "pub_time": 1795681680,
+      "pv": 0,
+      "release_date": "",
+      "rights": {
+       "allow_dm": 1,
+       "allow_download": 1,
+       "area_limit": 0,
+       "cache_auth": 0
+      },
+      "section_type": 2,
+      "share_url": "https://www.bilibili.com/bangumi/play/ep8165091",
+      "short_link": "https://b23.tv/ep8165091",
+      "show_title": "九夜听风 这才是真正的“一串四”！",
+      "stat": {
+       "coin": 18130,
+       "danmakus": 1682,
+       "likes": 45237,
+       "play": 1432726,
+       "reply": 2110,
+       "vt": 0
+      },
+      "status": 2,
+      "subtitle": "已观看3456.7万次",
+      "title": "九夜听风",
+      "vid": ""
+     },
+     {
+      "aid": 117647207306577,
+      "badge": "",
+      "badge_info": {
+       "bg_color": "#FB7299",
+       "bg_color_night": "#D44E7D",
+       "text": ""
+      },
+      "badge_type": 0,
+      "bvid": "BV1MWsq6UEmd",
+      "cid": 43825693744,
+      "cover": "http://i0.hdslb.com/bfs/archive/c4dcbfdfd0d7820a883120485592a5e72c706d6d.jpg",
+      "dimension": {
+       "height": 1080,
+       "rotate": 0,
+       "width": 1920
+      },
+      "duration": 6085000,
+      "ep_id": 8166266,
+      "from": "bangumi",
+      "icon_font": {
+       "name": "playdata-square-line@500",
+       "text": "28万"
+      },
+      "id": 8166266,
+      "is_view_hide": false,
+      "link": "https://www.bilibili.com/bangumi/play/ep8166266",
+      "long_title": "对谈纪录片《人生一串》导演陈英杰，从烧烤到人生一起聊聊镜头外的人间烟火",
+      "pub_time": 1795682508,
+      "pv": 0,
+      "release_date": "",
+      "rights": {
+       "allow_dm": 1,
+       "allow_download": 1,
+       "area_limit": 0,
+       "cache_auth": 0
+      },
+      "section_type": 2,
+      "share_url": "https://www.bilibili.com/bangumi/play/ep8166266",
+      "short_link": "https://b23.tv/ep8166266",
+      "show_title": "娱乐深一度 对谈纪录片《人生一串》导演陈英杰，从烧烤到人生一起聊聊镜头外的人间烟火",
+      "stat": {
+       "coin": 258,
+       "danmakus": 235,
+       "likes": 7138,
+       "play": 279674,
+       "reply": 137,
+       "vt": 0
+      },
+      "status": 2,
+      "subtitle": "已观看3456.7万次",
+      "title": "娱乐深一度",
+      "vid": ""
+     }
+    ],
+    "id": 772998,
+    "title": "特别企划",
+    "type": 2,
+    "type2": 0
+   },
+   {
+    "attr": 0,
+    "episode_id": 0,
+    "episode_ids": [],
+    "episodes": [
+     {
+      "aid": 117558237728165,
+      "badge": "会员",
+      "badge_info": {
+       "bg_color": "#FB7299",
+       "bg_color_night": "#D44E7D",
+       "text": "会员"
+      },
+      "badge_type": 0,
+      "bvid": "BV1H3x96REYE",
+      "cid": 43326963988,
+      "cover": "http://i0.hdslb.com/bfs/archive/00007eeff545f0e19be0c755d6684e727181834d.jpg",
+      "dimension": {
+       "height": 1080,
+       "rotate": 0,
+       "width": 1920
+      },
+      "duration": 238000,
+      "ep_id": 7520109,
+      "from": "bangumi",
+      "icon_font": {
+       "name": "playdata-square-line@500",
+       "text": "3.5万"
+      },
+      "id": 7520109,
+      "is_view_hide": false,
+      "link": "https://www.bilibili.com/bangumi/play/ep7520109",
+      "long_title": "",
+      "pub_time": 1793849400,
+      "pv": 0,
+      "release_date": "",
+      "rights": {
+       "allow_dm": 1,
+       "allow_download": 1,
+       "area_limit": 0,
+       "cache_auth": 0
+      },
+      "section_type": 2,
+      "share_url": "https://www.bilibili.com/bangumi/play/ep7520109",
+      "short_link": "https://b23.tv/ep7520109",
+      "show_title": "泰山跑山羊",
+      "stat": {
+       "coin": 10,
+       "danmakus": 3,
+       "likes": 514,
+       "play": 34556,
+       "reply": 3,
+       "vt": 0
+      },
+      "status": 13,
+      "subtitle": "已观看3456.7万次",
+      "title": "泰山跑山羊",
+      "vid": ""
+     },
+     {
+      "aid": 117558237792936,
+      "badge": "会员",
+      "badge_info": {
+       "bg_color": "#FB7299",
+       "bg_color_night": "#D44E7D",
+       "text": "会员"
+      },
+      "badge_type": 0,
+      "bvid": "BV1k3x96REsT",
+      "cid": 43326964812,
+      "cover": "http://i0.hdslb.com/bfs/archive/d1d53163f9c9727034ab1f542a5a6c5adb95a5be.jpg",
+      "dimension": {
+       "height": 1080,
+       "rotate": 0,
+       "width": 1920
+      },
+      "duration": 170000,
+      "ep_id": 7520110,
+      "from": "bangumi",
+      "icon_font": {
+       "name": "playdata-square-line@500",
+       "text": "5.2万"
+      },
+      "id": 7520110,
+      "is_view_hide": false,
+      "link": "https://www.bilibili.com/bangumi/play/ep7520110",
+      "long_title": "",
+      "pub_time": 1793849460,
+      "pv": 0,
+      "release_date": "",
+      "rights": {
+       "allow_dm": 1,
+       "allow_download": 1,
+       "area_limit": 0,
+       "cache_auth": 0
+      },
+      "section_type": 2,
+      "share_url": "https://www.bilibili.com/bangumi/play/ep7520110",
+      "short_link": "https://b23.tv/ep7520110",
+      "show_title": "贵州折耳根蘸水烤串",
+      "stat": {
+       "coin": 27,
+       "danmakus": 1,
+       "likes": 1011,
+       "play": 52009,
+       "reply": 17,
+       "vt": 0
+      },
+      "status": 13,
+      "subtitle": "已观看3456.7万次",
+      "title": "贵州折耳根蘸水烤串",
+      "vid": ""
+     }
+    ],
+    "id": 733411,
+    "title": "美食纯享",
+    "type": 2,
+    "type2": 0
+   }
+  ],
+  "series": {
+   "display_type": 0,
+   "series_id": 4411,
+   "series_title": "人生一串"
+  },
+  "share_url": "https://www.bilibili.com/bangumi/play/ss45189",
+  "show": {
+   "wide_screen": 0
+  },
+  "show_season_type": 3,
+  "square_cover": "https://i0.hdslb.com/bfs/bangumi/image/021d5b7c2ef214e2569b99fe8a64776bbbe9203e.png",
+  "staff": "",
+  "stat": {
+   "coins": 65737,
+   "danmakus": 28321,
+   "favorite": 59464,
+   "favorites": 4068998,
+   "follow_text": "416.3万系列追剧",
+   "likes": 481334,
+   "reply": 14725,
+   "share": 33627,
+   "views": 34567497,
+   "vt": 0
+  },
+  "status": 13,
+  "styles": [
+   "美食",
+   "人文"
+  ],
+  "subtitle": "已观看3456.7万次",
+  "title": "人生一串 第四季",
+  "total": 8,
+  "type": 3,
+  "up_info": {
+   "mid": 1,
+   "uname": "测试账号",
+   "avatar": "https://i0.hdslb.com/bfs/face/fake.jpg",
+   "follower": 0,
+   "is_follow": 0
+  },
+  "user_status": {
+   "area_limit": 0,
+   "ban_area_show": 0,
+   "follow": 0,
+   "follow_status": 0,
+   "login": 0,
+   "pay": 0,
+   "pay_pack_paid": 0,
+   "sponsor": 0
+  }
+ }
+}
