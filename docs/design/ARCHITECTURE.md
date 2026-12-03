@@ -108,20 +108,24 @@ enum Route: Hashable {
 }
 ```
 
-Push from any screen inside a tab:
+Push from any screen inside a tab. Read the navigator as an optional:
 
 ```swift
-@Environment(Navigator.self) private var navigator
-navigator.push(.uploader(mid: card.ownerMID, name: card.ownerName))
+@Environment(Navigator.self) private var navigator: Navigator?
+navigator?.push(.uploader(mid: card.ownerMID, name: card.ownerName))
 ```
+
+SwiftUI builds a navigation destination once in a pass where the tab's environment is not there
+yet, and a non-optional read of an `@Observable` from the environment traps when it is missing: a
+pushed screen that declares `private var navigator` without the `?` crashes the app as it is
+pushed. By the time the user can act, the navigator is there.
 
 `Route` holds the destinations that more than one feature opens. A destination only one feature
 uses stays private to it: declare a `Hashable` type, register it with `navigationDestination(for:)`
 on the feature's root screen, and push it with `navigator.push(value)`.
 
-Views presented over the tabs (the player, a sheet) are outside every tab's stack, so
-`@Environment(Navigator.self)` is not there. Read it as an optional
-(`@Environment(Navigator.self) private var navigator: Navigator?`) in code that can run in both places.
+Views presented over the tabs (the player, a sheet) are outside every tab's stack, so the navigator
+is nil there for good.
 
 ### Playback
 
@@ -200,7 +204,7 @@ follows, for the "followed" dot on lockups.
 | player | `@Environment(PlayerCoordinator.self) private var player` |
 | follows | `@Environment(FollowStore.self) private var follows` |
 | ambient light | `@Environment(AmbientLight.self) private var ambient` |
-| navigator | `@Environment(Navigator.self) private var navigator` (inside a tab only) |
+| navigator | `@Environment(Navigator.self) private var navigator: Navigator?` (always optional; nil outside a tab) |
 
 ## Services
 
