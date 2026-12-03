@@ -5,8 +5,10 @@
 #
 # The derived-data directory defaults to /private/tmp/claude-502/<checkout-folder-name>/dd, so
 # every worktree builds into its own directory. Settings keep the build small: no index store,
-# one architecture, no code signing. A clean build takes about 400 MB.
+# one architecture, no code signing. A clean build takes about 400 MB. Only a few builds run at
+# once on this machine; the script waits for a free build slot (see sim-common.sh).
 set -euo pipefail
+source "$(dirname "$0")/sim-common.sh"
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 dd="${1:-/private/tmp/claude-502/$(basename "$root")/dd}"
@@ -16,6 +18,7 @@ mkdir -p "$dd"
 cd "$root/BiliTV"
 xcodegen generate >/dev/null
 
+lock_take build "$BUILD_SLOTS"
 if ! xcodebuild -project BiliTV.xcodeproj -scheme BiliTV -configuration Debug \
     -destination 'generic/platform=tvOS Simulator' -derivedDataPath "$dd" \
     COMPILER_INDEX_STORE_ENABLE=NO ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \

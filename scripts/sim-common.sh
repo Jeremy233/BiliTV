@@ -1,30 +1,89 @@
 #!/usr/bin/env bash
-# Shared by sim-shot.sh and ui-test.sh: one simulator, used by one script at a time.
-# Source this file, then call `sim_lock` and use "$SIM_UDID".
+# Shared by sim-build.sh, sim-shot.sh and ui-test.sh. Several checkouts build and test at the same
+# time on one machine, so two things are rationed here:
+#
+#   build slots   at most BUILD_SLOTS xcodebuild builds run at once (memory)
+#   simulators    a pool of SIM_POOL_SIZE simulators, each used by one script at a time
+#
+# Source this file, then:
+#
+#   lock_take build "$BUILD_SLOTS"; build_lock="$LOCK_DIR"   # waits for a free build slot
+#   …build…
+#   lock_release "$build_lock"
+#
+#   sim_take                                                 # waits for a free simulator, sets SIM_UDID
+#
+# Everything still held is released when the calling script exits. A lock whose owner process is
+# gone (a killed run) is taken over, so nothing has to be cleaned up by hand.
 
-SIM_DEVICE_NAME="Apple TV 4K (4th generation) (at 1080p)"
-SIM_LOCK="/private/tmp/claude-502/bilitv-sim.lock"
+SIM_POOL_SIZE="${BILITV_SIM_POOL_SIZE:-3}"
+BUILD_SLOTS="${BILITV_BUILD_SLOTS:-3}"
+SIM_POOL_PREFIX="BiliTV Pool"
+SIM_DEVICE_TYPE="com.apple.CoreSimulator.SimDeviceType.Apple-TV-4K-4th-generation-1080p"
+LOCK_ROOT="/private/tmp/claude-502/bilitv-locks"
 
-# Finds the shared simulator and sets SIM_UDID.
-sim_find() {
-  SIM_UDID="$(xcrun simctl list devices available | grep -F "$SIM_DEVICE_NAME (" | head -1 \
-    | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}' | head -1)"
-  if [ -z "$SIM_UDID" ]; then
-    echo "simulator \"$SIM_DEVICE_NAME\" not found; install the tvOS simulator runtime in Xcode" >&2
-    return 1
-  fi
+HELD_LOCKS=()
+
+_release_all_locks() {
+  local dir
+  for dir in ${HELD_LOCKS[@]+"${HELD_LOCKS[@]}"}; do rm -rf "$dir" 2>/dev/null || true; done
 }
+trap _release_all_locks EXIT
 
-# Waits for the global lock and releases it when the calling script exits. A lock older than
-# 30 minutes is treated as abandoned.
-sim_lock() {
-  mkdir -p "$(dirname "$SIM_LOCK")"
-  until mkdir "$SIM_LOCK" 2>/dev/null; do
-    if [ -d "$SIM_LOCK" ] && [ $(( $(date +%s) - $(stat -f %m "$SIM_LOCK") )) -gt 1800 ]; then
-      rmdir "$SIM_LOCK" 2>/dev/null || true
-      continue
-    fi
+# Takes the first free lock among "<kind>-1" … "<kind>-<count>", waiting while all are held.
+# Sets LOCK_DIR (pass it to lock_release) and LOCK_INDEX (1…count).
+lock_take() {
+  local kind="$1" count="$2" i dir owner
+  mkdir -p "$LOCK_ROOT"
+  while true; do
+    for ((i = 1; i <= count; i++)); do
+      dir="$LOCK_ROOT/$kind-$i"
+      if mkdir "$dir" 2>/dev/null; then
+        echo $$ >"$dir/pid"
+        LOCK_DIR="$dir"; LOCK_INDEX=$i
+        HELD_LOCKS+=("$dir")
+        return 0
+      fi
+      owner="$(cat "$dir/pid" 2>/dev/null || true)"
+      if [ -n "$owner" ]; then
+        # The owner is gone: move its lock away (atomic, so only one waiter succeeds) and try again.
+        if ! kill -0 "$owner" 2>/dev/null && mv "$dir" "$dir.dead.$$" 2>/dev/null; then
+          rm -rf "$dir.dead.$$"
+          i=$((i - 1))
+        fi
+      elif [ -d "$dir" ] && [ $(( $(date +%s) - $(stat -f %m "$dir" 2>/dev/null || date +%s) )) -gt 60 ]; then
+        # No owner recorded for a minute: the run died between creating the lock and signing it.
+        rm -rf "$dir"
+        i=$((i - 1))
+      fi
+    done
     sleep 3
   done
-  trap 'rmdir "$SIM_LOCK" 2>/dev/null || true' EXIT
+}
+
+lock_release() {
+  local dir="$1" kept=() held
+  rm -rf "$dir" 2>/dev/null || true
+  for held in ${HELD_LOCKS[@]+"${HELD_LOCKS[@]}"}; do [ "$held" = "$dir" ] || kept+=("$held"); done
+  HELD_LOCKS=(${kept[@]+"${kept[@]}"})
+}
+
+# Waits for a free simulator of the pool, creates it on first use, and sets SIM_UDID.
+sim_take() {
+  lock_take sim "$SIM_POOL_SIZE"
+  local name="$SIM_POOL_PREFIX $LOCK_INDEX"
+  SIM_UDID="$(_sim_udid "$name")"
+  if [ -z "$SIM_UDID" ]; then
+    if ! xcrun simctl create "$name" "$SIM_DEVICE_TYPE" >/dev/null 2>&1; then
+      echo "cannot create simulator \"$name\"; install the tvOS simulator runtime in Xcode" >&2
+      return 1
+    fi
+    SIM_UDID="$(_sim_udid "$name")"
+  fi
+  [ -n "$SIM_UDID" ]
+}
+
+_sim_udid() {
+  xcrun simctl list devices available | grep -F "$1 (" | head -1 \
+    | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}' | head -1
 }
