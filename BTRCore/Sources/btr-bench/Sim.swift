@@ -221,7 +221,7 @@ enum Simulation {
     ]
 
     static func url(_ host: String, _ file: String, _ os: String) -> URL {
-        URL(string: "https://\(host)/upgcxcode/00/00/1/\(file).m4s?deadline=0&os=\(os)&upsig=SIM")!
+        URL(string: "https://\(host)/upgcxcode/00/\(file).m4s?deadline=0&os=\(os)&upsig=SIM")!
     }
 
     static func run(_ o: Options) async throws {
@@ -231,8 +231,10 @@ enum Simulation {
         let audioSizes = (0..<count).map { _ in Int(320_000 / 8 * segmentSeconds * (0.95 + Double(rng.next() % 100) / 1000)) }
         let video = SimFile(sampleEntry: "hvc1", sizes: videoSizes, seconds: segmentSeconds)
         let audio = SimFile(sampleEntry: "mp4a", sizes: audioSizes, seconds: segmentSeconds)
+        // The warm-up video has files of its own: its leftovers must be of no use to the measured one.
         let cdn = SimCDN(linkBps: o.linkMBps * 1_048_576, rttMs: o.rttMs, nodes: profile,
-                         files: ["/upgcxcode/00/00/1/1-1-30126.m4s": video, "/upgcxcode/00/00/1/1-1-30280.m4s": audio], seed: o.seed)
+                         files: ["/upgcxcode/00/00/1/1-1-30126.m4s": video, "/upgcxcode/00/00/1/1-1-30280.m4s": audio,
+                                 "/upgcxcode/00/00/2/2-1-30126.m4s": video, "/upgcxcode/00/00/2/2-1-30280.m4s": audio], seed: o.seed)
         defer { cdn.stop() }
         var settings = BTRSettings()
         settings.mode = .overseas
@@ -240,23 +242,26 @@ enum Simulation {
         let memory = NodeMemory(store: SimMemoryStore(), networkSignature: { "sim" })
         let session = BTRPlaybackSession(settings: settings, transport: cdn, memory: memory)
         defer { session.proxy.stop() }
-        var v = DashTrack(id: "v126", kind: .video, source: MediaSource(primary: url(akamai, "1-1-30126", "akam"),
-                          backups: [url("upos-sz-mirrorcosov.bilivideo.com", "1-1-30126", "cosovbv")]),
-                          codecs: "hvc1.2.4.L153.90", bandwidth: Int(o.videoMbps * 1e6))
-        v.width = 3840; v.height = 2160; v.initRange = video.initRange; v.indexRange = video.indexRange
-        var a = DashTrack(id: "a30280", kind: .audio, source: MediaSource(primary: url(akamai, "1-1-30280", "akam"),
-                          backups: [url("upos-sz-mirrorcosov.bilivideo.com", "1-1-30280", "cosovbv")]),
-                          codecs: "mp4a.40.2", bandwidth: 320_000)
-        a.isDefault = true; a.initRange = audio.initRange; a.indexRange = audio.indexRange
+        func tracks(_ dir: String) -> [DashTrack] {
+            func source(_ file: String) -> MediaSource {
+                MediaSource(primary: url(akamai, "\(dir)/\(file)", "akam"), backups: [url("upos-sz-mirrorcosov.bilivideo.com", "\(dir)/\(file)", "cosovbv")])
+            }
+            let n = dir.split(separator: "/").last ?? "1"
+            var v = DashTrack(id: "v126", kind: .video, source: source("\(n)-1-30126"), codecs: "hvc1.2.4.L153.90", bandwidth: Int(o.videoMbps * 1e6))
+            v.width = 3840; v.height = 2160; v.initRange = video.initRange; v.indexRange = video.indexRange
+            var a = DashTrack(id: "a30280", kind: .audio, source: source("\(n)-1-30280"), codecs: "mp4a.40.2", bandwidth: 320_000)
+            a.isDefault = true; a.initRange = audio.initRange; a.indexRange = audio.indexRange
+            return [v, a]
+        }
         let proxy = session.proxy
         if !o.cold {
             var warm = PlaybackBench.Plan()
             warm.fillSeconds = 8
-            _ = try await PlaybackBench.run(master: try await session.prepare(tracks: [v, a], startPosition: 0), plan: warm,
+            _ = try await PlaybackBench.run(master: try await session.prepare(tracks: tracks("00/2"), startPosition: 0), plan: warm,
                                             playback: { await proxy.updatePlayback(position: $0, rate: $1) }, stats: { await proxy.stats() })
         }
         let t0 = systemMilliseconds()
-        let master = try await session.prepare(tracks: [v, a], startPosition: 0)
+        let master = try await session.prepare(tracks: tracks("00/1"), startPosition: 0)
         print(String(format: "prepare: %.2f s (init + sidx)", (systemMilliseconds() - t0) / 1000))
         if let d = o.degrade {
             Task {

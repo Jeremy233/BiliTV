@@ -41,7 +41,9 @@ public enum PlaybackBench {
         public var playlists: Double = 0
         public var start = Window(position: 0)
         public var seeks: [Window] = []
+        /// During the fill: what reached the player (cached bytes included), and what the CDN delivered.
         public var fillBytesPerSecond: Double = 0
+        public var fillDownloadBytesPerSecond: Double = 0
         public var stalls = 0
         public var stallSeconds: Double = 0
         public var downloadedBytes = 0
@@ -65,7 +67,8 @@ public enum PlaybackBench {
                 let med = { (k: KeyPath<Window, Double?>) in PlaybackBench.median(seeks.compactMap { $0[keyPath: k] }) }
                 out.append("seek median: first byte \(s(med(\.firstByte))), playable \(s(med(\.playable))), ready \(s(med(\.ready)))")
             }
-            out.append(String(format: "fill: %.2f MB/s", fillBytesPerSecond / 1_048_576))
+            out.append(String(format: "fill: %.2f MB/s to the player, %.2f MB/s from the CDN",
+                              fillBytesPerSecond / 1_048_576, fillDownloadBytesPerSecond / 1_048_576))
             out.append(String(format: "stalls: %d (%.1f s)", stalls, stallSeconds))
             let waste = downloadedBytes > 0 ? Double(wastedBytes) * 100 / Double(downloadedBytes) : 0
             out.append("downloaded \(mb(downloadedBytes)), served \(mb(servedBytes)), wasted \(mb(wastedBytes)) "
@@ -140,7 +143,7 @@ public enum PlaybackBench {
     public static func run(master: URL, plan: Plan, playback: @escaping @Sendable (Double, Double) async -> Void,
                            stats: @escaping @Sendable () async -> ProxyStats) async throws -> Report {
         let before = await stats()
-        let player = EmulatedPlayer(plan: plan, playback: playback)
+        let player = EmulatedPlayer(plan: plan, playback: playback, stats: stats)
         var report = try await player.run(master: master)
         let after = await stats()
         let d0 = before.downloader, d1 = after.downloader
@@ -160,6 +163,7 @@ final class EmulatedPlayer: @unchecked Sendable {
     typealias Track = PlaybackBench.Track
     let plan: PlaybackBench.Plan
     let playback: @Sendable (Double, Double) async -> Void
+    let stats: @Sendable () async -> ProxyStats
     let transport = URLSessionTransport(strategy: .shared(maxConnectionsPerHost: 6))
     private let lock = NSLock()
     private var tracks: [Track] = []
@@ -174,8 +178,9 @@ final class EmulatedPlayer: @unchecked Sendable {
     /// First byte of the video segment at the latest position.
     private var firstByteAt: Double?
 
-    init(plan: PlaybackBench.Plan, playback: @escaping @Sendable (Double, Double) async -> Void) {
-        self.plan = plan; self.playback = playback
+    init(plan: PlaybackBench.Plan, playback: @escaping @Sendable (Double, Double) async -> Void,
+         stats: @escaping @Sendable () async -> ProxyStats) {
+        self.plan = plan; self.playback = playback; self.stats = stats
     }
 
     func get(_ url: URL) async throws -> String {
@@ -210,8 +215,11 @@ final class EmulatedPlayer: @unchecked Sendable {
         report.start = await window(at: plan.start, askedAt: t0, bufferTarget: .infinity)
         // Fill: no forward-buffer limit, so the player asks for the next segment as soon as one is in.
         let fillFrom = systemMilliseconds(), bytesFrom = received()
+        let downloadedFrom = await stats().downloader?.totalBytes ?? 0
         try await Task.sleep(nanoseconds: UInt64(plan.fillSeconds * 1e9))
-        report.fillBytesPerSecond = Double(received() - bytesFrom) * 1000 / max(1, systemMilliseconds() - fillFrom)
+        let fillMs = max(1, systemMilliseconds() - fillFrom)
+        report.fillBytesPerSecond = Double(received() - bytesFrom) * 1000 / fillMs
+        report.fillDownloadBytesPerSecond = Double((await stats().downloader?.totalBytes ?? 0) - downloadedFrom) * 1000 / fillMs
         for s in plan.seeks {
             report.seeks.append(await window(at: s, askedAt: systemMilliseconds(), bufferTarget: plan.bufferTarget))
             try await Task.sleep(nanoseconds: UInt64(plan.watchSeconds * 1e9))
