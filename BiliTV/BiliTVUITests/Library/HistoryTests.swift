@@ -28,10 +28,12 @@ final class HistoryTests: BiliTVTestCase {
         assertFocused("video.BV1mock0003")
         press(.up)
         assertFocused("video.BV1mock0000")
+        // Up lands on 类型. A menu button has no identifier in the tree, so step right to 清空 to know.
         press(.up)
-        XCTAssertTrue(focusedIdentifier == "history.clear" || focusedLabelContains("类型"),
-                      "Up from the first row went to \(focusedIdentifier)")
         attachScreenshot("controls")
+        press(.right)
+        assertFocused("history.clear")
+        press(.left)
         press(.down)
         XCTAssertTrue(focusedIdentifier.hasPrefix("video.") || focusedIdentifier.hasPrefix("live."),
                       "Down from the controls went to \(focusedIdentifier)")
@@ -116,9 +118,9 @@ final class HistoryTests: BiliTVTestCase {
         enterContent()
         press(.up)
         if focusedIdentifier == "history.clear" { press(.left) }
-        XCTAssertTrue(focusedLabelContains("类型"), "focus is on \(focusedElement.label), not on the type menu")
         press(.select)
-        settle(1)
+        XCTAssertTrue(app.buttons["番剧影视"].waitForExistence(timeout: 3) && app.buttons["视频"].exists, "the type menu did not open")
+        settle(0.5)
         attachScreenshot("type-menu")
         // 全部, 视频, 番剧影视, 直播
         press(.down, times: 3)
