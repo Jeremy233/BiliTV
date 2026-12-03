@@ -115,7 +115,7 @@ struct VideoDetailScreen: View {
         .defaultFocus($playFocused, true)
 
         if let list = episodeList(detail) {
-            EpisodeRow(title: list.title, note: list.note, items: list.items, cardWidth: Theme.Metrics.columnWidth(4)) { item in
+            EpisodeRow(title: list.title, note: list.note, items: list.items, cardWidth: Theme.Metrics.columnWidth(4), isPlaying: false) { item in
                 if case let .video(bvid, page) = item.target { play(bvid: bvid, page: page) }
             }
         }

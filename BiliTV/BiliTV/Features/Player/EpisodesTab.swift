@@ -71,6 +71,8 @@ struct EpisodeRow: View {
     var cardWidth: CGFloat = 402
     /// Side inset of the title and the first card: the safe area on a screen, less inside a panel.
     var inset = Theme.Metrics.safeH
+    /// Whether the current item is playing (the player) or only the one on screen (the detail page).
+    var isPlaying = true
     let select: (EpisodeItem) -> Void
 
     @FocusState private var focused: String?
@@ -86,7 +88,7 @@ struct EpisodeRow: View {
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 28) {
                         ForEach(items) { item in
-                            EpisodeCard(item: item, width: cardWidth) { select(item) }
+                            EpisodeCard(item: item, width: cardWidth, isPlaying: isPlaying) { select(item) }
                                 .focused($focused, equals: item.id)
                                 .id(item.id)
                         }
@@ -110,10 +112,11 @@ struct EpisodeRow: View {
 private struct EpisodeCard: View {
     let item: EpisodeItem
     let width: CGFloat
+    let isPlaying: Bool
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) { EpisodeCardLabel(item: item, width: width) }
+        Button(action: action) { EpisodeCardLabel(item: item, width: width, isPlaying: isPlaying) }
             .buttonStyle(.borderless)
             .buttonBorderShape(.roundedRectangle(radius: Theme.Metrics.coverRadius))
             .accessibilityIdentifier("player.episode.\(item.id)")
@@ -123,6 +126,7 @@ private struct EpisodeCard: View {
 private struct EpisodeCardLabel: View {
     let item: EpisodeItem
     let width: CGFloat
+    let isPlaying: Bool
     @Environment(\.isFocused) private var isFocused
 
     var body: some View {
@@ -144,7 +148,8 @@ private struct EpisodeCardLabel: View {
                 }
                 .overlay(alignment: .topTrailing) { if let badge = item.badge { TagLabel(text: badge).padding(12) } }
                 .overlay(alignment: .bottomTrailing) {
-                    if item.isCurrent { NowPlayingBadge().padding(14) }
+                    if item.isCurrent, isPlaying { NowPlayingBadge().padding(14) }
+                    else if item.isCurrent { TagLabel(text: "当前").padding(12) }
                     else if let duration = item.duration { TagLabel(text: duration).padding(12) }
                 }
                 .clipShape(.rect(cornerRadius: Theme.Metrics.coverRadius, style: .continuous))
