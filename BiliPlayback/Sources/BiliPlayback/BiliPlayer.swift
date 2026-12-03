@@ -57,6 +57,13 @@ public final class BiliPlayer: @unchecked Sendable {
         return try await prepare(epID: epID, play: play, season: season, selection: selection)
     }
 
+    /// Same as ``prepare(epID:selection:)`` for a caller that already loaded the season, which
+    /// saves the season request (large for long series) at the start of playback.
+    public func prepare(epID: Int, season: PGCSeason, selection: StreamSelection = StreamSelection()) async throws -> Prepared {
+        let play = try await client.pgcPlayURL(episodeID: epID)
+        return try await prepare(epID: epID, play: play, season: season, selection: selection)
+    }
+
     /// The second half of ``prepare(epID:selection:)``: streams and season already fetched.
     func prepare(epID: Int, play: PlayURLData, season: PGCSeason, selection: StreamSelection) async throws -> Prepared {
         guard let dash = play.dash else { throw StreamSelection.SelectionError.noDash }
