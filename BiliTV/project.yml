@@ -58,12 +58,31 @@ targets:
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: BiliTV runs a local proxy to stream video.
 
+  # End-to-end tests: drive the app in the tvOS simulator with the remote (see docs/design/ARCHITECTURE.md).
+  BiliTVUITests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources:
+      - path: BiliTVUITests
+    dependencies:
+      - target: BiliTV
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.bilitv.uitests
+        TEST_TARGET_NAME: BiliTV
+
 schemes:
   BiliTV:
     build:
       targets:
         BiliTV: all
+        BiliTVUITests: [test]
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - BiliTVUITests
     archive:
       config: Release
