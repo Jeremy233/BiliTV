@@ -15,7 +15,8 @@ enum FolderFocus: Hashable {
 struct FavoritesScreen: View {
     @Environment(\.services) private var services
     @Environment(AccountStore.self) private var account
-    @Environment(Navigator.self) private var navigator
+    /// Optional: SwiftUI resolves navigation destinations in a pass where the tab's navigator is missing.
+    @Environment(Navigator.self) private var navigator: Navigator?
     @State private var lists = FavFolderLists(created: [], subscribed: [])
     @State private var phase: LibraryPhase = .loading
     @State private var selectedID: Int?
@@ -35,12 +36,6 @@ struct FavoritesScreen: View {
         .ambientBackground(intensity: 0.35)
         .screenID("favorites")
         .task(id: account.isLoggedIn) { await load() }
-        .task(id: selected?.id) {
-            // Debounced, so running down the list does not load every folder on the way.
-            guard let folder = selected else { return }
-            try? await Task.sleep(for: .milliseconds(150))
-            await contents.model(for: folder).loadIfNeeded(services.library)
-        }
         .onAppear {
             if hasAppeared { Task { await refresh() } }
             hasAppeared = true
@@ -52,7 +47,7 @@ struct FavoritesScreen: View {
             // `-folder <id>` opens that folder's own page once, so it can be screenshotted and tested.
             guard !openedLaunchFolder else { return }
             openedLaunchFolder = true
-            if let id = LaunchOptions.value("-folder").flatMap(Int.init) { navigator.push(Route.favFolder(id: id, title: "")) }
+            if let id = LaunchOptions.value("-folder").flatMap(Int.init) { navigator?.push(Route.favFolder(id: id, title: "")) }
         }
     }
 
@@ -360,25 +355,36 @@ struct FolderContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 44) {
             header
-            switch model.phase {
-            case .loading:
-                FolderGridSkeleton(columns: columns)
-            case .needsLogin:
-                LoginRequiredView()
-            case .failed(let message):
-                ErrorStateView(message: message) { Task { await model.load(services.library) } }
-                    .testID("favorites.folderError")
-            case .loaded where model.videos.isEmpty:
-                ContentUnavailableView {
-                    Label("这个收藏夹还是空的", systemImage: "star")
-                } description: {
-                    Text("在播放器的信息面板里点「收藏」，选这个收藏夹，视频就会出现在这里。")
-                }
-                .frame(maxWidth: .infinity, minHeight: 420)
-                .testID("favorites.folderEmpty")
-            case .loaded:
-                grid
+            content
+        }
+        // Whatever model is shown loads itself. Debounced, so running down the folder list, which
+        // replaces this view at every step, does not load every folder on the way.
+        .task(id: ObjectIdentifier(model)) {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            await model.loadIfNeeded(services.library)
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch model.phase {
+        case .loading:
+            FolderGridSkeleton(columns: columns)
+        case .needsLogin:
+            LoginRequiredView()
+        case .failed(let message):
+            ErrorStateView(message: message) { Task { await model.load(services.library) } }
+                .testID("favorites.folderError")
+        case .loaded where model.videos.isEmpty:
+            ContentUnavailableView {
+                Label("这个收藏夹还是空的", systemImage: "star")
+            } description: {
+                Text("在播放器的信息面板里点「收藏」，选这个收藏夹，视频就会出现在这里。")
             }
+            .frame(maxWidth: .infinity, minHeight: 420)
+            .testID("favorites.folderEmpty")
+        case .loaded:
+            grid
         }
     }
 
@@ -415,7 +421,8 @@ struct FolderContent: View {
     private var meta: String {
         var parts: [String] = []
         if !isOwn { parts += [folder.collection == nil ? "收藏夹" : "合集", folder.ownerName].filter { !$0.isEmpty } }
-        parts.append("\(folder.folder.mediaCount) 个视频")
+        // Someone else's folder opened by id alone comes without a count.
+        if isOwn || folder.folder.mediaCount > 0 { parts.append("\(folder.folder.mediaCount) 个视频") }
         if isOwn { parts.append(folder.isPrivate ? "私密" : "公开") }
         return parts.joined(separator: " · ")
     }
@@ -520,9 +527,7 @@ struct FolderScreen: View {
                              ownerName: "", ownerMID: 0)
         isOwn = own != nil
         folder = resolved
-        let model = FolderContentModel(folder: resolved)
-        self.model = model
-        await model.load(services.library)
+        model = FolderContentModel(folder: resolved)
     }
 }
 
