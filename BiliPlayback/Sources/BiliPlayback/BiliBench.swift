@@ -15,7 +15,8 @@ public enum BiliBench {
         public var start: Double = 0
         public var fillSeconds = 12.0
         public var watchSeconds = 3.0
-        public var windowTimeout = 8.0
+        /// With three seeks the run stays under a minute: 6 s of API pauses, prepare, then at most 7 + 12 + 3 × (7 + 3) s.
+        public var windowTimeout = 7.0
         public init() {}
     }
 

@@ -70,9 +70,11 @@ public enum PlaybackBench {
             out.append(String(format: "fill: %.2f MB/s to the player, %.2f MB/s from the CDN",
                               fillBytesPerSecond / 1_048_576, fillDownloadBytesPerSecond / 1_048_576))
             out.append(String(format: "stalls: %d (%.1f s)", stalls, stallSeconds))
+            // Never served: bytes the CDN sent that never reached the player (prefetch still ahead at the end
+            // included). Wasted: the part of them from copies that were cut off or lost a race.
             let waste = downloadedBytes > 0 ? Double(wastedBytes) * 100 / Double(downloadedBytes) : 0
             out.append("downloaded \(mb(downloadedBytes)), served \(mb(servedBytes)), wasted \(mb(wastedBytes)) "
-                       + String(format: "(%.1f%%)", waste) + ", hedges \(hedges), retries \(retries)")
+                       + String(format: "(%.1f%%)", waste) + ", hedges \(hedges), retries \(retries), never served \(mb(max(0, downloadedBytes - servedBytes)))")
             out.append("connections: \(connectionsOpened) opened, \(distinctConnections) distinct")
             return out
         }
