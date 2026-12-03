@@ -162,7 +162,7 @@ public actor Downloader {
         prefetchQueue.removeAll()
         windows.removeAll()
         // BiliTV: the last video's downloads would only hold connections the new one needs.
-        for d in inflight.values { d.task.cancel() }
+        for d in Array(inflight.values) { cancel(d) }
         if let memory {
             memory.saveIfDue(force: true)
             memory.refreshNetwork()
@@ -885,6 +885,13 @@ public actor Downloader {
         inflight[entry.key] = nil; groupClass[entry.key] = nil; groupDeadline[entry.key] = nil
     }
 
+    /// Stops a download nobody needs and forgets it at once: a request that comes after it starts a new download
+    /// instead of joining one that is unwinding (and would hand it the cancellation).
+    private func cancel(_ entry: Inflight) {
+        finished(entry)
+        entry.task.cancel()
+    }
+
     /// BiliTV: a caller stopped following `entry`. When the last player read walks away (AVPlayer hung up: a seek,
     /// a switch), the download stops if it lies outside its resource's window, and otherwise goes on as prefetch:
     /// it used to finish at urgent priority, ahead of the seek's own requests.
@@ -892,7 +899,7 @@ public actor Downloader {
         guard reader else { return }
         entry.readers -= 1
         guard abandoned, entry.readers == 0, inflight[entry.key] === entry else { return }
-        if let keep = windows[entry.id], !keep.overlaps(entry.range) { entry.task.cancel() } else { demote(group: entry.key) }
+        if let keep = windows[entry.id], !keep.overlaps(entry.range) { cancel(entry) } else { demote(group: entry.key) }
     }
 
     /// BiliTV: of resource `id` playback needs only `keep` from now on (the proxy's window at the segment just asked
@@ -900,7 +907,7 @@ public actor Downloader {
     public func retarget(id: String, keep: ByteRange) {
         windows[id] = keep
         prefetchQueue[id]?.removeAll { !keep.overlaps($0) }
-        for d in inflight.values where d.id == id && d.readers == 0 && !keep.overlaps(d.range) { d.task.cancel() }
+        for d in Array(inflight.values) where d.id == id && d.readers == 0 && !keep.overlaps(d.range) { cancel(d) }
     }
 
     /// Stream an in-flight download's bytes to `onPiece` as they land, then return its result. A cancelled caller

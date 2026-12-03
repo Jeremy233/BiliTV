@@ -87,6 +87,19 @@ final class SeekTests: XCTestCase {
         XCTAssertNil(dropped, "prefetch at the old position stopped")
     }
 
+    /// A download stopped by a jump is forgotten at once: AVPlayer asking for k+1 just before k (out of order) must
+    /// not have k's read join a prefetch that is unwinding and get its cancellation.
+    func testReadAfterAStoppedPrefetchGetsItsBytes() async throws {
+        let d = await downloader(MockTransport())
+        let next = ByteRange(start: old.end + 1, length: 1024 * 1024)
+        await d.prefetch(id: "v", range: old)
+        try await Task.sleep(nanoseconds: 50_000_000)
+        await d.retarget(id: "v", keep: ByteRange(start: next.start, end: next.end + 4 * 1024 * 1024))
+        await d.retarget(id: "v", keep: ByteRange(start: old.start, end: next.end + 4 * 1024 * 1024))
+        let result = try await d.fetch(id: "v", range: old, priority: .urgent)
+        XCTAssertEqual(result.data, Fixture.pattern(old.start, old.length))
+    }
+
     func testCancelledFollowerLeavesOthersGetTheirBytes() async throws {
         let d = await downloader(MockTransport())
         let first = Task { try await d.fetch(id: "v", range: old, priority: .urgent) }
@@ -206,9 +219,9 @@ final class SeekTests: XCTestCase {
             req.setValue(segs[i].range.rangeHeader, forHTTPHeaderField: "Range")
             _ = try await URLSession.shared.data(for: req)
         }
-        // 7 s ahead of each request: from segment 8 (16 s), segments 9…11 start before 23 s.
+        // The segment before each request, then 7 s ahead of it: from segment 8 (16 s), 9…11 start before 23 s.
         XCTAssertEqual(source.lock.withLock { source.windows },
-                       [ByteRange(start: 0, end: 3999), ByteRange(start: 1000, end: 4999), ByteRange(start: 8000, end: 11_999)])
+                       [ByteRange(start: 0, end: 3999), ByteRange(start: 0, end: 4999), ByteRange(start: 7000, end: 11_999)])
     }
 
     func testHangingUpCancelsTheRead() async throws {

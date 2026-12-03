@@ -442,11 +442,12 @@ public final class LocalProxy: @unchecked Sendable {
         return ((i + 1)..<segments.count).filter { starts[$0] < horizon }
     }
 
-    /// What playback needs of the file from segment `i` on: that segment and the prefetch window after it.
+    /// What playback needs of the file around segment `i`: the segment before it (AVPlayer may still be reading it, as
+    /// `plan` allows), the segment itself and the prefetch window after it.
     static func window(segments: [HLSSegment], from i: Int, bufferAheadSeconds: Double, fallbackCount: Int) -> ByteRange {
         let last = prefetchIndices(segments: segments, after: i, playhead: nil, bufferAheadSeconds: bufferAheadSeconds,
                                    fallbackCount: fallbackCount).last ?? i
-        return ByteRange(start: segments[i].range.start, end: segments[last].range.end)
+        return ByteRange(start: segments[max(0, i - 1)].range.start, end: segments[last].range.end)
     }
 
     static func openEndedFallback(start: Int, segments: [HLSSegment]) -> Int {
