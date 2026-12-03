@@ -63,10 +63,11 @@ struct StageItem: Identifiable, Hashable, Sendable {
 
 /// What the stage shows under a video's title, from its detail page.
 struct StageDetails: Hashable, Sendable {
-    /// "合集名 · 第 3 集" or "P2 分P标题"; nil for a single video.
-    var series: String?
+    /// "合集名 · 第 3 集", or "共 3 P" for a multi-part video; nil for a single video.
+    var series: String? = nil
     /// "435万 播放".
-    var views: String?
+    var views: String? = nil
+    var published: Date? = nil
 }
 
 /// Data for the home screen. Everything except `recommended` and `details` needs an account.
@@ -112,7 +113,7 @@ struct RealHomeService: HomeService {
         } else if detail.parts.count > 1 {
             series = "共 \(detail.parts.count) P"
         }
-        return StageDetails(series: series, views: "\(BiliFormat.count(detail.stats.views)) 播放")
+        return StageDetails(series: series, views: "\(BiliFormat.count(detail.stats.views)) 播放", published: detail.published)
     }
 
     func followedVideos() async throws -> [VideoCard] {

@@ -66,7 +66,8 @@ final class HomeTests: BiliTVTestCase {
         attachScreenshot("back-on-stage")
     }
 
-    /// Up from the first card of a shelf lands on the front cover, not on the cover above it.
+    /// Up from the first card of a shelf lands on the front cover, not on the cover passed before it,
+    /// which sits invisibly straight above.
     func testUpFromShelfStartLandsOnFrontCover() {
         launch()
         waitFor("home.stage")
@@ -74,8 +75,8 @@ final class HomeTests: BiliTVTestCase {
         press(.right, times: 2)
         assertFocused("video.BV1mock0002")
         press(.down)
-        press(.left, times: 3)
-        XCTAssertTrue(focusedIdentifier.contains("follow"), "focus is on \(focusedIdentifier)")
+        press(.left, times: 2)
+        assertFocused("video.BV1mock0005follow5")
         press(.up)
         assertFocused("video.BV1mock0002")
     }

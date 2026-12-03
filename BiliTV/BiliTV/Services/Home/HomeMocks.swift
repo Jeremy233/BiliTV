@@ -27,7 +27,8 @@ extension MockCatalog {
     static func homeDetails(bvid: String) -> StageDetails {
         guard let index = videos.firstIndex(where: { bvid.hasPrefix($0.bvid) }) else { return StageDetails() }
         let series = ["探索世界 4K HDR · 第 22 集", "徒步日记 · 第 6 集", nil, "厨房里的物理课 · 第 14 集", "极地一年 · 第 3 集"]
-        return StageDetails(series: index < series.count ? series[index] : nil, views: videos[index].viewsText.map { "\($0) 播放" })
+        return StageDetails(series: index < series.count ? series[index] : nil, views: videos[index].viewsText.map { "\($0) 播放" },
+                            published: .now.addingTimeInterval(-Double(index + 3) * 86_400))
     }
 
     /// Twelve new videos from followed uploaders, the newest two hours old.

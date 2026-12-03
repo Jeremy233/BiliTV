@@ -10,31 +10,56 @@ struct HomeScreen: View {
     @Environment(PlayerCoordinator.self) private var player
     @Environment(FollowStore.self) private var follows
     @Environment(AccountStore.self) private var account
-    @Environment(Navigator.self) private var navigator
+    /// Optional: SwiftUI resolves navigation destinations in a pass where the tab's navigator is missing.
+    @Environment(Navigator.self) private var navigator: Navigator?
     @State private var model: HomeModel?
     /// The cover in front of the deck: the stage's text and the light follow it.
     @State private var front: String?
     /// Bumped when the stage gets new items, so the deck starts again from its first cover.
     @State private var deckGeneration = 0
+    /// Focus is on the stage: the light is at full strength and the page is at the top.
     @State private var stageLit = true
-    @State private var page = ScrollPosition(edge: .top)
     @FocusState private var focus: HomeFocus?
 
     var body: some View {
-        ScreenScroll {
-            VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
-                if let model {
-                    stage(model)
-                    shelves(model)
-                    recommendations(model)
-                } else {
-                    StageSkeleton()
+        ScrollViewReader { page in
+            ScreenScroll {
+                VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+                    if let model {
+                        stage(model).id(HomeRow.stage)
+                        shelves(model)
+                        recommendations(model).id(HomeRow.grid)
+                    } else {
+                        StageSkeleton()
+                    }
+                }
+                .padding(.bottom, Theme.Metrics.safeV)
+            }
+            .onChange(of: focus) { old, new in
+                guard let new else { return }
+                if case let .stage(id) = new { front = id }
+                let onStage = new.row == .stage
+                if onStage != stageLit {
+                    withAnimation(.easeInOut(duration: 0.6)) { stageLit = onStage }
+                }
+                // A row that takes focus comes up to the top of the screen, so the eye always finds
+                // focus in the same place; inside the grid the page just follows focus.
+                if new.row != old?.row, old != nil || onStage {
+                    withAnimation(Theme.Motion.soft) { page.scrollTo(new.row, anchor: .top) }
                 }
             }
-            .padding(.bottom, Theme.Metrics.safeV)
         }
-        .scrollPosition($page)
+        // Rows that scroll away pass under a dark edge instead of being cut off.
+        .overlay(alignment: .top) {
+            LinearGradient(colors: [.black.opacity(0.9), .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 190)
+                .ignoresSafeArea()
+                .opacity(stageLit ? 0 : 1)
+                .allowsHitTesting(false)
+        }
         .ambientBackground(intensity: stageLit ? 0.62 : 0.34)
+        // When the sidebar closes by itself, focus starts on the front cover.
+        .defaultFocus($focus, front.map(HomeFocus.stage))
         .screenID("home")
         .onPlayPauseCommand(perform: playPause)
         .navigationDestination(for: HomeDestination.self) { destination in
@@ -49,27 +74,25 @@ struct HomeScreen: View {
             // At launch the account store may not have asked yet; asking here keeps a signed-in
             // user from seeing the signed-out stage first.
             let loggedIn = account.isLoggedIn ? true : await services.auth.currentCredentials() != nil
-            await model?.load(loggedIn: loggedIn)
+            guard !Task.isCancelled else { return }
+            model?.load(loggedIn: loggedIn)
         }
         .onChange(of: stageIDs) { _, ids in
             guard let first = ids.first, !ids.contains(front ?? "") else { return }
-            let wasOnStage = focus?.isOnStage ?? false
+            let wasOnStage = focus?.row == .stage
             front = first
             deckGeneration += 1
             if wasOnStage { focus = .stage(first) }
         }
-        .onChange(of: focus) { _, new in
-            guard let new else { return }
-            if case let .stage(id) = new { front = id }
-            if new.isOnStage != stageLit {
-                withAnimation(.easeInOut(duration: 0.6)) { stageLit = new.isOnStage }
-            }
-        }
         .task(id: front) {
-            // The 合集 line and play count of the front cover, and of the one behind it.
-            guard let model, let index = stageItems.firstIndex(where: { $0.id == front }) else { return }
-            await model.loadDetails(for: stageItems[index])
-            await model.loadDetails(for: stageItems.dropFirst(index + 1).first)
+            // The 合集 line and play count of the cover in front once focus rests on it, then of the
+            // one behind it. Recommendations carry their play count already.
+            guard let model, case let .resume(items) = model.stage,
+                  let index = items.firstIndex(where: { $0.id == front }) else { return }
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            await model.loadDetails(for: items[index])
+            await model.loadDetails(for: items.dropFirst(index + 1).first)
         }
         .onChange(of: player.current) { previous, current in
             guard previous != nil, current == nil else { return }
@@ -100,7 +123,7 @@ struct HomeScreen: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("home.empty")
         case let .failed(message):
-            ErrorStateView(message: message) { Task { await model.reload() } }
+            ErrorStateView(message: message) { model.reload() }
                 .padding(.top, 60)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("home.error")
@@ -164,26 +187,28 @@ struct HomeScreen: View {
                 if let card = slot.item {
                     VideoLockup(model: LockupModel(card, meta: HomeFormat.ago(card.published))) { player.play(.video(card)) }
                         .videoContextMenu(card)
-                        .focused($focus, equals: .shelf("following.\(card.bvid)"))
+                        .focused($focus, equals: .shelf(.following, card.bvid))
                 } else {
-                    ShowAllCard(title: "全部") { navigator.push(HomeDestination.following) }
-                        .focused($focus, equals: .shelf("following.all"))
+                    ShowAllCard(title: "全部") { navigator?.push(HomeDestination.following) }
+                        .focused($focus, equals: .shelf(.following, "all"))
                         .accessibilityIdentifier("home.followingAll")
                 }
             }
+            .id(HomeRow.following)
         }
         if !model.watchLater.isEmpty {
             Shelf("稍后再看", name: "watchLater", items: ShelfSlot.slots(model.watchLater)) { slot in
                 if let card = slot.item {
                     VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { player.play(.video(card)) }
                         .videoContextMenu(card)
-                        .focused($focus, equals: .shelf("watchLater.\(card.bvid)"))
+                        .focused($focus, equals: .shelf(.watchLater, card.bvid))
                 } else {
-                    ShowAllCard(title: "全部 \(model.watchLaterTotal) 个") { navigator.push(HomeDestination.watchLater) }
-                        .focused($focus, equals: .shelf("watchLater.all"))
+                    ShowAllCard(title: "全部 \(model.watchLaterTotal) 个") { navigator?.push(HomeDestination.watchLater) }
+                        .focused($focus, equals: .shelf(.watchLater, "all"))
                         .accessibilityIdentifier("home.watchLaterAll")
                 }
             }
+            .id(HomeRow.watchLater)
         }
         if !model.live.isEmpty {
             Shelf("正在直播", name: "live", note: "\(model.live.count) 位关注的主播", items: ShelfSlot.slots(model.live)) { slot in
@@ -193,13 +218,14 @@ struct HomeScreen: View {
                                                     isLive: true)) {
                         player.play(.live(roomID: room.roomID, title: room.title, cover: room.coverURL(width: 1280, height: 720)))
                     }
-                    .focused($focus, equals: .shelf("live.\(room.roomID)"))
+                    .focused($focus, equals: .shelf(.live, "\(room.roomID)"))
                 } else {
-                    ShowAllCard(title: "全部", round: true) { navigator.push(HomeDestination.live) }
-                        .focused($focus, equals: .shelf("live.all"))
+                    ShowAllCard(title: "全部", round: true) { navigator?.push(HomeDestination.live) }
+                        .focused($focus, equals: .shelf(.live, "all"))
                         .accessibilityIdentifier("home.liveAll")
                 }
             }
+            .id(HomeRow.live)
         }
     }
 
@@ -275,14 +301,13 @@ struct HomeScreen: View {
 
     private func playPause() {
         guard let model else { return }
-        if focus?.isOnStage ?? true {
+        if (focus?.row ?? .stage) == .stage {
             Task {
                 await model.shuffle()
                 if !model.resume.isEmpty { ToastCenter.shared.show("已换一批推荐", systemImage: "arrow.clockwise") }
             }
         } else {
             focus = front.map(HomeFocus.stage)
-            withAnimation(Theme.Motion.soft) { page.scrollTo(edge: .top) }
         }
     }
 

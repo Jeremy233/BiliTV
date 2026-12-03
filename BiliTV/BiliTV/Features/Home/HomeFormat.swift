@@ -44,6 +44,14 @@ enum HomeFormat {
         return "\(device) · \(position)"
     }
 
+    /// "11月20日发布", "2023年5月4日发布".
+    static func publishedLine(_ date: Date) -> String {
+        let calendar = Calendar.current
+        let year = calendar.component(.year, from: date)
+        let prefix = year == calendar.component(.year, from: .now) ? "" : "\(year)年"
+        return "\(prefix)\(monthDay(date))发布"
+    }
+
     /// "剩余 18 分钟", "剩余 1 小时 12 分钟".
     static func remaining(progress: Int, duration: Int) -> String {
         let minutes = max(1, Int((Double(duration - progress) / 60).rounded()))

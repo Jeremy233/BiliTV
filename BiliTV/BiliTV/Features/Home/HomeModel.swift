@@ -29,7 +29,9 @@ final class HomeModel {
 
     private let service: any HomeService
     private var loggedIn = false
-    private var loadedFor: Bool?
+    /// The account state the screen asked for last.
+    private var requested: Bool?
+    private var loading: Task<Void, Never>?
 
     init(service: any HomeService) {
         self.service = service
@@ -70,18 +72,19 @@ final class HomeModel {
     }
 
     /// Loads everything for the account state, once per state: coming back to the tab keeps what is
-    /// on screen. Signed out, only the recommendations load.
-    func load(loggedIn: Bool) async {
-        guard loadedFor != loggedIn else { return }
+    /// on screen. Signed out, only the recommendations load. Only a change of account state cancels a
+    /// load under way.
+    func load(loggedIn: Bool) {
+        guard requested != loggedIn else { return }
+        let fresh = requested != nil
+        requested = loggedIn
         self.loggedIn = loggedIn
-        await fetch(fresh: loadedFor != nil)
-        // A load cut short (the account changed under it) is done again next time.
-        if !Task.isCancelled { loadedFor = loggedIn }
+        start(fresh: fresh)
     }
 
     /// 重试: everything again.
-    func reload() async {
-        await fetch(fresh: true)
+    func reload() {
+        start(fresh: true)
     }
 
     /// 换一批: a new batch of recommendations.
@@ -114,6 +117,11 @@ final class HomeModel {
     func reportNotInterested(_ card: VideoCard) async throws {
         guard loggedIn else { return }
         try await service.markNotInterested(card)
+    }
+
+    private func start(fresh: Bool) {
+        loading?.cancel()
+        loading = Task { await fetch(fresh: fresh) }
     }
 
     private func fetch(fresh: Bool) async {

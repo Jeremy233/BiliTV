@@ -1,18 +1,23 @@
 import SwiftUI
 import BiliKit
 
-/// Where focus is on the home screen, by what it is on.
+/// The rows of the home screen, top to bottom.
+enum HomeRow: Hashable {
+    case stage, following, watchLater, live, grid
+}
+
+/// Where focus is on the home screen.
 enum HomeFocus: Hashable {
     case stage(String)
     case login
-    case shelf(String)
+    case shelf(HomeRow, String)
     case grid(String)
 
-    /// On the stage, at the top of the page.
-    var isOnStage: Bool {
+    var row: HomeRow {
         switch self {
-        case .stage, .login: true
-        case .shelf, .grid: false
+        case .stage, .login: .stage
+        case let .shelf(row, _): row
+        case .grid: .grid
         }
     }
 }
@@ -41,7 +46,7 @@ struct HomeStage: View {
     var body: some View {
         let current = items.first { $0.id == front } ?? items[0]
         ZStack(alignment: .topLeading) {
-            VStack(alignment: .leading, spacing: 40) {
+            VStack(alignment: .leading, spacing: 34) {
                 StageText(item: current, kind: kind, details: details[current.id])
                 if showsLogin {
                     Button("扫码登录", systemImage: "qrcode", action: login)
@@ -52,8 +57,14 @@ struct HomeStage: View {
             }
             .padding(.leading, Theme.Metrics.safeH)
             .padding(.top, StageMetrics.textTop)
+            // Left from the first cover reaches the login button under the text.
+            .focusSection()
 
             StageDeck(items: items, front: current.id, focus: focus, play: play, menu: menu)
+                // Coming into the deck lands on the front cover, not on whatever cover is straight
+                // ahead: the ones already passed sit invisibly to its left.
+                .defaultFocus(focus, .stage(current.id), priority: .userInitiated)
+                .focusSection()
                 .padding(.leading, StageMetrics.deckLeading)
                 .padding(.top, StageMetrics.deckTop)
 
@@ -64,9 +75,6 @@ struct HomeStage: View {
             }
         }
         .frame(width: Theme.Metrics.screenWidth, alignment: .topLeading)
-        // Coming back up from the shelves lands on the front cover, not on whatever is straight above.
-        .defaultFocus(focus, .stage(current.id), priority: .userInitiated)
-        .focusSection()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.stage")
     }
@@ -88,12 +96,9 @@ private struct StageText: View {
                 .transition(.asymmetric(insertion: .identity,
                                         removal: reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -14))))
         }
-        .frame(width: StageMetrics.textWidth, height: StageText.height, alignment: .topLeading)
+        .frame(width: StageMetrics.textWidth, height: kind == .resume ? 430 : 372, alignment: .topLeading)
         .animation(.easeOut(duration: 0.13), value: item.id)
     }
-
-    /// Room for the tallest text: two title lines and every line under them.
-    static let height: CGFloat = 430
 }
 
 private struct StageLines: View {
@@ -112,7 +117,9 @@ private struct StageLines: View {
                 .lineLimit(2)
                 .padding(.top, 18)
                 .modifier(Rise(line: 1, shown: shown, reduceMotion: reduceMotion))
-            if let series = item.subtitle ?? details?.series {
+            // Kept in place while the detail page loads, so the lines under it do not jump.
+            if let series = item.subtitle ?? details?.series ?? details?.published.map(HomeFormat.publishedLine)
+                ?? (kind == .resume ? " " : nil) {
                 Text(series)
                     .font(.body)
                     .foregroundStyle(.secondary)

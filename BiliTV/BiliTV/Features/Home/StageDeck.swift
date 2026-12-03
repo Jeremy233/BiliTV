@@ -4,16 +4,19 @@ import BiliKit
 /// The deck of large covers on the right of the stage.
 ///
 /// The cards are ordinary focusable buttons in a horizontal scroll view exactly one card wide, so the
-/// system focus engine moves between them and scrolls the next one into place. The stacked look
-/// (the front card full size, the next ones smaller and darker, peeking out to the right) is a
-/// visual effect computed from each card's position in that scroll view: nothing moves the cards
-/// but the scrolling itself.
+/// system focus engine moves between them. The scroll view does not follow focus by itself (it would
+/// stop as soon as the next card is on screen, half way); the deck scrolls the focused card to the
+/// front with the stage's spring. The stacked look (the front card full size, the next ones smaller
+/// and darker, peeking out to the right) is a visual effect computed from each card's position in
+/// the scroll view: nothing moves the cards but the scrolling itself.
 struct StageDeck: View {
     let items: [StageItem]
     let front: String?
     var focus: FocusState<HomeFocus?>.Binding
     let play: (StageItem) -> Void
     let menu: (StageItem) -> [MenuAction]
+
+    @State private var position: String?
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -40,8 +43,13 @@ struct StageDeck: View {
             .scrollTargetLayout()
         }
         .scrollClipDisabled()
-        .scrollTargetBehavior(.viewAligned)
+        .scrollDisabled(true)
+        .scrollPosition(id: $position, anchor: .leading)
         .frame(width: StageMetrics.card.width, height: StageMetrics.card.height)
+        .onAppear { position = front }
+        .onChange(of: front) { _, front in
+            withAnimation(Theme.Motion.spring) { position = front }
+        }
     }
 
     /// The front card on top, then the ones behind it in order; cards already passed go underneath.
