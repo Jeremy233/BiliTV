@@ -437,7 +437,9 @@ public actor Downloader {
                  deadline: Double?, group: String?, begin: @Sendable (ByteRecorder) -> Data,
                  total outTotal: TotalBox) async throws -> Data {
         let worker: Int
-        do { worker = try await acquire(queueClass, priority: priority, deadline: self.deadline(group: group) ?? deadline, group: group) }
+        // The group's current deadline: raised by a join; infinite once nobody waits, which the queue treats as none.
+        let due = self.deadline(group: group) ?? deadline
+        do { worker = try await acquire(queueClass, priority: priority, deadline: due?.isFinite == true ? due : nil, group: group) }
         catch { throw AttemptError(failure: TransferFailure(.cancelled, "queue"), partial: Data()) }
         defer { release(worker) }
         let recorder = ByteRecorder(clock: clock)
@@ -598,7 +600,8 @@ public actor Downloader {
                 guard let first = pair.first else { break }
                 pair.forEach { tried.insert($0) }
                 // BiliTV: prefetch only (nobody waits on it): a banned node on probation runs alongside the first copy.
-                let trial = queueClass == .normal && round == 0 && tried.count <= 2 ? resolver.probationCandidate() : nil
+                let prefetch = (group.flatMap { groupClass[$0] } ?? queueClass) == .normal
+                let trial = prefetch && round == 0 && tried.count <= 2 ? resolver.probationCandidate() : nil
                 do {
                     let data = try await race(piece: piece, first: first, hedge: trial ?? (pair.count > 1 ? pair[1] : nil),
                                               hedgeAtOnce: trial != nil, resolverID: resolverID,
@@ -791,8 +794,8 @@ public actor Downloader {
         let key: String
         let broadcast = Broadcast()
         var task: Task<FetchResult, Error>!
-        /// Callers following it (actor-isolated), and how many of them are player reads.
-        var followers = 0, readers = 0
+        /// Player reads following it (actor-isolated); prefetch and prime do not count.
+        var readers = 0
         init(id: String, range: ByteRange, key: String) { self.id = id; self.range = range; self.key = key }
     }
     private var inflight: [String: Inflight] = [:]
@@ -844,7 +847,6 @@ public actor Downloader {
             entry = start(id: id, range: range, priority: priority, deadline: deadline, key: key)
             slice = nil
         }
-        entry.followers += 1
         if reader { entry.readers += 1 }
         do {
             let result = try await Self.follow(entry, slice: slice, onPiece: onPiece)
@@ -887,8 +889,8 @@ public actor Downloader {
     /// a switch), the download stops if it lies outside its resource's window, and otherwise goes on as prefetch:
     /// it used to finish at urgent priority, ahead of the seek's own requests.
     private func leave(_ entry: Inflight, reader: Bool, abandoned: Bool) {
-        entry.followers -= 1
-        if reader { entry.readers -= 1 }
+        guard reader else { return }
+        entry.readers -= 1
         guard abandoned, entry.readers == 0, inflight[entry.key] === entry else { return }
         if let keep = windows[entry.id], !keep.overlaps(entry.range) { entry.task.cancel() } else { demote(group: entry.key) }
     }
