@@ -13,8 +13,9 @@ Checked 2026-12-02 (Beijing time 12-03) by the `api-discovery` agent. Code:
   (`laputa-search/assets/index-d63f1e00.js`), the shared header (`seed/laputa-header/bili-header.umd.js`)
   and `t.bilibili.com` (`2233-monorepo/dyn-home/static/js/index.7c955b98.js`).
 - **Responses:** anonymous GET requests, one at a time, at least 2.5 s apart, with a `buvid3` cookie.
-  Every endpoint below has a decoding test on a scrubbed capture (`BiliKit/Tests/BiliKitTests/Fixtures/`)
-  and a live check (`*LiveTests.swift`, run with `BILIKIT_LIVE=1`).
+  Every anonymous endpoint below has a decoding test on a scrubbed capture
+  (`BiliKit/Tests/BiliKitTests/Fixtures/`) and a live check (`*LiveTests.swift`, run with
+  `BILIKIT_LIVE=1`). The dynamics endpoints need login: their fixtures are hand-built (see below).
 - **Region:** `x/web-interface/zone` placed the network outside mainland China. Bilibili hides
   mainland-only PGC from such networks, so PGC search was checked with titles that are visible abroad
   (凡人修仙传, 人生一串); 进击的巨人 and 名侦探柯南 returned no result at all.
@@ -27,8 +28,9 @@ Checked 2026-12-02 (Beijing time 12-03) by the `api-discovery` agent. Code:
   HTTP 412 `{"code":-412,"message":"request was banned"}`, and so did the `t.bilibili.com` page. Every
   function here calls `ensureBuvid()` (`x/frontend/finger/spi`) first.
 - WBI-signed: `search/type`, `search/all/v2`, `search/square` (via `getSigned`).
-- Numbers arrive as strings in places (`pub_ts`, `update_num`, `offset`, music `ID`s are numbers);
-  list items are decoded one by one so a malformed item is dropped, not the page (`Lenient.Item`).
+- Numbers sometimes arrive as strings (`pub_ts` and `update_num` in the dynamic feed, `play` in some
+  search items); list items are decoded one by one, so a malformed item is dropped instead of failing
+  the page (`Lenient.Item`).
 
 ## Search
 
