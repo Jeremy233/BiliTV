@@ -49,6 +49,8 @@ final class LiveStream {
     /// A quality or line the viewer asked for that is starting behind the picture.
     private(set) var pendingChange: (info: LivePlayInfo, source: Source)?
     private(set) var isPaused = false
+    /// What went wrong with the last address that failed, with its code when there is one.
+    private(set) var lastProblem: String?
 
     /// A new stream has replaced the picture.
     @ObservationIgnored var onPlaying: () -> Void = {}
@@ -57,9 +59,12 @@ final class LiveStream {
     /// A quality or line the viewer picked could not play; the stream in front carries on.
     @ObservationIgnored var onChangeFailed: () -> Void = {}
 
-    /// How long a new stream may take to show its first picture, and how long a playing one may stall.
-    static let startLimit: Duration = .seconds(10)
-    static let stallLimit: Duration = .seconds(6)
+    /// How long a new stream may go without receiving anything before its first picture, and how long
+    /// a playing one may. A stream that still receives data is slow, not stalled, and is left to load.
+    static let startLimit: Duration = .seconds(15)
+    static let stallLimit: Duration = .seconds(8)
+    /// Live starts once this much is buffered: AVPlayer would otherwise wait for a long buffer on a slow line.
+    static let startBuffer: Double = 3
     /// How long before the playing addresses expire fresh ones are fetched.
     static let renewAhead: TimeInterval = 90
 
@@ -77,6 +82,8 @@ final class LiveStream {
         var remaining: [Source]
         var refreshed: Bool
         var hasPlayed = false
+        /// Bytes and seconds of media received so far: it grows while the stream loads.
+        var progress: Double = 0
         /// Failed, or held while another room starts: its last picture stays until the next stream plays.
         var isDone = false
         var waitingSince: ContinuousClock.Instant?
@@ -104,6 +111,7 @@ final class LiveStream {
     /// new stream plays. `refresh` fetches fresh addresses when every address has failed.
     func play(_ info: LivePlayInfo, refresh: @escaping () async throws -> LivePlayInfo) {
         self.refresh = refresh
+        lastProblem = nil
         refreshTask?.cancel()
         renewal?.cancel()
         cancelPending()
@@ -316,7 +324,14 @@ final class LiveStream {
             remaining.insert(retry, at: 0)
         }
         let next = remaining.first
-        let what = stalled ? "画面卡住了" : "线路 \(attempt.source.line + 1) 无法播放"
+        let line = "线路 \(attempt.source.line + 1)"
+        let what: String
+        if stalled {
+            what = attempt.progress > 0 ? "画面卡住了" : "\(line) 没有响应"
+        } else {
+            what = "\(line) 无法播放" + (Self.errorCode(attempt.player.currentItem).map { "（\($0)）" } ?? "")
+        }
+        if attempt.purpose != .renew { lastProblem = what }
 
         if attempt === front {
             // The picture in front stopped: its last frame stays while the next address starts behind it.
@@ -399,6 +414,12 @@ final class LiveStream {
         return "\(what)，正在尝试其他格式"
     }
 
+    /// The last error the item logged: an HTTP status, or the media error's code.
+    private static func errorCode(_ item: AVPlayerItem?) -> String? {
+        if let event = item?.errorLog()?.events.last { return String(event.errorStatusCode) }
+        return (item?.error as NSError?).map { String($0.code) }
+    }
+
     /// HTTP 401 or 403 in the item's error log.
     private static func wasRefused(_ item: AVPlayerItem?) -> Bool {
         guard let events = item?.errorLog()?.events else { return false }
@@ -445,8 +466,19 @@ final class LiveStream {
     private func checkStalls() {
         let now = ContinuousClock.now
         for attempt in [front, pending].compactMap({ $0 }) where !attempt.isDone {
-            guard attempt.player.timeControlStatus == .waitingToPlayAtSpecifiedRate else {
+            let player = attempt.player
+            guard player.timeControlStatus == .waitingToPlayAtSpecifiedRate, let item = player.currentItem else {
                 attempt.waitingSince = nil
+                continue
+            }
+            let progress = Self.progress(of: item)
+            if progress > attempt.progress {
+                // Still receiving: slow, not stalled. Start as soon as a few seconds are in.
+                attempt.progress = progress
+                attempt.waitingSince = now
+                if player.reasonForWaitingToPlay == .toMinimizeStalls, Self.bufferedAhead(item) >= Self.startBuffer {
+                    player.playImmediately(atRate: 1)
+                }
                 continue
             }
             let since = attempt.waitingSince ?? now
@@ -456,6 +488,21 @@ final class LiveStream {
                 failed(attempt.id, stalled: true)
             }
         }
+    }
+
+    /// Bytes received plus seconds buffered: any growth means data is still arriving.
+    private static func progress(of item: AVPlayerItem) -> Double {
+        let bytes = item.accessLog()?.events.reduce(0.0) { $0 + Double(max(0, $1.numberOfBytesTransferred)) } ?? 0
+        let buffered = item.loadedTimeRanges.reduce(0.0) { $0 + CMTimeGetSeconds($1.timeRangeValue.duration) }
+        return bytes + buffered
+    }
+
+    /// Seconds buffered ahead of the playhead.
+    private static func bufferedAhead(_ item: AVPlayerItem) -> Double {
+        let now = CMTimeGetSeconds(item.currentTime())
+        return item.loadedTimeRanges.map(\.timeRangeValue)
+            .map { CMTimeGetSeconds(CMTimeRangeGetEnd($0)) - max(now, CMTimeGetSeconds($0.start)) }
+            .max() ?? 0
     }
 }
 

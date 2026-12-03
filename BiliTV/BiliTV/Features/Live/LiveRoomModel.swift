@@ -198,7 +198,8 @@ final class LiveRoomModel {
         guard content == .playing else { return }
         switch error {
         case LiveError.offline: becomeUnavailable(.offline)
-        case LiveError.noPlayableStream: content = .failed("直播流无法播放，可能是网络不稳定")
+        case LiveError.noPlayableStream:
+            content = .failed("直播流无法播放：" + (stream.lastProblem ?? "网络不稳定"))
         case let live as LiveError: becomeUnavailable(.restricted(live.localizedDescription))
         default: content = .failed(liveErrorText(error))
         }

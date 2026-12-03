@@ -25,8 +25,9 @@ struct LiveScreen: View {
     }
 
     private enum Areas: Equatable {
-        case loading, failed
+        case loading
         case loaded([LiveArea])
+        case failed(String)
     }
 
     var body: some View {
@@ -140,9 +141,9 @@ struct LiveScreen: View {
                 .padding(.vertical, -24)
                 .focusSection()
             }
-        case .failed:
+        case let .failed(message):
             HStack(spacing: 30) {
-                Label("分区加载失败", systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.secondary)
+                Label("分区加载失败：\(message)", systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.secondary)
                 Button("重试") { Task { areas = .loading; await loadAreas() } }
             }
             .padding(.horizontal, Theme.Metrics.safeH)
@@ -155,7 +156,7 @@ struct LiveScreen: View {
             areas = .loaded(try await services.live.areas())
         } catch is CancellationError {
         } catch {
-            areas = .failed
+            areas = .failed(liveErrorText(error))
         }
     }
 
@@ -204,7 +205,7 @@ struct LiveScreen: View {
 
     private func reloadAll() async {
         await feed?.reload()
-        if areas == .failed { areas = .loading; await loadAreas() }
+        if case .failed = areas { areas = .loading; await loadAreas() }
         await loadFollowed()
     }
 
