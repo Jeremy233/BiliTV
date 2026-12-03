@@ -7,7 +7,7 @@ import BiliKit
 /// Launch argument: `-zoneSpecial <hd|video_podcast>` opens a special page; a zone opens with
 /// `-route zone:<tid>`.
 struct ZonesScreen: View {
-    @Environment(Navigator.self) private var navigator
+    @Environment(Navigator.self) private var navigator: Navigator?
     @State private var openedLaunchSpecial = false
 
     var body: some View {
@@ -15,8 +15,8 @@ struct ZonesScreen: View {
             LockupGrid(items: ZoneEntry.all, columns: 5) { entry in
                 ZoneTile(entry: entry) {
                     switch entry {
-                    case let .special(special): navigator.push(SpecialRoute(special: special))
-                    case let .zone(zone): navigator.push(.zone(id: zone.tid, name: zone.name))
+                    case let .special(special): navigator?.push(SpecialRoute(special: special))
+                    case let .zone(zone): navigator?.push(.zone(id: zone.tid, name: zone.name))
                     }
                 }
             }
@@ -30,7 +30,7 @@ struct ZonesScreen: View {
             guard !openedLaunchSpecial, let route = LaunchOptions.value("-zoneSpecial"),
                   let special = ZoneSpecial.all.first(where: { $0.route == route }) else { return }
             openedLaunchSpecial = true
-            navigator.push(SpecialRoute(special: special))
+            navigator?.push(SpecialRoute(special: special))
         }
     }
 

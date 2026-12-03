@@ -55,7 +55,7 @@ struct EpisodeUpdateLockup: View {
         case (true, _): [number, name].compactMap { $0 }.joined(separator: " ")
         }
         return LockupModel(id: item.focusID, title: title, coverURL: sizedImage(episode.cover, 672, 378),
-                           ownerName: season.isEmpty ? nil : name, meta: item.publishedText.nilIfEmpty,
+                           ownerName: season.isEmpty ? nil : name, meta: DynamicTime.spaced(item.publishedText),
                            badge: episode.badge, identifier: "episode.\(episode.episodeID)")
     }
 }

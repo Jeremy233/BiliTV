@@ -235,7 +235,7 @@ private struct RankingSection: View {
     var focus: FocusState<String?>.Binding
     let play: (VideoCard, [VideoCard]) -> Void
 
-    @Environment(Navigator.self) private var navigator
+    @Environment(Navigator.self) private var navigator: Navigator?
 
     static func tabFocusID(_ tab: RankingTab) -> String { "rankingTab.\(tab.route)" }
 
@@ -257,7 +257,7 @@ private struct RankingSection: View {
             LockupGrid(items: seasons, columns: 6) { season in
                 let id = "season.\(season.seasonID)"
                 RankedPosterLockup(season: season, width: Theme.Metrics.columnWidth(6), isLifted: focus.wrappedValue == id) {
-                    navigator.push(.season(.season(season.seasonID)))
+                    navigator?.push(.season(.season(season.seasonID)))
                 }
                 .focused(focus, equals: id)
             }

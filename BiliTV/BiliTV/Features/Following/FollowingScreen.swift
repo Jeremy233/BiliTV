@@ -12,7 +12,7 @@ struct FollowingScreen: View {
     @Environment(\.services) private var services
     @Environment(AccountStore.self) private var account
     @Environment(PlayerCoordinator.self) private var player
-    @Environment(Navigator.self) private var navigator
+    @Environment(Navigator.self) private var navigator: Navigator?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var store: DynamicsStore?
     @State private var segment = Self.launchSegment
@@ -62,7 +62,7 @@ struct FollowingScreen: View {
         .task {
             if LaunchOptions.flag("-followingList"), !openedLaunchList {
                 openedLaunchList = true
-                navigator.push(.followingList)
+                navigator?.push(.followingList)
             }
         }
     }
@@ -110,7 +110,7 @@ struct FollowingScreen: View {
         return Shelf("最近更新", name: "uploaders", note: updated.isEmpty ? nil : "\(updated.count) 位有新动态", items: ordered) { up in
             let id = "user.\(up.mid)"
             AvatarLockup(model: AvatarModel(id: String(up.mid), name: up.name, avatarURL: sizedImage(up.face, 300, 300))) {
-                navigator.push(.uploader(mid: up.mid, name: up.name))
+                navigator?.push(.uploader(mid: up.mid, name: up.name))
             }
             .overlay(alignment: .topLeading) {
                 if up.hasUpdate { UpdateDot(avatarSize: 150, isLifted: focus == id) }
@@ -122,7 +122,7 @@ struct FollowingScreen: View {
     }
 
     private var listButton: some View {
-        Button { navigator.push(.followingList) } label: {
+        Button { navigator?.push(.followingList) } label: {
             Label("关注列表", systemImage: "person.2")
         }
         .accessibilityIdentifier("following.list")

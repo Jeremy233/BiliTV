@@ -8,7 +8,7 @@ import BiliKit
 struct FollowingListScreen: View {
     @Environment(\.services) private var services
     @Environment(AccountStore.self) private var account
-    @Environment(Navigator.self) private var navigator
+    @Environment(Navigator.self) private var navigator: Navigator?
     @State private var model: FollowingListModel?
 
     var body: some View {
@@ -45,7 +45,7 @@ struct FollowingListScreen: View {
             AvatarLockup(model: AvatarModel(id: String(user.mid), name: user.name, avatarURL: sizedImage(user.face, 300, 300),
                                             subtitle: user.sign.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty),
                          size: 160) {
-                navigator.push(.uploader(mid: user.mid, name: user.name))
+                navigator?.push(.uploader(mid: user.mid, name: user.name))
             }
         }
         .padding(.horizontal, Theme.Metrics.safeH)
