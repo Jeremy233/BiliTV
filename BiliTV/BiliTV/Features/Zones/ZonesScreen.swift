@@ -1,14 +1,112 @@
 import SwiftUI
+import BiliKit
 
-/// 分区: the list of zones. Stub; the discover agent builds it.
+/// 分区 (SPEC 6.4): 超高清 and 视频播客, then the 30 zones in the site's order, five tiles to a row.
+/// Select opens the zone's feed.
+///
+/// Launch argument: `-zoneSpecial <hd|video_podcast>` opens a special page; a zone opens with
+/// `-route zone:<tid>`.
 struct ZonesScreen: View {
-    var body: some View { PlaceholderScreen(title: "分区", name: "zones", systemImage: "square.grid.2x2") }
+    @Environment(Navigator.self) private var navigator
+    @State private var openedLaunchSpecial = false
+
+    var body: some View {
+        ScreenScroll {
+            LockupGrid(items: ZoneEntry.all, columns: 5) { entry in
+                ZoneTile(entry: entry) {
+                    switch entry {
+                    case let .special(special): navigator.push(SpecialRoute(special: special))
+                    case let .zone(zone): navigator.push(.zone(id: zone.tid, name: zone.name))
+                    }
+                }
+            }
+            .padding(.horizontal, Theme.Metrics.safeH)
+            .padding(.vertical, Theme.Metrics.safeV)
+        }
+        .ambientBackground(intensity: 0.5)
+        .screenID("zones")
+        .navigationDestination(for: SpecialRoute.self) { ZoneScreen(special: $0.special) }
+        .task {
+            guard !openedLaunchSpecial, let route = LaunchOptions.value("-zoneSpecial"),
+                  let special = ZoneSpecial.all.first(where: { $0.route == route }) else { return }
+            openedLaunchSpecial = true
+            navigator.push(SpecialRoute(special: special))
+        }
+    }
+
+    /// A special page; only 分区 opens these.
+    struct SpecialRoute: Hashable {
+        let special: ZoneSpecial
+    }
 }
 
-/// One zone's feed. Stub; the discover agent builds it.
+/// One zone's feed, or a special page's list: the name, then four columns of videos that go on
+/// as the user scrolls. There are no sub-zones (SPEC 6.4).
 struct ZoneScreen: View {
     let id: Int
     let name: String
+    private var special: ZoneSpecial?
 
-    var body: some View { PlaceholderScreen(title: name.isEmpty ? "分区" : name, name: "zone", systemImage: "square.grid.2x2") }
+    @Environment(\.services) private var services
+    @Environment(PlayerCoordinator.self) private var player
+    @Environment(FollowStore.self) private var follows
+    @State private var list: PagedList<VideoCard, Int>?
+    @FocusState private var focus: String?
+
+    init(id: Int, name: String) {
+        self.id = id
+        self.name = name
+    }
+
+    init(special: ZoneSpecial) {
+        id = 0
+        name = special.name
+        self.special = special
+    }
+
+    private var entry: ZoneEntry? {
+        if let special { return .special(special) }
+        return Zone.all.first { $0.tid == id }.map(ZoneEntry.zone)
+    }
+
+    private var title: String { name.nilIfEmpty ?? entry?.name ?? "分区" }
+
+    var body: some View {
+        ScreenScroll {
+            VStack(alignment: .leading, spacing: 40) {
+                ScreenTitle(title: title, systemImage: entry?.systemImage ?? "square.grid.2x2",
+                            note: special == .ultraHD ? "站方精选的 4K 视频" : special == .videoPodcast ? "最新的视频播客在最前" : nil)
+                if let list {
+                    ListStateView(list: list, emptyTitle: "这里暂时没有视频") {
+                        VideoGrid(items: list.items, card: { $0 }, focus: $focus, onNearEnd: { Task { await list.loadMore() } },
+                                  model: { LockupModel($0, isFollowed: follows.isFollowed($0.ownerMID)) }, play: play)
+                    }
+                } else {
+                    GridSkeleton().padding(.horizontal, Theme.Metrics.safeH)
+                }
+            }
+            .padding(.vertical, Theme.Metrics.safeV)
+        }
+        .ambientBackground(intensity: 0.4)
+        .screenID("zone")
+        .task {
+            if list == nil {
+                let services = services, special = special, id = id
+                list = PagedList { page in
+                    let result = if let special {
+                        try await services.zones.videos(special: special, page: page ?? 1)
+                    } else {
+                        try await services.zones.videos(zone: id, page: page ?? 1)
+                    }
+                    return (result.cards, result.nextPage)
+                }
+            }
+            await list?.loadIfNeeded()
+        }
+    }
+
+    private func play(_ card: VideoCard, after cards: [VideoCard]) {
+        let next = cards.firstIndex(of: card).map { Array(cards[(cards.index(after: $0))...].prefix(20)) } ?? []
+        player.play(.video(card, queue: next))
+    }
 }

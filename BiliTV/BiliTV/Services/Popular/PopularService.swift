@@ -1,15 +1,75 @@
 import Foundation
 import BiliKit
 
-/// Data for the popular (热门) screens.
-///
-/// The agent that builds those screens owns this file: add the methods the screens need, implement
-/// them in `RealPopularService` with BiliKit, and serve `MockCatalog` data from `MockPopularService` so the
-/// screens work with `-useMocks`.
-protocol PopularService: Sendable {}
+/// Data for 热门: 综合热门, 每周必看, 入站必刷, 排行榜 and 全站音乐榜. All of it works signed out.
+protocol PopularService: Sendable {
+    /// 综合热门, 20 per page, each video with its recommendation tag.
+    func hot(page: Int) async throws -> PopularPage
+    /// Every issue of 每周必看, newest first.
+    func weeklyIssues() async throws -> [WeeklyIssue]
+    /// One issue's videos with the editors' notes.
+    func weekly(issue: Int) async throws -> [PopularVideo]
+    /// 入站必刷: the page's summary line and every video with what it achieved.
+    func mustWatch() async throws -> (summary: String, videos: [PopularVideo])
+    /// One tab of the ranking page, in rank order.
+    func ranking(_ tab: RankingTab) async throws -> Ranking
+    /// Every issue of 全站音乐榜, newest first.
+    func musicChartIssues() async throws -> [MusicChartIssue]
+    /// One issue's songs, in rank order.
+    func musicChart(issueID: Int) async throws -> [MusicChartEntry]
+}
 
 struct RealPopularService: PopularService {
     let client: BiliClient
+
+    func hot(page: Int) async throws -> PopularPage { try await client.popularVideos(page: page) }
+    func weeklyIssues() async throws -> [WeeklyIssue] { try await client.weeklyIssues() }
+    func weekly(issue: Int) async throws -> [PopularVideo] { try await client.weeklyVideos(issue: issue) }
+    func mustWatch() async throws -> (summary: String, videos: [PopularVideo]) { try await client.mustWatchVideos() }
+    func ranking(_ tab: RankingTab) async throws -> Ranking { try await client.ranking(tab) }
+    func musicChartIssues() async throws -> [MusicChartIssue] { try await client.musicChartIssues() }
+    func musicChart(issueID: Int) async throws -> [MusicChartEntry] { try await client.musicChart(issueID: issueID) }
 }
 
-struct MockPopularService: PopularService {}
+struct MockPopularService: PopularService {
+    func hot(page: Int) async throws -> PopularPage {
+        try await MockState.gate()
+        guard !MockState.isEmpty else { return PopularPage(videos: [], nextPage: nil) }
+        return PopularPage(videos: MockCatalog.popular(20, offset: (page - 1) * 20, tag: "hot", reasons: MockCatalog.hotReasons),
+                           nextPage: page < 5 ? page + 1 : nil)
+    }
+
+    func weeklyIssues() async throws -> [WeeklyIssue] {
+        try await MockState.gate()
+        return MockState.isEmpty ? [] : MockCatalog.weeklyIssues
+    }
+
+    func weekly(issue: Int) async throws -> [PopularVideo] {
+        try await MockState.gate()
+        return MockState.isEmpty ? [] : MockCatalog.popular(30, offset: issue % 24, tag: "w\(issue)-", reasons: MockCatalog.editorNotes)
+    }
+
+    func mustWatch() async throws -> (summary: String, videos: [PopularVideo]) {
+        try await MockState.gate()
+        guard !MockState.isEmpty else { return ("", []) }
+        return (MockCatalog.mustWatchSummary, MockCatalog.popular(48, offset: 7, tag: "must", reasons: MockCatalog.achievements))
+    }
+
+    func ranking(_ tab: RankingTab) async throws -> Ranking {
+        try await MockState.gate()
+        switch tab.kind {
+        case .videos: return .videos(MockState.isEmpty ? [] : MockCatalog.videos(100, offset: tab.route.count, tag: "rank-\(tab.route)-"))
+        case .seasons: return .seasons(MockState.isEmpty ? [] : MockCatalog.rankedSeasons(tab))
+        }
+    }
+
+    func musicChartIssues() async throws -> [MusicChartIssue] {
+        try await MockState.gate()
+        return MockState.isEmpty ? [] : MockCatalog.musicChartIssues
+    }
+
+    func musicChart(issueID: Int) async throws -> [MusicChartEntry] {
+        try await MockState.gate()
+        return MockState.isEmpty ? [] : MockCatalog.musicChart
+    }
+}
