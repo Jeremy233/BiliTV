@@ -103,7 +103,7 @@ public actor Downloader {
     let clock: MillisecondClock
     public let auto: AutoConcurrency
     let cache: RangeCache
-    public let bans = BanList()
+    public let bans: BanList
     private var resolvers: [String: CDNResolver] = [:]
     private var audioIDs = Set<String>()
     /// BiliTV: node speeds kept across videos and launches (nil: every video starts blind, as BTR).
@@ -115,6 +115,7 @@ public actor Downloader {
         self.settings = settings
         self.clock = clock
         self.auto = AutoConcurrency(now: clock)
+        self.bans = BanList(now: clock)
         self.cache = RangeCache(limitBytes: settings.cacheBytes)
         self.limit = settings.autoConcurrency ? auto.threads : settings.concurrency
         self.memory = memory
@@ -594,8 +595,11 @@ public actor Downloader {
                 let pair = Array((open.isEmpty ? untried : open).prefix(2))
                 guard let first = pair.first else { break }
                 pair.forEach { tried.insert($0) }
+                // BiliTV: prefetch only (nobody waits on it): a banned node on probation runs alongside the first copy.
+                let trial = queueClass == .normal && round == 0 && tried.count <= 2 ? resolver.probationCandidate() : nil
                 do {
-                    let data = try await race(piece: piece, first: first, hedge: pair.count > 1 ? pair[1] : nil, resolverID: resolverID,
+                    let data = try await race(piece: piece, first: first, hedge: trial ?? (pair.count > 1 ? pair[1] : nil),
+                                              hedgeAtOnce: trial != nil, resolverID: resolverID,
                                               queueClass: queueClass, priority: priority, deadline: deadline, group: group,
                                               prefix: prefix, earlyHedge: earlyHedge, total: total)
                     if settings.autoConcurrency { auto.delivered(piece.length); applyLimit() }
@@ -609,7 +613,7 @@ public actor Downloader {
         throw lastError ?? TransferFailure(.network, "没有可用 CDN")
     }
 
-    private func race(piece: RangePiece, first: URL, hedge: URL?, resolverID: String, queueClass: RequestPriority,
+    private func race(piece: RangePiece, first: URL, hedge: URL?, hedgeAtOnce: Bool = false, resolverID: String, queueClass: RequestPriority,
                       priority: Double, deadline: Double?, group: String?, prefix: Prefix, earlyHedge: EarlyHedge?,
                       total: TotalBox) async throws -> (Data, URL) {
         let state = RaceState()
@@ -642,7 +646,7 @@ public actor Downloader {
             if let hedge {
                 group_.addTask {
                     // Wait until the first copy is close to stalling (or failed).
-                    while true {
+                    while !hedgeAtOnce {
                         if Task.isCancelled { return (1, .skipped) }
                         try? await Task.sleep(nanoseconds: 50_000_000)
                         if state.with({ $0.firstFailed }) { break }
@@ -654,7 +658,7 @@ public actor Downloader {
                     if Task.isCancelled { return (1, .skipped) }
                     // Wait for a hedge slot; give up on hedging once the first copy is done.
                     // (A first copy that failed outright is replaced at once, budget or not.)
-                    while !(await self.claimHedge(force: state.with { $0.firstFailed })) {
+                    while !(await self.claimHedge(force: hedgeAtOnce || state.with { $0.firstFailed })) {
                         if Task.isCancelled { return (1, .skipped) }
                         try? await Task.sleep(nanoseconds: 100_000_000)
                     }

@@ -132,15 +132,26 @@ public let systemMilliseconds: MillisecondClock = { Double(DispatchTime.now().up
 /// Per-video ban list (BTR `createBanList`). Two empty failures ban; 4xx blame is assigned to
 /// node, address or the pair depending on what has delivered. Not thread-safe: owned by the
 /// `Downloader` actor (or one test).
+///
+/// BiliTV (after BiliFast's `BanProbation`): a node banned for silent failures gets a trial copy
+/// now and then (`probationDue`), 15 s after the ban and then twice as long each time, up to
+/// 2 minutes, and a success heals its silent strikes. BTR kept it out for the rest of the video.
 public final class BanList {
     public let limit: Int
     public var onBan: ((_ host: String, _ strikes: Int, _ kind: String) -> Void)?
+    public static let probationFirstMs = 15_000.0
+    public static let probationCapMs = 120_000.0
+    let now: MillisecondClock
     private var emptyReplies: [String: Int] = [:]
     private var emptyOrder: [String] = []
     private var goodNodes = Set<String>(), goodAddresses = Set<String>(), reported = Set<String>()
     private var banned = Set<String>()
+    /// Banned node → when its next trial copy may go, and the wait after that one.
+    private var turns: [String: (at: Double, wait: Double)] = [:]
 
-    public init(limit: Int = 2) { self.limit = max(1, limit) }
+    public init(limit: Int = 2, now: @escaping MillisecondClock = systemMilliseconds) {
+        self.limit = max(1, limit); self.now = now
+    }
 
     private func judge(_ url: URL) -> Bool {
         var strikes: [String: Int] = [:]
@@ -160,11 +171,14 @@ public final class BanList {
             }
         }
         banned = Set(order.filter { strikes[$0]! >= limit })
+        turns = turns.filter { banned.contains("node:\($0.key)") }
+        reported = reported.filter { banned.contains($0) }
         var added = false
         for key in order where banned.contains(key) && !reported.contains(key) {
             reported.insert(key)
             added = true
             let isNode = key.hasPrefix("node:")
+            if isNode { turns[String(key.dropFirst(5))] = (now() + Self.probationFirstMs, Self.probationFirstMs) }
             onBan?(isNode ? String(key.dropFirst(5)) : CDN.host(of: url), strikes[key]!, isNode ? "node" : "address")
         }
         return added
@@ -190,9 +204,31 @@ public final class BanList {
 
     public func success(_ url: URL) {
         let node = CDN.host(of: url), address = CDN.address(of: url)
-        guard !node.isEmpty, !(goodNodes.contains(node) && goodAddresses.contains(address)) else { return }
+        guard !node.isEmpty else { return }
+        // BiliTV: a node that delivers again is alive; its silent strikes (network blips, a dead spell) heal.
+        let silent = emptyOrder.filter { $0.hasPrefix(node + "\n") && $0.hasSuffix("\n") }
+        guard !silent.isEmpty || !(goodNodes.contains(node) && goodAddresses.contains(address)) else { return }
+        for key in silent { emptyReplies[key] = nil }
+        emptyOrder.removeAll { silent.contains($0) }
         goodNodes.insert(node); goodAddresses.insert(address)
         _ = judge(url)
+    }
+
+    /// BiliTV: `url`'s node is banned for silent failures alone (not its address or the pair) and its next trial
+    /// copy may go now.
+    public func probationDue(_ url: URL) -> Bool {
+        let n = CDN.host(of: url), a = CDN.address(of: url)
+        guard banned.contains("node:\(n)"), !banned.contains("address:\(a)"), !banned.contains("pair:\(n) \(a)"),
+              let turn = turns[n] else { return false }
+        return now() >= turn.at
+    }
+
+    /// A trial copy on `url`'s node is under way: the next one waits twice as long (up to the cap).
+    public func takeProbation(_ url: URL) {
+        let n = CDN.host(of: url)
+        guard let turn = turns[n] else { return }
+        let wait = min(Self.probationCapMs, turn.wait * 2)
+        turns[n] = (now() + wait, wait)
     }
 
     public func allows(_ url: URL) -> Bool {
@@ -205,7 +241,7 @@ public final class BanList {
 
     public func reset() {
         emptyReplies.removeAll(); emptyOrder.removeAll(); goodNodes.removeAll(); goodAddresses.removeAll()
-        reported.removeAll(); banned.removeAll()
+        reported.removeAll(); banned.removeAll(); turns.removeAll()
     }
 }
 
@@ -348,6 +384,13 @@ public final class CDNResolver {
     public func rescueCandidates() -> [URL] {
         let t = now()
         return urls().filter(notBlocked(t)).sorted(by: bySpeed)
+    }
+
+    /// BiliTV: a banned node whose trial turn has come (taking the turn), for one extra copy of a prefetch piece.
+    public func probationCandidate() -> URL? {
+        guard let bans, let url = allURLs().first(where: { !bans.allows($0) && bans.probationDue($0) }) else { return nil }
+        bans.takeProbation(url)
+        return url
     }
 
     /// A completed transfer; `bps` is 0 when too short to measure.

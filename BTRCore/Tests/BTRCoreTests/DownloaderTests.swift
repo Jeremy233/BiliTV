@@ -57,6 +57,27 @@ final class DownloaderTests: XCTestCase {
         XCTAssertTrue(status.contains { $0.state == .healthy })
     }
 
+    /// BiliTV: a banned node comes back through a prefetch piece's trial copy.
+    func testBannedNodeComesBackThroughAPrefetchTrial() async throws {
+        let mock = MockTransport()
+        let good = "upos-sz-mirrorali.bilivideo.com", flaky = "upos-sz-mirrorhw.bilivideo.com"
+        mock.behaviors = [good: .slow(bytesPerChunk: 16 * 1024, delayMs: 20), flaky: .dead(503)]
+        let clock = TestClock()
+        let d = Downloader(transport: mock, settings: settings { $0.mode = .custom; $0.customHosts = [good, flaky]; $0.cacheBytes = 0 },
+                           clock: clock.clock)
+        await d.register(id: "v", source: MediaSource(primary: mediaURL(good)))
+        // The first range is shared evenly: several pieces fail on the flaky node with nothing sent.
+        _ = try await d.fetch(id: "v", range: ByteRange(start: 0, length: 1024 * 1024), priority: .normal)
+        let bans = await d.bans
+        XCTAssertFalse(bans.allows(mediaURL(flaky)), "two silent failures")
+        mock.lock.withLock { mock.behaviors[flaky] = .ok }
+        let asked = mock.count(flaky)
+        clock.ms += BanList.probationFirstMs
+        _ = try await d.fetch(id: "v", range: ByteRange(start: 4 * 1024 * 1024, length: 64 * 1024), priority: .normal)
+        XCTAssertEqual(mock.count(flaky), asked + 1, "one trial copy")
+        XCTAssertTrue(bans.allows(mediaURL(flaky)), "it delivered: back in")
+    }
+
     func testResumesFromPartialWhenAtLeast32KiB() async throws {
         let mock = MockTransport()
         // Only one node, which breaks after 40 KiB the first time.
