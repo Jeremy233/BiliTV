@@ -83,7 +83,8 @@ sim_take() {
   [ -n "$SIM_UDID" ]
 }
 
+# Prints the id of the simulator with this name, or nothing. Never fails: callers run under `set -e`.
 _sim_udid() {
   xcrun simctl list devices available | grep -F "$1 (" | head -1 \
-    | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}' | head -1
+    | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}' | head -1 || true
 }
