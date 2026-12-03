@@ -42,7 +42,8 @@ final class PopularStore {
 @MainActor @Observable
 final class WeeklyModel {
     let issues: PagedList<WeeklyIssue, Int>
-    private(set) var selected: WeeklyIssue?
+    /// The issue on screen; `load()` fetches its videos.
+    var selected: WeeklyIssue?
     @ObservationIgnored private var lists: [Int: PagedList<PopularVideo, Int>] = [:]
     @ObservationIgnored private let services: AppServices
 
@@ -62,11 +63,6 @@ final class WeeklyModel {
             selected = issues.items.first { $0.number == asked } ?? first
         }
         await videos?.loadIfNeeded()
-    }
-
-    func select(_ issue: WeeklyIssue) async {
-        selected = issue
-        await list(issue).loadIfNeeded()
     }
 
     private func list(_ issue: WeeklyIssue) -> PagedList<PopularVideo, Int> {
@@ -109,7 +105,8 @@ enum RankEntry: Identifiable {
 /// 排行榜: the chosen tab and every tab's list once loaded.
 @MainActor @Observable
 final class RankingModel {
-    private(set) var tab: RankingTab
+    /// The tab on screen; its list loads when first shown.
+    var tab: RankingTab
     @ObservationIgnored private var lists: [String: PagedList<RankEntry, Int>] = [:]
     @ObservationIgnored private let services: AppServices
 
@@ -120,11 +117,6 @@ final class RankingModel {
     }
 
     var entries: PagedList<RankEntry, Int> { list(tab) }
-
-    func select(_ tab: RankingTab) async {
-        self.tab = tab
-        await list(tab).loadIfNeeded()
-    }
 
     private func list(_ tab: RankingTab) -> PagedList<RankEntry, Int> {
         if let list = lists[tab.route] { return list }

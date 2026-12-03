@@ -88,14 +88,16 @@ final class FollowingTests: BiliTVTestCase {
         assertFocused("episode.800000")
     }
 
-    /// Each segment keeps where focus was: back in 全部, Down lands on the item left there.
+    /// Each segment keeps where focus was: back in 全部, Down lands on the item focus left from,
+    /// not on the item nearest the picker.
     func testSegmentKeepsItsPlace() {
         open()
         press(.down)
         press(.right)
+        press(.up)
         let left = focusedIdentifier
-        XCTAssertNotEqual(left, newest)
-        press(.up, times: 2)
+        XCTAssertEqual(left, "video.BV1mock0006dynall6")
+        press(.up)
         assertSegmentFocused("全部")
         press(.right)
         assertSegmentFocused("视频")
@@ -174,7 +176,7 @@ final class FollowingTests: BiliTVTestCase {
 
     func testSignedOut() {
         open(["-loggedOut"])
-        waitForText("需要登录")
+        waitForText("登录后查看动态")
         XCTAssertEqual(focusedLabel, "扫码登录")
         attachScreenshot("signed-out")
         press(.select)

@@ -73,12 +73,17 @@ struct FollowingScreen: View {
     // MARK: - Signed in
 
     private func content(_ store: DynamicsStore) -> some View {
-        VStack(alignment: .leading, spacing: 48) {
+        let uploaderRow = store.portal.map { !$0.uploaders.isEmpty } ?? false
+        return VStack(alignment: .leading, spacing: 48) {
             rows(store)
-            GlassSegmented(selection: $segment, choices: Self.segments)
-                .fixedSize()
-                .padding(.horizontal, Theme.Metrics.safeH)
-                .focusSection()
+            HStack {
+                GlassSegmented(selection: $segment, choices: Self.segments).fixedSize()
+                Spacer()
+                // Without the uploader row the button joins the picker's row, still at the right.
+                if !uploaderRow && !store.isLoadingPortal { listButton }
+            }
+            .padding(.horizontal, Theme.Metrics.safeH)
+            .focusSection()
             ZStack(alignment: .topLeading) {
                 feed(store.feed(shown))
                     .id(shown)
@@ -90,19 +95,14 @@ struct FollowingScreen: View {
         }
     }
 
+    /// The avatar rows. When they fail to load the screen goes on without them; the feed below
+    /// says why if it fails too.
     @ViewBuilder private func rows(_ store: DynamicsStore) -> some View {
         if let portal = store.portal {
-            if portal.uploaders.isEmpty {
-                listButton
-            } else {
-                uploaders(portal.uploaders)
-            }
+            if !portal.uploaders.isEmpty { uploaders(portal.uploaders) }
             if !portal.liveNow.isEmpty { live(portal.liveNow) }
         } else if store.isLoadingPortal {
             AvatarRowSkeleton(title: "最近更新")
-        } else {
-            // The rows failed to load; the feed below says why if it fails too.
-            listButton
         }
     }
 
@@ -120,8 +120,15 @@ struct FollowingScreen: View {
             }
             .focused($focus, equals: id)
         }
-        // The button shares the shelf's title line, at the right.
-        .overlay(alignment: .topTrailing) { listButton.offset(y: -14) }
+        // The button shares the shelf's title line, at the right. Its row is as wide as the
+        // screen, so Up reaches it from anywhere in the row below.
+        .overlay(alignment: .topTrailing) {
+            listButton
+                .padding(.horizontal, Theme.Metrics.safeH)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .focusSection()
+                .offset(y: -14)
+        }
     }
 
     private var listButton: some View {
@@ -129,10 +136,6 @@ struct FollowingScreen: View {
             Label("关注列表", systemImage: "person.2")
         }
         .accessibilityIdentifier("following.list")
-        .padding(.horizontal, Theme.Metrics.safeH)
-        // As wide as the screen, so Up reaches it from anywhere in the row below.
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .focusSection()
     }
 
     /// Followed streamers who are live now, with the turning ring. Select opens the room.
@@ -162,7 +165,7 @@ struct FollowingScreen: View {
     @ViewBuilder private func lockup(_ item: DynamicItem, in items: [DynamicItem]) -> some View {
         switch item.content {
         case let .video(card):
-            VideoLockup(model: LockupModel(card, meta: DynamicTime.spaced(item.publishedText))) { play(card, in: items) }
+            VideoLockup(model: LockupModel(card, meta: item.publishedText.nilIfEmpty?.spacedNumbers)) { play(card, in: items) }
                 .videoContextMenu(card)
                 .onPlayPauseCommand { play(card, in: items) }
                 .focused($focus, equals: item.focusID)
@@ -186,10 +189,10 @@ struct FollowingScreen: View {
 
     // MARK: - Signed out
 
-    private static let loginMessage = "登录后，关注的 UP 主发布的视频、正在直播的主播和追番的更新都会按时间排在这里。"
+    private static let loginMessage = "关注的 UP 主发布的新视频、正在直播的主播和追番的更新，都会按时间排在这里。"
 
     private var signedOut: some View {
-        LoginRequiredView(message: Self.loginMessage)
+        FollowingSignedOutView(message: Self.loginMessage)
             .containerRelativeFrame(.vertical)
     }
 }
@@ -228,13 +231,3 @@ final class DynamicsStore {
     }
 }
 
-enum DynamicTime {
-    /// The feed's time text with a space between digits and Chinese ("8分钟前" → "8 分钟前").
-    static func spaced(_ text: String) -> String? {
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return nil }
-        return trimmed
-            .replacing(#/(\d)(\p{Han})/#) { "\($0.1) \($0.2)" }
-            .replacing(#/(\p{Han})(\d)/#) { "\($0.1) \($0.2)" }
-    }
-}

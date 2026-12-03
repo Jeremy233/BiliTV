@@ -18,7 +18,7 @@ final class PagedList<Item: Identifiable, Token> {
 
     private(set) var items: [Item] = []
     private(set) var phase: Phase = .idle
-    private(set) var isLoadingMore = false
+    @ObservationIgnored private var isLoadingMore = false
     @ObservationIgnored private var next: Token?
     @ObservationIgnored private var seen = Set<Item.ID>()
     /// Bumped by every reload, so an answer to an older request is dropped.
@@ -26,8 +26,6 @@ final class PagedList<Item: Identifiable, Token> {
     @ObservationIgnored private let loader: Loader
 
     init(loader: @escaping Loader) { self.loader = loader }
-
-    var hasMore: Bool { next != nil }
 
     var isLoaded: Bool { if case .loaded = phase { true } else { false } }
 

@@ -82,12 +82,12 @@ struct ZoneScreen: View {
                 ScreenTitle(title: title, systemImage: entry?.systemImage ?? "square.grid.2x2",
                             note: special == .ultraHD ? "站方精选的 4K 视频" : special == .videoPodcast ? "最新的视频播客在最前" : nil)
                 if let list {
-                    ListStateView(list: list, emptyTitle: "这里暂时没有视频") {
+                    ListStateView(list: list, emptyTitle: "这里暂时没有视频", holdsFocusWhileLoading: true) {
                         VideoGrid(items: list.items, card: { $0 }, focus: $focus, onNearEnd: { Task { await list.loadMore() } },
                                   model: { LockupModel($0, isFollowed: follows.isFollowed($0.ownerMID)) }, play: play)
                     }
                 } else {
-                    GridSkeleton().padding(.horizontal, Theme.Metrics.safeH)
+                    LoadingGrid(holdsFocus: true).padding(.horizontal, Theme.Metrics.safeH)
                 }
             }
             .padding(.vertical, Theme.Metrics.safeV)

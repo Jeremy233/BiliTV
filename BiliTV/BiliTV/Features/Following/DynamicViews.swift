@@ -55,7 +55,7 @@ struct EpisodeUpdateLockup: View {
         case (true, _): [number, name].compactMap { $0 }.joined(separator: " ")
         }
         return LockupModel(id: item.focusID, title: title, coverURL: sizedImage(episode.cover, 672, 378),
-                           ownerName: season.isEmpty ? nil : name, meta: DynamicTime.spaced(item.publishedText),
+                           ownerName: season.isEmpty ? nil : name, meta: item.publishedText.nilIfEmpty?.spacedNumbers,
                            badge: episode.badge, identifier: "episode.\(episode.episodeID)")
     }
 }
@@ -67,8 +67,8 @@ struct UpdateDot: View {
     let avatarSize: CGFloat
     let isLifted: Bool
 
-    /// How much tvOS grows a lifted avatar.
-    static let lift: CGFloat = 1.16
+    /// How much tvOS grows a lifted avatar (measured: a 150pt avatar is 190pt wide when focused).
+    static let lift: CGFloat = 1.26
 
     var body: some View {
         let radius = avatarSize / 2
@@ -86,41 +86,124 @@ struct UpdateDot: View {
     }
 }
 
+/// 动态 for someone signed out: what the page will hold, drawn with the page's own signs (a row of
+/// people, one live, one with something new), and the QR login as the one action.
+struct FollowingSignedOutView: View {
+    let message: String
+
+    @Environment(AccountStore.self) private var account: AccountStore?
+
+    var body: some View {
+        VStack(spacing: 34) {
+            PeopleCluster()
+            VStack(spacing: 16) {
+                Text("登录后查看动态").font(.title2.weight(.semibold))
+                Text(message)
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 1240)
+                Text("用手机上的哔哩哔哩扫码就能登录，不用在电视上输入密码。")
+                    .font(.callout)
+                    .foregroundStyle(.tertiary)
+            }
+            Button("扫码登录") { account?.requireLogin() }
+                .primaryAction()
+                .padding(.top, 10)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// Five overlapping discs: the people the user follows. The middle one is live, the last has
+/// posted something new.
+private struct PeopleCluster: View {
+    private let size: CGFloat = 96
+
+    var body: some View {
+        HStack(spacing: -26) {
+            ForEach(0..<5, id: \.self) { index in
+                disc(index)
+                    .overlay(alignment: .topTrailing) {
+                        if index == 4 {
+                            Circle().fill(Theme.Palette.accent).frame(width: 22, height: 22)
+                                .overlay { Circle().strokeBorder(.black, lineWidth: 4) }
+                                .offset(x: -6, y: 6)
+                        }
+                    }
+                    .zIndex(index == 2 ? 1 : 0)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func disc(_ index: Int) -> some View {
+        let live = index == 2
+        return Circle()
+            .fill(LinearGradient(colors: [.white.opacity(0.30 - Double(abs(index - 2)) * 0.05), .white.opacity(0.08)],
+                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay {
+                Image(systemName: "person.fill")
+                    .resizable()
+                    .scaledToFit()
+                    .padding(size * 0.27)
+                    .foregroundStyle(.white.opacity(0.55))
+            }
+            .padding(live ? 9 : 0)
+            .overlay {
+                if live {
+                    Circle().strokeBorder(AngularGradient(colors: [Theme.Palette.accent, .orange, Theme.Palette.accent], center: .center),
+                                          lineWidth: 5)
+                }
+            }
+            .background(Circle().fill(.black).padding(-4))
+            .frame(width: live ? size + 18 : size, height: live ? size + 18 : size)
+    }
+}
+
 /// A row of round placeholders with names, while the avatar shelves load.
 struct AvatarRowSkeleton: View {
     let title: String
-    var size: CGFloat = 150
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
             SectionHeader(title: title)
-            // Pulses like SkeletonLockup, from the clock (never a repeat-forever animation).
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { timeline in
-                HStack(spacing: Theme.Metrics.gutter) {
-                    ForEach(0..<8, id: \.self) { _ in
-                        VStack(spacing: 22) {
-                            Circle().fill(Theme.Palette.placeholder).frame(width: size, height: size)
-                            RoundedRectangle(cornerRadius: 8).fill(Theme.Palette.placeholder).frame(width: size * 0.7, height: 24)
-                        }
-                        .frame(width: size + 26)
-                    }
-                }
-                .opacity(reduceMotion ? 1 : 0.725 + 0.275 * cos(timeline.date.timeIntervalSinceReferenceDate * .pi / 0.9))
-            }
+            AvatarSkeleton()
         }
         .padding(.horizontal, Theme.Metrics.safeH)
+    }
+}
+
+/// Round placeholders, each with a bar for the name, in rows. SkeletonLockup only draws 16:9 and
+/// 2:3 artwork.
+struct AvatarSkeleton: View {
+    var columns = 8
+    var rows = 1
+    var size: CGFloat = 150
+    /// Width of one cell: an avatar lockup is 26pt wider than its avatar; a grid column may be wider.
+    var cellWidth: CGFloat?
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        // Pulses like SkeletonLockup, from the clock (never a repeat-forever animation).
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { timeline in
+            VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+                ForEach(0..<rows, id: \.self) { _ in
+                    HStack(spacing: Theme.Metrics.gutter) {
+                        ForEach(0..<columns, id: \.self) { _ in
+                            VStack(spacing: 22) {
+                                Circle().fill(Theme.Palette.placeholder).frame(width: size, height: size)
+                                RoundedRectangle(cornerRadius: 8).fill(Theme.Palette.placeholder).frame(width: size * 0.7, height: 24)
+                            }
+                            .frame(width: cellWidth ?? size + 26)
+                        }
+                    }
+                }
+            }
+            .opacity(reduceMotion ? 1 : 0.725 + 0.275 * cos(timeline.date.timeIntervalSinceReferenceDate * .pi / 0.9))
+        }
         .accessibilityHidden(true)
     }
 }
 
-extension String {
-    var nilIfEmpty: String? { isEmpty ? nil : self }
-}
-
-/// An image URL with Bilibili's resize suffix, so a list asks for what it shows. `mock://` art
-/// ignores the suffix.
-func sizedImage(_ url: URL?, _ width: Int, _ height: Int) -> URL? {
-    url.flatMap { URL(string: "\($0.absoluteString)@\(width)w_\(height)h_1c.webp") }
-}

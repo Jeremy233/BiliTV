@@ -11,8 +11,10 @@ struct ListStateView<Item: Identifiable, Token, Content: View>: View {
     let emptyTitle: String
     var emptyMessage: String? = nil
     var loginMessage = "扫码登录后，这里会显示你的内容。"
-    var skeletonColumns = 4
-    var skeletonAspect: CGFloat = 9 / 16
+    /// The shape of what is coming.
+    var skeleton = LoadingGrid.Shape.videos
+    /// For a pushed screen with nothing else to focus: see `LoadingGrid`.
+    var holdsFocusWhileLoading = false
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -22,7 +24,7 @@ struct ListStateView<Item: Identifiable, Token, Content: View>: View {
             Group {
                 switch list.phase {
                 case .idle, .loading:
-                    GridSkeleton(columns: skeletonColumns, aspect: skeletonAspect)
+                    LoadingGrid(shape: skeleton, holdsFocus: holdsFocusWhileLoading)
                 case .loaded:
                     // EmptyStateView has no action; SPEC 5.3 asks for one.
                     ContentUnavailableView {
@@ -41,6 +43,28 @@ struct ListStateView<Item: Identifiable, Token, Content: View>: View {
             }
             .padding(.horizontal, Theme.Metrics.safeH)
         }
+    }
+}
+
+/// The skeleton of a grid. On a pushed screen whose only content is the grid, it can hold focus
+/// while it loads: with nothing focused, Menu does not leave a pushed screen, and a slow network
+/// would trap the user.
+struct LoadingGrid: View {
+    enum Shape { case videos, posters, avatars }
+
+    var shape = Shape.videos
+    var holdsFocus = false
+
+    var body: some View {
+        Group {
+            switch shape {
+            case .videos: GridSkeleton()
+            case .posters: GridSkeleton(columns: 6, aspect: 1.5)
+            case .avatars: AvatarSkeleton(columns: 6, rows: 2, size: 160, cellWidth: Theme.Metrics.columnWidth(6))
+            }
+        }
+        .focusable(holdsFocus)
+        .accessibilityLabel("正在加载")
     }
 }
 
@@ -85,6 +109,23 @@ struct ScreenTitle: View {
     }
 }
 
+extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
+
+    /// With a space between digits and Chinese characters ("8分钟前" → "8 分钟前"), the way the rest
+    /// of the interface sets numbers.
+    var spacedNumbers: String {
+        replacing(#/(\d)(\p{Han})/#) { "\($0.1) \($0.2)" }
+            .replacing(#/(\p{Han})(\d)/#) { "\($0.1) \($0.2)" }
+    }
+}
+
+/// An image URL with Bilibili's resize suffix, so a list asks for what it shows. `mock://` art
+/// ignores the suffix.
+func sizedImage(_ url: URL?, _ width: Int, _ height: Int) -> URL? {
+    url.flatMap { URL(string: "\($0.absoluteString)@\(width)w_\(height)h_1c.webp") }
+}
+
 extension View {
     /// The prototype's top edge: once the content has scrolled up, a shade fades in along the top
     /// of the screen, so a row cut by the edge reads as passing under it. Put it on the
@@ -125,7 +166,12 @@ extension View {
     /// A `.task` that starts once the view has stayed on screen for a moment, so a segment passed
     /// over while focus runs along a picker does not start loading.
     func settledTask(_ action: @escaping () async -> Void) -> some View {
-        task {
+        settledTask(id: 0, action)
+    }
+
+    /// `settledTask` that starts again whenever `id` changes.
+    func settledTask<ID: Equatable>(id: ID, _ action: @escaping () async -> Void) -> some View {
+        task(id: id) {
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
             await action()

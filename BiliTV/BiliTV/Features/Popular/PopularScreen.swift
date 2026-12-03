@@ -105,7 +105,7 @@ struct PopularScreen: View {
     private func music(_ model: MusicChartModel) -> some View {
         VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
             if let issue = model.issue {
-                SectionHeader(title: "全站音乐榜", note: "第 \(issue.number) 期 · \(issue.published.formatted(.dateTime.month().day().locale(Self.chinese))) 发布")
+                SectionHeader(title: "全站音乐榜", note: "第 \(issue.number) 期 · \(issue.published.formatted(.dateTime.month().day().locale(Self.chinese)).spacedNumbers) 发布")
                     .padding(.horizontal, Theme.Metrics.safeH)
             }
             ListStateView(list: model.songs, emptyTitle: "这一期音乐榜还没有内容") {
@@ -162,6 +162,8 @@ private struct WeeklySection: View {
                     VideoGrid(items: videos.items, card: \.card, focus: focus,
                               model: { LockupModel($0.card, meta: $0.reason) }, play: play)
                 }
+                .id(model.selected?.number)
+                .transition(.opacity)
             } else {
                 ListStateView(list: model.issues, emptyTitle: "每周必看暂时是空的") { EmptyView() }
             }
@@ -174,13 +176,16 @@ private struct WeeklySection: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 18) {
                     Text("第 \(issue.number) 期").font(.title2.weight(.semibold))
-                    if let dates = issue.dates { Text(dates).font(.title3).monospacedDigit().foregroundStyle(.secondary) }
+                    if let dates = issue.dates { Text("· \(dates)").font(.title3).monospacedDigit().foregroundStyle(.secondary) }
                 }
                 if !issue.title.isEmpty {
                     Text(issue.title).font(.callout).foregroundStyle(.secondary)
                 }
             }
-            IssueMenu(issues: model.issues.items, selected: issue) { picked in Task { await model.select(picked) } }
+            IssueMenu(issues: model.issues.items, selected: issue) { picked in
+                withAnimation(.easeInOut(duration: 0.35)) { model.selected = picked }
+                Task { await model.load() }
+            }
         }
     }
 }
@@ -242,15 +247,24 @@ private struct RankingSection: View {
 
     static func tabFocusID(_ tab: RankingTab) -> String { "rankingTab.\(tab.route)" }
 
+    /// The anime and film tabs rank seasons, shown as posters.
+    private var skeleton: LoadingGrid.Shape {
+        if case .seasons = model.tab.kind { return .posters }
+        return .videos
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 40) {
-            RankingTabRow(selected: model.tab, focus: focus) { tab in Task { await model.select(tab) } }
-            ListStateView(list: model.entries, emptyTitle: "这个榜单暂时是空的") {
+            RankingTabRow(selected: model.tab, focus: focus) { tab in
+                withAnimation(.easeInOut(duration: 0.35)) { model.tab = tab }
+            }
+            ListStateView(list: model.entries, emptyTitle: "这个榜单暂时是空的", skeleton: skeleton) {
                 ranking(model.entries.items).padding(.horizontal, Theme.Metrics.safeH)
             }
             .id(model.tab.route)
+            .transition(.opacity)
         }
-        .settledTask { await model.entries.loadIfNeeded() }
+        .settledTask(id: model.tab.route) { await model.entries.loadIfNeeded() }
     }
 
     @ViewBuilder private func ranking(_ entries: [RankEntry]) -> some View {

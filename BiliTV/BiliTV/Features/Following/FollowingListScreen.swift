@@ -19,11 +19,11 @@ struct FollowingListScreen: View {
                 if let mid = account.profile?.mid, let model, model.mid == mid {
                     ListStateView(list: model.users, emptyTitle: "还没有关注任何人",
                                   emptyMessage: "在 UP 主的主页里关注后，就会出现在这里。",
-                                  loginMessage: Self.loginMessage, skeletonColumns: 6, skeletonAspect: 1) {
+                                  loginMessage: Self.loginMessage, skeleton: .avatars, holdsFocusWhileLoading: true) {
                         grid(model.users)
                     }
                 } else if account.isLoggedIn {
-                    GridSkeleton(columns: 6, aspect: 1).padding(.horizontal, Theme.Metrics.safeH)
+                    LoadingGrid(shape: .avatars, holdsFocus: true).padding(.horizontal, Theme.Metrics.safeH)
                 } else {
                     LoginRequiredView(message: Self.loginMessage).padding(.horizontal, Theme.Metrics.safeH)
                 }
