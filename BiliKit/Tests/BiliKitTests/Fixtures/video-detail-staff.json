@@ -1,0 +1,214 @@
+{
+ "code": 0,
+ "message": "OK",
+ "ttl": 1,
+ "data": {
+  "View": {
+   "bvid": "BV1c7GA6kEqN",
+   "aid": 117013632653298,
+   "videos": 1,
+   "copyright": 3,
+   "pic": "http://i2.hdslb.com/bfs/fixture/img-39.jpg",
+   "title": "示例：联合投稿",
+   "pubdate": 1785488487,
+   "ctime": 1785486579,
+   "desc": "示例简介",
+   "duration": 1488,
+   "rights": {
+    "bp": 0,
+    "elec": 0,
+    "download": 1,
+    "movie": 0,
+    "pay": 0,
+    "hd5": 0,
+    "no_reprint": 0,
+    "autoplay": 1,
+    "ugc_pay": 0,
+    "is_cooperation": 1,
+    "ugc_pay_preview": 0,
+    "no_background": 0,
+    "clean_mode": 0,
+    "is_stein_gate": 0,
+    "is_360": 0,
+    "no_share": 0,
+    "arc_pay": 0,
+    "free_watch": 0
+   },
+   "owner": {
+    "mid": 10005,
+    "name": "示例用户5",
+    "face": "https://i0.hdslb.com/bfs/fixture/face-35.jpg"
+   },
+   "stat": {
+    "aid": 117013632653298,
+    "view": 10729961,
+    "danmaku": 37241,
+    "reply": 4178,
+    "favorite": 148511,
+    "coin": 205019,
+    "share": 21918,
+    "now_rank": 0,
+    "his_rank": 3,
+    "like": 557747,
+    "dislike": 0,
+    "evaluation": "",
+    "vt": 0
+   },
+   "argue_info": {
+    "argue_msg": "",
+    "argue_type": 0,
+    "argue_link": ""
+   },
+   "cid": 40468024539,
+   "dimension": {
+    "width": 3840,
+    "height": 2160,
+    "rotate": 0
+   },
+   "pages": [
+    {
+     "cid": 40468024539,
+     "page": 1,
+     "from": "vupload",
+     "part": "示例：联合投稿",
+     "duration": 1488,
+     "vid": "",
+     "weblink": "",
+     "dimension": {
+      "width": 3840,
+      "height": 2160,
+      "rotate": 0
+     },
+     "first_frame": "http://i2.hdslb.com/bfs/fixture/img-40.jpg",
+     "ctime": 1785486579,
+     "asr_language": "cmn"
+    }
+   ],
+   "staff": [
+    {
+     "mid": 10005,
+     "title": "UP主",
+     "name": "示例用户5",
+     "face": "https://i0.hdslb.com/bfs/fixture/face-35.jpg",
+     "follower": 19231360
+    },
+    {
+     "mid": 10006,
+     "title": "赞助商",
+     "name": "示例用户6",
+     "face": "https://i0.hdslb.com/bfs/fixture/face-41.jpg",
+     "follower": 570509
+    }
+   ],
+   "honor_reply": {
+    "honor": [
+     {
+      "aid": 117013632653298,
+      "type": 3,
+      "desc": "全站排行榜最高第3名",
+      "weekly_recommend_num": 0
+     },
+     {
+      "aid": 117013632653298,
+      "type": 7,
+      "desc": "热门收录",
+      "weekly_recommend_num": 0
+     }
+    ]
+   }
+  },
+  "Card": {
+   "card": {
+    "mid": "10007",
+    "name": "示例用户7",
+    "approve": false,
+    "sex": "男",
+    "rank": "10000",
+    "face": "https://i0.hdslb.com/bfs/fixture/face-42.jpg",
+    "face_nft": 0,
+    "face_nft_type": 0,
+    "DisplayRank": "0",
+    "regtime": 0,
+    "spacesta": 0,
+    "birthday": "",
+    "place": "",
+    "description": "",
+    "article": 0,
+    "attentions": [],
+    "fans": 19231360,
+    "friend": 688,
+    "attention": 688,
+    "sign": "示例签名",
+    "level_info": {
+     "current_level": 6,
+     "current_min": 0,
+     "current_exp": 0,
+     "next_exp": 0
+    },
+    "Official": {
+     "role": 7,
+     "title": "示例认证",
+     "desc": "",
+     "type": 0
+    },
+    "official_verify": {
+     "type": 0,
+     "desc": "示例认证"
+    },
+    "vip": {
+     "type": 2,
+     "status": 1,
+     "due_date": 2134915200000,
+     "vip_pay_type": 1,
+     "theme_type": 0,
+     "label": {
+      "path": "http://i0.hdslb.com/bfs/fixture/img-43.jpg",
+      "text": "十年大会员",
+      "label_theme": "ten_annual_vip",
+      "text_color": "#FFFFFF",
+      "bg_style": 1,
+      "bg_color": "#FB7299",
+      "border_color": "",
+      "use_img_label": true,
+      "img_label_uri_hans": "https://i0.hdslb.com/bfs/fixture/img-44.jpg",
+      "img_label_uri_hant": "",
+      "img_label_uri_hans_static": "https://i0.hdslb.com/bfs/fixture/img-45.jpg",
+      "img_label_uri_hant_static": "https://i0.hdslb.com/bfs/fixture/img-46.jpg",
+      "label_id": -22,
+      "img_label_uri_i18n": "",
+      "img_label_uri_i18n_static": "",
+      "label_type": 2
+     },
+     "avatar_subscript": 1,
+     "nickname_color": "#FB7299",
+     "role": 7,
+     "avatar_subscript_url": "",
+     "tv_vip_status": 1,
+     "tv_vip_pay_type": 1,
+     "tv_due_date": 1827676800,
+     "avatar_icon": {
+      "icon_type": 1,
+      "icon_resource": {}
+     },
+     "ott_info": {
+      "vip_type": 1,
+      "pay_type": 1,
+      "pay_channel_id": "wechat",
+      "status": 1,
+      "overdue_time": 1827676800
+     },
+     "super_vip": {
+      "is_super_vip": true
+     },
+     "vipType": 2,
+     "vipStatus": 1
+    },
+    "is_senior_member": 0
+   },
+   "following": false,
+   "follower": 19231360
+  },
+  "Tags": [],
+  "Related": []
+ }
+}
