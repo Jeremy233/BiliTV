@@ -133,7 +133,7 @@ func writePNG(_ image: CGImage, to url: URL) {
 // MARK: - The mark, in icon points
 //
 // The icon is 400x240 pt. tvOS keeps the outer 15 pt left and right and 9 pt top and bottom as bleed
-// for the parallax; the front layer stays at least 24 pt inside that: x 49...358, y 64...176.
+// for the parallax; the front layer stays 27 pt or more inside that (x 49...358, y 72...168).
 
 let iconSize = CGSize(width: 400, height: 240)
 let screenRect = CGRect(x: 97, y: 52, width: 242, height: 136)
