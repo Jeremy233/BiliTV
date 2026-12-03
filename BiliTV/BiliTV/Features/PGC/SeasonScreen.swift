@@ -142,7 +142,9 @@ private struct SeasonContent: View {
     let onSibling: (Int) -> Void
 
     @Environment(PlayerCoordinator.self) private var player
-    @Environment(Navigator.self) private var navigator
+    // Optional: SwiftUI first builds a pushed screen where the tab's navigator is not in the
+    // environment; it is there by the time the user acts.
+    @Environment(Navigator.self) private var navigator: Navigator?
     @State private var showsSynopsis = false
 
     var body: some View {
@@ -161,7 +163,7 @@ private struct SeasonContent: View {
                 }
                 if !model.related.isEmpty {
                     Shelf("相关推荐", name: "related", items: model.related) { card in
-                        PosterLockup(model: PosterModel(card)) { navigator.push(.season(.season(card.seasonID))) }
+                        PosterLockup(model: PosterModel(card)) { navigator?.push(.season(.season(card.seasonID))) }
                     }
                 }
             }

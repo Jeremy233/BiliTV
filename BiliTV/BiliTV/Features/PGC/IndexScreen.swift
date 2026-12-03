@@ -8,7 +8,8 @@ struct IndexScreen: View {
     let route: PGCIndexRoute
 
     @Environment(\.services) private var services
-    @Environment(Navigator.self) private var navigator
+    /// Optional: a pushed screen is first built without the tab's navigator in the environment.
+    @Environment(Navigator.self) private var navigator: Navigator?
 
     private enum Phase: Equatable { case loading, loaded, failed(String) }
 
@@ -131,7 +132,7 @@ struct IndexScreen: View {
         case .loaded:
             LockupGrid(items: cards, columns: 6, onNearEnd: { Task { await loadMore() } }) { card in
                 PosterLockup(model: PosterModel(card, subtitle: (card.statText ?? card.progressText).map(PGCText.spaced))) {
-                    navigator.push(.season(.season(card.seasonID)))
+                    navigator?.push(.season(.season(card.seasonID)))
                 }
             }
             .padding(.horizontal, Theme.Metrics.safeH)

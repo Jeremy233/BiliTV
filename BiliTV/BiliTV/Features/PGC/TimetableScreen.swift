@@ -9,7 +9,8 @@ struct TimetableScreen: View {
 
     @Environment(\.services) private var services
     @Environment(PlayerCoordinator.self) private var player
-    @Environment(Navigator.self) private var navigator
+    /// Optional: a pushed screen is first built without the tab's navigator in the environment.
+    @Environment(Navigator.self) private var navigator: Navigator?
 
     private enum Phase: Equatable { case loading, loaded, failed(String) }
 
@@ -63,7 +64,7 @@ struct TimetableScreen: View {
                             VideoLockup(model: card(episode)) { open(episode) }
                                 .focused($focused, equals: episode.id)
                                 .contextMenu {
-                                    Button("查看详情", systemImage: "info.circle") { navigator.push(.season(.season(episode.seasonID))) }
+                                    Button("查看详情", systemImage: "info.circle") { navigator?.push(.season(.season(episode.seasonID))) }
                                         .accessibilityIdentifier("menu.seasonDetail")
                                 }
                         }
@@ -111,7 +112,10 @@ struct TimetableScreen: View {
     }
 
     private func open(_ episode: PGCTimelineEpisode) {
-        guard episode.isPublished, let id = episode.episodeID else { return navigator.push(.season(.season(episode.seasonID))) }
+        guard episode.isPublished, let id = episode.episodeID else {
+            navigator?.push(.season(.season(episode.seasonID)))
+            return
+        }
         player.play(.episode(epID: id, seasonID: episode.seasonID, title: "\(episode.title) \(episode.episodeTitle)",
                              cover: PGCText.image(episode.episodeCover, width: 1280, height: 720)))
     }
