@@ -1,0 +1,275 @@
+{
+ "code": 0,
+ "message": "OK",
+ "ttl": 1,
+ "data": {
+  "seid": "12496949804102382830",
+  "page": 1,
+  "pagesize": 20,
+  "numResults": 5,
+  "numPages": 1,
+  "suggest_keyword": "",
+  "rqt_type": "search",
+  "exp_list": {
+   "100010": true,
+   "105208": true,
+   "106002": true,
+   "5512": true,
+   "65785102": true,
+   "6602": true,
+   "70529100": true,
+   "72412101": true,
+   "78772100": true,
+   "81242102": true,
+   "81701100": true,
+   "81989101": true,
+   "82674101": true,
+   "83521100": true,
+   "83750100": true,
+   "85126103": true,
+   "85200100": true,
+   "85919101": true,
+   "87616104": true,
+   "88399102": true,
+   "88583100": true,
+   "89799107": true,
+   "89864104": true,
+   "90354100": true,
+   "90776103": true,
+   "90782109": true,
+   "91015102": true,
+   "91145106": true,
+   "91481103": true,
+   "91681104": true,
+   "92279103": true,
+   "92819102": true,
+   "92850100": true,
+   "92866101": true,
+   "92879103": true,
+   "92895108": true,
+   "92954101": true,
+   "93110101": true,
+   "9902": true,
+   "9924": true,
+   "9931": true,
+   "9941": true,
+   "9961": true
+  },
+  "egg_hit": 0,
+  "result": [
+   {
+    "type": "media_ft",
+    "media_id": 20257874,
+    "title": "示例标题<em class=\"keyword\">关键词</em>1",
+    "org_title": "Sample Title<em class=\"keyword\">关键词</em>1",
+    "media_type": 3,
+    "cv": "",
+    "staff": "",
+    "season_id": 45189,
+    "is_avid": false,
+    "hit_columns": null,
+    "hit_epids": "",
+    "season_type": 3,
+    "season_type_name": "纪录片",
+    "selection_style": "grid",
+    "ep_size": 6,
+    "url": "https://www.bilibili.com/bangumi/play/ss45189",
+    "button_text": "立即观看",
+    "is_follow": 0,
+    "is_selection": 1,
+    "eps": [
+     {
+      "id": 900001,
+      "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-1.jpg",
+      "title": "示例标题2",
+      "url": "https://www.bilibili.com/bangumi/play/ep900001",
+      "release_date": "",
+      "badges": [
+       {
+        "text": "会员",
+        "text_color": "#FFFFFF",
+        "text_color_night": "#E5E5E5",
+        "bg_color": "#FB7299",
+        "bg_color_night": "#D44E7D",
+        "border_color": "#FB7299",
+        "border_color_night": "#D44E7D",
+        "bg_style": 1
+       }
+      ],
+      "index_title": "示例文本1",
+      "long_title": "示例文本1"
+     },
+     {
+      "id": 900002,
+      "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-2.jpg",
+      "title": "示例标题3",
+      "url": "https://www.bilibili.com/bangumi/play/ep900002",
+      "release_date": "",
+      "badges": [
+       {
+        "text": "会员",
+        "text_color": "#FFFFFF",
+        "text_color_night": "#E5E5E5",
+        "bg_color": "#FB7299",
+        "bg_color_night": "#D44E7D",
+        "border_color": "#FB7299",
+        "border_color_night": "#D44E7D",
+        "bg_style": 1
+       }
+      ],
+      "index_title": "示例文本2",
+      "long_title": "示例文本2"
+     }
+    ],
+    "badges": [
+     {
+      "text": "出品",
+      "text_color": "#FFFFFF",
+      "text_color_night": "#E5E5E5",
+      "bg_color": "#00C0FF",
+      "bg_color_night": "#0B91BE",
+      "border_color": "#00C0FF",
+      "border_color_night": "#0B91BE",
+      "bg_style": 1
+     }
+    ],
+    "cover": "https://i0.hdslb.com/bfs/archive/fake-cover-3.jpg",
+    "areas": "中国大陆",
+    "styles": "美食/人文",
+    "goto_url": "https://www.bilibili.com/bangumi/play/ss45189",
+    "desc": "示例文本1",
+    "pubtime": 1793808000,
+    "media_mode": 2,
+    "fix_pubtime_str": "",
+    "media_score": {
+     "score": 0,
+     "user_count": 0
+    },
+    "display_info": [
+     {
+      "text": "出品",
+      "text_color": "#FFFFFF",
+      "text_color_night": "#E5E5E5",
+      "bg_color": "#00C0FF",
+      "bg_color_night": "#0B91BE",
+      "border_color": "#00C0FF",
+      "border_color_night": "#0B91BE",
+      "bg_style": 1
+     }
+    ],
+    "pgc_season_id": 45189,
+    "corner": 13,
+    "index_show": "更新至第5集"
+   },
+   {
+    "type": "media_ft",
+    "media_id": 28234880,
+    "title": "示例标题<em class=\"keyword\">关键词</em>4",
+    "org_title": "Sample Title2",
+    "media_type": 3,
+    "cv": "示例文本1",
+    "staff": "示例文本1",
+    "season_id": 39188,
+    "is_avid": false,
+    "hit_columns": [
+     "title"
+    ],
+    "hit_epids": "",
+    "season_type": 3,
+    "season_type_name": "纪录片",
+    "selection_style": "horizontal",
+    "ep_size": 6,
+    "url": "https://www.bilibili.com/bangumi/play/ss39188",
+    "button_text": "立即观看",
+    "is_follow": 0,
+    "is_selection": 1,
+    "eps": [
+     {
+      "id": 900003,
+      "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-4.jpg",
+      "title": "示例标题5",
+      "url": "https://www.bilibili.com/bangumi/play/ep900003",
+      "release_date": "",
+      "badges": [
+       {
+        "text": "会员",
+        "text_color": "#FFFFFF",
+        "text_color_night": "#E5E5E5",
+        "bg_color": "#FB7299",
+        "bg_color_night": "#D44E7D",
+        "border_color": "#FB7299",
+        "border_color_night": "#D44E7D",
+        "bg_style": 1
+       }
+      ],
+      "index_title": "示例文本3",
+      "long_title": "示例文本3"
+     },
+     {
+      "id": 900004,
+      "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-5.jpg",
+      "title": "示例标题6",
+      "url": "https://www.bilibili.com/bangumi/play/ep900004",
+      "release_date": "",
+      "badges": [
+       {
+        "text": "会员",
+        "text_color": "#FFFFFF",
+        "text_color_night": "#E5E5E5",
+        "bg_color": "#FB7299",
+        "bg_color_night": "#D44E7D",
+        "border_color": "#FB7299",
+        "border_color_night": "#D44E7D",
+        "bg_style": 1
+       }
+      ],
+      "index_title": "示例文本4",
+      "long_title": "示例文本4"
+     }
+    ],
+    "badges": [
+     {
+      "text": "出品",
+      "text_color": "#FFFFFF",
+      "text_color_night": "#E5E5E5",
+      "bg_color": "#00C0FF",
+      "bg_color_night": "#0B91BE",
+      "border_color": "#00C0FF",
+      "border_color_night": "#0B91BE",
+      "bg_style": 1
+     }
+    ],
+    "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-6.jpg",
+    "areas": "中国大陆",
+    "styles": "美食/人文",
+    "goto_url": "https://www.bilibili.com/bangumi/play/ss39188",
+    "desc": "示例文本2",
+    "pubtime": 1637078400,
+    "media_mode": 2,
+    "fix_pubtime_str": "",
+    "media_score": {
+     "score": 9.6,
+     "user_count": 17504
+    },
+    "display_info": [
+     {
+      "text": "出品",
+      "text_color": "#FFFFFF",
+      "text_color_night": "#E5E5E5",
+      "bg_color": "#00C0FF",
+      "bg_color_night": "#0B91BE",
+      "border_color": "#00C0FF",
+      "border_color_night": "#0B91BE",
+      "bg_style": 1
+     }
+    ],
+    "pgc_season_id": 39188,
+    "corner": 13,
+    "index_show": "全6集"
+   }
+  ],
+  "show_column": 0,
+  "in_black_key": 0,
+  "in_white_key": 0
+ }
+}

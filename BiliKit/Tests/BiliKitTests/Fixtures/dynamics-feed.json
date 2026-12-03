@@ -1,0 +1,868 @@
+{
+ "code": 0,
+ "message": "0",
+ "ttl": 1,
+ "data": {
+  "has_more": true,
+  "items": [
+   {
+    "basic": {
+     "comment_id_str": "900001",
+     "comment_type": 1,
+     "jump_url": "",
+     "rid_str": "900001"
+    },
+    "id_str": "1010000000000000001",
+    "type": "DYNAMIC_TYPE_AV",
+    "visible": true,
+    "modules": {
+     "module_author": {
+      "face": "https://i0.hdslb.com/bfs/face/fake-face-10002.jpg",
+      "jump_url": "//space.bilibili.com/10002/dynamic",
+      "label": "",
+      "mid": 10002,
+      "name": "UP主2",
+      "pub_action": "投稿了视频",
+      "pub_location_text": "",
+      "pub_time": "1小时前",
+      "pub_ts": 1796200000,
+      "type": "AUTHOR_TYPE_NORMAL"
+     },
+     "module_dynamic": {
+      "additional": null,
+      "desc": null,
+      "major": {
+       "none": null,
+       "blocked": null,
+       "archive": {
+        "aid": "900101",
+        "badge": {
+         "bg_color": "#FB7299",
+         "color": "#FFFFFF",
+         "text": "投稿视频"
+        },
+        "bvid": "BV1FAKE00101X",
+        "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-101.jpg",
+        "desc": "示例简介",
+        "disable_preview": 0,
+        "duration_text": "07:05",
+        "jump_url": "//www.bilibili.com/video/BV1FAKE00101X/",
+        "stat": {
+         "danmaku": "356",
+         "play": "1.2万"
+        },
+        "title": "示例视频动态",
+        "type": 1
+       },
+       "pgc": null,
+       "courses": null,
+       "draw": null,
+       "article": null,
+       "music": null,
+       "common": null,
+       "upower_common": null,
+       "live": null,
+       "live_rcmd": null,
+       "medialist": null,
+       "subscription": null,
+       "ugc_season": null,
+       "subscription_new": null,
+       "opus": null,
+       "type": "MAJOR_TYPE_ARCHIVE"
+      },
+      "topic": null
+     }
+    }
+   },
+   {
+    "basic": {
+     "comment_id_str": "900002",
+     "comment_type": 1,
+     "jump_url": "",
+     "rid_str": "900002"
+    },
+    "id_str": "1010000000000000002",
+    "type": "DYNAMIC_TYPE_PGC_UNION",
+    "visible": true,
+    "modules": {
+     "module_author": {
+      "face": "https://i0.hdslb.com/bfs/face/fake-face-0.jpg",
+      "jump_url": "//www.bilibili.com/bangumi/play/ss700001",
+      "label": "",
+      "mid": 0,
+      "name": "示例番剧",
+      "pub_action": "更新了",
+      "pub_location_text": "",
+      "pub_time": "3小时前",
+      "pub_ts": 1796190000,
+      "type": "AUTHOR_TYPE_PGC"
+     },
+     "module_dynamic": {
+      "additional": null,
+      "desc": null,
+      "major": {
+       "none": null,
+       "blocked": null,
+       "archive": null,
+       "pgc": {
+        "badge": {
+         "bg_color": "#FB7299",
+         "color": "#FFFFFF",
+         "text": "番剧"
+        },
+        "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-102.jpg",
+        "epid": 800001,
+        "jump_url": "//www.bilibili.com/bangumi/play/ep800001",
+        "season_id": 700001,
+        "stat": {
+         "danmaku": "1.1万",
+         "play": "35.6万"
+        },
+        "sub_type": 1,
+        "title": "第5话 示例剧集",
+        "type": 2
+       },
+       "courses": null,
+       "draw": null,
+       "article": null,
+       "music": null,
+       "common": null,
+       "upower_common": null,
+       "live": null,
+       "live_rcmd": null,
+       "medialist": null,
+       "subscription": null,
+       "ugc_season": null,
+       "subscription_new": null,
+       "opus": null,
+       "type": "MAJOR_TYPE_PGC"
+      },
+      "topic": null
+     }
+    }
+   },
+   {
+    "basic": {
+     "comment_id_str": "900003",
+     "comment_type": 1,
+     "jump_url": "",
+     "rid_str": "900003"
+    },
+    "id_str": "1010000000000000003",
+    "type": "DYNAMIC_TYPE_LIVE_RCMD",
+    "visible": true,
+    "modules": {
+     "module_author": {
+      "face": "https://i0.hdslb.com/bfs/face/fake-face-10003.jpg",
+      "jump_url": "//space.bilibili.com/10003/dynamic",
+      "label": "",
+      "mid": 10003,
+      "name": "UP主3",
+      "pub_action": "直播了",
+      "pub_location_text": "",
+      "pub_time": "刚刚",
+      "pub_ts": "1796210000",
+      "type": "AUTHOR_TYPE_NORMAL"
+     },
+     "module_dynamic": {
+      "additional": null,
+      "desc": null,
+      "major": {
+       "none": null,
+       "blocked": null,
+       "archive": null,
+       "pgc": null,
+       "courses": null,
+       "draw": null,
+       "article": null,
+       "music": null,
+       "common": null,
+       "upower_common": null,
+       "live": null,
+       "live_rcmd": {
+        "content": "{\"type\":0,\"live_play_info\":{\"room_id\":600001,\"uid\":10003,\"live_status\":1,\"title\":\"示例直播间\",\"cover\":\"http://i0.hdslb.com/bfs/live/new_room_cover/fake-live-1.jpg\",\"area_id\":235,\"area_name\":\"单机游戏\",\"parent_area_name\":\"单机游戏\",\"online\":23456,\"watched_show\":{\"switch\":true,\"num\":12000,\"text_small\":\"1.2万\",\"text_large\":\"1.2万人看过\"},\"link\":\"//live.bilibili.com/600001\",\"live_start_time\":1796210000},\"live_record_info\":null}",
+        "reserve_type": 0
+       },
+       "medialist": null,
+       "subscription": null,
+       "ugc_season": null,
+       "subscription_new": null,
+       "opus": null,
+       "type": "MAJOR_TYPE_LIVE_RCMD"
+      },
+      "topic": null
+     }
+    }
+   },
+   {
+    "basic": {
+     "comment_id_str": "900004",
+     "comment_type": 1,
+     "jump_url": "",
+     "rid_str": "900004"
+    },
+    "id_str": "1010000000000000004",
+    "type": "DYNAMIC_TYPE_LIVE",
+    "visible": true,
+    "modules": {
+     "module_author": {
+      "face": "https://i0.hdslb.com/bfs/face/fake-face-10004.jpg",
+      "jump_url": "//space.bilibili.com/10004/dynamic",
+      "label": "",
+      "mid": 10004,
+      "name": "UP主4",
+      "pub_action": "",
+      "pub_location_text": "",
+      "pub_time": "昨天 20:15",
+      "pub_ts": "1796100000",
+      "type": "AUTHOR_TYPE_NORMAL"
+     },
+     "module_dynamic": {
+      "additional": null,
+      "desc": null,
+      "major": {
+       "none": null,
+       "blocked": null,
+       "archive": null,
+       "pgc": null,
+       "courses": null,
+       "draw": null,
+       "article": null,
+       "music": null,
+       "common": null,
+       "upower_common": null,
+       "live": {
+        "badge": {
+         "bg_color": "rgba(0,0,0,0.50)",
+         "color": "#ffffff",
+         "text": "直播结束"
+        },
+        "cover": "http://i0.hdslb.com/bfs/live/new_room_cover/fake-live-2.jpg",
+        "desc_first": "虚拟主播",
+        "desc_second": "3456人看过",
+        "id": "600002",
+        "jump_url": "//live.bilibili.com/600002",
+        "live_state": 0,
+        "reserve_type": 0,
+        "title": "示例回放"
+       },
+       "live_rcmd": null,
+       "medialist": null,
+       "subscription": null,
+       "ugc_season": null,
+       "subscription_new": null,
+       "opus": null,
+       "type": "MAJOR_TYPE_LIVE"
+      },
+      "topic": null
+     }
+    }
+   },
+   {
+    "id_str": "1010000000000000005",
+    "type": "DYNAMIC_TYPE_DRAW",
+    "basic": {
+     "rid_str": "900002",
+     "comment_type": 11,
+     "comment_id_str": "900002",
+     "like_icon": {
+      "id": "0",
+      "start_url": "",
+      "action_url": "",
+      "end_url": ""
+     },
+     "in_audit": false,
+     "is_only_fans": false,
+     "editable": false,
+     "open_app_extra": "",
+     "jump_url": "//www.bilibili.com/opus/1010000000000000005",
+     "aigc": false
+    },
+    "visible": true,
+    "modules": {
+     "module_author": {
+      "type": "AUTHOR_TYPE_NORMAL",
+      "avatar": {
+       "container_size": {
+        "width": 1.35,
+        "height": 1.35
+       },
+       "layers": [],
+       "fallback_layers": {
+        "group_id": "",
+        "layers": [
+         {
+          "layer_id": "",
+          "visible": true,
+          "general_spec": {
+           "pos_spec": {
+            "coordinate_pos": 2,
+            "axis_x": 0.675,
+            "axis_y": 0.675
+           },
+           "size_spec": {
+            "width": 1,
+            "height": 1
+           },
+           "render_spec": {
+            "opacity": 1
+           }
+          },
+          "layer_config": {
+           "tags": {
+            "AVATAR_LAYER": {
+             "config_type": 0
+            },
+            "GENERAL_CFG": {
+             "config_type": 1,
+             "general_config": {
+              "web_css_style": {
+               "borderRadius": "50%"
+              }
+             }
+            }
+           },
+           "is_critical": true,
+           "allow_over_paint": false,
+           "layer_mask": null
+          },
+          "resource": {
+           "res_type": 3,
+           "res_image": {
+            "image_src": {
+             "src_type": 1,
+             "placeholder": 6,
+             "remote": {
+              "url": "https://i0.hdslb.com/bfs/face/fake-face-1.jpg",
+              "bfs_style": "widget-layer-avatar"
+             }
+            }
+           }
+          }
+         },
+         {
+          "layer_id": "",
+          "visible": true,
+          "general_spec": {
+           "pos_spec": {
+            "coordinate_pos": 1,
+            "axis_x": 0.8000000000000002,
+            "axis_y": 0.8000000000000002
+           },
+           "size_spec": {
+            "width": 0.41666666666666663,
+            "height": 0.41666666666666663
+           },
+           "render_spec": {
+            "opacity": 1
+           }
+          },
+          "layer_config": {
+           "tags": {
+            "GENERAL_CFG": {
+             "config_type": 1,
+             "general_config": {
+              "web_css_style": {
+               "background-color": "rgb(255,255,255)",
+               "border": "2px solid rgba(255,255,255,1)",
+               "borderRadius": "50%",
+               "boxSizing": "border-box"
+              }
+             }
+            },
+            "ICON_LAYER": {
+             "config_type": 0
+            }
+           },
+           "is_critical": false,
+           "allow_over_paint": false,
+           "layer_mask": null
+          },
+          "resource": {
+           "res_type": 3,
+           "res_image": {
+            "image_src": {
+             "src_type": 2,
+             "placeholder": 0,
+             "local": 4
+            }
+           }
+          }
+         }
+        ],
+        "group_mask": null,
+        "is_critical_group": true
+       },
+       "mid": "10001"
+      },
+      "face": "https://i0.hdslb.com/bfs/face/fake-face-1.jpg",
+      "face_nft": false,
+      "nft_info": null,
+      "name": "UP主1",
+      "name_render": null,
+      "label": "",
+      "mid": 10001,
+      "jump_url": "//space.bilibili.com/10001/dynamic",
+      "following": false,
+      "pub_ts": "1666695604",
+      "pub_time": "2022年10月25日",
+      "pub_action": "",
+      "pub_location_text": "",
+      "pendant": {
+       "pid": 0,
+       "name": "",
+       "image": "",
+       "expire": "0",
+       "image_enhance": "",
+       "image_enhance_frame": "",
+       "n_pid": "0"
+      },
+      "vip": {
+       "type": 2,
+       "status": 1,
+       "due_date": "1967731200000",
+       "vip_pay_type": 0,
+       "theme_type": 0,
+       "label": {
+        "path": "http://i0.hdslb.com/bfs/vip/label_annual.png",
+        "text": "十年大会员",
+        "label_theme": "ten_annual_vip",
+        "text_color": "#FFFFFF",
+        "bg_style": 1,
+        "bg_color": "#FB7299",
+        "border_color": "",
+        "use_img_label": true,
+        "img_label_uri_hans": "",
+        "img_label_uri_hant": "",
+        "img_label_uri_hans_static": "https://i0.hdslb.com/bfs/vip/adb599797dd171e2d3d6d012f448b49679258344.png",
+        "img_label_uri_hant_static": "https://i0.hdslb.com/bfs/activity-plat/static/20220614/e369244d0b14644f5e1a06431e22a4d5/sGu57N6pgK.png"
+       },
+       "avatar_subscript": 1,
+       "nickname_color": "#FB7299",
+       "role": "7",
+       "avatar_subscript_url": "",
+       "tv_vip_status": 0,
+       "tv_vip_pay_type": 0,
+       "tv_due_date": "0",
+       "avatar_icon": {
+        "icon_type": 1,
+        "icon_resource": {
+         "type": 0,
+         "url": ""
+        }
+       }
+      },
+      "official_verify": {
+       "type": 1,
+       "desc": ""
+      },
+      "decorate": null,
+      "decoration_card": {
+       "id": "900003",
+       "item_id": "900003",
+       "name": "2233MBTI勋章",
+       "card_url": "https://i0.hdslb.com/bfs/garb/open/6842e70892dae32acce7550757ec8a915272c949.png",
+       "big_card_url": "https://i0.hdslb.com/bfs/garb/open/6842e70892dae32acce7550757ec8a915272c949.png",
+       "card_type": "2",
+       "expire_time": "0",
+       "card_type_name": "免费",
+       "jump_url": "https://www.bilibili.com/h5/mall/digital-card/home?act_id=112667&lottery_id=0&hybrid_set_header=2&anchor_task=1&navhide=REDACTED&f_source=REDACTED&from=post&window_params=%7B%22type%22%3A2%2C%22mid%22%3A10001%7D",
+       "fan": {
+        "is_fan": "1",
+        "number": "1975",
+        "color": "#BFC8D2",
+        "name": "XXXX",
+        "num_desc": "001975",
+        "num_prefix": "",
+        "color_format": {
+         "start_point": "0,0",
+         "end_point": "100,100",
+         "colors": [
+          "#B8C7D0FF",
+          "#A2A7B0FF"
+         ],
+         "gradients": [
+          "0",
+          "100"
+         ]
+        }
+       },
+       "image_enhance": "https://i0.hdslb.com/bfs/garb/open/6842e70892dae32acce7550757ec8a915272c949.png",
+       "image_group": null
+      },
+      "is_top": false,
+      "icon_badge": null,
+      "views_text": "",
+      "official": null,
+      "more": null,
+      "decorate_card": {
+       "id": "900003",
+       "item_id": "900003",
+       "name": "2233MBTI勋章",
+       "card_url": "https://i0.hdslb.com/bfs/garb/open/6842e70892dae32acce7550757ec8a915272c949.png",
+       "big_card_url": "https://i0.hdslb.com/bfs/garb/open/6842e70892dae32acce7550757ec8a915272c949.png",
+       "card_type": "2",
+       "expire_time": "0",
+       "card_type_name": "免费",
+       "jump_url": "https://www.bilibili.com/h5/mall/digital-card/home?act_id=112667&lottery_id=0&hybrid_set_header=2&anchor_task=1&navhide=REDACTED&f_source=REDACTED&from=post&window_params=%7B%22type%22%3A2%2C%22mid%22%3A10001%7D",
+       "fan": {
+        "is_fan": "1",
+        "number": "1975",
+        "color": "#BFC8D2",
+        "name": "XXXX",
+        "num_desc": "001975",
+        "num_prefix": "",
+        "color_format": {
+         "start_point": "0,0",
+         "end_point": "100,100",
+         "colors": [
+          "#B8C7D0FF",
+          "#A2A7B0FF"
+         ],
+         "gradients": [
+          "0",
+          "100"
+         ]
+        }
+       },
+       "image_enhance": "https://i0.hdslb.com/bfs/garb/open/6842e70892dae32acce7550757ec8a915272c949.png",
+       "image_group": null
+      },
+      "identity_badges": []
+     },
+     "module_dynamic": {
+      "topic": null,
+      "desc": null,
+      "major": {
+       "type": "MAJOR_TYPE_OPUS",
+       "none": null,
+       "blocked": null,
+       "archive": null,
+       "pgc": null,
+       "courses": null,
+       "draw": null,
+       "article": null,
+       "music": null,
+       "common": null,
+       "upower_common": null,
+       "live": null,
+       "live_rcmd": null,
+       "medialist": null,
+       "subscription": null,
+       "ugc_season": null,
+       "subscription_new": null,
+       "opus": {
+        "jump_url": "//www.bilibili.com/opus/900001",
+        "title": "",
+        "summary": {
+         "text": "一部关于电影浪漫的作品，欢迎光临梦想与拼搏的世界！  动画电影#酷爱电影的庞波小姐#  将于2022年11月1日 0:00 bilibili独家播出~  传送门：42910\n",
+         "rich_text_nodes": [
+          {
+           "text": "一部关于电影浪漫的作品，欢迎光临梦想与拼搏的世界！  动画电影",
+           "orig_text": "一部关于电影浪漫的作品，欢迎光临梦想与拼搏的世界！  动画电影",
+           "type": "RICH_TEXT_NODE_TYPE_TEXT",
+           "jump_url": "",
+           "icon_url": "",
+           "icon_name": "",
+           "rid": "",
+           "emoji": null,
+           "goods": null,
+           "style": null,
+           "pics": [],
+           "video": null
+          },
+          {
+           "text": "#酷爱电影的庞波小姐#",
+           "orig_text": "#酷爱电影的庞波小姐#",
+           "type": "RICH_TEXT_NODE_TYPE_TOPIC",
+           "jump_url": "//search.bilibili.com/all?keyword=%E9%85%B7%E7%88%B1%E7%94%B5%E5%BD%B1%E7%9A%84%E5%BA%9E%E6%B3%A2%E5%B0%8F%E5%A7%90",
+           "icon_url": "",
+           "icon_name": "",
+           "rid": "",
+           "emoji": null,
+           "goods": null,
+           "style": null,
+           "pics": [],
+           "video": null
+          },
+          {
+           "text": "  将于2022年11月1日 0:00 bilibili独家播出~  传送门：",
+           "orig_text": "  将于2022年11月1日 0:00 bilibili独家播出~  传送门：",
+           "type": "RICH_TEXT_NODE_TYPE_TEXT",
+           "jump_url": "",
+           "icon_url": "",
+           "icon_name": "",
+           "rid": "",
+           "emoji": null,
+           "goods": null,
+           "style": null,
+           "pics": [],
+           "video": null
+          },
+          {
+           "text": "酷爱电影的庞波小姐",
+           "orig_text": "42910",
+           "type": "RICH_TEXT_NODE_TYPE_OGV_SEASON",
+           "jump_url": "//www.bilibili.com/bangumi/play/ss42910",
+           "icon_url": "",
+           "icon_name": "",
+           "rid": "42910",
+           "emoji": null,
+           "goods": null,
+           "style": null,
+           "pics": [],
+           "video": null
+          },
+          {
+           "text": "\n",
+           "orig_text": "\n",
+           "type": "RICH_TEXT_NODE_TYPE_TEXT",
+           "jump_url": "",
+           "icon_url": "",
+           "icon_name": "",
+           "rid": "",
+           "emoji": null,
+           "goods": null,
+           "style": null,
+           "pics": [],
+           "video": null
+          }
+         ],
+         "paragraphs": [],
+         "has_more": false
+        },
+        "style": 0,
+        "pics": [
+         {
+          "url": "https://i0.hdslb.com/bfs/new_dyn/5a04ed359c1d2308dc8e120744e1096410001.png",
+          "width": 480,
+          "height": 640,
+          "size": 574.31640625,
+          "live_url": "",
+          "aigc": 0,
+          "warning": null
+         }
+        ],
+        "fold_action": [
+         "展开",
+         "收起"
+        ],
+        "paywall": null
+       }
+      },
+      "additional": null
+     },
+     "module_stat": {
+      "forward": {
+       "status": false,
+       "count": 190,
+       "forbidden": false,
+       "disabled": false,
+       "silent": false,
+       "hidden": false
+      },
+      "comment": {
+       "status": false,
+       "count": 187,
+       "forbidden": false,
+       "disabled": false,
+       "silent": false,
+       "hidden": false
+      },
+      "like": {
+       "status": false,
+       "count": 4884,
+       "forbidden": false,
+       "disabled": false,
+       "silent": false,
+       "hidden": false
+      },
+      "coin": null,
+      "favorite": null
+     }
+    },
+    "orig": null
+   },
+   {
+    "basic": {
+     "comment_id_str": "900006",
+     "comment_type": 1,
+     "jump_url": "",
+     "rid_str": "900006"
+    },
+    "id_str": "1010000000000000006",
+    "type": "DYNAMIC_TYPE_FORWARD",
+    "visible": true,
+    "modules": {
+     "module_author": {
+      "face": "https://i0.hdslb.com/bfs/face/fake-face-10005.jpg",
+      "jump_url": "//space.bilibili.com/10005/dynamic",
+      "label": "",
+      "mid": 10005,
+      "name": "UP主5",
+      "pub_action": "",
+      "pub_location_text": "",
+      "pub_time": "2天前",
+      "pub_ts": 1796000000,
+      "type": "AUTHOR_TYPE_NORMAL"
+     },
+     "module_dynamic": {
+      "additional": null,
+      "desc": {
+       "text": "转发动态",
+       "rich_text_nodes": []
+      },
+      "major": null,
+      "topic": null
+     }
+    },
+    "orig": {
+     "basic": {
+      "comment_id_str": "900001",
+      "comment_type": 1,
+      "jump_url": "",
+      "rid_str": "900001"
+     },
+     "id_str": "1010000000000000001",
+     "type": "DYNAMIC_TYPE_AV",
+     "visible": true,
+     "modules": {
+      "module_author": {
+       "face": "https://i0.hdslb.com/bfs/face/fake-face-10002.jpg",
+       "jump_url": "//space.bilibili.com/10002/dynamic",
+       "label": "",
+       "mid": 10002,
+       "name": "UP主2",
+       "pub_action": "投稿了视频",
+       "pub_location_text": "",
+       "pub_time": "1小时前",
+       "pub_ts": 1796200000,
+       "type": "AUTHOR_TYPE_NORMAL"
+      },
+      "module_dynamic": {
+       "additional": null,
+       "desc": null,
+       "major": {
+        "none": null,
+        "blocked": null,
+        "archive": {
+         "aid": "900101",
+         "badge": {
+          "bg_color": "#FB7299",
+          "color": "#FFFFFF",
+          "text": "投稿视频"
+         },
+         "bvid": "BV1FAKE00101X",
+         "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-101.jpg",
+         "desc": "示例简介",
+         "disable_preview": 0,
+         "duration_text": "07:05",
+         "jump_url": "//www.bilibili.com/video/BV1FAKE00101X/",
+         "stat": {
+          "danmaku": "356",
+          "play": "1.2万"
+         },
+         "title": "示例视频动态",
+         "type": 1
+        },
+        "pgc": null,
+        "courses": null,
+        "draw": null,
+        "article": null,
+        "music": null,
+        "common": null,
+        "upower_common": null,
+        "live": null,
+        "live_rcmd": null,
+        "medialist": null,
+        "subscription": null,
+        "ugc_season": null,
+        "subscription_new": null,
+        "opus": null,
+        "type": "MAJOR_TYPE_ARCHIVE"
+       },
+       "topic": null
+      }
+     }
+    }
+   },
+   {
+    "basic": {
+     "comment_id_str": "900001",
+     "comment_type": 1,
+     "jump_url": "",
+     "rid_str": "900001"
+    },
+    "id_str": "1010000000000000007",
+    "type": "DYNAMIC_TYPE_AV",
+    "visible": false,
+    "modules": {
+     "module_author": {
+      "face": "https://i0.hdslb.com/bfs/face/fake-face-10002.jpg",
+      "jump_url": "//space.bilibili.com/10002/dynamic",
+      "label": "",
+      "mid": 10002,
+      "name": "UP主2",
+      "pub_action": "投稿了视频",
+      "pub_location_text": "",
+      "pub_time": "1小时前",
+      "pub_ts": 1796200000,
+      "type": "AUTHOR_TYPE_NORMAL"
+     },
+     "module_dynamic": {
+      "additional": null,
+      "desc": null,
+      "major": {
+       "none": null,
+       "blocked": null,
+       "archive": {
+        "aid": "900101",
+        "badge": {
+         "bg_color": "#FB7299",
+         "color": "#FFFFFF",
+         "text": "投稿视频"
+        },
+        "bvid": "BV1FAKE00101X",
+        "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-101.jpg",
+        "desc": "示例简介",
+        "disable_preview": 0,
+        "duration_text": "07:05",
+        "jump_url": "//www.bilibili.com/video/BV1FAKE00101X/",
+        "stat": {
+         "danmaku": "356",
+         "play": "1.2万"
+        },
+        "title": "示例视频动态",
+        "type": 1
+       },
+       "pgc": null,
+       "courses": null,
+       "draw": null,
+       "article": null,
+       "music": null,
+       "common": null,
+       "upower_common": null,
+       "live": null,
+       "live_rcmd": null,
+       "medialist": null,
+       "subscription": null,
+       "ugc_season": null,
+       "subscription_new": null,
+       "opus": null,
+       "type": "MAJOR_TYPE_ARCHIVE"
+      },
+      "topic": null
+     }
+    }
+   },
+   {
+    "id_str": "1010000000000000008",
+    "type": "DYNAMIC_TYPE_AV",
+    "modules": "not an object"
+   }
+  ],
+  "offset": "1010000000000000008",
+  "update_baseline": "1010000000000000001",
+  "update_num": "0"
+ }
+}
