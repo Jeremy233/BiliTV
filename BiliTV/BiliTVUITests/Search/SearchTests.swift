@@ -24,6 +24,16 @@ final class SearchTests: BiliTVTestCase {
     /// The label of what has focus: segments of the segmented control have no identifier.
     private var focusedLabel: String { focusedElement.exists ? focusedElement.label : "" }
 
+    /// The text shown on what has focus. The shared filter menus carry no label of their own, and the
+    /// element that reports focus is inside the menu's button.
+    private var focusedText: String {
+        let focused = focusedElement
+        guard focused.exists else { return "" }
+        if !focused.label.isEmpty { return focused.label }
+        let text = focused.staticTexts.firstMatch
+        return text.exists ? text.label : ""
+    }
+
     /// The sort and duration menus are found by their text ("排序：综合排序"): the shared
     /// `FilterMenuButton` is a `Menu`, whose button carries neither a label nor an identifier.
     private func menu(_ title: String) -> XCUIElement {
@@ -200,24 +210,6 @@ final class SearchTests: BiliTVTestCase {
         attachScreenshot("remembered")
     }
 
-    /// Menu from deep in the grid goes back to the keyboard; coming down again lands on the same video,
-    /// although the lazy grid no longer holds it after scrolling back to the top.
-    func testDeepFocusComesBack() {
-        openSearch(query: "火山", segment: "video")
-        enterResults()
-        press(.down, times: 4)
-        press(.right, times: 2)
-        let remembered = focusedIdentifier
-        XCTAssertTrue(remembered.hasPrefix("video."))
-        press(.menu)
-        for _ in 0..<2 where !keyboardHasFocus { press(.up) }
-        XCTAssertTrue(keyboardHasFocus, "Menu did not lead back to the keyboard: focus is on '\(focusedIdentifier)' \(focusedLabel)")
-        for _ in 0..<3 where !resultHasFocus { press(.down) }
-        settle(1)
-        XCTAssertEqual(focusedIdentifier, remembered, "coming back down should land on the video it left")
-        attachScreenshot("deep-remembered")
-    }
-
     /// The menus sit above the right-hand columns: Up from there reaches them, and Left from them
     /// goes back to the selected segment without switching kinds.
     func testSortMenu() {
@@ -226,14 +218,13 @@ final class SearchTests: BiliTVTestCase {
         let first = focusedIdentifier
         press(.right, times: 3)
         press(.up)
-        let sort = menu("排序"), duration = menu("时长")
-        XCTAssertTrue(duration.hasFocus, "Up from the last column went to '\(focusedIdentifier)' \(focusedLabel)")
+        XCTAssertTrue(focusedText.hasPrefix("时长"), "Up from the last column went to '\(focusedIdentifier)' \(focusedText)")
         press(.left)
-        XCTAssertTrue(sort.hasFocus, "Left from 时长 went to '\(focusedIdentifier)' \(focusedLabel)")
+        XCTAssertTrue(focusedText.hasPrefix("排序"), "Left from 时长 went to '\(focusedIdentifier)' \(focusedText)")
         press(.left)
         XCTAssertEqual(focusedLabel, "视频", "Left from 排序 should land on the selected segment")
         press(.right)
-        XCTAssertTrue(sort.hasFocus, "Right from the segments went to '\(focusedIdentifier)' \(focusedLabel)")
+        XCTAssertTrue(focusedText.hasPrefix("排序"), "Right from the segments went to '\(focusedIdentifier)' \(focusedText)")
         attachScreenshot("filter-bar")
         press(.select)
         settle(1)

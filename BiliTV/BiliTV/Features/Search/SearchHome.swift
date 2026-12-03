@@ -84,14 +84,13 @@ struct SearchHome: View {
                             .accessibilityIdentifier("search.history.\(index)")
                     }
                 }
-                // Last, and quieter than the words: clearing is rare and should not be the easy target.
+                // Last: clearing is rare and should not be the first thing focus reaches.
                 Button {
                     history.clear()
                     ToastCenter.shared.show("已清除搜索历史")
                 } label: {
                     Label("清除搜索历史", systemImage: "trash").font(.callout)
                 }
-                .buttonStyle(.borderless)
                 .accessibilityIdentifier("search.clearHistory")
             }
         }

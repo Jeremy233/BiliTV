@@ -11,6 +11,16 @@ final class UploaderTests: BiliTVTestCase {
 
     private var focusedLabel: String { focusedElement.exists ? focusedElement.label : "" }
 
+    /// The text shown on what has focus. The shared filter menu carries no label of its own, and the
+    /// element that reports focus is inside the menu's button.
+    private var focusedText: String {
+        let focused = focusedElement
+        guard focused.exists else { return "" }
+        if !focused.label.isEmpty { return focused.label }
+        let text = focused.staticTexts.firstMatch
+        return text.exists ? text.label : ""
+    }
+
     func testHeaderTakesFocus() {
         openUploader()
         assertFocused("uploader.follow")
@@ -52,9 +62,7 @@ final class UploaderTests: BiliTVTestCase {
         let first = focusedIdentifier
         press(.right, times: 3)
         press(.up)
-        // Found by its text: the shared FilterMenuButton is a Menu, whose button has no label or identifier.
-        let sort = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "排序")).firstMatch
-        XCTAssertTrue(sort.hasFocus, "Up from the last column went to '\(focusedIdentifier)' \(focusedLabel)")
+        XCTAssertTrue(focusedText.hasPrefix("排序"), "Up from the last column went to '\(focusedIdentifier)' \(focusedText)")
         press(.select)
         settle(1)
         attachScreenshot("sort-menu")
@@ -111,6 +119,34 @@ final class UploaderTests: BiliTVTestCase {
         waitFor("screen.collection")
         enterContent()
         attachScreenshot("series")
+    }
+
+    /// The video menu works on the page; it leaves out "UP 主页", which would lead back here.
+    func testLongPressMenu() {
+        openUploader()
+        press(.down, times: 2)
+        let lockup = focusedIdentifier
+        longPressSelect()
+        waitFor("menu.watchLater", timeout: 5)
+        XCTAssertFalse(element("menu.uploader").exists, "the uploader's own page should not offer UP 主页")
+        attachScreenshot("menu")
+        press(.select)
+        waitFor("toast", timeout: 3)
+        assertFocused(lockup)
+    }
+
+    func testCollectionLongPressMenu() {
+        launch(route: "uploader:101", extra: ["-collection", "5003"])
+        waitFor("screen.collection")
+        enterContent()
+        press(.down)
+        let lockup = focusedIdentifier
+        longPressSelect()
+        waitFor("menu.watchLater", timeout: 5)
+        attachScreenshot("collection-menu")
+        press(.select)
+        waitFor("toast", timeout: 3)
+        assertFocused(lockup)
     }
 
     func testFollowAndUnfollow() {

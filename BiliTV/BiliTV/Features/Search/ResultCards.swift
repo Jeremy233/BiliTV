@@ -10,9 +10,10 @@ func resized(_ url: URL?, width: Int, height: Int) -> URL? {
 }
 
 extension LockupModel {
-    /// A live room: "直播中" in the accent colour, the streamer, area and audience under the title.
+    /// A live room: "直播中" in the accent colour, the streamer, audience and area under the title
+    /// (the area goes last: when the line is too long, it is the one cut).
     init(room: LiveRoomCard) {
-        let meta = [room.area, room.viewersText].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        let meta = [room.viewersText, room.area].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         self.init(id: "\(room.roomID)", title: room.title, coverURL: room.coverURL(width: 672, height: 378),
                   ownerName: room.streamerName.isEmpty ? nil : room.streamerName,
                   ownerFace: resized(room.streamerFace, width: 96, height: 96), meta: meta.isEmpty ? nil : meta,
@@ -31,16 +32,16 @@ extension PosterModel {
 }
 
 /// An uploader found by search: the avatar lockup with followers, and the signature under it.
-/// Focus is reported through `focus`, keyed by the lockup's accessibility identifier `user.<mid>`.
+/// Focus is reported through `focus` as `user.<mid>`, the lockup's accessibility identifier.
 struct UploaderResultCard: View {
     let user: SearchUser
-    var focus: FocusState<ResultFocus?>.Binding
+    var focus: FocusState<String?>.Binding
     let action: () -> Void
 
     private static let avatarSize: CGFloat = 150
 
     var body: some View {
-        let id = ResultFocus("user.\(user.mid)", id: user.id)
+        let id = "user.\(user.mid)"
         let isFocused = focus.wrappedValue == id
         VStack(spacing: 14) {
             AvatarLockup(model: AvatarModel(id: "\(user.mid)", name: user.name, avatarURL: resized(user.face, width: 240, height: 240),

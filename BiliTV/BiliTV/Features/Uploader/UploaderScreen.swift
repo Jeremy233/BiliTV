@@ -145,15 +145,15 @@ struct UploaderScreen: View {
 
     private func actions(_ profile: UploaderProfile?) -> some View {
         HStack(spacing: 24) {
-            Group {
-                if follows.isFollowed(mid) {
-                    Button { isConfirmingUnfollow = true } label: { Label("已关注", systemImage: "checkmark") }
-                        .buttonStyle(.glass)
-                } else {
-                    Button { setFollow(true) } label: { Label("关注", systemImage: "plus") }
-                        .primaryAction()
-                }
+            let isFollowed = follows.isFollowed(mid)
+            // One button for both states, so focus stays on it when it flips; followed, it gives up the accent.
+            Button {
+                if isFollowed { isConfirmingUnfollow = true } else { setFollow(true) }
+            } label: {
+                Label(isFollowed ? "已关注" : "关注", systemImage: isFollowed ? "checkmark" : "plus")
             }
+            .tint(isFollowed ? Color(white: 0.3) : nil)
+            .primaryAction()
             .focused($focusedControl, equals: .follow)
             .accessibilityIdentifier("uploader.follow")
             .confirmationDialog("不再关注「\(displayName(profile) ?? "这位 UP 主")」？", isPresented: $isConfirmingUnfollow,
@@ -183,8 +183,6 @@ struct UploaderScreen: View {
                 follows.set(mid, followed: on)
                 model?.followerChange += on ? 1 : -1
                 ToastCenter.shared.show(on ? "已关注" : "已取消关注")
-                // The button was replaced by its other state; keep focus on it.
-                focusedControl = .follow
             } catch {
                 if let bili = error as? BiliError, bili.isNotLoggedIn {
                     account.requireLogin()
@@ -219,7 +217,7 @@ struct UploaderScreen: View {
             list(model.videos, empty: "还没有投稿", other: ("看看合集和系列", .collections)) { card in
                 VideoLockup(model: Self.lockup(card)) { player.play(.video(card)) }
                     .onPlayPauseCommand { player.play(.video(card)) }
-                    .videoContextMenu(card)
+                    .videoContextMenu(Self.withoutOwner(card))
             }
         case .collections:
             list(model.collections, empty: "还没有合集和系列", other: ("看看投稿", .videos)) { collection in
@@ -261,6 +259,13 @@ struct UploaderScreen: View {
         model.ownerFace = nil
         model.meta = [card.viewsText.map { "\($0) 播放" }, publishedText(card.published)].compactMap { $0 }.joined(separator: " · ")
         return model
+    }
+
+    /// The long-press menu offers "UP 主页" for a card with an owner; on the owner's own page that
+    /// would lead back here.
+    private static func withoutOwner(_ card: VideoCard) -> VideoCard {
+        VideoCard(bvid: card.bvid, title: card.title, cover: card.cover, ownerName: "", ownerMID: 0, durationText: card.durationText,
+                  durationSeconds: card.durationSeconds, viewsText: card.viewsText, published: card.published)
     }
 
     private static func lockup(_ collection: UploaderCollection) -> LockupModel {

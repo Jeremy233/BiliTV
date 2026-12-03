@@ -15,9 +15,9 @@ struct SearchResultsView: View {
     let onPick: (String) -> Void
 
     @Environment(PlayerCoordinator.self) private var player
-    @Environment(Navigator.self) private var navigator
+    @Environment(Navigator.self) private var navigator: Navigator?
     @Environment(FollowStore.self) private var follows
-    @FocusState private var focused: ResultFocus?
+    @FocusState private var focused: String?
 
     private static let durations: [Choice<VideoSearchDuration>] = [
         Choice(.all, "全部"), Choice(.under10, "10 分钟以下"), Choice(.from10To30, "10 到 30 分钟"),
@@ -25,27 +25,13 @@ struct SearchResultsView: View {
     ]
 
     var body: some View {
-        ScrollViewReader { proxy in
-            VStack(alignment: .leading, spacing: 44) {
-                filterBar
-                content
-            }
-            .defaultFocus($focused, entryPoint, priority: .userInitiated)
-            .onChange(of: focused) { old, new in
-                guard let new else { return }
-                // Coming in from outside the results (the segmented control, the keyboard), focus lands on
-                // the nearest result. The one this segment remembers may lie further down than the lazy
-                // grid has built: scroll to it, then move focus there once it exists.
-                if old == nil, let remembered = session.lastFocused[segment], remembered != new {
-                    proxy.scrollTo(remembered.id, anchor: .center)
-                    Task {
-                        try? await Task.sleep(for: .milliseconds(60))
-                        focused = remembered
-                    }
-                    return
-                }
-                session.lastFocused[segment] = new
-            }
+        VStack(alignment: .leading, spacing: 44) {
+            filterBar
+            content
+        }
+        .defaultFocus($focused, entryPoint, priority: .userInitiated)
+        .onChange(of: focused) { _, id in
+            if let id { session.lastFocused[segment] = id }
         }
     }
 
@@ -162,7 +148,7 @@ struct SearchResultsView: View {
 
     private func videoLockup(_ card: VideoCard) -> some View {
         VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { play(card) }
-            .focused($focused, equals: ResultFocus("video.\(card.bvid)", id: card.id))
+            .focused($focused, equals: "video.\(card.bvid)")
             .onPlayPauseCommand { play(card) }
             .videoContextMenu(card)
     }
@@ -170,21 +156,21 @@ struct SearchResultsView: View {
     private func poster(_ season: SeasonResult) -> some View {
         PosterLockup(model: PosterModel(season: season)) {
             onOpen()
-            navigator.push(.season(.season(season.seasonID)))
+            navigator?.push(.season(.season(season.seasonID)))
         }
-        .focused($focused, equals: ResultFocus("season.\(season.seasonID)", id: season.id))
+        .focused($focused, equals: "season.\(season.seasonID)")
     }
 
     private func liveLockup(_ room: LiveRoomCard) -> some View {
         VideoLockup(model: LockupModel(room: room)) { play(room) }
-            .focused($focused, equals: ResultFocus("live.\(room.roomID)", id: room.id))
+            .focused($focused, equals: "live.\(room.roomID)")
             .onPlayPauseCommand { play(room) }
     }
 
     private func uploaderCard(_ user: SearchUser) -> some View {
         UploaderResultCard(user: user, focus: $focused) {
             onOpen()
-            navigator.push(.uploader(mid: user.mid, name: user.name))
+            navigator?.push(.uploader(mid: user.mid, name: user.name))
         }
     }
 
@@ -207,21 +193,21 @@ struct SearchResultsView: View {
         player.play(current)
     }
 
-    /// Where focus lands when it comes into the results: the result it left, or the first one.
-    private var entryPoint: ResultFocus? { session.lastFocused[segment] ?? firstResult }
+    /// Where focus lands when it comes into the results: the result this kind last had focus on, or
+    /// the first one.
+    private var entryPoint: String? { session.lastFocused[segment] ?? firstResult }
 
-    private var firstResult: ResultFocus? {
-        func video(_ card: VideoCard) -> ResultFocus { ResultFocus("video.\(card.bvid)", id: card.id) }
-        func season(_ season: SeasonResult) -> ResultFocus { ResultFocus("season.\(season.seasonID)", id: season.id) }
-        return switch segment {
+    private var firstResult: String? {
+        switch segment {
         case .all:
-            session.overviewExtras.users.first.map { ResultFocus("user.\($0.mid)", id: $0.id) }
-                ?? session.overviewExtras.seasons.first.map(season) ?? session.overview.items.first.map(video)
-        case .video: session.videos.items.first.map(video)
-        case .bangumi: session.bangumi.items.first.map(season)
-        case .film: session.films.items.first.map(season)
-        case .live: session.live.items.first.map { ResultFocus("live.\($0.roomID)", id: $0.id) }
-        case .user: session.users.items.first.map { ResultFocus("user.\($0.mid)", id: $0.id) }
+            session.overviewExtras.users.first.map { "user.\($0.mid)" }
+                ?? session.overviewExtras.seasons.first.map { "season.\($0.seasonID)" }
+                ?? session.overview.items.first.map { "video.\($0.bvid)" }
+        case .video: session.videos.items.first.map { "video.\($0.bvid)" }
+        case .bangumi: session.bangumi.items.first.map { "season.\($0.seasonID)" }
+        case .film: session.films.items.first.map { "season.\($0.seasonID)" }
+        case .live: session.live.items.first.map { "live.\($0.roomID)" }
+        case .user: session.users.items.first.map { "user.\($0.mid)" }
         }
     }
 }

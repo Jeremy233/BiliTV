@@ -34,8 +34,8 @@ final class SearchSession {
     let films: PagedList<SeasonResult, Int>
     let live: PagedList<LiveRoomCard, Int>
     let users: PagedList<SearchUser, Int>
-    /// The result that last had focus, per segment.
-    var lastFocused: [SearchSegment: ResultFocus] = [:]
+    /// Accessibility id of the result that last had focus, per segment.
+    var lastFocused: [SearchSegment: String] = [:]
 
     @ObservationIgnored private let service: any SearchService
 
@@ -110,18 +110,6 @@ final class SearchSession {
             let result = try await service.videos(keyword, order: order, duration: duration, page: page ?? 1)
             return (result.items, result.hasMore ? (page ?? 1) + 1 : nil)
         }
-    }
-}
-
-/// What a search result is focused as: its accessibility identifier ("video.<bvid>") and the id its
-/// grid knows it by, so a remembered result can be scrolled back into view.
-struct ResultFocus: Hashable {
-    let key: String
-    let id: AnyHashable
-
-    init(_ key: String, id: some Hashable) {
-        self.key = key
-        self.id = AnyHashable(id)
     }
 }
 
