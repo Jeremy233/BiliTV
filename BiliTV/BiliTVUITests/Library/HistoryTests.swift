@@ -29,7 +29,8 @@ final class HistoryTests: BiliTVTestCase {
         press(.up)
         assertFocused("video.BV1mock0000")
         press(.up)
-        XCTAssertTrue(["history.type", "history.clear"].contains(focusedIdentifier), "Up from the first row went to \(focusedIdentifier)")
+        XCTAssertTrue(focusedIdentifier == "history.clear" || focusedLabelContains("类型"),
+                      "Up from the first row went to \(focusedIdentifier)")
         attachScreenshot("controls")
         press(.down)
         XCTAssertTrue(focusedIdentifier.hasPrefix("video.") || focusedIdentifier.hasPrefix("live."),
@@ -69,7 +70,9 @@ final class HistoryTests: BiliTVTestCase {
         press(.down, times: 4)
         XCTAssertEqual(focusedMenuItem, "menu.removeHistory")
         press(.select)
+        // The toast appears as the card starts to collapse: catch the fill mid-way.
         waitFor("toast", timeout: 5)
+        attachScreenshot("collapsing")
         waitForFocus(on: "live.7000")
         attachScreenshot("removed")
         XCTAssertFalse(element("video.BV1mock0002").exists, "the removed card is still there")
@@ -113,7 +116,7 @@ final class HistoryTests: BiliTVTestCase {
         enterContent()
         press(.up)
         if focusedIdentifier == "history.clear" { press(.left) }
-        assertFocused("history.type")
+        XCTAssertTrue(focusedLabelContains("类型"), "focus is on \(focusedElement.label), not on the type menu")
         press(.select)
         settle(1)
         attachScreenshot("type-menu")
@@ -132,9 +135,11 @@ final class HistoryTests: BiliTVTestCase {
         waitFor("screen.history")
         enterContent()
         press(.up)
-        if focusedIdentifier == "history.type" { press(.right) }
+        if focusedIdentifier != "history.clear" { press(.right) }
         assertFocused("history.clear")
         press(.select)
+        settle(1)
+        attachScreenshot("clear-pressed")
         focusConfirmation("清空", openedBy: "history.clear")
         attachScreenshot("clear-confirmation")
         // Menu backs out and keeps everything.

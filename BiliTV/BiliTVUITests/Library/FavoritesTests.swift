@@ -19,7 +19,10 @@ final class FavoritesTests: BiliTVTestCase {
         launch(tab: "favorites")
         waitFor("screen.favorites")
         enterContent()
-        press(.down)
+        // The lens slides from folder to folder: catch it on the way.
+        remote.press(.down)
+        attachScreenshot("lens-moving")
+        settle()
         assertFocused("favorites.folder.1002")
         waitFor("video.BV1mock0011", timeout: 5)
         XCTAssertFalse(element("video.BV1mock0005").exists, "the previous folder's videos are still shown")
@@ -55,10 +58,15 @@ final class FavoritesTests: BiliTVTestCase {
         press(.right)
         assertFocused("video.BV1mock0003")
         press(.up)
-        XCTAssertTrue(["favorites.playAll", "favorites.sort"].contains(focusedIdentifier), "Up went to \(focusedIdentifier)")
+        XCTAssertTrue(focusedIdentifier == "favorites.playAll" || focusedLabelContains("排序"), "Up went to \(focusedIdentifier)")
         attachScreenshot("header")
         leaveToTheFolders()
         assertFocused("favorites.folder.1003")
+        // Menu from the videos also goes back to their folder.
+        press(.right)
+        press(.down)
+        press(.menu)
+        waitForFocus(on: "favorites.folder.1003")
     }
 
     /// Presses Left until focus is back in the folder list (at most three times).
@@ -97,8 +105,8 @@ final class FavoritesTests: BiliTVTestCase {
         waitFor("video.BV1mock0005", timeout: 5)
         press(.right)
         press(.up)
-        for _ in 0..<2 where focusedIdentifier != "favorites.sort" { press(.right) }
-        assertFocused("favorites.sort")
+        for _ in 0..<2 where !focusedLabelContains("排序") { press(.right) }
+        XCTAssertTrue(focusedLabelContains("排序"), "focus is on \(focusedElement.label), not on the sort menu")
         press(.select)
         settle(1)
         attachScreenshot("sort-menu")

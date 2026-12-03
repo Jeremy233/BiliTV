@@ -144,6 +144,8 @@ struct FavoritesScreen: View {
         .focusSection()
         // Right from any folder lands on the first video.
         .defaultFocus($focus, model.videos.first.map { .video($0.id) }, priority: .userInitiated)
+        // Menu goes back one level: from the videos to their folder, then (the system) to the sidebar.
+        .onExitCommand { focus = .folder(folder.id) }
         .transition(.opacity.animation(.easeOut(duration: 0.18)))
     }
 

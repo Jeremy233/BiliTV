@@ -315,11 +315,17 @@ struct AccountBadge: View {
     let details: AccountProfile?
     var avatarSize: CGFloat = 200
 
+    /// The avatar's own colour, for the light under it.
+    @State private var tint: Color?
+
     var body: some View {
         VStack(spacing: 28) {
-            AvatarImage(url: details?.face.flatMap { URL(string: "\($0.absoluteString)@400w_400h_1c.webp") }, size: avatarSize)
+            RemoteImage(url: details?.face.flatMap { URL(string: "\($0.absoluteString)@400w_400h_1c.webp") },
+                        maxPixel: Int(avatarSize * 2)) { tint = $0.tint }
+                .frame(width: avatarSize, height: avatarSize)
+                .clipShape(.circle)
                 .overlay { Circle().strokeBorder(.white.opacity(0.24), lineWidth: 2) }
-                .background { FocusGlow(tint: .white, isOn: true, cornerRadius: avatarSize / 2) }
+                .background { FocusGlow(tint: tint, isOn: true, cornerRadius: avatarSize / 2) }
             VStack(spacing: 10) {
                 Text(title).font(.title2.weight(.semibold)).lineLimit(1)
                 if let line = detailLine {

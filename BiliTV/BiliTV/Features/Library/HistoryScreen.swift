@@ -81,11 +81,17 @@ struct HistoryScreen: View {
         LazyVStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
             ForEach(Array(model.groups.enumerated()), id: \.element.id) { index, group in
                 VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
-                    HStack(alignment: .center) {
+                    if index == 0 {
+                        HStack(alignment: .center) {
+                            SectionHeader(title: group.title)
+                            controls
+                        }
+                        .focusSection()
+                        // Up from the cards lands on the first control, whichever card it starts from.
+                        .defaultFocus($focus, .type, priority: .userInitiated)
+                    } else {
                         SectionHeader(title: group.title)
-                        if index == 0 { controls }
                     }
-                    .focusSection()
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(Theme.Metrics.columnWidth(4)), spacing: Theme.Metrics.gutter,
                                                                  alignment: .top), count: 4),
                               alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
