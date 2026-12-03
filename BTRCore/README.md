@@ -11,7 +11,7 @@ DashTrack(s) ──► Downloader.fetchMeta (init + sidx) ──► SIDXParser �
                                     Downloader.fetch (pieces × CDN nodes × worker connections) ◄── urgent / startup / prefetch
 ```
 
-tvOS 17+ and macOS 14+, with no third-party dependencies. It builds for `generic/platform=tvOS`, and `swift test` runs 100 tests that all pass.
+tvOS 17+ and macOS 14+, with no third-party dependencies. It builds for `generic/platform=tvOS`, and `swift test` runs 108 tests that all pass.
 
 How it compares with BiliFast's Dart port of the same engine, and what was measured, is in [docs/engine/comparison.md](../docs/engine/comparison.md) and [docs/engine/results.md](../docs/engine/results.md).
 
@@ -126,8 +126,12 @@ These parts keep BTR's constants and logic:
 6. **Deadlines are fixed per request.** BTR's deadline functions re-read the playhead and rate on every check. Here a deadline is a fixed timestamp computed when the request arrives.
 7. **The init segment is patched.** Bilibili sends HEVC as `hev1` and Dolby Vision possibly as `dvhe`, but Apple's HLS stack expects `hvc1` / `dvh1`. The proxy rewrites the stsd sample-entry fourcc (same size) and the generator rewrites CODECS to match.
 8. **Not ported:** live, settings UI, page hooks, the secondary buffer, diagnostics, the international-site block, and Safari / userscript shims.
-9. **Seeks stop the old position's downloads.** AVPlayer hangs up on segments it no longer wants. The proxy reads each client connection on its own and cancels the request's handler when the client goes; the Downloader counts the player reads following each in-flight download, so when the last one goes, the download stops if it lies outside its file's window (or carries on as prefetch inside it). With every segment request the proxy also tells the file its window (that segment and the prefetch window after it), which after a jump stops prefetch at the old position. A request within one segment back or two ahead is not a jump. `newVideo()` stops the last video's downloads.
-10. **From BiliFast:** node memory (above), ban probation (a banned node gets a trial copy on a prefetch piece 15 s after the ban, then 30 s, 60 s and every 2 minutes; a success heals its silent strikes), priming the start segment, and audio first (audio reads rank above video reads of their class; audio ranges up to 256 KiB are one request).
+9. **Seeks stop the old position's downloads.** AVPlayer hangs up on segments it no longer wants. The proxy reads each client connection on its own and cancels the request's handler when the client goes; the Downloader counts the player reads following each in-flight download, so when the last one goes, the download stops if it lies outside its file's window (or carries on as prefetch inside it). A stopped download is forgotten at once, so a later request starts afresh. With every segment request the proxy also tells the file its window (the segment before, that segment and the prefetch window after it), which after a jump stops prefetch at the old position. A request within one segment back or two ahead is not a jump. `newVideo()` stops the last video's downloads.
+10. **From BiliFast:**
+    - **Node memory** (above). A remembered speed stops standing in once the video has measured the node or seen it fail. A node that fails silently before delivering is remembered at half speed.
+    - **Ban probation.** A node banned for silent failures alone gets a trial copy on a prefetch piece 15 s after the ban, then 30 s, 60 s and every 2 minutes. A success heals its silent strikes.
+    - **Priming the start's video segment.**
+    - **Audio first.** Audio reads rank above video reads of their class, a joined prefetch is re-ranked as a read, and audio ranges up to 256 KiB are one request.
 
 ## Real multiple TCP connections
 
