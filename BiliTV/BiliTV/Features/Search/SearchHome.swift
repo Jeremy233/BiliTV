@@ -1,0 +1,187 @@
+import SwiftUI
+
+/// What search shows before anything is typed: 热搜 on the left, ranked 1 to 10 in two columns,
+/// and 搜索历史 on the right. Selecting a word searches for it.
+struct SearchHome: View {
+    let trending: PagedList<TrendingWord, Int>
+    let history: SearchHistory
+    let onPick: (String) -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 80) {
+            VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
+                SectionHeader(title: "热搜")
+                trendingList
+            }
+            .frame(width: 1060, alignment: .topLeading)
+            .focusSection()
+
+            VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
+                HStack(alignment: .firstTextBaseline) {
+                    SectionHeader(title: "搜索历史")
+                    if !history.words.isEmpty {
+                        Button("清除", systemImage: "trash") {
+                            history.clear()
+                            ToastCenter.shared.show("已清除搜索历史")
+                        }
+                        .font(.callout)
+                        .accessibilityIdentifier("search.clearHistory")
+                    }
+                }
+                historyList
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .focusSection()
+        }
+        .padding(.horizontal, Theme.Metrics.safeH)
+        .padding(.top, 44)
+    }
+
+    @ViewBuilder private var trendingList: some View {
+        switch trending.phase {
+        case .idle, .loading:
+            columns(of: Array(0..<10)) { _ in TrendingRowSkeleton() }
+        case .failed(let message):
+            ErrorStateView(message: message) { Task { await trending.reload() } }
+                .frame(maxWidth: .infinity, minHeight: 0)
+        case .loaded where trending.items.isEmpty:
+            Text("暂时没有热搜").font(.callout).foregroundStyle(.tertiary).padding(.vertical, 24)
+        case .loaded:
+            columns(of: Array(trending.items.prefix(10).enumerated())) { index, word in
+                Button { onPick(word.keyword) } label: { TrendingRow(word: word) }
+                    .accessibilityIdentifier("search.trending.\(index)")
+            }
+        }
+    }
+
+    /// Two columns read top to bottom, so the ranks run down the left column first.
+    private func columns<Item, Row: View>(of items: [Item], @ViewBuilder row: @escaping (Item) -> Row) -> some View {
+        let half = (items.count + 1) / 2
+        let halves = [Array(items.prefix(half)), Array(items.dropFirst(half))]
+        return HStack(alignment: .top, spacing: Theme.Metrics.gutter) {
+            ForEach(0..<2, id: \.self) { column in
+                VStack(alignment: .leading, spacing: 18) {
+                    ForEach(halves[column].indices, id: \.self) { row(halves[column][$0]) }
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+        }
+    }
+
+    @ViewBuilder private var historyList: some View {
+        if history.words.isEmpty {
+            Text("搜索过的内容会出现在这里")
+                .font(.callout)
+                .foregroundStyle(.tertiary)
+                .padding(.vertical, 24)
+        } else {
+            FlowLayout(spacing: 20, lineSpacing: 22) {
+                ForEach(Array(history.words.enumerated()), id: \.element) { index, word in
+                    Button(word) { onPick(word) }
+                        .lineLimit(1)
+                        .accessibilityIdentifier("search.history.\(index)")
+                }
+            }
+        }
+    }
+}
+
+/// One 热搜 entry: rank, word, and the site's badge (热, 新, 首发, 直播).
+private struct TrendingRow: View {
+    let word: TrendingWord
+
+    var body: some View {
+        HStack(spacing: 18) {
+            Group {
+                if let rank = word.rank {
+                    Text("\(rank)")
+                        .foregroundStyle(rank <= 3 ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+                } else {
+                    Image(systemName: "pin.fill").foregroundStyle(.secondary)
+                }
+            }
+            .font(.headline.monospacedDigit())
+            .frame(width: 44, alignment: .leading)
+
+            Text(word.title)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let mark = word.mark { MarkChip(mark: mark) }
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The small badge after a trending word. Neutral, except "直播", which is the accent like every live marker.
+private struct MarkChip: View {
+    let mark: TrendingWord.Mark
+
+    var body: some View {
+        Text(mark.title)
+            .font(.caption2.weight(.semibold))
+            .padding(.horizontal, 10)
+            .frame(height: 32)
+            .foregroundStyle(mark == .live ? AnyShapeStyle(Theme.Palette.onAccent) : AnyShapeStyle(.secondary))
+            .background {
+                if mark == .live {
+                    Capsule().fill(Theme.Palette.accent)
+                } else {
+                    Capsule().strokeBorder(.secondary, lineWidth: 1.5)
+                }
+            }
+    }
+}
+
+/// Placeholder for a trending row while the list loads.
+private struct TrendingRowSkeleton: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { timeline in
+            RoundedRectangle(cornerRadius: 33, style: .continuous)
+                .fill(Theme.Palette.placeholder)
+                .frame(height: 66)
+                .opacity(reduceMotion ? 1 : 0.725 + 0.275 * cos(timeline.date.timeIntervalSinceReferenceDate * .pi / 0.9))
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Lays views out left to right and wraps them onto new lines, like words in a paragraph.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 20
+    var lineSpacing: CGFloat = 20
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let frames = frames(for: subviews, width: proposal.width ?? .infinity)
+        let width = frames.map(\.maxX).max() ?? 0
+        let height = frames.map(\.maxY).max() ?? 0
+        return CGSize(width: proposal.width ?? width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, frame) in zip(subviews, frames(for: subviews, width: bounds.width)) {
+            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    private func frames(for subviews: Subviews, width: CGFloat) -> [CGRect] {
+        var frames: [CGRect] = []
+        var x: CGFloat = 0, y: CGFloat = 0, lineHeight: CGFloat = 0
+        for view in subviews {
+            var size = view.sizeThatFits(.unspecified)
+            size.width = min(size.width, width)
+            if x > 0, x + size.width > width {
+                x = 0
+                y += lineHeight + lineSpacing
+                lineHeight = 0
+            }
+            frames.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
+            x += size.width + spacing
+            lineHeight = max(lineHeight, size.height)
+        }
+        return frames
+    }
+}

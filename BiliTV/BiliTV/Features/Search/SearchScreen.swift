@@ -1,71 +1,102 @@
 import SwiftUI
 import BiliKit
 
-/// 搜索. First version: the system search field, trending words, and video results. The
-/// search agent replaces it with typed results, suggestions and filters.
+/// 搜索, on the system search experience: tvOS draws the search field and the keyboard, and brings
+/// dictation and the phone keyboard. Before anything is typed the screen shows 热搜 and 搜索历史;
+/// while typing, the system's suggestion list; then the results by kind.
+///
+/// Launch arguments: `-searchQuery <text>` searches at once, and `-searchSegment <segment>` (a
+/// `SearchSegment` raw value: all, video, bangumi, film, live, user) picks the kind shown.
 struct SearchScreen: View {
     @Environment(\.services) private var services
-    @Environment(PlayerCoordinator.self) private var player
-    @State private var query = ""
-    @State private var results: FeedModel?
-    @State private var hotWords: [String] = []
+    @Environment(AmbientLight.self) private var ambient
+    @State private var query = Self.launchQuery ?? ""
+    @State private var segment = Self.launchSegment ?? .all
+    @State private var session: SearchSession?
+    @State private var history = SearchHistory()
+    @State private var trending: PagedList<TrendingWord, Int>?
+    @State private var suggestions: [String] = []
+    /// The word was picked from a list, not typed: search without waiting for typing to settle.
+    @State private var searchAtOnce = Self.launchQuery != nil
+
+    private static let launchQuery = LaunchOptions.value("-searchQuery")
+    private static let launchSegment = LaunchOptions.value("-searchSegment").flatMap(SearchSegment.init(rawValue:))
 
     private var keyword: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         ScreenScroll {
-            VStack(alignment: .leading, spacing: 36) {
+            Group {
                 if keyword.isEmpty {
-                    trending
-                } else if let results, !results.cards.isEmpty {
-                    LockupGrid(items: results.cards) { card in
-                        VideoLockup(model: LockupModel(card)) { player.play(.video(card)) }
-                            .videoContextMenu(card)
-                            .onAppear { Task { await results.loadMore(after: card) } }
-                    }
-                } else if case .failed(let message) = results?.phase {
-                    ErrorStateView(message: message) { Task { await results?.reload() } }
-                } else if case .loaded = results?.phase {
-                    EmptyStateView(title: "没有找到相关视频", systemImage: "magnifyingglass")
+                    if let trending { SearchHome(trending: trending, history: history, onPick: pick) }
+                } else if let session {
+                    SearchResultsView(session: session, segment: $segment, alternatives: trending?.items ?? [],
+                                      onOpen: { history.record(session.keyword) }, onPick: pick)
+                        // The previous word's results stay, dimmed, until the new ones arrive.
+                        .opacity(session.keyword == keyword ? 1 : 0.4)
+                        .animation(Theme.Motion.quick, value: session.keyword == keyword)
                 } else {
-                    GridSkeleton()
+                    resultsSkeleton
                 }
             }
-            .padding(.horizontal, Theme.Metrics.safeH)
-            .padding(.vertical, 40)
+            .padding(.bottom, Theme.Metrics.safeV)
         }
-        .searchable(text: $query, prompt: "搜索视频")
-        .ambientBackground(intensity: 0.3)
-        // The system places the search field and the results area.
+        .searchable(text: $query, prompt: "搜索视频、番剧、UP 主")
+        .searchSuggestions {
+            ForEach(suggestions, id: \.self) { Text($0).searchCompletion($0) }
+        }
+        .onSubmit(of: .search) { history.record(keyword) }
+        .ambientBackground(intensity: 0.34)
+        // The system lays out the search field, the keyboard and the results area.
         .screenID("search", fullBleed: false)
-        .task { if hotWords.isEmpty { hotWords = (try? await services.browse.hotWords()) ?? [] } }
-        .task(id: keyword) {
-            guard !keyword.isEmpty else { results = nil; return }
-            // Wait for typing on the on-screen keyboard to settle.
-            try? await Task.sleep(for: .milliseconds(600))
-            guard !Task.isCancelled else { return }
-            let browse = services.browse, text = keyword
-            let model = FeedModel { token in
-                let page = token?.page ?? 1
-                let result = try await browse.search(text, page: page)
-                return (result.cards, result.page < result.numPages ? .page(page + 1) : nil)
+        .task {
+            if trending == nil {
+                trending = PagedList { [service = services.search] _ in (try await service.trending(), nil) }
             }
-            results = model
-            await model.reload()
+            await trending?.loadIfNeeded()
         }
+        .task(id: keyword) { await search() }
+        .task(id: keyword) { await suggest() }
+        .onAppear { if keyword.isEmpty { ambient.clear() } }
+        .onChange(of: keyword.isEmpty) { _, isEmpty in if isEmpty { ambient.clear() } }
     }
 
-    @ViewBuilder private var trending: some View {
-        if hotWords.isEmpty {
-            EmptyStateView(title: "输入关键词开始搜索", systemImage: "magnifyingglass")
-        } else {
-            SectionHeader(title: "热搜")
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.Metrics.gutter), count: 4),
-                      alignment: .leading, spacing: 28) {
-                ForEach(hotWords, id: \.self) { word in
-                    Button { query = word } label: { Text(word).lineLimit(1).frame(maxWidth: .infinity) }
-                }
-            }
+    private var resultsSkeleton: some View {
+        VStack(alignment: .leading, spacing: 44) {
+            Capsule().fill(Theme.Palette.placeholder).frame(width: 960, height: 66)
+            GridSkeleton()
         }
+        .padding(.horizontal, Theme.Metrics.safeH)
+    }
+
+    /// Searches once typing has paused, and swaps the results in when the first page has arrived.
+    private func search() async {
+        guard !keyword.isEmpty else { session = nil; return }
+        guard session?.keyword != keyword else { return }
+        if searchAtOnce {
+            searchAtOnce = false
+        } else {
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled else { return }
+        }
+        let next = SearchSession(keyword: keyword, service: services.search)
+        await next.loadIfNeeded(segment)
+        guard !Task.isCancelled else { return }
+        session = next
+    }
+
+    private func suggest() async {
+        guard !keyword.isEmpty else { suggestions = []; return }
+        try? await Task.sleep(for: .milliseconds(200))
+        guard !Task.isCancelled else { return }
+        let term = keyword
+        suggestions = (try? await services.search.suggestions(for: term)) ?? []
+    }
+
+    /// A word from 热搜, the history or the no-results suggestions; empty clears the field.
+    private func pick(_ word: String) {
+        searchAtOnce = !word.isEmpty
+        query = word
+        history.record(word)
     }
 }
