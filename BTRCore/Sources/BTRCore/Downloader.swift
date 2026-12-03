@@ -796,7 +796,7 @@ public actor Downloader {
         init(id: String, range: ByteRange, key: String) { self.id = id; self.range = range; self.key = key }
     }
     private var inflight: [String: Inflight] = [:]
-    /// BiliTV: per resource, what playback needs since the last jump (`retarget`).
+    /// BiliTV: per resource, what playback needs as of its latest segment request (`retarget`).
     private var windows: [String: ByteRange] = [:]
 
     /// Cached bytes, if fully held.
@@ -893,8 +893,8 @@ public actor Downloader {
         if let keep = windows[entry.id], !keep.overlaps(entry.range) { entry.task.cancel() } else { demote(group: entry.key) }
     }
 
-    /// BiliTV: playback jumped, and of resource `id` it needs only `keep` from now on (the proxy's window at the new
-    /// position). Queued prefetch outside it is dropped, and downloads outside it that no player reads stop.
+    /// BiliTV: of resource `id` playback needs only `keep` from now on (the proxy's window at the segment just asked
+    /// for). Queued prefetch outside it is dropped, and downloads outside it that no player reads stop.
     public func retarget(id: String, keep: ByteRange) {
         windows[id] = keep
         prefetchQueue[id]?.removeAll { !keep.overlaps($0) }

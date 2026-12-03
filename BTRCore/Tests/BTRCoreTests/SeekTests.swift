@@ -195,7 +195,7 @@ final class SeekTests: XCTestCase {
         func retarget(_ keep: ByteRange) async { lock.withLock { windows.append(keep) } }
     }
 
-    func testProxyRetargetsOnAJump() async throws {
+    func testProxyMovesTheWindowWithEveryRequest() async throws {
         let proxy = LocalProxy(bufferAheadSeconds: 7)
         try await proxy.start()
         defer { proxy.stop() }
@@ -206,8 +206,9 @@ final class SeekTests: XCTestCase {
             req.setValue(segs[i].range.rangeHeader, forHTTPHeaderField: "Range")
             _ = try await URLSession.shared.data(for: req)
         }
-        // From segment 8 (16 s), 7 s ahead: segments 9…11 start before 23 s.
-        XCTAssertEqual(source.lock.withLock { source.windows }, [ByteRange(start: 0, end: 3999), ByteRange(start: 8000, end: 11_999)])
+        // 7 s ahead of each request: from segment 8 (16 s), segments 9…11 start before 23 s.
+        XCTAssertEqual(source.lock.withLock { source.windows },
+                       [ByteRange(start: 0, end: 3999), ByteRange(start: 1000, end: 4999), ByteRange(start: 8000, end: 11_999)])
     }
 
     func testHangingUpCancelsTheRead() async throws {

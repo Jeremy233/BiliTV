@@ -21,8 +21,8 @@ public protocol ByteSource: Sendable {
               onChunk: @escaping @Sendable (_ data: Data, _ total: Int?) async throws -> Void) async throws
     /// Warm the cache for `range` (best effort).
     func prefetch(_ range: ByteRange) async
-    /// Playback jumped: of this file it now needs `keep` (the segment at the new position and the window after
-    /// it). Downloads nobody reads outside it can stop.
+    /// Of this file playback now needs `keep`: the segment just asked for and the prefetch window after it. Sent
+    /// with every segment request; after a jump, downloads nobody reads outside it can stop.
     func retarget(_ keep: ByteRange) async
 }
 
@@ -313,12 +313,12 @@ public final class LocalProxy: @unchecked Sendable {
         // Priority / deadline / prefetch from the sidx map.
         let segIndex = resource.segments.firstIndex { $0.range.contains(ByteRange(start: range.start, end: range.start)) }
         let plan = await state.plan(path: path, segment: segIndex, segments: resource.segments, startupSegments: startupSegments)
-        if plan.newSession {
-            await onNewSession?()
-            if let i = segIndex {
-                await resource.source.retarget(Self.window(segments: resource.segments, from: i, bufferAheadSeconds: bufferAheadSeconds,
-                                                           fallbackCount: fallbackPrefetchSegments))
-            }
+        if plan.newSession { await onNewSession?() }
+        // The window moves with every request, not only on a jump: a read AVPlayer drops and asks again for later in
+        // the film must not be judged against the window of the last jump.
+        if let i = segIndex {
+            await resource.source.retarget(Self.window(segments: resource.segments, from: i, bufferAheadSeconds: bufferAheadSeconds,
+                                                       fallbackCount: fallbackPrefetchSegments))
         }
 
         if req.method == "HEAD" {
