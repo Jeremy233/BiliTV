@@ -171,7 +171,10 @@ final class FavoritesTests: BiliTVTestCase {
         assertFocused("video.BV1mock0021")
         press(.down)
         XCTAssertTrue(focusedIdentifier.hasPrefix("video."))
+        // From a lower row the first Menu goes back to the top of the page (the system's behaviour);
+        // from there Menu pops the page.
         press(.menu)
+        if element("screen.favFolder").exists { press(.menu) }
         waitForDisappearance(of: "screen.favFolder")
         waitFor("screen.favorites")
     }
