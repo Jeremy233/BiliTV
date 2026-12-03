@@ -6,6 +6,9 @@ struct AppServices: Sendable {
     let auth: any AuthService
     let playURL: any PlayURLService
     let proxy: any PlaybackProxy
+    let browse: any BrowseService
+    let danmaku: any DanmakuService
+    let interact: any InteractService
 
     /// Real BiliKit / BTRCore services; pass `-useMocks` as a launch argument for the offline mocks.
     static func makeDefault() -> AppServices {
@@ -16,7 +19,10 @@ struct AppServices: Sendable {
         AppServices(
             auth: MockAuthService(),
             playURL: MockPlayURLService(),
-            proxy: MockPlaybackProxy()
+            proxy: MockPlaybackProxy(),
+            browse: MockBrowseService(),
+            danmaku: MockDanmakuService(),
+            interact: MockInteractService()
         )
     }
 }

@@ -18,6 +18,15 @@ public struct VideoView: Decodable, Sendable {
     public struct Owner: Decodable, Sendable {
         public let mid: Int
         public let name: String
+        public let face: String?
+    }
+
+    public struct Stat: Decodable, Sendable {
+        public let view: Int?
+        public let danmaku: Int?
+        public let like: Int?
+        public let coin: Int?
+        public let favorite: Int?
     }
 
     public let bvid: String
@@ -30,6 +39,10 @@ public struct VideoView: Decodable, Sendable {
     public let pic: String?
     public let owner: Owner?
     public let pages: [Page]?
+    public let desc: String?
+    /// Seconds since epoch.
+    public let pubdate: Int?
+    public let stat: Stat?
 }
 
 extension BiliClient {

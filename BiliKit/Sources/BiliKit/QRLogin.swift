@@ -40,6 +40,7 @@ public struct QRLogin: Sendable {
         switch p.code {
         case 0:
             try await storeCookiesFromURLIfNeeded(p.url)
+            try await client.storeRefreshToken(p.refresh_token)
             return .success
         case 86101: return .waitingForScan
         case 86090: return .scannedAwaitingConfirm

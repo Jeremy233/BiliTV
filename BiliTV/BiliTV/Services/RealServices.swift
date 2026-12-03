@@ -12,7 +12,10 @@ enum RealServices {
     static func make() -> AppServices {
         AppServices(auth: BiliAuthService(client: client),
                     playURL: BiliPlayURLService(),
-                    proxy: BiliPlaybackProxy(client: client))
+                    proxy: BiliPlaybackProxy(client: client),
+                    browse: BiliBrowseService(client: client),
+                    danmaku: BiliDanmakuService(client: client),
+                    interact: BiliInteractService(client: client))
     }
 }
 
@@ -41,8 +44,15 @@ actor BiliAuthService: AuthService {
         }
     }
 
+    private var refreshChecked = false
+
     func currentCredentials() async -> BiliCredentials? {
         if let cached { return cached }
+        if !refreshChecked {
+            // Once per launch: renew the web cookies if Bilibili asks for it (needs the QR login's refresh_token).
+            refreshChecked = true
+            if let r = try? await client.refreshLoginIfNeeded() { print("[Auth] cookie refresh: \(r)") }
+        }
         guard await client.cookies.isLoggedIn, let nav = try? await client.nav(), nav.isLogin else { return nil }
         let c = BiliCredentials(mid: nav.mid ?? 0, displayName: nav.uname ?? "")
         cached = c
@@ -53,6 +63,63 @@ actor BiliAuthService: AuthService {
         try? await client.logout()
         cached = nil
     }
+}
+
+// MARK: - Browse
+
+struct BiliBrowseService: BrowseService {
+    let client: BiliClient
+    func recommended(index: Int) async throws -> [VideoCard] { try await client.recommended(index: index) }
+    func followed(offset: String?) async throws -> DynamicPage { try await client.followedVideos(offset: offset) }
+    func search(_ keyword: String, page: Int) async throws -> SearchPage { try await client.searchVideos(keyword, page: page) }
+    func history(after: HistoryCursor?) async throws -> HistoryPage { try await client.history(after: after) }
+    func detail(bvid: String) async throws -> VideoView { try await client.view(bvid: bvid) }
+    func qualities(bvid: String, page: Int) async throws -> [VideoQuality] {
+        let (_, play) = try await client.fetchPlayURL(bvid: bvid, page: page)
+        let ids = Set(play.dash?.video.map(\.id) ?? [])
+        return VideoQuality.allCases.filter { ids.contains($0.rawValue) }
+    }
+}
+
+// MARK: - Danmaku
+
+struct BiliDanmakuService: DanmakuService {
+    let client: BiliClient
+    func cid(bvid: String, page: Int) async throws -> Int { try await client.cid(bvid: bvid, page: page) }
+    func segment(cid: Int, index: Int) async throws -> [Danmaku] { try await client.danmakuSegment(cid: cid, segmentIndex: index) }
+}
+
+// MARK: - Interaction
+
+actor BiliInteractService: InteractService {
+    let client: BiliClient
+    private var mid: Int?
+
+    init(client: BiliClient) { self.client = client }
+
+    private func myMID() async throws -> Int {
+        if let mid { return mid }
+        let nav = try await client.nav()
+        guard nav.isLogin, let m = nav.mid else { throw BiliError.api(code: -101, message: "not logged in") }
+        mid = m
+        return m
+    }
+
+    func relation(bvid: String) async throws -> VideoRelation { try await client.relation(bvid: bvid) }
+    func setLike(bvid: String, _ on: Bool) async throws { try await client.setLike(bvid: bvid, on) }
+    func addCoins(aid: Int, bvid: String, count: Int) async throws { try await client.addCoins(aid: aid, bvid: bvid, count: count, alsoLike: false) }
+    func setFollow(mid: Int, _ on: Bool) async throws { try await client.setFollow(mid: mid, on) }
+    func favFolders(aid: Int?) async throws -> [FavFolder] { try await client.favFolders(mid: try await myMID(), aid: aid) }
+    func setFavourite(aid: Int, add: [Int], remove: [Int]) async throws { try await client.setFavourite(aid: aid, add: add, remove: remove) }
+    func addToWatchLater(bvid: String) async throws { try await client.addToWatchLater(bvid: bvid) }
+    func watchLater() async throws -> [VideoCard] { try await client.watchLater() }
+    func folderContents(id: Int, page: Int) async throws -> SpacePage { try await client.favContents(folderID: id, page: page) }
+    func reportProgress(aid: Int, cid: Int, seconds: Int) async throws { try await client.reportProgress(aid: aid, cid: cid, seconds: seconds) }
+    func comments(aid: Int, page: Int) async throws -> CommentPage { try await client.comments(aid: aid, page: page) }
+    func uploader(mid: Int) async throws -> UploaderCard { try await client.uploaderCard(mid: mid) }
+    func uploaderVideos(mid: Int, page: Int) async throws -> SpacePage { try await client.uploaderVideos(mid: mid, page: page) }
+    func shortLink(_ url: String) async throws -> String { try await client.shortLink(for: url) }
+    func followedMIDs() async throws -> Set<Int> { try await client.followedMIDs(mid: try await myMID()) }
 }
 
 // MARK: - Play URL
@@ -109,10 +176,11 @@ actor BiliPlaybackProxy: PlaybackProxy {
         return s.normalized()
     }
 
-    func prepare(_ info: PlayInfo, configuration: ProxyConfiguration) async throws -> URL {
+    func prepare(_ info: PlayInfo, configuration: ProxyConfiguration) async throws -> PreparedPlayback {
         await player.apply(Self.settings(configuration))
         print("[Player] BTR acceleration \(configuration.btrEnabled ? "on" : "off")")
-        let prepared = try await player.prepare(bvid: info.bvid, selection: StreamSelection(quality: info.quality.rawValue))
+        let selection = StreamSelection(quality: info.quality.rawValue)
+        let prepared = try await player.prepare(bvid: info.bvid, page: info.page, selection: selection)
         #if DEBUG
         startStatsLog()
         // `-masterPatch "from=>to;from2=>to2"`: rewrite the master playlist (HLS bisecting).
@@ -127,7 +195,8 @@ actor BiliPlaybackProxy: PlaybackProxy {
             print("[Debug] patched master:\n\(body)")
         }
         #endif
-        return prepared.masterURL
+        return PreparedPlayback(url: prepared.masterURL, aid: prepared.aid, cid: prepared.cid, pageCount: prepared.pageCount,
+                                quality: prepared.video.id, availableQualities: prepared.availableQualities)
     }
 
     func updatePlayback(position: Double, rate: Double) async {

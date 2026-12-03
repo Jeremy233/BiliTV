@@ -17,6 +17,8 @@ commands:
   url <BV> [--qn N] [--codec avc|hevc|av1] [--backup] [--page N]
                    print ONE full signed video URL (default qn 126, else best);
                    for btr-bench. The URL is short-lived — don't paste it into files
+  dm <BV> [--page N] [--seg N]
+                   fetch one 6-min danmaku segment and print stats + a few samples
   logout           delete stored cookies
 
 Cookies are stored only in the Keychain (service "BiliKit"); they are never written to disk or printed.
@@ -42,6 +44,8 @@ let page = takeOption("--page").flatMap(Int.init) ?? 1
 let wantQn = takeOption("--qn").flatMap(Int.init)
 let wantCodec = takeOption("--codec")?.lowercased()
 let wantBackup = takeFlag("--backup")
+let wantSeg = takeOption("--seg").flatMap(Int.init) ?? 1
+let wantCid = takeOption("--cid").flatMap(Int.init)
 
 guard let command = args.first else {
     print(usage)
@@ -49,7 +53,9 @@ guard let command = args.first else {
 }
 
 // Keychain only – login cookies must never land in a file (repo privacy rule).
-let client = BiliClient(persistence: KeychainCookiePersistence())
+// `dm` needs no login: use an anonymous in-memory jar (no Keychain prompt).
+let client = command == "dm" ? BiliClient(persistence: MemoryCookiePersistence())
+                             : BiliClient(persistence: KeychainCookiePersistence())
 
 // MARK: - QR rendering
 
@@ -183,6 +189,71 @@ func printAudio(_ s: DashStream, tag: String) {
     print(u.absoluteString)
 }
 
+@MainActor func runBrowse(_ what: String, _ arg: String?) async throws {
+    func show(_ cards: [VideoCard]) {
+        for c in cards.prefix(8) {
+            print("  \(c.bvid)  \(c.durationText ?? "-")  \(c.viewsText ?? "-")  \(c.ownerName) | \(c.title)\(c.progress.map { "  [progress \($0)]" } ?? "")")
+        }
+        print("  (\(cards.count) cards, cover ok: \(cards.filter { $0.cover != nil }.count))")
+    }
+    switch what {
+    case "home": show(try await client.recommended())
+    case "follow": let p = try await client.followedVideos(); show(p.cards); print("  next offset: \(p.nextOffset != nil)")
+    case "search": let p = try await client.searchVideos(arg ?? "4K"); show(p.cards); print("  page \(p.page)/\(p.numPages)")
+    case "history": let p = try await client.history(); show(p.cards); print("  more: \(p.next != nil)")
+    case "toview": show(try await client.watchLater())
+    case "relation": print("  \(try await client.relation(bvid: arg ?? "BV19u8BzREBk"))")
+    case "folders":
+        let mid = try await client.nav().mid ?? 0
+        for f in try await client.favFolders(mid: mid) { print("  folder \(f.title) items=\(f.mediaCount)") }
+        if let f = try await client.favFolders(mid: mid).first { show(try await client.favContents(folderID: f.id).cards) }
+    case "comments":
+        let v = try await client.view(bvid: arg ?? "BV19u8BzREBk")
+        let p = try await client.comments(aid: v.aid)
+        print("  total \(p.total) next \(p.nextPage.map(String.init) ?? "-")")
+        for c in p.comments.prefix(4) { print("  [\(c.likes)] \(c.userName): \(c.message.prefix(40))  replies=\(c.replyCount)/\(c.replies.count)") }
+    case "up":
+        let mid = Int(arg ?? "") ?? 946974
+        let c = try await client.uploaderCard(mid: mid)
+        print("  \(c.name) fans=\(c.fans) videos=\(c.archiveCount ?? -1) following=\(c.following) face=\(c.face != nil)")
+        let p = try await client.uploaderVideos(mid: mid)
+        show(p.cards); print("  next \(p.nextPage.map(String.init) ?? "-")")
+    case "coinprobe":
+        // Sends a coin request for a video that doesn't exist (aid 0): nothing can be spent, but
+        // the error code shows whether the request passed the auth checks (-401 = rejected).
+        // With your own video (arg), Bilibili refuses with "can't coin yourself" after the auth checks.
+        let bv = arg ?? "BV1000000000"
+        let aid = arg != nil ? try await client.view(bvid: bv).aid : 0
+        do { try await client.addCoins(aid: aid, bvid: bv, count: 1, alsoLike: false); print("  unexpected success") }
+        catch { print("  \(error)") }
+    case "followed":
+        let mid = try await client.nav().mid ?? 0
+        let start = Date()
+        let set = try await client.followedMIDs(mid: mid)
+        print("  following \(set.count) uploaders in \(String(format: "%.1f", Date().timeIntervalSince(start))) s")
+    case "correspond":
+        // Read-only check of the refresh handshake: is the RSA path accepted and refresh_csrf returned?
+        let r = try await client.checkRefreshHandshake()
+        print("  refresh needed: \(r.needed)  refresh_csrf found: \(r.csrfFound)  refresh_token stored: \(await client.refreshToken != nil)")
+    default: throw CLIError("browse home|follow|search <kw>|history|toview|relation <bv>|folders|comments <bv>|up <mid>")
+    }
+}
+
+@MainActor func runDanmaku(_ bvid: String, segment: Int) async throws {
+    let cid: Int
+    if let wantCid { cid = wantCid } else { cid = try await client.cid(bvid: bvid, page: page) }
+    let t0 = Date()
+    let list = try await client.danmakuSegment(cid: cid, segmentIndex: segment)
+    print("segment \(segment): \(list.count) danmaku in \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
+    var modes: [Int32: Int] = [:]
+    for d in list { modes[d.mode, default: 0] += 1 }
+    print("  modes: \(modes.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))")
+    if let f = list.first, let l = list.last { print(String(format: "  span %.1f–%.1f s", f.seconds, l.seconds)) }
+    for d in list.prefix(5) {
+        print(String(format: "  %7.2fs mode %d size %d color #%06X w%d pool %d | %@", d.seconds, d.mode, d.fontSize, d.color, d.weight, d.pool, d.content))
+    }
+}
+
 struct CLIError: Error, CustomStringConvertible {
     let description: String
     init(_ d: String) { description = d }
@@ -193,9 +264,14 @@ do {
     case "login": try await runLogin()
     case "whoami": try await runWhoami()
     case "logout": try await client.logout(); print("Cookies deleted.")
+    case "browse":
+        try await runBrowse(args.count >= 2 ? args[1] : "home", args.count >= 3 ? args[2] : nil)
     case "streams":
         guard args.count >= 2 else { print(usage); exit(2) }
         try await runStreams(args[1])
+    case "dm":
+        guard args.count >= 2 else { print(usage); exit(2) }
+        try await runDanmaku(args[1], segment: wantSeg)
     case "url":
         guard args.count >= 2 else { print(usage); exit(2) }
         try await runURL(args[1])

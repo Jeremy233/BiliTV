@@ -6,6 +6,11 @@ import AVKit
 struct PlayerView: UIViewControllerRepresentable {
     let player: AVPlayer
     let monitor: PlaybackStatsMonitor
+    var danmaku: DanmakuController?
+    /// Transport-bar items (弹幕 / 画质 / 分集); rebuilt when `menuRevision` changes.
+    var menuItems: [UIMenuElement] = []
+    var menuRevision = 0
+    var showStats = true
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let vc = AVPlayerViewController()
@@ -14,7 +19,22 @@ struct PlayerView: UIViewControllerRepresentable {
         // asset's `preferredDisplayCriteria` when the user has Match Content enabled.
         vc.appliesPreferredDisplayCriteriaAutomatically = !ProcessInfo.processInfo.arguments.contains("-noMatchContent")
 
+        if let danmaku, let overlay = vc.contentOverlayView {
+            let v = danmaku.view
+            v.translatesAutoresizingMaskIntoConstraints = false
+            overlay.insertSubview(v, at: 0)
+            NSLayoutConstraint.activate([
+                v.leadingAnchor.constraint(equalTo: overlay.leadingAnchor),
+                v.trailingAnchor.constraint(equalTo: overlay.trailingAnchor),
+                v.topAnchor.constraint(equalTo: overlay.topAnchor, constant: 24),
+                v.bottomAnchor.constraint(equalTo: overlay.bottomAnchor),
+            ])
+        }
+        vc.transportBarCustomMenuItems = menuItems
+
         let host = UIHostingController(rootView: StatsOverlay(monitor: monitor))
+        host.view.isHidden = !showStats
+        context.coordinator.statsView = host.view
         host.sizingOptions = .intrinsicContentSize
         host.view.backgroundColor = .clear
         host.view.isUserInteractionEnabled = false
@@ -33,7 +53,18 @@ struct PlayerView: UIViewControllerRepresentable {
 
     func updateUIViewController(_ vc: AVPlayerViewController, context: Context) {
         if vc.player !== player { vc.player = player }
+        context.coordinator.statsView?.isHidden = !showStats
+        if context.coordinator.menuRevision != menuRevision {
+            context.coordinator.menuRevision = menuRevision
+            vc.transportBarCustomMenuItems = menuItems
+        }
     }
+
+    final class Coordinator {
+        var menuRevision = -1
+        weak var statsView: UIView?
+    }
+    func makeCoordinator() -> Coordinator { Coordinator() }
 }
 
 struct StatsOverlay: View {

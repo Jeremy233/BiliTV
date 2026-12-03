@@ -4,6 +4,10 @@ struct PlayRequest: Identifiable, Equatable {
     let id = UUID()
     let bvid: String
     let quality: VideoQuality
+    /// 1-based part.
+    var page: Int = 1
+    /// Resume position in seconds (from watch history).
+    var startPosition: Double? = nil
 }
 
 struct DebugPlayView: View {
@@ -48,7 +52,7 @@ struct DebugPlayView: View {
         .task { autoStart() }
     }
 
-    /// Debug launch arguments: `-autoplay BVxxxx [-qn 126]` opens the player at once;
+    /// Debug launch arguments: `-autoplay BVxxxx [-qn 126] [-page 2]` opens the player at once;
     /// `-probe BVxxxx [-qn 126]` runs the CDN bandwidth probe (console only).
     private func autoStart() {
         #if DEBUG
@@ -58,7 +62,8 @@ struct DebugPlayView: View {
         if let bv = value("-probe") {
             Task.detached { await NetProbe.run(bvid: bv, qn: qn, client: RealServices.client) }
         } else if let bv = value("-autoplay"), request == nil {
-            request = PlayRequest(bvid: bv, quality: VideoQuality(rawValue: qn) ?? .dolbyVision)
+            request = PlayRequest(bvid: bv, quality: VideoQuality(rawValue: qn) ?? .dolbyVision,
+                                  page: value("-page").flatMap(Int.init) ?? 1)
         }
         #endif
     }

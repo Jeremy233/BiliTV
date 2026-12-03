@@ -17,6 +17,11 @@ public final class BiliPlayer: @unchecked Sendable {
         public var audio: [DashStream]
         /// URLs carry a `deadline`; re-prepare before it passes (PlayURLRefresher is P2 work).
         public var expires: Date?
+        public var aid: Int = 0
+        public var cid: Int = 0
+        public var pageCount: Int = 1
+        /// Every qn the DASH data offers (for an in-player quality menu), highest first.
+        public var availableQualities: [Int] = []
     }
 
     public init(client: BiliClient, settings: BTRSettings = .defaults) {
@@ -36,8 +41,11 @@ public final class BiliPlayer: @unchecked Sendable {
         let picked = try selection.pick(from: dash)
         let url = try await session.prepare(tracks: StreamSelection.tracks(picked))
         let duration = Double(play.timelength ?? 0) / 1000
+        let cid = view.pages?.first { $0.page == page }?.cid ?? view.cid
         return Prepared(masterURL: url, title: view.title, duration: duration, video: picked.video,
-                        audio: picked.audio, expires: picked.video.deadline)
+                        audio: picked.audio, expires: picked.video.deadline,
+                        aid: view.aid, cid: cid, pageCount: max(view.pages?.count ?? 1, 1),
+                        availableQualities: Array(Set(dash.video.map(\.id))).sorted(by: >))
     }
 
     /// Feed AVPlayer's position so the proxy prefetches `bufferAheadSeconds` past the playhead.

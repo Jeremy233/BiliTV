@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import AVFoundation
 
 /// Full-screen player: resolves the play URL, asks the proxy for a local HLS URL, then plays.
@@ -8,6 +9,8 @@ struct PlayerScreen: View {
     @Environment(\.services) private var services
     @Environment(\.dismiss) private var dismiss
     @StateObject private var session = PlayerSession()
+
+    private var isPlaying: Bool { if case .playing = session.state { true } else { false } }
 
     var body: some View {
         ZStack {
@@ -22,17 +25,24 @@ struct PlayerScreen: View {
                 VStack(spacing: 24) {
                     Image(systemName: "exclamationmark.triangle").font(.system(size: 80))
                     Text(message).multilineTextAlignment(.center)
-                    Button("Close") { dismiss() }
+                    Button("关闭") { dismiss() }
                 }
                 .padding(80)
             case .playing(let player):
-                PlayerView(player: player, monitor: session.monitor)
+                PlayerView(player: player, monitor: session.monitor, danmaku: session.danmaku,
+                           menuItems: session.menuItems(), menuRevision: session.menuRevision,
+                           showStats: session.showStats)
                     .ignoresSafeArea()
             }
         }
-        .task { await session.start(request, services: services) }
+        .task {
+            session.services = services
+            await session.start(request, services: services)
+        }
         .onDisappear { session.stop(services: services) }
-        .onExitCommand { dismiss() }
+        // While playing, leave Back to AVPlayerViewController: the first press hides the
+        // transport bar if it is showing, the next one closes the player. Elsewhere Back closes.
+        .onExitCommand(perform: isPlaying ? nil : { dismiss() })
     }
 }
 
@@ -44,8 +54,18 @@ final class PlayerSession: ObservableObject {
         case playing(AVPlayer)
     }
 
-    @Published private(set) var state: State = .resolving("Resolving play URL…")
+    @Published private(set) var state: State = .resolving("正在获取播放地址…")
+    /// Bumped whenever the transport-bar menu (danmaku / quality / parts) must be rebuilt.
+    @Published private(set) var menuRevision = 0
+    /// Stats overlay on/off; toggled from the transport bar, remembered in settings.
+    @Published private(set) var showStats = SettingsKeys.statsVisible()
+    private(set) var request: PlayRequest?
+    private(set) var prepared: PreparedPlayback?
+    var services: AppServices?
+    private var progressTask: Task<Void, Never>?
+    private var endObserver: NSObjectProtocol?
     let monitor = PlaybackStatsMonitor()
+    private(set) var danmaku: DanmakuController?
     private var player: AVPlayer?
     private var timeObserver: Any?
     private var statusObservation: NSKeyValueObservation?
@@ -83,10 +103,14 @@ final class PlayerSession: ObservableObject {
 
     func start(_ request: PlayRequest, services: AppServices) async {
         do {
-            state = .resolving("Resolving \(request.bvid) @ \(request.quality.label)…")
-            let info = try await services.playURL.playInfo(bvid: request.bvid, quality: request.quality)
-            state = .resolving("Starting local proxy…")
-            let url = try await services.proxy.prepare(info, configuration: SettingsKeys.proxyConfiguration())
+            self.request = request
+            state = .resolving("正在获取播放地址（\(request.quality.label)\(request.page > 1 ? " · P\(request.page)" : "")）…")
+            var info = try await services.playURL.playInfo(bvid: request.bvid, quality: request.quality)
+            info.page = request.page
+            state = .resolving("正在启动本地代理…")
+            let prepared = try await services.proxy.prepare(info, configuration: SettingsKeys.proxyConfiguration())
+            self.prepared = prepared
+            let url = prepared.url
 
             let item = AVPlayerItem(url: url)
             statusObservation = item.observe(\.status) { item, _ in
@@ -107,6 +131,16 @@ final class PlayerSession: ObservableObject {
                 let rate = Double(player?.rate ?? 0)
                 Task { await proxy.updatePlayback(position: time.seconds, rate: rate) }
             }
+            danmaku = makeDanmaku(request, services: services, player: player)
+            if let start = request.startPosition, start > 5 {
+                await player.seek(to: CMTime(seconds: start, preferredTimescale: 600))
+            }
+            startProgressReporting(player, services: services)
+            endObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification,
+                                                                 object: item, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.playbackEnded() }
+            }
+            menuRevision += 1
             state = .playing(player)
             player.play()
             startKicker(player)
@@ -116,7 +150,104 @@ final class PlayerSession: ObservableObject {
         }
     }
 
+    /// The cid is resolved once, lazily, by the first segment load.
+    private func makeDanmaku(_ request: PlayRequest, services: AppServices, player: AVPlayer) -> DanmakuController {
+        let service = services.danmaku
+        let cid = Task { try await service.cid(bvid: request.bvid, page: request.page) }
+        let dm = DanmakuController(settings: .load()) { index in
+            try await service.segment(cid: try await cid.value, index: index)
+        }
+        dm.attach(to: player)
+        return dm
+    }
+
+    // MARK: Progress → Bilibili watch history
+
+    /// Every 15 s while playing, and once when playback stops.
+    private func startProgressReporting(_ player: AVPlayer, services: AppServices) {
+        progressTask?.cancel()
+        guard let p = prepared, p.aid > 0, p.cid > 0 else { return }
+        progressTask = Task { [weak player] in
+            var last = -1
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(15))
+                guard let player, player.rate > 0 else { continue }
+                let s = Int(player.currentTime().seconds)
+                if s != last { last = s; try? await services.interact.reportProgress(aid: p.aid, cid: p.cid, seconds: s) }
+            }
+        }
+    }
+
+    private func reportFinalProgress(services: AppServices) {
+        guard let p = prepared, p.aid > 0, p.cid > 0, let t = player?.currentTime().seconds, t.isFinite, t > 1 else { return }
+        let s = Int(t)
+        Task.detached { try? await services.interact.reportProgress(aid: p.aid, cid: p.cid, seconds: s) }
+    }
+
+    // MARK: Transport bar menu
+
+    func menuItems() -> [UIMenuElement] {
+        var items: [UIMenuElement] = []
+        if let danmaku {
+            items.append(UIAction(title: "弹幕", image: UIImage(systemName: danmaku.isEnabled ? "text.bubble.fill" : "text.bubble"),
+                                  state: danmaku.isEnabled ? .on : .off) { [weak self, weak danmaku] _ in
+                guard let danmaku else { return }
+                danmaku.setEnabled(!danmaku.isEnabled)
+                self?.menuRevision += 1
+            })
+        }
+        items.append(UIAction(title: "统计", image: UIImage(systemName: "chart.bar.xaxis"),
+                              state: showStats ? .on : .off) { [weak self] _ in
+            guard let self else { return }
+            showStats.toggle()
+            UserDefaults.standard.set(showStats, forKey: SettingsKeys.showStats)
+            menuRevision += 1
+        })
+        if let p = prepared {
+            let options = p.availableQualities.compactMap(VideoQuality.init(rawValue:))
+            if options.count > 1 {
+                let current = p.quality
+                items.append(UIMenu(title: "画质", image: UIImage(systemName: "sparkles.tv"), children: options.map { q in
+                    UIAction(title: q.label, state: q.rawValue == current ? .on : .off) { [weak self] _ in
+                        self?.restart(quality: q, page: nil, keepPosition: true)
+                    }
+                }))
+            }
+            if let r = request, p.pageCount > 1 {
+                items.append(UIMenu(title: "分集", image: UIImage(systemName: "list.number"), children: (1...p.pageCount).map { n in
+                    UIAction(title: "P\(n)", state: n == r.page ? .on : .off) { [weak self] _ in
+                        self?.restart(quality: nil, page: n, keepPosition: false)
+                    }
+                }))
+            }
+        }
+        return items
+    }
+
+    // MARK: Restart (quality / part change, autoplay)
+
+    private func restart(quality: VideoQuality?, page: Int?, keepPosition: Bool) {
+        guard let services, let old = request else { return }
+        let position = keepPosition ? player?.currentTime().seconds : nil
+        var next = PlayRequest(bvid: old.bvid, quality: quality ?? old.quality, page: page ?? old.page,
+                               startPosition: position.flatMap { $0.isFinite ? $0 : nil })
+        if !keepPosition { next.startPosition = nil }
+        stop(services: services)
+        Task { await self.start(next, services: services) }
+    }
+
+    private func playbackEnded() {
+        guard let r = request, let p = prepared, r.page < p.pageCount, SettingsKeys.autoplayNext() else { return }
+        restart(quality: nil, page: r.page + 1, keepPosition: false)
+    }
+
     func stop(services: AppServices) {
+        reportFinalProgress(services: services)
+        progressTask?.cancel()
+        progressTask = nil
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        endObserver = nil
+        danmaku?.detach()
         kickTask?.cancel()
         kickTask = nil
         if let timeObserver { player?.removeTimeObserver(timeObserver) }

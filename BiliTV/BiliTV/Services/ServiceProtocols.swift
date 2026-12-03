@@ -1,4 +1,5 @@
 import Foundation
+import BiliKit
 
 // App-side seams. The real implementations live in ../BiliKit (auth, play URLs) and
 // ../BTRCore (multi-connection downloader + local HLS proxy). Until those packages are
@@ -34,20 +35,29 @@ protocol AuthService: Sendable {
 
 // MARK: - Play URL
 
-/// Bilibili `qn` quality codes the debug screen cares about.
+/// Bilibili `qn` quality codes, best first. The best available ≤ the requested one is played.
 enum VideoQuality: Int, CaseIterable, Identifiable, Sendable {
-    case p1080_60 = 116
-    case uhd4K = 120
-    case hdr = 125
     case dolbyVision = 126
+    case hdr = 125
+    case uhd4K = 120
+    case p1080_60 = 116
+    case p1080plus = 112
+    case p1080 = 80
+    case p720 = 64
+    case p480 = 32
+    // No 8K (127): the Apple TV can't decode it ("Cannot Open"); 126 and below never pick it.
 
     var id: Int { rawValue }
     var label: String {
         switch self {
-        case .p1080_60: "1080P60 (116)"
-        case .uhd4K: "4K (120)"
-        case .hdr: "HDR (125)"
-        case .dolbyVision: "Dolby Vision (126)"
+        case .dolbyVision: "杜比视界"
+        case .hdr: "HDR 真彩"
+        case .uhd4K: "4K"
+        case .p1080_60: "1080P 60帧"
+        case .p1080plus: "1080P 高码率"
+        case .p1080: "1080P"
+        case .p720: "720P"
+        case .p480: "480P"
         }
     }
 }
@@ -68,6 +78,8 @@ struct MediaStream: Equatable, Sendable {
 
 struct PlayInfo: Equatable, Sendable {
     let bvid: String
+    /// 1-based part of a multi-part video.
+    var page: Int = 1
     let cid: Int
     let quality: VideoQuality
     let durationSeconds: Double
@@ -80,6 +92,53 @@ protocol PlayURLService: Sendable {
     func playInfo(bvid: String, quality: VideoQuality) async throws -> PlayInfo
 }
 
+// MARK: - Interaction (needs login)
+
+/// Likes, coins, favourites, follows, watch later, progress, comments, uploader pages.
+protocol InteractService: Sendable {
+    func relation(bvid: String) async throws -> VideoRelation
+    func setLike(bvid: String, _ on: Bool) async throws
+    func addCoins(aid: Int, bvid: String, count: Int) async throws
+    func setFollow(mid: Int, _ on: Bool) async throws
+    /// The user's folders, with `favState` for this video.
+    func favFolders(aid: Int?) async throws -> [FavFolder]
+    func setFavourite(aid: Int, add: [Int], remove: [Int]) async throws
+    func addToWatchLater(bvid: String) async throws
+    func watchLater() async throws -> [VideoCard]
+    func folderContents(id: Int, page: Int) async throws -> SpacePage
+    func reportProgress(aid: Int, cid: Int, seconds: Int) async throws
+    func comments(aid: Int, page: Int) async throws -> CommentPage
+    func uploader(mid: Int) async throws -> UploaderCard
+    func uploaderVideos(mid: Int, page: Int) async throws -> SpacePage
+    /// b23.tv short link for a page URL.
+    func shortLink(_ url: String) async throws -> String
+    /// mids of all uploaders the user follows.
+    func followedMIDs() async throws -> Set<Int>
+}
+
+// MARK: - Browsing
+
+/// Home / followed / search / history lists and video details (BiliKit `VideoCard`s).
+protocol BrowseService: Sendable {
+    func recommended(index: Int) async throws -> [VideoCard]
+    func followed(offset: String?) async throws -> DynamicPage
+    func search(_ keyword: String, page: Int) async throws -> SearchPage
+    func history(after: HistoryCursor?) async throws -> HistoryPage
+    func detail(bvid: String) async throws -> VideoView
+    /// Qualities this video (part) offers, best first.
+    func qualities(bvid: String, page: Int) async throws -> [VideoQuality]
+}
+
+// MARK: - Danmaku
+
+/// 弹幕: cid lookup and 6-minute protobuf segments (BiliKit `Danmaku`).
+protocol DanmakuService: Sendable {
+    /// cid of 1-based part `page`.
+    func cid(bvid: String, page: Int) async throws -> Int
+    /// 1-based 6-minute segment, sorted by time.
+    func segment(cid: Int, index: Int) async throws -> [Danmaku]
+}
+
 // MARK: - Playback proxy
 
 enum CDNMode: String, CaseIterable, Identifiable, Sendable {
@@ -90,9 +149,9 @@ enum CDNMode: String, CaseIterable, Identifiable, Sendable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .mainlandMultiThread: "Mainland CDN, multi-thread"
-        case .overseas: "Overseas CDN"
-        case .custom: "Custom host"
+        case .mainlandMultiThread: "大陆 CDN 多线程"
+        case .overseas: "海外 CDN"
+        case .custom: "自定义节点"
         }
     }
 }
@@ -111,10 +170,22 @@ struct ProxyConfiguration: Equatable, Sendable {
     var btrEnabled = true
 }
 
+/// What the proxy hands the player: the local master playlist plus what the player UI needs.
+struct PreparedPlayback: Sendable {
+    let url: URL
+    var aid = 0
+    var cid = 0
+    var pageCount = 1
+    /// qn of the stream actually picked.
+    var quality: Int?
+    /// All qn values the video offers, best first.
+    var availableQualities: [Int] = []
+}
+
 protocol PlaybackProxy: Sendable {
     /// Starts the local proxy (idempotent) and returns a `http://127.0.0.1:<port>/…m3u8`
     /// master playlist that AVPlayer can open.
-    func prepare(_ info: PlayInfo, configuration: ProxyConfiguration) async throws -> URL
+    func prepare(_ info: PlayInfo, configuration: ProxyConfiguration) async throws -> PreparedPlayback
     /// Playhead feed so the proxy can prefetch `bufferAheadSeconds` past it.
     func updatePlayback(position: Double, rate: Double) async
     func stop() async

@@ -100,5 +100,40 @@ public final class BiliClient: Sendable {
         throw BiliError.invalidResponse
     }
 
+    /// POST `application/x-www-form-urlencoded`. Write endpoints need `csrf` = the `bili_jct` cookie;
+    /// pass `csrf: true` to add it.
+    func postData(_ base: String, form: [String: String], csrf: Bool = true, referer: String? = nil) async throws -> Data {
+        var form = form
+        if csrf {
+            guard let jct = await cookies.value(named: "bili_jct") else { throw BiliError.api(code: -101, message: "not logged in") }
+            form["csrf"] = jct
+        }
+        let url = URL(string: base)!
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        if let referer { req.setValue(referer, forHTTPHeaderField: "Referer") }
+        req.httpBody = Data(form.sorted { $0.key < $1.key }
+            .map { "\(WBISigner.encode($0.key))=\(WBISigner.encode($0.value))" }
+            .joined(separator: "&").utf8)
+        if let c = await cookies.header(for: url) { req.setValue(c, forHTTPHeaderField: "Cookie") }
+        let (data, resp) = try await session.data(for: req)
+        guard let http = resp as? HTTPURLResponse else { throw BiliError.invalidResponse }
+        try await cookies.ingest(response: http, url: url)
+        guard (200..<300).contains(http.statusCode) else { throw BiliError.http(status: http.statusCode) }
+        return data
+    }
+
+    /// POST and check `code == 0`; the payload (often empty) is ignored.
+    func postAction(_ base: String, form: [String: String], referer: String? = nil) async throws {
+        let data = try await postData(base, form: form, referer: referer)
+        let env = try decoder.decode(Envelope<IgnoredPayload>.self, from: data)
+        guard env.code == 0 else { throw BiliError.api(code: env.code, message: env.message ?? "") }
+    }
+
+    func post<T: Decodable>(_ type: T.Type, _ base: String, form: [String: String]) async throws -> T {
+        try decoder.decode(Envelope<T>.self, from: try await postData(base, form: form)).unwrap()
+    }
+
     public func logout() async throws { try await cookies.clear() }
 }

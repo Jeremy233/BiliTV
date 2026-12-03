@@ -1,0 +1,28 @@
+import Foundation
+import BiliKit
+
+/// Offline stand-in for `-useMocks`: actions succeed, lists come from MockBrowseService.
+actor MockInteractService: InteractService {
+    private var state = VideoRelation()
+
+    func relation(bvid: String) async throws -> VideoRelation { state }
+    func setLike(bvid: String, _ on: Bool) async throws { state.like = on }
+    func addCoins(aid: Int, bvid: String, count: Int) async throws { state.coin += count }
+    func setFollow(mid: Int, _ on: Bool) async throws { state.attention = on }
+    func favFolders(aid: Int?) async throws -> [FavFolder] {
+        [FavFolder(id: 1, title: "默认收藏夹", mediaCount: 12, favState: state.favorite ? 1 : 0),
+         FavFolder(id: 2, title: "4K 杜比视界", mediaCount: 3, favState: 0)]
+    }
+    func setFavourite(aid: Int, add: [Int], remove: [Int]) async throws { state.favorite = !add.isEmpty }
+    func addToWatchLater(bvid: String) async throws {}
+    func watchLater() async throws -> [VideoCard] { MockBrowseService.cards("WatchLater") }
+    func folderContents(id: Int, page: Int) async throws -> SpacePage { SpacePage(cards: MockBrowseService.cards("Fav\(id)-"), nextPage: nil) }
+    func reportProgress(aid: Int, cid: Int, seconds: Int) async throws {}
+    func comments(aid: Int, page: Int) async throws -> CommentPage { CommentPage(comments: [], total: 0, nextPage: nil) }
+    func uploader(mid: Int) async throws -> UploaderCard {
+        UploaderCard(mid: mid, name: "Uploader \(mid)", face: nil, sign: "Mock uploader", fans: 12345, archiveCount: 12, following: false)
+    }
+    func uploaderVideos(mid: Int, page: Int) async throws -> SpacePage { SpacePage(cards: MockBrowseService.cards("Up\(mid)-"), nextPage: nil) }
+    func followedMIDs() async throws -> Set<Int> { [1, 3] }
+    func shortLink(_ url: String) async throws -> String { url }
+}

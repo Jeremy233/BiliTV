@@ -67,3 +67,6 @@ struct VoucherProbe: Decodable {
     let code: Int
     let data: D?
 }
+
+/// Decodes anything (used where only `code` matters).
+struct IgnoredPayload: Decodable { init(from decoder: Decoder) throws {} }

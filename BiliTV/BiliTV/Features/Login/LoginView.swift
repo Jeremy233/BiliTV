@@ -69,15 +69,18 @@ struct LoginView: View {
             qrPanel
                 .frame(width: 520, height: 520)
             VStack(alignment: .leading, spacing: 28) {
-                Text("Sign in to Bilibili")
-                    .font(.title2.bold())
-                Text("Open the Bilibili app on your phone and scan the code.")
-                    .foregroundStyle(.secondary)
+                if case .signedIn = model.phase {
+                    Text("账号").font(.title2.bold())
+                } else {
+                    Text("登录哔哩哔哩").font(.title2.bold())
+                    Text("打开手机上的哔哩哔哩 App，扫描左侧二维码。")
+                        .foregroundStyle(.secondary)
+                }
                 statusLine
                 if case .signedIn = model.phase {
-                    Button("Sign out") { model.signOut(auth: services.auth) }
+                    Button("退出登录") { model.signOut(auth: services.auth) }
                 } else {
-                    Button("Refresh QR code") { model.start(auth: services.auth) }
+                    Button("刷新二维码") { model.start(auth: services.auth) }
                 }
             }
             .frame(maxWidth: 700, alignment: .leading)
@@ -115,23 +118,23 @@ struct LoginView: View {
     @ViewBuilder private var statusLine: some View {
         switch model.phase {
         case .idle, .loading:
-            Label("Requesting QR code…", systemImage: "hourglass")
+            Label("正在获取二维码…", systemImage: "hourglass")
         case .failed(let message):
             Label(message, systemImage: "xmark.octagon").foregroundStyle(.red)
         case .signedIn(let creds):
-            Label("Signed in as \(creds.displayName). The login is saved on this Apple TV.", systemImage: "checkmark.seal.fill")
+            Label("已登录：\(creds.displayName)。登录状态保存在这台 Apple TV 上。", systemImage: "checkmark.seal.fill")
                 .foregroundStyle(.green)
         case .showing(_, let status):
             switch status {
             case .waitingForScan:
-                Label("Waiting for scan…", systemImage: "qrcode.viewfinder")
+                Label("等待扫码…", systemImage: "qrcode.viewfinder")
             case .scannedWaitingForConfirm:
-                Label("Scanned — confirm on your phone", systemImage: "iphone")
+                Label("已扫码，请在手机上确认", systemImage: "iphone")
                     .foregroundStyle(.orange)
             case .expired:
-                Label("QR code expired", systemImage: "clock.badge.xmark").foregroundStyle(.red)
+                Label("二维码已过期", systemImage: "clock.badge.xmark").foregroundStyle(.red)
             case .success(let creds):
-                Label("Signed in as \(creds.displayName) (mid \(creds.mid))", systemImage: "checkmark.seal.fill")
+                Label("已登录：\(creds.displayName)", systemImage: "checkmark.seal.fill")
                     .foregroundStyle(.green)
             }
         }
