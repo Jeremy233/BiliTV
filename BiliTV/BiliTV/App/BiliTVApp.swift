@@ -29,7 +29,7 @@ struct BiliTVApp: App {
 }
 
 struct RootView: View {
-    enum Tab: String, Hashable { case home, following, search, history, login, settings, debugPlay }
+    enum Tab: String, Hashable { case home, popular, following, search, history, login, settings, debugPlay }
 
     @State private var selection: Tab = Self.initialTab
     @Environment(NavDepths.self) private var navDepths
@@ -90,6 +90,9 @@ struct RootView: View {
             FeedTab.home
                 .tabItem { Label("首页", systemImage: "house") }
                 .tag(Tab.home)
+            PopularTab()
+                .tabItem { Label("热门", systemImage: "flame") }
+                .tag(Tab.popular)
             FeedTab.following
                 .tabItem { Label("动态", systemImage: "person.2") }
                 .tag(Tab.following)

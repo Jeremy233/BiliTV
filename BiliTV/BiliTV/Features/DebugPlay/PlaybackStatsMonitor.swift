@@ -12,6 +12,8 @@ final class PlaybackStatsMonitor: ObservableObject {
         var resolution = "—"
         var videoRange = "—"
         var codec = "—"
+        /// Audio actually playing, e.g. "ec-3 6ch", "fLaC 2ch", "aac 2ch".
+        var audio = "—"
         var indicatedBitrate = "—"
         var observedBitrate = "—"
         var stalls = 0
@@ -121,6 +123,8 @@ final class PlaybackStatsMonitor: ObservableObject {
             if let trackRange { s.videoRange = trackRange.range; s.codec = trackRange.codec }
         }
 
+        if let a = await Self.audioFromTracks(item) { s.audio = a }
+
         switch player.timeControlStatus {
         case .playing: s.status = "playing"
         case .paused: s.status = item.status == .failed ? "failed: \(item.error?.localizedDescription ?? "?")" : "paused"
@@ -134,7 +138,7 @@ final class PlaybackStatsMonitor: ObservableObject {
         if firstPlayTick == nil, player.timeControlStatus == .playing { firstPlayTick = ticks }
         else if firstPlayTick != nil, player.timeControlStatus == .waitingToPlayAtSpecifiedRate { stallSeconds += 1 }
         if ticks % 5 == 0 {
-            print("[Player] start=\(firstPlayTick.map { "\($0)s" } ?? "-") stallTime=\(stallSeconds)s t=\(Int(item.currentTime().seconds)) \(s.status) buf=\(s.bufferAhead) \(s.resolution) \(s.videoRange) \(s.codec) ind=\(s.indicatedBitrate) obs=\(s.observedBitrate) stalls=\(s.stalls) dropped=\(s.droppedFrames) fps=\(s.frameRate) btr=\(s.btr)")
+            print("[Player] start=\(firstPlayTick.map { "\($0)s" } ?? "-") stallTime=\(stallSeconds)s t=\(Int(item.currentTime().seconds)) \(s.status) buf=\(s.bufferAhead) \(s.resolution) \(s.videoRange) \(s.codec) audio=\(s.audio) ind=\(s.indicatedBitrate) obs=\(s.observedBitrate) stalls=\(s.stalls) dropped=\(s.droppedFrames) fps=\(s.frameRate) btr=\(s.btr)")
         }
         #endif
         if s != stats { stats = s }
@@ -149,6 +153,18 @@ final class PlaybackStatsMonitor: ObservableObject {
             abs(($0.peakBitRate ?? $0.averageBitRate ?? 0) - indicated) <
             abs(($1.peakBitRate ?? $1.averageBitRate ?? 0) - indicated)
         }
+    }
+
+    /// Codec and channel count of the enabled audio track.
+    private static func audioFromTracks(_ item: AVPlayerItem) async -> String? {
+        for track in item.tracks where track.isEnabled {
+            guard let assetTrack = track.assetTrack, assetTrack.mediaType == .audio,
+                  let descs = try? await assetTrack.load(.formatDescriptions), let desc = descs.first else { continue }
+            let codec = fourCC(CMFormatDescriptionGetMediaSubType(desc))
+            let ch = CMAudioFormatDescriptionGetStreamBasicDescription(desc)?.pointee.mChannelsPerFrame ?? 0
+            return ch > 0 ? "\(codec) \(ch)ch" : codec
+        }
+        return nil
     }
 
     private static func rangeFromTracks(_ item: AVPlayerItem) async -> (String, String)? {

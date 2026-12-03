@@ -18,5 +18,9 @@ struct MockBrowseService: BrowseService {
     func search(_ keyword: String, page: Int) async throws -> SearchPage { SearchPage(cards: Self.cards(keyword), page: page, numPages: 1) }
     func history(after: HistoryCursor?) async throws -> HistoryPage { HistoryPage(cards: Self.cards("History"), next: nil) }
     func detail(bvid: String) async throws -> VideoView { throw URLError(.notConnectedToInternet) }
+    func popular(page: Int) async throws -> (cards: [VideoCard], hasMore: Bool) { (Self.cards("Popular\(page)-"), page < 3) }
+    func ranking(rid: Int) async throws -> [VideoCard] { Self.cards("Rank\(rid)-", count: 20) }
+    func hotWords() async throws -> [String] { ["杜比视界", "4K HDR", "影视飓风"] }
+    func searchUsers(_ keyword: String, page: Int) async throws -> UserSearchPage { UserSearchPage(users: [], page: 1, numPages: 1) }
     func qualities(bvid: String, page: Int) async throws -> [VideoQuality] { VideoQuality.allCases }
 }

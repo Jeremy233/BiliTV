@@ -110,6 +110,8 @@ protocol InteractService: Sendable {
     func comments(aid: Int, page: Int) async throws -> CommentPage
     func uploader(mid: Int) async throws -> UploaderCard
     func uploaderVideos(mid: Int, page: Int) async throws -> SpacePage
+    func subtitleTracks(aid: Int, cid: Int) async throws -> [SubtitleTrack]
+    func subtitleLines(_ track: SubtitleTrack) async throws -> [SubtitleLine]
     /// b23.tv short link for a page URL.
     func shortLink(_ url: String) async throws -> String
     /// mids of all uploaders the user follows.
@@ -125,6 +127,10 @@ protocol BrowseService: Sendable {
     func search(_ keyword: String, page: Int) async throws -> SearchPage
     func history(after: HistoryCursor?) async throws -> HistoryPage
     func detail(bvid: String) async throws -> VideoView
+    func popular(page: Int) async throws -> (cards: [VideoCard], hasMore: Bool)
+    func ranking(rid: Int) async throws -> [VideoCard]
+    func hotWords() async throws -> [String]
+    func searchUsers(_ keyword: String, page: Int) async throws -> UserSearchPage
     /// Qualities this video (part) offers, best first.
     func qualities(bvid: String, page: Int) async throws -> [VideoQuality]
 }

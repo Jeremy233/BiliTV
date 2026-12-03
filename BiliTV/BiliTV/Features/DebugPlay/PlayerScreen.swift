@@ -30,6 +30,7 @@ struct PlayerScreen: View {
                 .padding(80)
             case .playing(let player):
                 PlayerView(player: player, monitor: session.monitor, danmaku: session.danmaku,
+                           subtitles: session.subtitles,
                            menuItems: session.menuItems(), menuRevision: session.menuRevision,
                            showStats: session.showStats)
                     .ignoresSafeArea()
@@ -66,6 +67,7 @@ final class PlayerSession: ObservableObject {
     private var endObserver: NSObjectProtocol?
     let monitor = PlaybackStatsMonitor()
     private(set) var danmaku: DanmakuController?
+    private(set) var subtitles: SubtitleController?
     private var player: AVPlayer?
     private var timeObserver: Any?
     private var statusObservation: NSKeyValueObservation?
@@ -95,7 +97,8 @@ final class PlayerSession: ObservableObject {
                 // (The item stays `.unknown` during this initial wait, so don't gate on readyToPlay.)
                 if ahead >= Self.startBufferSeconds && item.status != .failed {
                     print(String(format: "[Player] buffer %.1f s ≥ %.0f s (item status %d): playImmediately", ahead, Self.startBufferSeconds, item.status.rawValue))
-                    player.playImmediately(atRate: 1)
+                    // Keep the speed picked in the 倍速 menu (it sets defaultRate).
+                    player.playImmediately(atRate: player.defaultRate > 0 ? player.defaultRate : 1)
                 }
             }
         }
@@ -132,6 +135,7 @@ final class PlayerSession: ObservableObject {
                 Task { await proxy.updatePlayback(position: time.seconds, rate: rate) }
             }
             danmaku = makeDanmaku(request, services: services, player: player)
+            subtitles = makeSubtitles(prepared, services: services, player: player)
             if let start = request.startPosition, start > 5 {
                 await player.seek(to: CMTime(seconds: start, preferredTimescale: 600))
             }
@@ -148,6 +152,20 @@ final class PlayerSession: ObservableObject {
         } catch {
             state = .failed(error.localizedDescription)
         }
+    }
+
+    /// Loads the part's subtitle tracks in the background; the 字幕 menu appears once there are any.
+    private func makeSubtitles(_ p: PreparedPlayback, services: AppServices, player: AVPlayer) -> SubtitleController? {
+        guard p.aid > 0, p.cid > 0 else { return nil }
+        let interact = services.interact
+        let sc = SubtitleController { try await interact.subtitleLines($0) }
+        sc.attach(to: player)
+        Task { [weak self, weak sc] in
+            let tracks = (try? await interact.subtitleTracks(aid: p.aid, cid: p.cid)) ?? []
+            await sc?.setTracks(tracks)
+            if !tracks.isEmpty { self?.menuRevision += 1 }
+        }
+        return sc
     }
 
     /// The cid is resolved once, lazily, by the first segment load.
@@ -203,6 +221,17 @@ final class PlayerSession: ObservableObject {
             UserDefaults.standard.set(showStats, forKey: SettingsKeys.showStats)
             menuRevision += 1
         })
+        if let sc = subtitles, !sc.tracks.isEmpty {
+            let off = UIAction(title: "关闭", state: sc.current == nil ? .on : .off) { [weak self, weak sc] _ in
+                Task { await sc?.select(nil); self?.menuRevision += 1 }
+            }
+            let options = sc.tracks.map { t in
+                UIAction(title: t.name, state: sc.current == t ? .on : .off) { [weak self, weak sc] _ in
+                    Task { await sc?.select(t); self?.menuRevision += 1 }
+                }
+            }
+            items.append(UIMenu(title: "字幕", image: UIImage(systemName: "captions.bubble"), children: [off] + options))
+        }
         if let p = prepared {
             let options = p.availableQualities.compactMap(VideoQuality.init(rawValue:))
             if options.count > 1 {
@@ -248,6 +277,7 @@ final class PlayerSession: ObservableObject {
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = nil
         danmaku?.detach()
+        subtitles?.detach()
         kickTask?.cancel()
         kickTask = nil
         if let timeObserver { player?.removeTimeObserver(timeObserver) }

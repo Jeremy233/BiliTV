@@ -75,6 +75,8 @@ public struct HLSAudioRendition: Hashable, Sendable {
     public var codecs: String
     public var bandwidth: Int
     public var channels: Int?
+    /// Dolby Atmos (E-AC-3 JOC): Apple's HLS spec wants `CHANNELS="16/JOC"`.
+    public var isAtmos = false
     public var name: String
     public var language: String?
     public var isDefault: Bool
@@ -143,7 +145,8 @@ public enum HLSGenerator {
 
     /// Master playlist. Each audio codec family gets its own group; each video rendition is
     /// listed once per group (Apple requires a variant's CODECS to cover its audio group).
-    public static func masterPlaylist(videos: [HLSVideoRendition], audios: [HLSAudioRendition]) -> String {
+    public static func masterPlaylist(videos: [HLSVideoRendition], audios: [HLSAudioRendition],
+                                      iframes: [HLSVideoRendition] = []) -> String {
         var lines = ["#EXTM3U", "#EXT-X-VERSION:\(version)", "#EXT-X-INDEPENDENT-SEGMENTS"]
         var groups: [(id: String, family: String, audios: [HLSAudioRendition])] = []
         for a in audios {
@@ -151,6 +154,9 @@ public enum HLSGenerator {
             if let i = groups.firstIndex(where: { $0.family == family }) { groups[i].audios.append(a) }
             else { groups.append(("aud-\(family)", family, [a])) }
         }
+        // AVPlayer starts with the first variant it can play, so list the richer audio (E-AC-3 /
+        // FLAC) first and plain AAC last, as the fallback.
+        groups.sort { ($0.family == "mp4a" ? 1 : 0) < ($1.family == "mp4a" ? 1 : 0) }
         for g in groups {
             let defaultIndex = g.audios.firstIndex(where: \.isDefault) ?? 0
             for (i, a) in g.audios.enumerated() {
@@ -158,7 +164,8 @@ public enum HLSGenerator {
                 if let lang = a.language { attrs.append("LANGUAGE=\(quote(lang))") }
                 attrs.append("DEFAULT=\(i == defaultIndex ? "YES" : "NO")")
                 attrs.append("AUTOSELECT=YES")
-                if let ch = a.channels { attrs.append("CHANNELS=\(quote(String(ch)))") }
+                if a.isAtmos { attrs.append("CHANNELS=\(quote("16/JOC"))") }
+                else if let ch = a.channels { attrs.append("CHANNELS=\(quote(String(ch)))") }
                 attrs.append("URI=\(quote(a.playlistURI))")
                 lines.append("#EXT-X-MEDIA:" + attrs.joined(separator: ","))
             }
@@ -183,7 +190,22 @@ public enum HLSGenerator {
                 lines.append(v.playlistURI)
             }
         }
+        // Scrubbing thumbnails: AVPlayer reads these only in trick-play / while scrubbing.
+        for f in iframes {
+            let attrs = videoCodecAttributes(f)
+            let rates = bitrates(segments: f.segments, declared: f.bandwidth)
+            var a = ["BANDWIDTH=\(rates.peak)", "CODECS=\(quote(attrs.codecs))", "RESOLUTION=\(f.width)x\(f.height)"]
+            a.append("VIDEO-RANGE=\(attrs.range.rawValue)")
+            a.append("URI=\(quote(f.playlistURI))")
+            lines.append("#EXT-X-I-FRAME-STREAM-INF:" + a.joined(separator: ","))
+        }
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// I-frame playlist: one entry per (low-res) fragment. Each byte range is the whole fragment;
+    /// its first sample is the keyframe the thumbnail is decoded from.
+    public static func iFramePlaylist(_ v: HLSVideoRendition) -> String {
+        mediaPlaylist(v).replacingOccurrences(of: "#EXT-X-PLAYLIST-TYPE:VOD\n", with: "#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-I-FRAMES-ONLY\n")
     }
 
     /// VOD media playlist with one EXT-X-MAP (init range) and one byte-range segment per sidx reference.

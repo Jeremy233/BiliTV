@@ -74,9 +74,16 @@ struct BiliBrowseService: BrowseService {
     func search(_ keyword: String, page: Int) async throws -> SearchPage { try await client.searchVideos(keyword, page: page) }
     func history(after: HistoryCursor?) async throws -> HistoryPage { try await client.history(after: after) }
     func detail(bvid: String) async throws -> VideoView { try await client.view(bvid: bvid) }
+    func popular(page: Int) async throws -> (cards: [VideoCard], hasMore: Bool) { try await client.popular(page: page) }
+    func ranking(rid: Int) async throws -> [VideoCard] { try await client.ranking(rid: rid) }
+    func hotWords() async throws -> [String] { try await client.hotWords() }
+    func searchUsers(_ keyword: String, page: Int) async throws -> UserSearchPage { try await client.searchUsers(keyword, page: page) }
     func qualities(bvid: String, page: Int) async throws -> [VideoQuality] {
         let (_, play) = try await client.fetchPlayURL(bvid: bvid, page: page)
-        let ids = Set(play.dash?.video.map(\.id) ?? [])
+        // Same rule as playback: >60 fps streams can't play on the Apple TV.
+        let streams = play.dash?.video ?? []
+        let playable = streams.filter { ($0.frameRateValue ?? 0) <= 61 }
+        let ids = Set((playable.isEmpty ? streams : playable).map(\.id))
         return VideoQuality.allCases.filter { ids.contains($0.rawValue) }
     }
 }
@@ -119,6 +126,8 @@ actor BiliInteractService: InteractService {
     func uploader(mid: Int) async throws -> UploaderCard { try await client.uploaderCard(mid: mid) }
     func uploaderVideos(mid: Int, page: Int) async throws -> SpacePage { try await client.uploaderVideos(mid: mid, page: page) }
     func shortLink(_ url: String) async throws -> String { try await client.shortLink(for: url) }
+    func subtitleTracks(aid: Int, cid: Int) async throws -> [SubtitleTrack] { try await client.subtitleTracks(aid: aid, cid: cid) }
+    func subtitleLines(_ track: SubtitleTrack) async throws -> [SubtitleLine] { try await client.subtitleLines(track) }
     func followedMIDs() async throws -> Set<Int> { try await client.followedMIDs(mid: try await myMID()) }
 }
 
@@ -179,7 +188,10 @@ actor BiliPlaybackProxy: PlaybackProxy {
     func prepare(_ info: PlayInfo, configuration: ProxyConfiguration) async throws -> PreparedPlayback {
         await player.apply(Self.settings(configuration))
         print("[Player] BTR acceleration \(configuration.btrEnabled ? "on" : "off")")
-        let selection = StreamSelection(quality: info.quality.rawValue)
+        var selection = StreamSelection(quality: info.quality.rawValue)
+        let audio = AudioMode.current
+        selection.includeDolbyAudio = audio == .dolby
+        selection.includeHiResAudio = audio == .hiRes
         let prepared = try await player.prepare(bvid: info.bvid, page: info.page, selection: selection)
         #if DEBUG
         startStatsLog()

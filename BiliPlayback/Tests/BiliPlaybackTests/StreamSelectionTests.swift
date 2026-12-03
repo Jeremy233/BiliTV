@@ -48,9 +48,14 @@ final class StreamSelectionTests: XCTestCase {
 
     func testTracksCarrySidxRanges() throws {
         let t = StreamSelection.tracks(try StreamSelection(quality: 126).pick(from: dash()))
-        XCTAssertEqual(t.count, 2)
+        // video, audio, and the low-res I-frame track for scrubbing thumbnails
+        XCTAssertEqual(t.count, 3)
         XCTAssertEqual(t[0].initRange?.end, 853)
         XCTAssertEqual(t[0].indexRange?.start, 854)
         XCTAssertTrue(t[1].isDefault)
+        XCTAssertEqual(t[2].kind, .iframe)
+        XCTAssertNotNil(t[2].indexRange)
+        let noThumbs = { var s = StreamSelection(quality: 126); s.includeThumbnails = false; return s }()
+        XCTAssertEqual(StreamSelection.tracks(try noThumbs.pick(from: dash())).count, 2)
     }
 }

@@ -104,9 +104,11 @@ final class HLSGeneratorTests: XCTestCase {
         let master = HLSGenerator.masterPlaylist(videos: [sdr, hdr], audios: [aac, flac])
         let inf = master.split(separator: "\n").filter { $0.hasPrefix("#EXT-X-STREAM-INF") }
         XCTAssertEqual(inf.count, 4, "each video once per audio codec group")
-        XCTAssertTrue(inf[0].contains("RESOLUTION=3840x2160") && inf[0].contains("VIDEO-RANGE=HLG") && inf[0].contains(#"AUDIO="aud-mp4a""#))
-        XCTAssertTrue(inf[1].contains(#"CODECS="hvc1.2.4.L153.90,fLaC""#) && inf[1].contains(#"AUDIO="aud-flac""#))
-        XCTAssertTrue(inf[3].contains(#"CODECS="avc1.640032,fLaC""#) && inf[3].contains("BANDWIDTH=4000000"))
+        // Richer audio first (AVPlayer starts with the first playable variant), AAC as the fallback.
+        XCTAssertTrue(inf[0].contains("RESOLUTION=3840x2160") && inf[0].contains("VIDEO-RANGE=HLG") && inf[0].contains(#"AUDIO="aud-flac""#))
+        XCTAssertTrue(inf[0].contains(#"CODECS="hvc1.2.4.L153.90,fLaC""#))
+        XCTAssertTrue(inf[1].contains(#"AUDIO="aud-mp4a""#))
+        XCTAssertTrue(inf[2].contains(#"CODECS="avc1.640032,fLaC""#) && inf[2].contains("BANDWIDTH=4000000"))
         XCTAssertEqual(master.components(separatedBy: "TYPE=AUDIO").count - 1, 2)
     }
 

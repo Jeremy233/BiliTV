@@ -226,6 +226,18 @@ func printAudio(_ s: DashStream, tag: String) {
         let aid = arg != nil ? try await client.view(bvid: bv).aid : 0
         do { try await client.addCoins(aid: aid, bvid: bv, count: 1, alsoLike: false); print("  unexpected success") }
         catch { print("  \(error)") }
+    case "popular": show(try await client.popular().cards)
+    case "ranking": show(try await client.ranking(rid: Int(arg ?? "0") ?? 0))
+    case "hot": print("  " + (try await client.hotWords()).prefix(6).joined(separator: " | "))
+    case "users":
+        let p = try await client.searchUsers(arg ?? "影视飓风")
+        for u in p.users.prefix(5) { print("  \(u.mid) \(u.name) fans=\(u.fans) videos=\(u.videos) face=\(u.face != nil)") }
+        print("  page \(p.page)/\(p.numPages)")
+    case "subs":
+        let v = try await client.view(bvid: arg ?? "BV1Sv1CzTEX6")
+        let tracks = try await client.subtitleTracks(aid: v.aid, cid: v.cid)
+        for t in tracks { print("  \(t.lan) \(t.name) ai=\(t.isAI) host=\(t.url.host ?? "?")") }
+        if let t = tracks.first { let l = try await client.subtitleLines(t); print("  \(l.count) lines; first: \(l.first.map { "\($0.from)-\($0.to) \($0.text)" } ?? "-")") }
     case "followed":
         let mid = try await client.nav().mid ?? 0
         let start = Date()

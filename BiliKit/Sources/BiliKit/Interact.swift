@@ -379,3 +379,48 @@ extension BiliClient {
         return link
     }
 }
+
+// MARK: - Subtitles
+
+/// One CC / AI subtitle track of a video part.
+public struct SubtitleTrack: Sendable, Hashable, Identifiable {
+    public let lan: String
+    /// e.g. "中文（自动生成）".
+    public let name: String
+    public let url: URL
+    public let isAI: Bool
+    public var id: String { lan + url.absoluteString }
+}
+
+public struct SubtitleLine: Sendable, Hashable {
+    public let from: Double
+    public let to: Double
+    public let text: String
+}
+
+extension BiliClient {
+    /// Subtitle tracks from `x/player/wbi/v2` (AI ones need login).
+    public func subtitleTracks(aid: Int, cid: Int) async throws -> [SubtitleTrack] {
+        struct R: Decodable {
+            struct Sub: Decodable {
+                struct T: Decodable { let lan: String?; let lan_doc: String?; let subtitle_url: String?; let ai_type: Int?; let type: Int? }
+                let subtitles: [T]?
+            }
+            let subtitle: Sub?
+        }
+        let r = try await getSigned(R.self, "https://api.bilibili.com/x/player/wbi/v2",
+                                    query: ["aid": String(aid), "cid": String(cid)])
+        return (r.subtitle?.subtitles ?? []).compactMap { t in
+            guard let u = BiliFormat.imageURL(t.subtitle_url) else { return nil }
+            let lan = t.lan ?? ""
+            return SubtitleTrack(lan: lan, name: t.lan_doc ?? lan, url: u, isAI: lan.hasPrefix("ai-") || (t.type ?? 0) == 1)
+        }
+    }
+
+    /// The lines of one track (`{body:[{from,to,content}]}`).
+    public func subtitleLines(_ track: SubtitleTrack) async throws -> [SubtitleLine] {
+        struct R: Decodable { struct L: Decodable { let from: Double; let to: Double; let content: String }; let body: [L]? }
+        let (data, _) = try await session.data(from: track.url)
+        return (try decoder.decode(R.self, from: data).body ?? []).map { SubtitleLine(from: $0.from, to: $0.to, text: $0.content) }
+    }
+}

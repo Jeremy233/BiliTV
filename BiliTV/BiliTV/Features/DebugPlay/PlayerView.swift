@@ -7,6 +7,7 @@ struct PlayerView: UIViewControllerRepresentable {
     let player: AVPlayer
     let monitor: PlaybackStatsMonitor
     var danmaku: DanmakuController?
+    var subtitles: SubtitleController?
     /// Transport-bar items (弹幕 / 画质 / 分集); rebuilt when `menuRevision` changes.
     var menuItems: [UIMenuElement] = []
     var menuRevision = 0
@@ -30,7 +31,19 @@ struct PlayerView: UIViewControllerRepresentable {
                 v.bottomAnchor.constraint(equalTo: overlay.bottomAnchor),
             ])
         }
+        // Subtitles sit above the danmaku and below the stats overlay.
+        if let subtitles, let overlay = vc.contentOverlayView {
+            let l = subtitles.label
+            overlay.addSubview(l)
+            NSLayoutConstraint.activate([
+                l.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
+                l.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -90),
+                l.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, multiplier: 0.8),
+            ])
+        }
         vc.transportBarCustomMenuItems = menuItems
+        // The system 倍速 menu in the transport bar.
+        vc.speeds = [0.5, 0.75, 1, 1.25, 1.5, 2].map { AVPlaybackSpeed(rate: Float($0), localizedName: "\($0)×") }
 
         let host = UIHostingController(rootView: StatsOverlay(monitor: monitor))
         host.view.isHidden = !showStats
@@ -78,6 +91,7 @@ struct StatsOverlay: View {
             row("Resolution", s.resolution)
             row("Video range", s.videoRange)
             row("Codec", s.codec)
+            row("Audio", s.audio)
             row("Frame rate", s.frameRate)
             row("Indicated", s.indicatedBitrate)
             row("Observed", s.observedBitrate)

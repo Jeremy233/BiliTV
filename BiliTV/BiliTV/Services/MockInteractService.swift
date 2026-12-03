@@ -25,4 +25,6 @@ actor MockInteractService: InteractService {
     func uploaderVideos(mid: Int, page: Int) async throws -> SpacePage { SpacePage(cards: MockBrowseService.cards("Up\(mid)-"), nextPage: nil) }
     func followedMIDs() async throws -> Set<Int> { [1, 3] }
     func shortLink(_ url: String) async throws -> String { url }
+    func subtitleTracks(aid: Int, cid: Int) async throws -> [SubtitleTrack] { [] }
+    func subtitleLines(_ track: SubtitleTrack) async throws -> [SubtitleLine] { [] }
 }

@@ -1,5 +1,23 @@
 import SwiftUI
 
+/// Which extra audio track to offer next to plain AAC (the device falls back to AAC itself).
+enum AudioMode: String, CaseIterable {
+    case dolby, hiRes, aac
+    var label: String {
+        switch self {
+        case .dolby: "自动（杜比优先）"
+        case .hiRes: "Hi-Res 无损"
+        case .aac: "普通"
+        }
+    }
+    static var current: AudioMode {
+        // `-audio dolby|hiRes|aac` launch argument (testing) wins over the setting.
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-audio"), i + 1 < args.count, let m = AudioMode(rawValue: args[i + 1]) { return m }
+        return UserDefaults.standard.string(forKey: SettingsKeys.audioMode).flatMap(AudioMode.init(rawValue:)) ?? .dolby
+    }
+}
+
 enum SettingsKeys {
     static let cdnMode = "settings.cdnMode"
     static let customHost = "settings.customHost"
@@ -10,6 +28,7 @@ enum SettingsKeys {
     static let preferredQuality = "settings.preferredQuality"
     static let autoplayNextKey = "settings.autoplayNext"
     static let showStats = "settings.showStats"
+    static let audioMode = "settings.audioMode"
 
     /// Stats overlay during playback (default on).
     static func statsVisible(_ d: UserDefaults = .standard) -> Bool {
@@ -47,6 +66,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKeys.preferredQuality) private var preferredQuality: VideoQuality = .dolbyVision
     @AppStorage(SettingsKeys.autoplayNextKey) private var autoplayNext = true
     @AppStorage(SettingsKeys.showStats) private var showStats = true
+    @AppStorage(SettingsKeys.audioMode) private var audioMode: AudioMode = .dolby
 
     @AppStorage(DanmakuSettings.Keys.enabled) private var danmakuEnabled = true
     @AppStorage(DanmakuSettings.Keys.opacity) private var danmakuOpacity = 0.85
@@ -64,12 +84,13 @@ struct SettingsView: View {
             Form {
                 Section {
                     CycleRow(title: "首选画质", selection: $preferredQuality, options: VideoQuality.allCases) { $0.label }
+                    CycleRow(title: "音轨", selection: $audioMode, options: AudioMode.allCases) { $0.label }
                     SwitchRow(title: "自动播放下一集", isOn: $autoplayNext)
                     SwitchRow(title: "显示播放统计", isOn: $showStats)
                 } header: {
                     Text("播放")
                 } footer: {
-                    Text("播放不高于首选画质的最好一档：杜比视界 → HDR → 4K → 1080P 60帧 → … 播放中下滑打开信息栏，可切换画质和分集。")
+                    Text("播放不高于首选画质的最好一档：杜比视界 → HDR → 4K → 1080P 60帧 → … 音轨：杜比 / Hi-Res 只在视频有时使用，设备不支持时自动用普通音轨。播放中下滑打开信息栏，可切换画质、倍速、字幕和分集。")
                 }
 
                 Section {

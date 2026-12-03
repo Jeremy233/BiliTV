@@ -12,13 +12,24 @@ public struct StreamSelection: Sendable {
     public var codecPreference: [VideoCodec] = [.hevc, .avc, .av1]
     /// Add Dolby audio (E-AC-3 / Atmos) as a second audio group when the video has it.
     public var includeDolbyAudio = true
+    /// Use Hi-Res FLAC (instead of Dolby) when the video has it.
+    public var includeHiResAudio = false
 
     public init(quality: Int = Quality.dolbyVision.rawValue) { self.quality = quality }
 
     public struct Picked: Sendable {
         public var video: DashStream
         public var audio: [DashStream]
+        /// Low-resolution stream for the scrubbing thumbnails (I-frame playlist), if any.
+        public var thumbnails: DashStream? = nil
     }
+
+    /// Streams above this frame rate are skipped unless nothing else exists: Apple TV 4K plays at
+    /// most 60 fps, and a 4K 120 fps variant is refused outright ("Cannot Open").
+    public var maxFrameRate: Double = 61
+
+    /// Add an I-frame stream for scrubbing thumbnails.
+    public var includeThumbnails = true
 
     public enum SelectionError: Error, CustomStringConvertible {
         case noDash, noVideo
@@ -31,9 +42,11 @@ public struct StreamSelection: Sendable {
     }
 
     public func pick(from dash: DashInfo) throws -> Picked {
-        let available = Set(dash.video.map(\.id))
+        let playable = dash.video.filter { ($0.frameRateValue ?? 0) <= maxFrameRate }
+        let pool = playable.isEmpty ? dash.video : playable
+        let available = Set(pool.map(\.id))
         guard let qn = available.filter({ $0 <= quality }).max() ?? available.min() else { throw SelectionError.noVideo }
-        let candidates = dash.video.filter { $0.id == qn }
+        let candidates = pool.filter { $0.id == qn }
         let rank: (DashStream) -> Int = { s in
             codecPreference.firstIndex { $0.rawValue == s.codecName } ?? codecPreference.count
         }
@@ -42,8 +55,27 @@ public struct StreamSelection: Sendable {
         }
         var audio: [DashStream] = []
         if let aac = dash.audio.max(by: { $0.bandwidth < $1.bandwidth }) { audio.append(aac) }
-        if includeDolbyAudio, let dolby = dash.dolby?.audio.max(by: { $0.bandwidth < $1.bandwidth }) { audio.append(dolby) }
-        return Picked(video: video, audio: audio)
+        // Dolby and FLAC are never offered together: with both supported, which one AVPlayer
+        // picks can't be controlled. Each sits in its own group next to AAC, so a device that
+        // can't play it falls back to AAC.
+        if includeHiResAudio, let flac = dash.flac?.audio {
+            audio.append(flac)
+        } else if includeDolbyAudio, let dolby = dash.dolby?.audio.max(by: { $0.bandwidth < $1.bandwidth }) {
+            audio.append(dolby)
+        }
+        var picked = Picked(video: video, audio: audio)
+        if includeThumbnails { picked.thumbnails = Self.thumbnailStream(in: dash, playing: video) }
+        return picked
+    }
+
+    /// The smallest AVC (else HEVC) stream at least 360 lines tall: its fragments are ~100–200 KB,
+    /// cheap enough to fetch whole for each thumbnail. AV1 is skipped (no hardware decoder).
+    static func thumbnailStream(in dash: DashInfo, playing: DashStream) -> DashStream? {
+        let usable = dash.video.filter { $0.codecName != "AV1" && ($0.height ?? 0) >= 360 && $0.segmentBase != nil }
+        let avc = usable.filter { $0.codecName == "AVC" }
+        let pool = avc.isEmpty ? usable : avc
+        guard let s = pool.min(by: { $0.bandwidth < $1.bandwidth }), s.id != playing.id || s.codecs != playing.codecs else { return nil }
+        return s
     }
 
     /// Map BiliKit streams to BTRCore tracks. Dolby Vision profile/level are read later from the
@@ -68,10 +100,21 @@ public struct StreamSelection: Sendable {
             let isDolby = a.codecs.hasPrefix("ec-3") || a.codecs.hasPrefix("ac-3") || a.audioQuality == .dolbyAtmos
             at.name = a.audioQuality?.label ?? (isDolby ? "Dolby" : "Stereo")
             at.channels = isDolby ? 6 : 2
+            at.isAtmos = a.audioQuality == .dolbyAtmos
             at.isDefault = i == 0
             at.initRange = a.segmentBase.map { ByteRange(start: $0.initialization.lowerBound, end: $0.initialization.upperBound) }
             at.indexRange = a.segmentBase.map { ByteRange(start: $0.indexRange.lowerBound, end: $0.indexRange.upperBound) }
             out.append(at)
+        }
+        if let f = p.thumbnails {
+            var it = DashTrack(id: "i\(f.id)-\(f.codecName.lowercased())", kind: .iframe,
+                               source: MediaSource(primary: f.baseURL, backups: f.backupURLs),
+                               codecs: f.codecs, bandwidth: f.bandwidth)
+            it.width = f.width ?? 0
+            it.height = f.height ?? 0
+            it.initRange = f.segmentBase.map { ByteRange(start: $0.initialization.lowerBound, end: $0.initialization.upperBound) }
+            it.indexRange = f.segmentBase.map { ByteRange(start: $0.indexRange.lowerBound, end: $0.indexRange.upperBound) }
+            out.append(it)
         }
         return out
     }

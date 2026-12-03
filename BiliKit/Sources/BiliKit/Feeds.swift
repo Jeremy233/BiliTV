@@ -304,3 +304,125 @@ extension BiliClient {
                                               expires: Date().addingTimeInterval(365 * 86400), secure: false, httpOnly: false)])
     }
 }
+
+// MARK: - Popular & ranking
+
+/// Plain archive lists (`x/web-interface/popular`, `ranking/v2`): numbers may come as strings.
+struct ArchiveList: Decodable {
+    struct Item: Decodable {
+        struct Owner: Decodable { let mid: FlexInt?; let name: String?; let face: String? }
+        struct Stat: Decodable { let view: FlexInt? }
+        let bvid: String?
+        let title: String?
+        let pic: String?
+        let duration: FlexInt?
+        let pubdate: FlexInt?
+        let owner: Owner?
+        let stat: Stat?
+    }
+    let list: [Item]?
+    let no_more: Bool?
+
+    var cards: [VideoCard] {
+        (list ?? []).compactMap { i in
+            guard let bv = i.bvid, !bv.isEmpty, let t = i.title else { return nil }
+            let d = i.duration?.value
+            return VideoCard(bvid: bv, title: t, cover: BiliFormat.imageURL(i.pic), ownerName: i.owner?.name ?? "",
+                             ownerMID: i.owner?.mid?.value ?? 0, ownerFace: BiliFormat.imageURL(i.owner?.face),
+                             durationText: d.map(BiliFormat.duration), durationSeconds: d,
+                             viewsText: i.stat?.view?.value.map(BiliFormat.count),
+                             published: i.pubdate?.value.map { Date(timeIntervalSince1970: TimeInterval($0)) })
+        }
+    }
+}
+
+/// A ranking zone (`rid` of `x/web-interface/ranking/v2`); 0 = 全站.
+public struct RankingZone: Sendable, Hashable, Identifiable {
+    public let rid: Int
+    public let name: String
+    public var id: Int { rid }
+
+    public static let all: [RankingZone] = [
+        .init(rid: 0, name: "全站"), .init(rid: 1, name: "动画"), .init(rid: 3, name: "音乐"),
+        .init(rid: 129, name: "舞蹈"), .init(rid: 4, name: "游戏"), .init(rid: 36, name: "知识"),
+        .init(rid: 188, name: "科技"), .init(rid: 234, name: "运动"), .init(rid: 223, name: "汽车"),
+        .init(rid: 160, name: "生活"), .init(rid: 211, name: "美食"), .init(rid: 217, name: "动物圈"),
+        .init(rid: 119, name: "鬼畜"), .init(rid: 155, name: "时尚"), .init(rid: 5, name: "娱乐"),
+        .init(rid: 181, name: "影视"),
+    ]
+}
+
+// MARK: - Search extras
+
+/// One uploader in search results.
+public struct UserResult: Sendable, Hashable, Identifiable {
+    public let mid: Int
+    public let name: String
+    public let face: URL?
+    public let sign: String
+    public let fans: Int
+    public let videos: Int
+    public var id: Int { mid }
+}
+
+public struct UserSearchPage: Sendable {
+    public let users: [UserResult]
+    public let page: Int
+    public let numPages: Int
+    public init(users: [UserResult], page: Int, numPages: Int) { self.users = users; self.page = page; self.numPages = numPages }
+}
+
+struct UserSearchResult: Decodable {
+    struct Item: Decodable {
+        let mid: Int?
+        let uname: String?
+        let usign: String?
+        let upic: String?
+        let fans: Int?
+        let videos: Int?
+    }
+    let page: Int?
+    let numPages: Int?
+    let result: [Item]?
+
+    var userPage: UserSearchPage {
+        let users: [UserResult] = (result ?? []).compactMap { i in
+            guard let mid = i.mid, let n = i.uname else { return nil }
+            return UserResult(mid: mid, name: BiliFormat.stripHTML(n), face: BiliFormat.imageURL(i.upic),
+                              sign: i.usign ?? "", fans: i.fans ?? 0, videos: i.videos ?? 0)
+        }
+        return UserSearchPage(users: users, page: page ?? 1, numPages: numPages ?? 1)
+    }
+}
+
+extension BiliClient {
+    /// 综合热门, paged (20 per page).
+    public func popular(page: Int = 1, pageSize: Int = 20) async throws -> (cards: [VideoCard], hasMore: Bool) {
+        let r = try await get(ArchiveList.self, "https://api.bilibili.com/x/web-interface/popular",
+                              query: ["pn": String(page), "ps": String(pageSize)])
+        return (r.cards, !(r.no_more ?? r.cards.isEmpty))
+    }
+
+    /// Top 100 of a zone over the last days.
+    public func ranking(rid: Int = 0) async throws -> [VideoCard] {
+        try await get(ArchiveList.self, "https://api.bilibili.com/x/web-interface/ranking/v2",
+                      query: ["rid": String(rid), "type": "all"]).cards
+    }
+
+    /// Trending search words.
+    public func hotWords(limit: Int = 10) async throws -> [String] {
+        struct R: Decodable { struct W: Decodable { let keyword: String?; let show_name: String? }; let code: Int; let list: [W]? }
+        let r = try decoder.decode(R.self, from: try await getData("https://s.search.bilibili.com/main/hotword",
+                                                                    query: ["limit": String(limit)]))
+        guard r.code == 0 else { throw BiliError.api(code: r.code, message: "hotword") }
+        return (r.list ?? []).compactMap { $0.keyword ?? $0.show_name }.filter { !$0.isEmpty }
+    }
+
+    /// Uploader search.
+    public func searchUsers(_ keyword: String, page: Int = 1) async throws -> UserSearchPage {
+        try await ensureBuvid()
+        return try await getSigned(UserSearchResult.self, "https://api.bilibili.com/x/web-interface/wbi/search/type", query: [
+            "search_type": "bili_user", "keyword": keyword, "page": String(page),
+        ]).userPage
+    }
+}

@@ -129,15 +129,10 @@ struct VideoGrid: View {
                     Color.clear.preference(key: ScrollTopOffsetKey.self, value: g.frame(in: .named(Self.topID)).minY)
                 })
             if let header { header.padding(.bottom, 40) }
-            if title != nil || showsRefresh {
-                HStack {
-                    if let title { Text(title).font(.title3.bold()) }
-                    Spacer()
-                    if showsRefresh {
-                        Button { Task { await model.reload() } } label: { Label(refreshTitle, systemImage: "arrow.clockwise") }
-                    }
-                }
-                .padding(.bottom, 24)
+            if let title {
+                Text(title).font(.title3.bold())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, 24)
             }
             if model.cards.isEmpty {
                 Text("这里还没有内容").foregroundStyle(.secondary).padding(.top, 120)
@@ -153,6 +148,15 @@ struct VideoGrid: View {
             if model.isLoadingMore { ProgressView().padding(40) }
         }
         .scrollClipDisabled()
+        // 刷新 / 换一批 sits top-right, level with the tab bar, on every page that has it.
+        .overlay(alignment: .topTrailing) {
+            if showsRefresh {
+                Button { Task { await model.reload() } } label: { Label(refreshTitle, systemImage: "arrow.clockwise") }
+                    .font(.callout)
+                    .padding(.top, 24)
+                    .ignoresSafeArea(edges: .top)
+            }
+        }
         .coordinateSpace(name: Self.topID)
         .onPreferenceChange(ScrollTopOffsetKey.self) { atTop = $0 > -40 }
         // ⏯ scrolled down → back to the top (focus the first card so the focus engine doesn't

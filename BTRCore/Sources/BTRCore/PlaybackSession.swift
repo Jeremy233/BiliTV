@@ -2,7 +2,9 @@ import Foundation
 
 /// One DASH representation as the app hands it over (mapped from BiliKit's playurl model).
 public struct DashTrack: Sendable {
-    public enum Kind: Sendable { case video, audio }
+    /// `iframe`: a low-resolution video stream used only for the scrubbing thumbnails
+    /// (EXT-X-I-FRAME-STREAM-INF); never played or prefetched.
+    public enum Kind: Sendable { case video, audio, iframe }
     public var id: String
     public var kind: Kind
     public var source: MediaSource
@@ -14,6 +16,8 @@ public struct DashTrack: Sendable {
     public var dolbyVision: DolbyVisionInfo?
     public var baseLayerCodecs: String?
     public var channels: Int? = 2
+    /// Dolby Atmos (E-AC-3 JOC): advertised as `CHANNELS="16/JOC"`.
+    public var isAtmos = false
     public var name: String?
     public var language: String?
     public var isDefault = false
@@ -65,7 +69,7 @@ public final class BTRPlaybackSession: @unchecked Sendable {
             for try await l in g { out.append(l) }
             return out
         }
-        var videos: [HLSVideoRendition] = [], audios: [HLSAudioRendition] = []
+        var videos: [HLSVideoRendition] = [], audios: [HLSAudioRendition] = [], iframes: [HLSVideoRendition] = []
         for l in tracks.compactMap({ t in loaded.first { $0.track.id == t.id } }) {
             let t = l.track
             switch t.kind {
@@ -79,17 +83,27 @@ public final class BTRPlaybackSession: @unchecked Sendable {
                 await proxy.addResource(path: v.mediaURI, ProxyResource(
                     source: DownloaderByteSource(downloader: downloader, id: t.id), contentType: "video/mp4",
                     totalLength: l.total, initRange: l.initRange, segments: l.segments))
+            case .iframe:
+                let v = HLSVideoRendition(id: t.id, codecs: t.codecs, bandwidth: t.bandwidth, width: t.width, height: t.height,
+                                          initRange: l.initRange, segments: l.segments, playlistURI: "/iframe/\(t.id).m3u8")
+                iframes.append(v)
+                await proxy.setPlaylist(path: v.playlistURI, body: HLSGenerator.iFramePlaylist(v))
+                await proxy.addResource(path: v.mediaURI, ProxyResource(
+                    source: DownloaderByteSource(downloader: downloader, id: t.id), contentType: "video/mp4",
+                    totalLength: l.total, initRange: l.initRange, segments: l.segments, prefetch: false))
             case .audio:
                 let a = HLSAudioRendition(id: t.id, codecs: t.codecs, bandwidth: t.bandwidth, channels: t.channels, name: t.name,
                                           language: t.language, isDefault: t.isDefault, initRange: l.initRange, segments: l.segments)
-                audios.append(a)
+                var atmos = a
+                atmos.isAtmos = t.isAtmos
+                audios.append(atmos)
                 await proxy.setPlaylist(path: a.playlistURI, body: HLSGenerator.mediaPlaylist(a))
                 await proxy.addResource(path: a.mediaURI, ProxyResource(
                     source: DownloaderByteSource(downloader: downloader, id: t.id), contentType: "audio/mp4",
                     totalLength: l.total, initRange: l.initRange, segments: l.segments))
             }
         }
-        await proxy.setPlaylist(path: "/master.m3u8", body: HLSGenerator.masterPlaylist(videos: videos, audios: audios))
+        await proxy.setPlaylist(path: "/master.m3u8", body: HLSGenerator.masterPlaylist(videos: videos, audios: audios, iframes: iframes))
         return proxy.url(for: "/master.m3u8")!
     }
 

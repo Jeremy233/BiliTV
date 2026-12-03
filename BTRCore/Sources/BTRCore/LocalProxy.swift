@@ -75,11 +75,14 @@ public struct ProxyResource: Sendable {
     public var segments: [HLSSegment]
     /// Rewrite hev1→hvc1 / dvhe→dvh1 in the init segment.
     public var patchInitSegment: Bool
+    /// Prefetch the following segments after a request (off for the scrubbing-thumbnail stream).
+    public var prefetch: Bool
 
     public init(source: ByteSource, contentType: String = "video/mp4", totalLength: Int? = nil, initRange: ByteRange? = nil,
-                segments: [HLSSegment] = [], patchInitSegment: Bool = true) {
+                segments: [HLSSegment] = [], patchInitSegment: Bool = true, prefetch: Bool = true) {
         self.source = source; self.contentType = contentType; self.totalLength = totalLength
         self.initRange = initRange; self.segments = segments; self.patchInitSegment = patchInitSegment
+        self.prefetch = prefetch
     }
 }
 
@@ -392,7 +395,7 @@ public final class LocalProxy: @unchecked Sendable {
         }
 
         // Keep `bufferAheadSeconds` prefetched ahead.
-        if let i = segIndex {
+        if let i = segIndex, resource.prefetch {
             let indices = Self.prefetchIndices(segments: resource.segments, after: i, playhead: await state.playhead(),
                                                bufferAheadSeconds: bufferAheadSeconds, fallbackCount: fallbackPrefetchSegments)
             if !indices.isEmpty {
