@@ -17,7 +17,7 @@ public struct LiveRoomCard: Sendable, Hashable, Identifiable {
     public let areaName: String?
     public let parentAreaID: Int?
     public let parentAreaName: String?
-    /// What the site shows on the card: "2783人看过", "90.9万人气" or a bare count.
+    /// What the site shows on the card: "2783人看过" or "90.9万人气".
     public let viewersText: String?
 
     public init(roomID: Int, title: String, cover: URL?, keyframe: URL?, streamerUID: Int, streamerName: String,
@@ -72,7 +72,8 @@ struct LiveRoomItemDTO: Decodable {
 
     var card: LiveRoomCard? {
         guard is_ad != true, let id = roomid?.value ?? room_id?.value, id > 0 else { return nil }
-        let viewers = watched_show?.text_large.flatMap { $0.isEmpty ? nil : $0 } ?? online?.value.map(BiliFormat.count)
+        let viewers = watched_show?.text_large.flatMap { $0.isEmpty ? nil : $0 }
+            ?? online?.value.flatMap { $0 > 0 ? BiliFormat.count($0) + "人气" : nil }
         return LiveRoomCard(roomID: id, title: title ?? "",
                             cover: BiliFormat.imageURL(cover ?? user_cover ?? cover_from_user),
                             keyframe: BiliFormat.imageURL(keyframe ?? system_cover),
@@ -99,6 +100,16 @@ struct LiveHomeDTO: Decodable {
         // Page 1 leads with the featured rooms, which the list repeats; the site shows them first.
         let items = (recommend_room_list?.elements ?? []) + (list?.elements ?? [])
         return LiveRoomPage(rooms: LiveRoomItemDTO.cards(items), nextPage: has_more?.value == 1 ? requested + 1 : nil)
+    }
+}
+
+/// `xlive/web-interface/v1/second/getList`, the endpoint of the site's area pages.
+struct LiveAreaRoomsDTO: Decodable {
+    let list: LiveLossyList<LiveRoomItemDTO>?
+    let has_more: FlexInt?
+
+    func page(requested: Int) -> LiveRoomPage {
+        LiveRoomPage(rooms: LiveRoomItemDTO.cards(list?.elements ?? []), nextPage: has_more?.value == 1 ? requested + 1 : nil)
     }
 }
 
@@ -131,6 +142,18 @@ extension BiliClient {
     public func liveRecommended(page: Int = 1) async throws -> LiveRoomPage {
         try await get(LiveHomeDTO.self, "https://api.live.bilibili.com/xlive/web-interface/v1/index/getListV2",
                       query: ["platform": "web", "page": String(page)]).page(requested: page)
+    }
+
+    /// Rooms of a parent area (`areaID` 0: all its sub-areas) or of one sub-area, in the site's default order.
+    /// Signed like the site's area page. Anonymous calls were refused with code -352 (risk control) on
+    /// 2026-12-02 because the site also sends a page-issued token BiliKit doesn't; see docs/api/live.md.
+    public func liveRooms(parentAreaID: Int, areaID: Int = 0, page: Int = 1) async throws -> LiveRoomPage {
+        try await live {
+            try await getSigned(LiveAreaRoomsDTO.self, "https://api.live.bilibili.com/xlive/web-interface/v1/second/getList", query: [
+                "platform": "web", "parent_area_id": String(parentAreaID), "area_id": String(areaID),
+                "sort_type": "", "page": String(page), "vajra_business_key": "", "web_location": "444.253",
+            ])
+        }.page(requested: page)
     }
 
     /// Streamers the logged-in user follows who are live now. Throws ``LiveError/loginRequired`` when logged out.

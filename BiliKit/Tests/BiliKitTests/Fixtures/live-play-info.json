@@ -1,0 +1,505 @@
+{
+ "code": 0,
+ "message": "OK",
+ "ttl": 1,
+ "data": {
+  "room_id": 7000002,
+  "short_id": 0,
+  "uid": 9002,
+  "is_hidden": false,
+  "is_locked": false,
+  "is_portrait": false,
+  "live_status": 1,
+  "hidden_till": 0,
+  "lock_till": 0,
+  "encrypted": false,
+  "pwd_verified": true,
+  "live_time": 1700000000,
+  "room_shield": 0,
+  "all_special_types": [
+   50
+  ],
+  "playurl_info": {
+   "conf_json": "{\"cdn_rate\":10000,\"report_interval_sec\":150}",
+   "playurl": {
+    "cid": 7000002,
+    "g_qn_desc": [
+     {
+      "qn": 30000,
+      "desc": "杜比",
+      "hdr_desc": "",
+      "attr_desc": null,
+      "hdr_type": 0,
+      "media_base_desc": null,
+      "eotf": 0
+     },
+     {
+      "qn": 20000,
+      "desc": "4K",
+      "hdr_desc": "",
+      "attr_desc": null,
+      "hdr_type": 0,
+      "media_base_desc": null,
+      "eotf": 0
+     },
+     {
+      "qn": 15000,
+      "desc": "2K",
+      "hdr_desc": "",
+      "attr_desc": null,
+      "hdr_type": 0,
+      "media_base_desc": null,
+      "eotf": 0
+     },
+     {
+      "qn": 10000,
+      "desc": "原画",
+      "hdr_desc": "",
+      "attr_desc": null,
+      "hdr_type": 0,
+      "media_base_desc": {
+       "detail_desc": {
+        "desc": "1080P 原画",
+        "tag": [
+         "高帧率"
+        ]
+       },
+       "brief_desc": {
+        "desc": "1080P",
+        "badge": "原画"
+       }
+      },
+      "eotf": 0
+     },
+     {
+      "qn": 400,
+      "desc": "蓝光",
+      "hdr_desc": "",
+      "attr_desc": null,
+      "hdr_type": 0,
+      "media_base_desc": null,
+      "eotf": 0
+     },
+     {
+      "qn": 250,
+      "desc": "超清",
+      "hdr_desc": "",
+      "attr_desc": null,
+      "hdr_type": 0,
+      "media_base_desc": {
+       "detail_desc": {
+        "desc": "720P 超清"
+       },
+       "brief_desc": {
+        "desc": "720P"
+       }
+      },
+      "eotf": 0
+     },
+     {
+      "qn": 150,
+      "desc": "高清",
+      "hdr_desc": "",
+      "attr_desc": null,
+      "hdr_type": 0,
+      "media_base_desc": null,
+      "eotf": 0
+     },
+     {
+      "qn": 80,
+      "desc": "流畅",
+      "hdr_desc": "",
+      "attr_desc": null,
+      "hdr_type": 0,
+      "media_base_desc": null,
+      "eotf": 0
+     }
+    ],
+    "stream": [
+     {
+      "protocol_name": "http_stream",
+      "format": [
+       {
+        "format_name": "flv",
+        "codec": [
+         {
+          "codec_name": "avc",
+          "current_qn": 250,
+          "accept_qn": [
+           10000,
+           250
+          ],
+          "base_url": "/live-bvc/000000/live_fake_flv-avc.flv?",
+          "url_info": [
+           {
+            "host": "https://cdn-line-1.example.bilivideo.com",
+            "extra": "expires=0&len=0&pt=web&qn=250&sign=REDACTED",
+            "stream_ttl": 0
+           },
+           {
+            "host": "https://cdn-line-2.example.bilivideo.com",
+            "extra": "expires=0&len=0&pt=web&qn=250&sign=REDACTED",
+            "stream_ttl": 0
+           }
+          ],
+          "hdr_qn": null,
+          "dolby_type": 0,
+          "attr_name": "",
+          "hdr_type": 0,
+          "drm": false,
+          "drm_key_systems": null,
+          "video_codecs": {
+           "base": "avc1.4d401f",
+           "ext": [
+            ""
+           ]
+          },
+          "audio_codecs": {
+           "base": "mp4a.40.2",
+           "ext": [
+            ""
+           ]
+          },
+          "session": "live_r41src_SViPk6e_odvl9",
+          "is_pushing": true,
+          "stream_resource_req": null,
+          "video_color_info": {
+           "colorspace": "bt709",
+           "metadata_types": [
+            "none"
+           ]
+          },
+          "media_info": {
+           "height": 720,
+           "width": 1280,
+           "realtime_avg_bw": 77295
+          }
+         },
+         {
+          "codec_name": "hevc",
+          "current_qn": 250,
+          "accept_qn": [
+           250
+          ],
+          "base_url": "/live-bvc/000000/live_fake_flv-hevc.flv?",
+          "url_info": [
+           {
+            "host": "https://cdn-line-1.example.bilivideo.com",
+            "extra": "expires=0&len=0&pt=web&qn=250&sign=REDACTED",
+            "stream_ttl": 0
+           },
+           {
+            "host": "https://cdn-line-2.example.bilivideo.com",
+            "extra": "expires=0&len=0&pt=web&qn=250&sign=REDACTED",
+            "stream_ttl": 0
+           }
+          ],
+          "hdr_qn": null,
+          "dolby_type": 0,
+          "attr_name": "",
+          "hdr_type": 0,
+          "drm": false,
+          "drm_key_systems": null,
+          "video_codecs": {
+           "base": "hvc1.1.2.L93",
+           "ext": [
+            ""
+           ]
+          },
+          "audio_codecs": {
+           "base": "mp4a.40.2",
+           "ext": [
+            ""
+           ]
+          },
+          "session": "live_r41src_SViPk6e_odvl9",
+          "is_pushing": true,
+          "stream_resource_req": null,
+          "video_color_info": {
+           "colorspace": "bt709",
+           "metadata_types": [
+            "none"
+           ]
+          },
+          "media_info": {
+           "height": 720,
+           "width": 1280,
+           "realtime_avg_bw": 62438
+          }
+         }
+        ],
+        "master_url": ""
+       }
+      ]
+     },
+     {
+      "protocol_name": "http_hls",
+      "format": [
+       {
+        "format_name": "ts",
+        "codec": [
+         {
+          "codec_name": "avc",
+          "current_qn": 250,
+          "accept_qn": [
+           10000,
+           250
+          ],
+          "base_url": "/live-bvc/000000/live_fake_ts-avc.m3u8?",
+          "url_info": [
+           {
+            "host": "https://cdn-line-1.example.bilivideo.com",
+            "extra": "expires=0&len=0&pt=web&qn=250&sign=REDACTED",
+            "stream_ttl": 0
+           },
+           {
+            "host": "https://cdn-line-2.example.bilivideo.com",
+            "extra": "expires=0&len=0&pt=web&qn=250&sign=REDACTED",
+            "stream_ttl": 0
+           }
+          ],
+          "hdr_qn": null,
+          "dolby_type": 0,
+          "attr_name": "",
+          "hdr_type": 0,
+          "drm": false,
+          "drm_key_systems": null,
+          "video_codecs": {
+           "base": "avc1.4d401f",
+           "ext": [
+            ""
+           ]
+          },
+          "audio_codecs": {
+           "base": "mp4a.40.2",
+           "ext": [
+            ""
+           ]
+          },
+          "session": "live_r41src_SViPk6e_odvl9",
+          "is_pushing": true,
+          "stream_resource_req": null,
+          "video_color_info": {
+           "colorspace": "bt709",
+           "metadata_types": [
+            "none"
+           ]
+          },
+          "media_info": {
+           "height": 720,
+           "width": 1280,
+           "realtime_avg_bw": 77295
+          }
+         },
+         {
+          "codec_name": "hevc",
+          "current_qn": 250,
+          "accept_qn": [
+           250
+          ],
+          "base_url": "/live-bvc/000000/live_fake_ts-hevc.m3u8?",
+          "url_info": [
+           {
+            "host": "https://cdn-line-1.example.bilivideo.com",
+            "extra": "expires=0&len=0&pt=web&qn=250&sign=REDACTED",
+            "stream_ttl": 0
+           },
+           {
+            "host": "https://cdn-line-2.example.bilivideo.com",
+            "extra": "expires=0&len=0&pt=web&qn=250&sign=REDACTED",
+            "stream_ttl": 0
+           }
+          ],
+          "hdr_qn": null,
+          "dolby_type": 0,
+          "attr_name": "",
+          "hdr_type": 0,
+          "drm": false,
+          "drm_key_systems": null,
+          "video_codecs": {
+           "base": "hvc1.1.2.L93",
+           "ext": [
+            ""
+           ]
+          },
+          "audio_codecs": {
+           "base": "mp4a.40.2",
+           "ext": [
+            ""
+           ]
+          },
+          "session": "live_r41src_SViPk6e_odvl9",
+          "is_pushing": true,
+          "stream_resource_req": null,
+          "video_color_info": {
+           "colorspace": "bt709",
+           "metadata_types": [
+            "none"
+           ]
+          },
+          "media_info": {
+           "height": 720,
+           "width": 1280,
+           "realtime_avg_bw": 62438
+          }
+         }
+        ],
+        "master_url": ""
+       },
+       {
+        "format_name": "fmp4",
+        "codec": [
+         {
+          "codec_name": "avc",
+          "current_qn": 250,
+          "accept_qn": [
+           10000,
+           250
+          ],
+          "base_url": "/live-bvc/000000/live_fake_fmp4-avc/index.m3u8?",
+          "url_info": [
+           {
+            "host": "https://cdn-line-1.example.bilivideo.com",
+            "extra": "expires=0&len=0&pt=web&qn=250&sign=REDACTED",
+            "stream_ttl": 0
+           },
+           {
+            "host": "https://cdn-line-2.example.bilivideo.com",
+            "extra": "expires=0&len=0&pt=web&qn=250&sign=REDACTED",
+            "stream_ttl": 0
+           }
+          ],
+          "hdr_qn": null,
+          "dolby_type": 0,
+          "attr_name": "",
+          "hdr_type": 0,
+          "drm": false,
+          "drm_key_systems": null,
+          "video_codecs": {
+           "base": "avc1.4d401f",
+           "ext": [
+            ""
+           ]
+          },
+          "audio_codecs": {
+           "base": "mp4a.40.2",
+           "ext": [
+            ""
+           ]
+          },
+          "session": "live_r41src_SViPk6e_odvl9",
+          "is_pushing": true,
+          "stream_resource_req": null,
+          "video_color_info": {
+           "colorspace": "bt709",
+           "metadata_types": [
+            "none"
+           ]
+          },
+          "media_info": {
+           "height": 720,
+           "width": 1280,
+           "realtime_avg_bw": 77295
+          }
+         },
+         {
+          "codec_name": "hevc",
+          "current_qn": 250,
+          "accept_qn": [
+           250
+          ],
+          "base_url": "/live-bvc/000000/live_fake_fmp4-hevc/index.m3u8?",
+          "url_info": [
+           {
+            "host": "https://cdn-line-1.example.bilivideo.com",
+            "extra": "expires=0&len=0&pt=web&qn=250&sign=REDACTED",
+            "stream_ttl": 0
+           },
+           {
+            "host": "https://cdn-line-2.example.bilivideo.com",
+            "extra": "expires=0&len=0&pt=web&qn=250&sign=REDACTED",
+            "stream_ttl": 0
+           }
+          ],
+          "hdr_qn": null,
+          "dolby_type": 0,
+          "attr_name": "",
+          "hdr_type": 0,
+          "drm": false,
+          "drm_key_systems": null,
+          "video_codecs": {
+           "base": "hvc1.1.2.L93",
+           "ext": [
+            ""
+           ]
+          },
+          "audio_codecs": {
+           "base": "mp4a.40.2",
+           "ext": [
+            ""
+           ]
+          },
+          "session": "live_r41src_SViPk6e_odvl9",
+          "is_pushing": true,
+          "stream_resource_req": null,
+          "video_color_info": {
+           "colorspace": "bt709",
+           "metadata_types": [
+            "none"
+           ]
+          },
+          "media_info": {
+           "height": 720,
+           "width": 1280,
+           "realtime_avg_bw": 62438
+          }
+         }
+        ],
+        "master_url": ""
+       }
+      ]
+     }
+    ],
+    "p2p_data": null,
+    "dolby_qn": null,
+    "hot": true,
+    "hdr_metadata_degrade_desc": [
+     {
+      "type": "smpte_st2086",
+      "display_badge": "HDR"
+     },
+     {
+      "type": "t_uwa_005_1",
+      "display_badge": "HDR Vivid"
+     },
+     {
+      "type": "smpte_st2094_10",
+      "display_badge": "杜比视界"
+     },
+     {
+      "type": "smpte_st2094_40",
+      "display_badge": "HDR10+"
+     },
+     {
+      "type": "none",
+      "display_badge": "HDR"
+     }
+    ]
+   },
+   "expected_quality": {
+    "qn": 250,
+    "hdr_type": 0,
+    "eotf": 0
+   },
+   "qn_desc_more_ab": 1
+  },
+  "official_type": 0,
+  "official_room_id": 0,
+  "risk_with_delay": 0,
+  "multi_screen_info": "",
+  "pure_control_function": null,
+  "degraded_playurl": null,
+  "subtitle_cfg": null,
+  "relay_room_id": 0
+ }
+}

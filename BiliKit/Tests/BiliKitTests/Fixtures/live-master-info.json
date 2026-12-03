@@ -1,0 +1,42 @@
+{
+ "code": 0,
+ "msg": "",
+ "message": "",
+ "data": {
+  "info": {
+   "uid": 9001,
+   "uname": "主播甲",
+   "face": "https://i0.hdslb.com/bfs/face/fake-face.jpg",
+   "official_verify": {
+    "type": -1,
+    "desc": ""
+   },
+   "gender": -1
+  },
+  "exp": {
+   "master_level": {
+    "level": 40,
+    "color": 16746162,
+    "current": [
+     0,
+     147013810
+    ],
+    "next": [
+     0,
+     147013810
+    ]
+   }
+  },
+  "follower_num": 123456,
+  "room_id": 7000001,
+  "medal_name": "粉丝牌",
+  "glory_count": 2,
+  "pendant": "",
+  "link_group_num": 0,
+  "room_news": {
+   "content": "每晚八点直播",
+   "ctime": "2026-11-01 20:00:00",
+   "ctime_text": "2026-11-01"
+  }
+ }
+}
