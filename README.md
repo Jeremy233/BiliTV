@@ -2,6 +2,8 @@
 
 A personal tvOS Bilibili client, installed from Xcode rather than the App Store. The goal is smooth 4K / HDR / Dolby Vision playback from overseas. To get it, a local proxy downloads each stream over many parallel connections (BTR-style) and serves it to `AVPlayer` as HLS. AVKit then handles Dolby Vision and Match Content natively.
 
+What's left to do is tracked in [TODO.md](TODO.md).
+
 ## Repo layout
 
 | Path | What |
