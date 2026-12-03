@@ -98,7 +98,7 @@ public final class NodeMemory: @unchecked Sendable {
     private var dirty = false
     private var savedAt = -Double.infinity
 
-    public init(store: NodeMemoryStore, networkSignature: @escaping @Sendable () -> String = NetworkSignature.current,
+    public init(store: NodeMemoryStore, networkSignature: @escaping @Sendable () -> String = { NetworkSignature.current() },
                 wallClock: @escaping @Sendable () -> Double = { Date().timeIntervalSince1970 * 1000 }) {
         self.store = store
         self.networkSignature = networkSignature
