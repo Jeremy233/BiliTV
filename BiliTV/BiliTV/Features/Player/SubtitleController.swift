@@ -46,6 +46,14 @@ final class SubtitleController {
         if let track = matching.first { await select(track) }
     }
 
+    /// A new item starts: no tracks until its own arrive.
+    func reset() {
+        tracks = []
+        current = nil
+        lines = []
+        setText(nil)
+    }
+
     /// `nil` turns subtitles off.
     func select(_ track: SubtitleOption?) async {
         current = track

@@ -58,7 +58,7 @@ private struct NextUpCard: View {
                 .padding(.leading, 20)
                 .padding(.trailing, 26)
                 .padding(.vertical, 20)
-                .frame(width: 660)
+                .frame(width: 720)
             }
             .buttonStyle(NextUpButtonStyle())
             .accessibilityIdentifier("player.nextUp")
@@ -108,7 +108,8 @@ private struct FinishedView: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            LinearGradient(stops: [.init(color: .black.opacity(0.15), location: 0), .init(color: .black.opacity(0.88), location: 0.62)],
+            // Dark enough to put the system's transport bar out of the way.
+            LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .black.opacity(0.94), location: 0.5)],
                            startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
             VStack(alignment: .leading, spacing: 30) {
@@ -127,16 +128,21 @@ private struct FinishedView: View {
                 .padding(.horizontal, Theme.Metrics.safeH)
                 .focusSection()
                 if case .episode = session.target, let list = session.episodeList {
-                    EpisodeRow(title: list.title, note: list.note, items: list.items, cardWidth: 360) { session.play($0.target) }
+                    EpisodeRow(title: list.title, note: list.note, items: list.items, cardWidth: 360) {
+                        session.play($0.target, title: $0.title, cover: $0.cover)
+                    }
                 } else if let related = session.detail?.related, !related.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("相关推荐").font(.headline).padding(.horizontal, Theme.Metrics.safeH)
-                        VideoRow(cards: Array(related.prefix(12)), width: 360) { session.play(.video(bvid: $0.bvid, page: 1)) }
+                        VideoRow(cards: Array(related.prefix(12)), width: 360) {
+                            session.play(.video(bvid: $0.bvid, page: 1), title: $0.title, cover: $0.cover)
+                        }
                     }
                 }
             }
             .padding(.bottom, Theme.Metrics.safeV)
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player.finished")
     }
 }

@@ -16,7 +16,7 @@ struct VideoDetailScreen: View {
     @State private var model = VideoDetailModel()
     @State private var actions: VideoActions?
     @State private var comments = CommentsModel()
-    @State private var sheet: DetailSheet?
+    @State private var openedComment: CommentEntry?
     @State private var atTop = true
     @FocusState private var playFocused: Bool
 
@@ -26,8 +26,9 @@ struct VideoDetailScreen: View {
         ScrollViewReader { proxy in
             ScreenScroll {
                 VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
-                    Color.clear.frame(height: 0).id(Self.topID)
-                        .onScrollVisibilityChange(threshold: 0.01) { atTop = $0 }
+                    // A one-point marker: while it is visible, the page is at its top.
+                    Color.clear.frame(height: 1).id(Self.topID)
+                        .onScrollVisibilityChange(threshold: 0.5) { atTop = $0 }
                     switch model.phase {
                     case .loading: DetailSkeleton()
                     case let .failed(message):
@@ -48,15 +49,8 @@ struct VideoDetailScreen: View {
         .toolbar(.hidden, for: .tabBar)
         // ⏯ plays (or resumes) at once.
         .onPlayPauseCommand { play() }
-        .fullScreenCover(item: $sheet) { sheet in
-            Group {
-                switch sheet {
-                case let .favourite(aid): FavFolderSheet(aid: aid) { actions?.favouriteChanged($0) }
-                case let .share(title, url): ShareSheet(title: title, url: url)
-                case let .comment(entry, aid): CommentDetail(entry: entry, aid: aid, seek: nil)
-                }
-            }
-            .presentationBackground(.clear)
+        .fullScreenCover(item: $openedComment) { entry in
+            if let aid = model.detail?.aid { CommentDetail(entry: entry, aid: aid, seek: nil) }
         }
         .task {
             if actions == nil {
@@ -110,15 +104,14 @@ struct VideoDetailScreen: View {
                         .buttonStyle(PanelButtonStyle())
                         .accessibilityIdentifier("videoDetail.restart")
                 }
-                VideoActionRow(actions: actions, aid: detail.aid,
-                               onFavourite: { sheet = .favourite(aid: $0) },
-                               onShare: { sheet = .share(title: detail.title, url: "https://www.bilibili.com/video/\(detail.bvid)/") })
+                VideoActionRow(actions: actions, aid: detail.aid, shareTitle: detail.title,
+                               shareURL: "https://www.bilibili.com/video/\(detail.bvid)/")
             }
             .focusSection()
             UploaderButton(owner: detail.owner, actions: actions)
         }
         .padding(.horizontal, Theme.Metrics.safeH)
-        .padding(.top, 150)
+        .padding(.top, 86)
         .defaultFocus($playFocused, true)
 
         if let list = episodeList(detail) {
@@ -132,9 +125,7 @@ struct VideoDetailScreen: View {
                     .videoContextMenu(card)
             }
         }
-        CommentsSection(model: comments, columns: 2, requireLogin: { account.requireLogin() }) { entry in
-            sheet = .comment(entry, aid: detail.aid)
-        }
+        CommentsSection(model: comments, columns: 2, requireLogin: { account.requireLogin() }) { openedComment = $0 }
         .padding(.horizontal, Theme.Metrics.safeH)
         .task(id: detail.aid) { await comments.load(aid: detail.aid, services: services) }
     }
@@ -174,19 +165,6 @@ struct VideoDetailScreen: View {
 
     private func play(bvid: String, page: Int) {
         player.play(PlayRequest(kind: .video(bvid: bvid, page: page), title: model.detail?.title ?? "", cover: model.detail?.cover))
-    }
-}
-
-private enum DetailSheet: Identifiable {
-    case favourite(aid: Int)
-    case share(title: String, url: String)
-    case comment(CommentEntry, aid: Int)
-    var id: String {
-        switch self {
-        case .favourite: "favourite"
-        case .share: "share"
-        case let .comment(entry, _): "comment.\(entry.id)"
-        }
     }
 }
 
@@ -263,7 +241,7 @@ private struct DetailSkeleton: View {
             }
         }
         .padding(.horizontal, Theme.Metrics.safeH)
-        .padding(.top, 150)
+        .padding(.top, 86)
         .accessibilityHidden(true)
     }
 }

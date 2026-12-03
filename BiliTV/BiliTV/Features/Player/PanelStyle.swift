@@ -44,17 +44,20 @@ enum PanelMetrics {
 struct PanelButtonStyle: ButtonStyle {
     var isOn = false
     var height: CGFloat = 76
+    /// When the 一键三连 ring started: it fills clockwise from the top over `TripleRing.duration`.
+    var ringStart: Date? = nil
     /// Called as the remote's Select goes down and up, for press-and-hold gestures.
     var onPress: ((Bool) -> Void)? = nil
 
     func makeBody(configuration: Configuration) -> some View {
-        PanelButtonBody(configuration: configuration, isOn: isOn, height: height, onPress: onPress)
+        PanelButtonBody(configuration: configuration, isOn: isOn, height: height, ringStart: ringStart, onPress: onPress)
     }
 
     private struct PanelButtonBody: View {
         let configuration: Configuration
         let isOn: Bool
         let height: CGFloat
+        let ringStart: Date?
         let onPress: ((Bool) -> Void)?
         @Environment(\.isFocused) private var focused
 
@@ -67,12 +70,34 @@ struct PanelButtonStyle: ButtonStyle {
                 .padding(.horizontal, 30)
                 .frame(height: height)
                 .background(Capsule().fill(focused ? Color.white.opacity(0.93) : Color.white.opacity(0.12)))
+                .overlay { if let ringStart { TripleRing(start: ringStart) } }
                 .scaleEffect(focused ? (configuration.isPressed ? 1.02 : 1.07) : 1)
                 .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 20, y: 16)
                 .animation(Theme.Motion.spring, value: focused)
                 .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
                 .onChange(of: configuration.isPressed) { _, pressed in onPress?(pressed) }
         }
+    }
+}
+
+/// The ring of 一键三连 around a button: an accent arc filling clockwise from the top, driven by the
+/// clock from `start`.
+struct TripleRing: View {
+    let start: Date
+    static let duration = 1.2
+
+    var body: some View {
+        TimelineView(.animation) { timeline in
+            let p = min(1, max(0, timeline.date.timeIntervalSince(start) / Self.duration))
+            Capsule()
+                .inset(by: -8)
+                .stroke(AngularGradient(stops: [.init(color: Theme.Palette.accent, location: 0),
+                                                .init(color: Theme.Palette.accent, location: p),
+                                                .init(color: .clear, location: p)],
+                                        center: .center, startAngle: .degrees(-90), endAngle: .degrees(270)),
+                        lineWidth: 4)
+        }
+        .allowsHitTesting(false)
     }
 }
 

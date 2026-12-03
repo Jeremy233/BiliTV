@@ -14,9 +14,7 @@ struct IntroTab: View {
                     VStack(alignment: .leading, spacing: 0) {
                         VideoIntroHeader(detail: detail, watching: session.watching, actions: session.actions)
                         Spacer(minLength: 20)
-                        VideoActionRow(actions: session.actions, aid: detail.aid,
-                                       onFavourite: { session.sheet = .favourite(aid: $0) },
-                                       onShare: { session.sheet = .share(title: detail.title, url: shareURL(detail)) })
+                        VideoActionRow(actions: session.actions, aid: detail.aid, shareTitle: detail.title, shareURL: shareURL(detail))
                     }
                 } else {
                     IntroPlaceholder()
@@ -127,22 +125,28 @@ struct UploaderButton: View {
 }
 
 /// 点赞 · 投币 · 收藏 · 稍后再看 · 分享. Holding Select on 点赞 runs the ring around the first three
-/// buttons; when it closes, all three light up at once (一键三连).
+/// buttons; when it closes, all three light up at once (一键三连). The folder picker and the share
+/// code open from here, so focus comes back to the button that opened them.
 struct VideoActionRow: View {
     let actions: VideoActions
     let aid: Int
-    let onFavourite: (Int) -> Void
-    let onShare: () -> Void
+    let shareTitle: String
+    let shareURL: String
 
-    @State private var ring: Double = 0
+    @State private var ringStart: Date?
     @State private var holdTask: Task<Void, Never>?
     /// The press reached the ring: its release must not also toggle the like.
     @State private var heldLong = false
     @State private var confirmCoins = false
+    @State private var sheet: ActionSheet?
 
-    /// The ring starts after this long, and closes this long after starting (SPEC 3.5).
+    private enum ActionSheet: String, Identifiable {
+        case favourite, share
+        var id: String { rawValue }
+    }
+
+    /// The ring starts after this long (SPEC 3.5) and closes `TripleRing.duration` later.
     static let ringDelay = Duration.milliseconds(240)
-    static let ringDuration = 1.2
 
     var body: some View {
         HStack(spacing: 22) {
@@ -151,8 +155,8 @@ struct VideoActionRow: View {
             } label: {
                 Label(actions.likes.map(BiliFormat.count) ?? "点赞", systemImage: actions.relation.like ? "hand.thumbsup.fill" : "hand.thumbsup")
             }
-            .buttonStyle(PanelButtonStyle(isOn: actions.relation.like, onPress: pressChanged))
-            .modifier(TripleRing(progress: ring, burst: actions.tripleBurst, delay: 0))
+            .buttonStyle(PanelButtonStyle(isOn: actions.relation.like, ringStart: ringStart, onPress: pressChanged))
+            .modifier(TripleBurst(burst: actions.tripleBurst, delay: 0))
             .accessibilityIdentifier("player.like")
 
             Button {
@@ -163,8 +167,8 @@ struct VideoActionRow: View {
                 Label(actions.relation.coin > 0 ? "已投 \(actions.relation.coin)" : "投币",
                       systemImage: actions.relation.coin > 0 ? "bitcoinsign.circle.fill" : "bitcoinsign.circle")
             }
-            .buttonStyle(PanelButtonStyle(isOn: actions.relation.coin > 0))
-            .modifier(TripleRing(progress: ring, burst: actions.tripleBurst, delay: 0.09))
+            .buttonStyle(PanelButtonStyle(isOn: actions.relation.coin > 0, ringStart: ringStart))
+            .modifier(TripleBurst(burst: actions.tripleBurst, delay: 0.09))
             .accessibilityIdentifier("player.coin")
             .confirmationDialog("投币", isPresented: $confirmCoins, titleVisibility: .visible) {
                 Button("投 1 个硬币") { actions.coin(1) }
@@ -175,67 +179,56 @@ struct VideoActionRow: View {
             }
 
             Button {
-                actions.guarded { onFavourite(aid) }
+                actions.guarded { sheet = .favourite }
             } label: {
                 Label(actions.relation.favorite ? "已收藏" : "收藏", systemImage: actions.relation.favorite ? "star.fill" : "star")
             }
-            .buttonStyle(PanelButtonStyle(isOn: actions.relation.favorite))
-            .modifier(TripleRing(progress: ring, burst: actions.tripleBurst, delay: 0.18))
+            .buttonStyle(PanelButtonStyle(isOn: actions.relation.favorite, ringStart: ringStart))
+            .modifier(TripleBurst(burst: actions.tripleBurst, delay: 0.18))
             .accessibilityIdentifier("player.favorite")
 
             Button { actions.addToWatchLater() } label: { Label("稍后再看", systemImage: "text.badge.plus") }
                 .buttonStyle(PanelButtonStyle())
                 .accessibilityIdentifier("player.watchLater")
 
-            Button(action: onShare) { Label("分享", systemImage: "qrcode") }
+            Button { sheet = .share } label: { Label("分享", systemImage: "qrcode") }
                 .buttonStyle(PanelButtonStyle())
                 .accessibilityIdentifier("player.share")
         }
         .focusSection()
+        .fullScreenCover(item: $sheet) { sheet in
+            switch sheet {
+            case .favourite: FavFolderSheet(aid: aid) { actions.favouriteChanged($0) }
+            case .share: ShareSheet(title: shareTitle, url: shareURL)
+            }
+        }
     }
 
     private func pressChanged(_ pressed: Bool) {
-        if pressed {
-            heldLong = false
-            holdTask?.cancel()
-            holdTask = Task {
-                try? await Task.sleep(for: Self.ringDelay)
-                guard !Task.isCancelled else { return }
-                heldLong = true
-                withAnimation(.linear(duration: Self.ringDuration)) { ring = 1 }
-                try? await Task.sleep(for: .seconds(Self.ringDuration + 0.02))
-                guard !Task.isCancelled else { return }
-                actions.triple()
-                withAnimation(.easeOut(duration: 0.3)) { ring = 0 }
-            }
-        } else {
-            holdTask?.cancel()
-            if ring > 0 { withAnimation(.easeOut(duration: 0.22)) { ring = 0 } }
+        holdTask?.cancel()
+        guard pressed else { ringStart = nil; return }
+        heldLong = false
+        holdTask = Task {
+            try? await Task.sleep(for: Self.ringDelay)
+            guard !Task.isCancelled else { return }
+            heldLong = true
+            ringStart = Date()
+            try? await Task.sleep(for: .seconds(TripleRing.duration + 0.02))
+            guard !Task.isCancelled else { return }
+            ringStart = nil
+            actions.triple()
         }
     }
 }
 
-/// The ring around a button of the triple, filling clockwise from the top, and the burst of sparks
-/// when the triple lands.
-private struct TripleRing: ViewModifier {
-    let progress: Double
+/// The burst of sparks around a button of the triple when it lands, one button after another.
+private struct TripleBurst: ViewModifier {
     let burst: Int
     let delay: Double
     @State private var burstStart: Date?
 
     func body(content: Content) -> some View {
         content
-            .overlay {
-                Capsule()
-                    .inset(by: -8)
-                    .stroke(AngularGradient(stops: [.init(color: Theme.Palette.accent, location: 0),
-                                                    .init(color: Theme.Palette.accent, location: progress),
-                                                    .init(color: .clear, location: progress)],
-                                            center: .center, startAngle: .degrees(-90), endAngle: .degrees(270)),
-                            lineWidth: 4)
-                    .opacity(progress > 0 ? 1 : 0)
-                    .allowsHitTesting(false)
-            }
             .overlay {
                 if let burstStart { Sparks(start: burstStart.addingTimeInterval(delay)) }
             }
@@ -280,6 +273,7 @@ private struct EpisodeIntro: View {
     let episode: PGCEpisode
     let actions: VideoActions
     let session: PlaybackSession
+    @State private var sharing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -315,14 +309,14 @@ private struct EpisodeIntro: View {
                 }
                 .buttonStyle(PanelButtonStyle(isOn: actions.relation.like))
                 .accessibilityIdentifier("player.like")
-                Button {
-                    session.sheet = .share(title: "\(season.title) \(episode.displayTitle)",
-                                           url: "https://www.bilibili.com/bangumi/play/ep\(episode.id)")
-                } label: { Label("分享", systemImage: "qrcode") }
+                Button { sharing = true } label: { Label("分享", systemImage: "qrcode") }
                     .buttonStyle(PanelButtonStyle())
                     .accessibilityIdentifier("player.share")
             }
             .focusSection()
+            .fullScreenCover(isPresented: $sharing) {
+                ShareSheet(title: "\(season.title) \(episode.displayTitle)", url: "https://www.bilibili.com/bangumi/play/ep\(episode.id)")
+            }
         }
     }
 

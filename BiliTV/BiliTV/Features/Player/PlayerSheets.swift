@@ -1,28 +1,6 @@
 import SwiftUI
 import BiliKit
 
-/// The sheets the player shows over the picture.
-struct PlayerSheetView: View {
-    let session: PlaybackSession
-    let sheet: PlaybackSession.Sheet
-
-    var body: some View {
-        Group {
-            switch sheet {
-            case let .favourite(aid):
-                FavFolderSheet(aid: aid) { session.actions.favouriteChanged($0) }
-            case let .share(title, url):
-                ShareSheet(title: title, url: url)
-            case let .comment(entry, aid):
-                CommentDetail(entry: entry, aid: aid) { session.seek(to: Double($0)) }
-            case .login:
-                LoginSheet()
-            }
-        }
-        .playerEnvironment(session)
-    }
-}
-
 /// Pick the folders this video should be in. Also opened by the long-press menu of any video.
 struct FavFolderSheet: View {
     let aid: Int
@@ -46,14 +24,16 @@ struct FavFolderSheet: View {
                 }
                 Group {
                     if let folders {
-                        ScrollView {
-                            VStack(spacing: 14) {
-                                ForEach(folders) { folder in folderRow(folder) }
-                            }
-                            .padding(.vertical, 18)
+                        let list = VStack(spacing: 14) {
+                            ForEach(folders) { folder in folderRow(folder) }
                         }
-                        .scrollClipDisabled()
-                        .frame(maxHeight: 520)
+                        .padding(.vertical, 18)
+                        // Up to six rows as they are; more scroll.
+                        if folders.count <= 6 {
+                            list
+                        } else {
+                            ScrollView { list }.scrollClipDisabled().frame(height: 600)
+                        }
                     } else if message == nil {
                         ProgressView().frame(maxWidth: .infinity, minHeight: 200)
                     }
@@ -73,6 +53,7 @@ struct FavFolderSheet: View {
             .glassEffect(.regular, in: .rect(cornerRadius: 48, style: .continuous))
         }
         .presentationBackground(.clear)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("favorite.sheet")
         .task { await load() }
     }
@@ -160,6 +141,7 @@ struct ShareSheet: View {
             .glassEffect(.regular, in: .rect(cornerRadius: 48, style: .continuous))
         }
         .presentationBackground(.clear)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("share.sheet")
         .task { link = try? await services.interact.shortLink(url) }
     }

@@ -13,34 +13,34 @@ struct SummaryTab: View {
     }
 
     private func content(_ summary: AISummary) -> some View {
-            HStack(alignment: .top, spacing: 60) {
-                VStack(alignment: .leading, spacing: 16) {
-                    Label("AI 总结", systemImage: "sparkles")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Text(summary.summary)
-                        .font(.body)
-                        .lineSpacing(8)
-                        .foregroundStyle(.white.opacity(0.9))
-                }
-                .frame(width: 600, alignment: .leading)
-                .focusable()
-                .accessibilityIdentifier("player.summary")
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        ForEach(Array(summary.outline.enumerated()), id: \.offset) { _, section in
-                            OutlineRow(start: section.start, text: section.title, isSection: true) { session.seek(to: Double(section.start)) }
-                            ForEach(Array(section.points.enumerated()), id: \.offset) { _, point in
-                                OutlineRow(start: point.start, text: point.text, isSection: false) { session.seek(to: Double(point.start)) }
-                            }
+        HStack(alignment: .top, spacing: 60) {
+            VStack(alignment: .leading, spacing: 16) {
+                Label("AI 总结", systemImage: "sparkles")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Text(summary.summary)
+                    .font(.body)
+                    .lineSpacing(8)
+                    .foregroundStyle(.white.opacity(0.9))
+            }
+            .frame(width: 600, alignment: .leading)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("player.summary")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(Array(summary.outline.enumerated()), id: \.offset) { _, section in
+                        OutlineRow(start: section.start, text: section.title, isSection: true) { session.seek(to: Double(section.start)) }
+                        ForEach(Array(section.points.enumerated()), id: \.offset) { _, point in
+                            OutlineRow(start: point.start, text: point.text, isSection: false) { session.seek(to: Double(point.start)) }
                         }
                     }
-                    .padding(.vertical, 12)
                 }
-                .focusSection()
+                .padding(.vertical, 12)
             }
-            .padding(.horizontal, PanelMetrics.inset)
-            .padding(.top, 44)
+            .focusSection()
+        }
+        .padding(.horizontal, PanelMetrics.inset)
+        .padding(.top, 44)
     }
 }
 

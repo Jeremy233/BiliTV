@@ -54,8 +54,10 @@ struct EpisodesTab: View {
     var body: some View {
         PanelCard {
             if let list = session.episodeList {
-                EpisodeRow(title: list.title, note: list.note, items: list.items, inset: PanelMetrics.inset) { session.play($0.target) }
-                    .padding(.top, 40)
+                EpisodeRow(title: list.title, note: list.note, items: list.items, inset: PanelMetrics.inset) {
+                    session.play($0.target, title: $0.title, cover: $0.cover)
+                }
+                .padding(.top, 40)
             }
         }
     }
@@ -93,6 +95,7 @@ struct EpisodeRow: View {
                     .padding(.vertical, 26)
                 }
                 .scrollClipDisabled()
+                .fixedSize(horizontal: false, vertical: true)
                 .onAppear {
                     if let current = items.first(where: \.isCurrent) { proxy.scrollTo(current.id, anchor: .center) }
                 }
@@ -168,10 +171,12 @@ struct RelatedTab: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("相关推荐").font(.headline).padding(.horizontal, PanelMetrics.inset)
                     VideoRow(cards: Array(related.prefix(20)), width: 402, inset: PanelMetrics.inset) {
-                        session.play(.video(bvid: $0.bvid, page: 1))
+                        session.play(.video(bvid: $0.bvid, page: 1), title: $0.title, cover: $0.cover)
                     }
                 }
                 .padding(.top, 40)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("player.related")
             }
         }
     }
@@ -195,6 +200,7 @@ struct VideoRow: View {
             .padding(.vertical, 26)
         }
         .scrollClipDisabled()
+        .fixedSize(horizontal: false, vertical: true)
         .focusSection()
     }
 }

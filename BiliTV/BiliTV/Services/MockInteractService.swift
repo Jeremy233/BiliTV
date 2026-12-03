@@ -57,4 +57,5 @@ actor MockInteractService: InteractService {
     func setSeasonFollow(seasonID: Int, _ on: Bool) async throws {}
     func reportEpisodeProgress(_ progress: EpisodeProgress) async throws {}
     func captions(_ track: SubtitleOption) async throws -> [CaptionLine] { MockCatalog.captions(track) }
+    func danmakuBlocklist() async throws -> DanmakuBlocklist { DanmakuBlocklist(keywords: ["封面骗我"], patterns: ["^哈{4,}$"]) }
 }

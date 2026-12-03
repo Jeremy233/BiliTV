@@ -178,6 +178,8 @@ actor BiliInteractService: InteractService {
                                            seasonType: p.seasonType, seconds: p.seconds)
     }
 
+    func danmakuBlocklist() async throws -> DanmakuBlocklist { try await client.danmakuBlocklist() }
+
     /// The track's JSON (`{body:[{from,to,content}]}`) sits on Bilibili's subtitle CDN.
     func captions(_ track: SubtitleOption) async throws -> [CaptionLine] {
         struct Body: Decodable { struct Line: Decodable { let from: Double; let to: Double; let content: String }; let body: [Line]? }

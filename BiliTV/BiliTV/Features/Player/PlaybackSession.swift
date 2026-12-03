@@ -27,22 +27,6 @@ final class PlaybackSession {
         case unavailable(String)
     }
 
-    /// Sheets the player shows over the picture.
-    enum Sheet: Identifiable {
-        case favourite(aid: Int)
-        case share(title: String, url: String)
-        case comment(CommentEntry, aid: Int)
-        case login
-        var id: String {
-            switch self {
-            case .favourite: "favourite"
-            case .share: "share"
-            case let .comment(entry, _): "comment.\(entry.id)"
-            case .login: "login"
-            }
-        }
-    }
-
     let request: PlayRequest
     @ObservationIgnored let services: AppServices
     @ObservationIgnored let account: AccountStore
@@ -63,12 +47,15 @@ final class PlaybackSession {
     private(set) var prepared: PreparedPlayback?
     private(set) var quality: VideoQuality
     private(set) var ending: Ending?
-    var sheet: Sheet?
+    /// The QR login over the player, for an action that needs an account.
+    var showsLogin = false
     var playMode: PlayMode { didSet { chrome?.refreshMenus() } }
     private(set) var sleepTimer: SleepTimer?
     /// The rest of a "播放全部" list.
     private(set) var queue: [PlayRequest]
     private(set) var transportBarVisible = false
+    /// What the cover shows while an item loads, before its detail arrives.
+    private(set) var loading: (title: String, cover: URL?)
     /// 追番 state of the season an episode belongs to.
     private(set) var seasonFollowed = false
     /// Bumped when the format tag should flash (the picture's format changed).
@@ -119,15 +106,18 @@ final class PlaybackSession {
         quality = SettingsStore.shared.startQuality
         playMode = SettingsStore.shared.autoplayNext ? .autoNext : .pauseAtEnd
         queue = request.queue
+        loading = (request.title, request.cover)
         // The real segment loader is set for each item (`reload`), once its cid is known.
         danmaku = DanmakuController(settings: SettingsStore.shared.danmaku) { _ in [] }
         let interact = services.interact
         captions = SubtitleController { try await interact.captions($0) }
         actions = VideoActions(bvid: target.bvid ?? "", services: services, account: account, follows: follows, requireLogin: {})
-        actions.requireLogin = { [weak self] in self?.sheet = .login }
+        actions.requireLogin = { [weak self] in self?.showsLogin = true }
         danmaku.attach(to: player)
         captions.attach(to: player)
         captions.onVisibilityChange = { [weak self] visible in self?.danmaku.subtitlesVisible = visible }
+        // A film's audio session: plays with the silent switch and allows picture in picture.
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         chrome = PlayerChrome(session: self)
         chrome.install()
     }
@@ -143,8 +133,8 @@ final class PlaybackSession {
 
     var title: String {
         switch target {
-        case .video: detail?.title ?? request.title
-        case .episode: season?.title ?? request.title
+        case .video: detail?.title ?? loading.title
+        case .episode: season?.title ?? loading.title
         }
     }
 
@@ -161,7 +151,7 @@ final class PlaybackSession {
 
     var cover: URL? {
         if let episode = currentEpisode, let cover = episode.cover { return cover }
-        return detail?.cover ?? season?.horizontalCover ?? request.cover
+        return detail?.cover ?? loading.cover ?? season?.horizontalCover
     }
 
     /// Whether the 选集 tab has something to list: parts, a 合集, or a season's episodes.
@@ -183,11 +173,31 @@ final class PlaybackSession {
     // MARK: - Loading items
 
     func start() {
-        play(target, startAt: request.startPosition)
+        // `-playerStart <s>` resumes the first item there, as watch progress would (tests, screenshots).
+        play(target, startAt: LaunchOptions.value("-playerStart").flatMap(Double.init) ?? request.startPosition)
+        loadBlocklist()
+    }
+
+    /// 同步账号屏蔽词: the account's keywords and patterns hide matching danmaku.
+    private func loadBlocklist() {
+        guard settings.danmaku.syncBlocklist, account.isLoggedIn else { return }
+        let interact = services.interact
+        Task {
+            guard let list = try? await interact.danmakuBlocklist(), !list.isEmpty else { return }
+            let patterns = list.patterns.compactMap { try? NSRegularExpression(pattern: $0) }
+            let keywords = list.keywords
+            danmaku.isBlocked = { d in
+                if keywords.contains(where: { d.content.contains($0) }) { return true }
+                let range = NSRange(d.content.startIndex..., in: d.content)
+                return patterns.contains { $0.firstMatch(in: d.content, range: range) != nil }
+            }
+        }
     }
 
     /// Loads another item into the player: the next one, a part, an episode, a related video.
-    func play(_ next: PlaybackTarget, startAt: Double? = nil) {
+    /// `title` and `cover` show while it loads.
+    func play(_ next: PlaybackTarget, title: String? = nil, cover: URL? = nil, startAt: Double? = nil) {
+        if title != nil || cover != nil { loading = (title ?? "", cover) }
         loadTask?.cancel()
         loadTask = Task { await load(next, startAt: startAt, inPlace: false) }
     }
@@ -260,6 +270,7 @@ final class PlaybackSession {
 
     private func begin(_ p: PreparedPlayback, startAt: Double?, flash: Bool) async {
         prepared = p
+        captions.reset()
         let item = AVPlayerItem(url: p.url)
         observe(item)
         player.replaceCurrentItem(with: item)
@@ -274,7 +285,9 @@ final class PlaybackSession {
             return try await danmakuService.segment(cid: resolved, index: index)
         }
         resumedAt = nil
-        if let startAt, startAt > 5 {
+        // Resume only between 5 s and 95 % of the item (SPEC 6.14); later than that starts over.
+        if let startAt, startAt > 5, let duration = try? await item.asset.load(.duration).seconds, duration.isFinite,
+           startAt < duration * 0.95 {
             await player.seek(to: CMTime(seconds: startAt, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
             resumedAt = startAt
         }
@@ -321,7 +334,8 @@ final class PlaybackSession {
 
     /// No position came with the request, but the account stopped here last time: go there.
     private func applyResumeFromHistory(_ info: PlayerInfo?) {
-        guard request.startPosition == nil, resumedAt == nil, target == PlaybackTarget(request.kind),
+        guard request.startPosition == nil, LaunchOptions.value("-playerStart") == nil, resumedAt == nil,
+              target == PlaybackTarget(request.kind),
               let info, let seconds = info.resumeSeconds, info.resumeCID == cid, currentTime < 15,
               let duration = player.currentItem?.duration.seconds, duration.isFinite,
               Double(seconds) > 5, Double(seconds) < duration * 0.95 else { return }
@@ -508,7 +522,7 @@ final class PlaybackSession {
             countdownTask?.cancel()
             countdownTask = Task {
                 try? await Task.sleep(for: .seconds(5))
-                guard !Task.isCancelled, case .nextUp = ending, sheet == nil else { return }
+                guard !Task.isCancelled, case .nextUp = ending, !showsLogin else { return }
                 playUpNext()
             }
         }
@@ -548,7 +562,7 @@ final class PlaybackSession {
         countdownTask?.cancel()
         if let rest = next.queue { queue = rest }
         ending = nil
-        play(next.target, startAt: next.startPosition)
+        play(next.target, title: next.title, cover: next.cover, startAt: next.startPosition)
     }
 
     /// Back on the "接下来播放" card: stay at the end, with the related row and 重播.
@@ -628,7 +642,7 @@ final class PlaybackSession {
 
     func toggleSeasonFollow() {
         guard let season else { return }
-        guard account.isLoggedIn else { sheet = .login; return }
+        guard account.isLoggedIn else { showsLogin = true; return }
         let on = !seasonFollowed
         Task {
             do {

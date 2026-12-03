@@ -73,9 +73,8 @@ private struct PlaybackStage: View {
             }
         }
         .animation(.easeOut(duration: 0.45), value: session.showsPicture)
-        .fullScreenCover(item: $session.sheet) { sheet in
-            PlayerSheetView(session: session, sheet: sheet)
-                .presentationBackground(.clear)
+        .fullScreenCover(isPresented: $session.showsLogin) {
+            LoginSheet().playerEnvironment(session)
         }
         // Before the first frame and in the error states, Back leaves the player. While playing the
         // system player handles it: the first press hides its controls, the next one comes here.
@@ -84,7 +83,7 @@ private struct PlaybackStage: View {
 
     /// The end of an item shows once no sheet is open.
     private var endingShown: Binding<Bool> {
-        Binding(get: { session.ending != nil && session.sheet == nil && session.phase == .playing },
+        Binding(get: { session.ending != nil && !session.showsLogin && session.phase == .playing },
                 set: { if !$0 { session.dismissEnding() } })
     }
 }
@@ -128,6 +127,7 @@ private struct LoadingCurtain: View {
             .padding(.bottom, 96)
         }
         .ignoresSafeArea()
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player.loading")
     }
 }
@@ -143,9 +143,12 @@ private struct PlaybackProblem: View {
         ZStack(alignment: .bottomLeading) {
             Color.black
             RemoteImage(url: session.cover, maxPixel: 480)
-                .blur(radius: 60, opaque: true)
-                .opacity(0.55)
-                .overlay { LinearGradient(colors: [.black.opacity(0.2), .black.opacity(0.9)], startPoint: .top, endPoint: .bottom) }
+                .blur(radius: 40, opaque: true)
+                .opacity(0.85)
+                .overlay {
+                    LinearGradient(stops: [.init(color: .black.opacity(0.15), location: 0), .init(color: .black.opacity(0.92), location: 0.75)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
             VStack(alignment: .leading, spacing: 18) {
                 Label(kicker, systemImage: canRetry ? "exclamationmark.triangle.fill" : "lock.fill")
                     .font(.callout.weight(.semibold))
@@ -153,6 +156,9 @@ private struct PlaybackProblem: View {
                 Text(session.title.isEmpty ? "这个视频" : session.title)
                     .font(.title2.weight(.semibold))
                     .lineLimit(2)
+                if let subtitle = session.subtitle {
+                    Text(subtitle).font(.callout).foregroundStyle(.white.opacity(0.64)).lineLimit(1)
+                }
                 Text(message)
                     .font(.body)
                     .foregroundStyle(.white.opacity(0.82))

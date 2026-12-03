@@ -57,16 +57,18 @@ final class CommentsModel {
 struct CommentsTab: View {
     let session: PlaybackSession
     @State private var model = CommentsModel()
+    @State private var opened: CommentEntry?
 
     var body: some View {
         PanelCard {
             ScrollView {
-                CommentsSection(model: model, columns: 2, requireLogin: { session.sheet = .login }) { entry in
-                    if let aid = session.aid { session.sheet = .comment(entry, aid: aid) }
-                }
+                CommentsSection(model: model, columns: 2, requireLogin: { session.showsLogin = true }) { opened = $0 }
                 .padding(.horizontal, PanelMetrics.inset)
                 .padding(.vertical, 40)
             }
+        }
+        .fullScreenCover(item: $opened) { entry in
+            if let aid = session.aid { CommentDetail(entry: entry, aid: aid) { session.seek(to: Double($0)) } }
         }
         .task(id: session.aid) {
             if let aid = session.aid { await model.load(aid: aid, services: session.services) }
@@ -294,6 +296,8 @@ struct CommentDetail: View {
             .padding(40)
         }
         .background { LinearGradient(colors: [.black.opacity(0.1), .black.opacity(0.7)], startPoint: .leading, endPoint: .trailing).ignoresSafeArea() }
+        .presentationBackground(.clear)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("comment.detail")
         .task { await loadReplies() }
     }

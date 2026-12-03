@@ -177,6 +177,8 @@ protocol InteractService: Sendable {
     func setSeasonFollow(seasonID: Int, _ on: Bool) async throws
     func reportEpisodeProgress(_ progress: EpisodeProgress) async throws
     func captions(_ track: SubtitleOption) async throws -> [CaptionLine]
+    /// The account's danmaku block list (同步账号屏蔽词). Needs login.
+    func danmakuBlocklist() async throws -> DanmakuBlocklist
 }
 
 // MARK: - Browsing

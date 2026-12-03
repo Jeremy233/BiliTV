@@ -27,6 +27,9 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
     private var controller: AVPlayerViewController { session.controller }
     private var captionBottom: NSLayoutConstraint?
     private var statsView: UIView?
+    private let dim = UIView()
+    /// How many of the app's info tabs are on screen (one while the panel shows one of them).
+    private var visibleTabs = 0
     private var tabs: [InfoTab: UIViewController] = [:]
     private var tabOrder: [InfoTab] = []
     private var actionKeys: [String] = []
@@ -36,7 +39,7 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
     /// Subtitles sit this far above the bottom edge, and above the title block while the transport
     /// bar shows.
     static let captionInset: CGFloat = 96
-    static let captionInsetWithBar: CGFloat = 400
+    static let captionInsetWithBar: CGFloat = 440
     /// Where the system draws the transport bar's title block on tvOS 26: its left edge, and the top of
     /// its subtitle line (measured from the bottom of the screen).
     static let titleLeading: CGFloat = 86
@@ -56,6 +59,17 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         // The system 倍速 control in the transport bar.
         controller.speeds = [0.5, 0.75, 1, 1.25, 1.5, 2].map { AVPlaybackSpeed(rate: Float($0), localizedName: String(format: "%g×", $0)) }
         guard let overlay = controller.contentOverlayView else { return }
+
+        // Darkens the picture while an info tab is open, as the prototype does.
+        dim.backgroundColor = .black
+        dim.alpha = 0
+        dim.isUserInteractionEnabled = false
+        dim.translatesAutoresizingMaskIntoConstraints = false
+        overlay.addSubview(dim)
+        NSLayoutConstraint.activate([
+            dim.leadingAnchor.constraint(equalTo: overlay.leadingAnchor), dim.trailingAnchor.constraint(equalTo: overlay.trailingAnchor),
+            dim.topAnchor.constraint(equalTo: overlay.topAnchor), dim.bottomAnchor.constraint(equalTo: overlay.bottomAnchor),
+        ])
 
         let dm = session.danmaku.view
         dm.translatesAutoresizingMaskIntoConstraints = false
@@ -229,12 +243,23 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         case .comments: AnyView(CommentsTab(session: session))
         case .summary: AnyView(SummaryTab(session: session))
         }
-        let host = UIHostingController(rootView: AnyView(content.playerEnvironment(session)))
+        let host = PanelTabController(rootView: AnyView(content.playerEnvironment(session)))
+        host.onVisibilityChange = { [weak self] visible in self?.tabVisibilityChanged(visible) }
         host.title = kind.title
         host.preferredContentSize = CGSize(width: PanelMetrics.width, height: PanelMetrics.areaHeight)
         host.view.backgroundColor = .clear
         tabs[kind] = host
         return host
+    }
+
+    /// While one of the app's tabs is open the picture dims and danmaku step back.
+    private func tabVisibilityChanged(_ visible: Bool) {
+        visibleTabs = max(0, visibleTabs + (visible ? 1 : -1))
+        let open = visibleTabs > 0
+        UIView.animate(withDuration: 0.35) { [dim, session] in
+            dim.alpha = open ? 0.45 : 0
+            session.danmaku.view.alpha = open ? 0 : 1
+        }
     }
 
     // MARK: - Transport-bar menus
@@ -272,7 +297,7 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         if captions.tracks.isEmpty {
             guard session.info?.subtitlesNeedLogin == true else { return nil }
             return UIMenu(title: "字幕", image: UIImage(systemName: "captions.bubble"), children: [
-                UIAction(title: "登录后可用", image: UIImage(systemName: "qrcode")) { _ in session.sheet = .login },
+                UIAction(title: "登录后可用", image: UIImage(systemName: "qrcode")) { _ in session.showsLogin = true },
             ])
         }
         let off = UIAction(title: "关闭", state: captions.current == nil ? .on : .off) { _ in session.selectCaptions(nil) }
@@ -341,6 +366,21 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
 
     nonisolated func playerViewControllerDidStopPictureInPicture(_ playerViewController: AVPlayerViewController) {
         MainActor.assumeIsolated { session.pictureInPictureStopped() }
+    }
+}
+
+/// An info tab: reports when it is on screen.
+private final class PanelTabController: UIHostingController<AnyView> {
+    var onVisibilityChange: ((Bool) -> Void)?
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        onVisibilityChange?(true)
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        onVisibilityChange?(false)
     }
 }
 
