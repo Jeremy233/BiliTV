@@ -1,0 +1,31 @@
+{
+ "code": 0,
+ "message": "success",
+ "result": {
+  "media": {
+   "areas": [
+    {
+     "id": 2,
+     "name": "日本"
+    }
+   ],
+   "cover": "http://i0.hdslb.com/bfs/bangumi/image/852499dc1c1e7b6d2ceb537641fd0f9de7cca67f.jpg",
+   "horizontal_picture": "http://i0.hdslb.com/bfs/bangumi/image/852499dc1c1e7b6d2ceb537641fd0f9de7cca67f.jpg",
+   "media_id": 28222731,
+   "new_ep": {
+    "id": 309623,
+    "index": "12",
+    "index_show": "全12话"
+   },
+   "rating": {
+    "count": 2601,
+    "score": 9.4
+   },
+   "season_id": 28621,
+   "share_url": "https://www.bilibili.com/bangumi/media/md28222731",
+   "title": "美妙射击部",
+   "type": 1,
+   "type_name": "番剧"
+  }
+ }
+}

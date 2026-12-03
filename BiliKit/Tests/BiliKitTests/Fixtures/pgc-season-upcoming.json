@@ -1,0 +1,187 @@
+{
+ "code": 0,
+ "message": "success",
+ "result": {
+  "actors": "",
+  "alias": "",
+  "areas": [
+   {
+    "id": 1,
+    "name": "中国大陆"
+   }
+  ],
+  "bkg_cover": "",
+  "cover": "https://i0.hdslb.com/bfs/bangumi/image/12a3bd96da9a8021bb7ac4d0cdf96451896ccda7.png",
+  "delivery_fragment_video": false,
+  "episodes": [],
+  "evaluate": "你见过最好的友情是什么样呢？高凡（章若楠饰）和汪美丽（金靖饰）她俩一定有发言权。\n从小时候相见时的“一眼定情”，再到长大",
+  "hide_ep_vv_vt_dm": 1,
+  "icon_font": {
+   "name": "playdata-square-line@500",
+   "text": "1532"
+  },
+  "jp_title": "",
+  "link": "http://www.bilibili.com/bangumi/media/md425710682/",
+  "media_id": 425710682,
+  "mode": 2,
+  "new_ep": {
+   "desc": "12月09日10:00上映",
+   "id": 0,
+   "is_new": 0,
+   "title": ""
+  },
+  "positive": {
+   "id": 548887,
+   "title": "正片"
+  },
+  "publish": {
+   "is_finish": 0,
+   "is_started": 0,
+   "pub_time": "2026-12-09 10:00:00",
+   "pub_time_show": "12月09日10:00",
+   "unknow_pub_date": 0,
+   "weekday": 0
+  },
+  "record": "",
+  "rights": {
+   "allow_bp": 0,
+   "allow_bp_rank": 0,
+   "allow_download": 1,
+   "allow_review": 1,
+   "area_limit": 316,
+   "ban_area_show": 1,
+   "can_watch": 0,
+   "copyright": "ugc",
+   "forbid_pre": 0,
+   "freya_white": 0,
+   "is_cover_show": 0,
+   "is_preview": 0,
+   "is_sponsor": 0,
+   "only_vip_download": 0,
+   "resource": "",
+   "watch_platform": 0
+  },
+  "season_id": 261320,
+  "season_title": "想你了",
+  "seasons": [],
+  "section": [
+   {
+    "attr": 0,
+    "episode_id": 0,
+    "episode_ids": [],
+    "episodes": [
+     {
+      "aid": 117715792757859,
+      "badge": "",
+      "badge_info": {
+       "bg_color": "#FB7299",
+       "bg_color_night": "#D44E7D",
+       "text": ""
+      },
+      "badge_type": 0,
+      "bvid": "BV1dn1CzmEmP",
+      "cid": 44102387703,
+      "cover": "https://i0.hdslb.com/bfs/bangumi/image/bf339a4cfe1d45e730301a1e77d0f5f0087a1f6a.png",
+      "dimension": {
+       "height": 1080,
+       "rotate": 0,
+       "width": 1920
+      },
+      "duration": 79000,
+      "ep_id": 8397502,
+      "from": "bangumi",
+      "icon_font": {
+       "name": "playdata-square-line@500",
+       "text": "1530"
+      },
+      "id": 8397502,
+      "is_view_hide": false,
+      "link": "https://www.bilibili.com/bangumi/play/ep8397502?theme=movie",
+      "long_title": "预告 章若楠金婧共同演绎绝美友情！",
+      "pub_time": 1796201492,
+      "pv": 0,
+      "release_date": "",
+      "rights": {
+       "allow_dm": 1,
+       "allow_download": 1,
+       "area_limit": 0,
+       "cache_auth": 0
+      },
+      "section_type": 1,
+      "share_url": "https://www.bilibili.com/bangumi/play/ep8397502",
+      "short_link": "https://b23.tv/ep8397502",
+      "show_title": "PV1 预告 章若楠金婧共同演绎绝美友情！",
+      "skip": {
+       "ed": {
+        "end": 0,
+        "start": 0
+       },
+       "op": {
+        "end": 0,
+        "start": 0
+       }
+      },
+      "stat": {
+       "coin": 0,
+       "danmakus": 0,
+       "likes": 90,
+       "play": 1530,
+       "reply": 0,
+       "vt": 0
+      },
+      "status": 2,
+      "subtitle": "已观看1532次",
+      "title": "PV1",
+      "vid": ""
+     }
+    ],
+    "id": 785680,
+    "title": "预告花絮",
+    "type": 1,
+    "type2": 0
+   }
+  ],
+  "series": {
+   "display_type": 0,
+   "series_id": 0,
+   "series_title": ""
+  },
+  "share_url": "https://www.bilibili.com/bangumi/play/ss261320",
+  "show": {
+   "wide_screen": 0
+  },
+  "show_season_type": 2,
+  "square_cover": "https://i0.hdslb.com/bfs/bangumi/image/30ffe10a271fcd342152d0fcab2c6ad4f34f9a8a.png",
+  "staff": "",
+  "stat": {
+   "coins": 0,
+   "danmakus": 0,
+   "favorite": 3,
+   "favorites": 46,
+   "follow_text": "46想看",
+   "likes": 90,
+   "reply": 0,
+   "share": 0,
+   "views": 1532,
+   "vt": 0
+  },
+  "status": 2,
+  "styles": [
+   "剧情"
+  ],
+  "subtitle": "已观看1532次",
+  "title": "想你了",
+  "total": 1,
+  "type": 2,
+  "user_status": {
+   "area_limit": 0,
+   "ban_area_show": 0,
+   "follow": 0,
+   "follow_status": 0,
+   "login": 0,
+   "pay": 0,
+   "pay_pack_paid": 0,
+   "sponsor": 0
+  }
+ }
+}

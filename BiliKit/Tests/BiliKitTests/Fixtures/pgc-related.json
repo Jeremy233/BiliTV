@@ -1,0 +1,159 @@
+{
+ "code": 0,
+ "data": {
+  "relates": [],
+  "season": [
+   {
+    "actor": "陈英杰",
+    "badge": "出品",
+    "badge_info": {
+     "bg_color": "#00C0FF",
+     "bg_color_night": "#0B91BE",
+     "text": "出品"
+    },
+    "badge_type": 1,
+    "cover": "https://i0.hdslb.com/bfs/bangumi/image/c6ca6192c1e1698fb4238cc9d40ec0128c9b7125.png",
+    "from": 0,
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "8444.4万"
+    },
+    "new_ep": {
+     "cover": "http://i0.hdslb.com/bfs/archive/01476f1f6807a9d2a99791e619f624663edda639.jpg",
+     "index_show": "全8集"
+    },
+    "rcmd_reason": "",
+    "rights": {
+     "can_watch": 1,
+     "resource": ""
+    },
+    "season_id": 111333,
+    "season_type": 3,
+    "stat": {
+     "danmaku": 57967,
+     "follow": 194541,
+     "view": 84443985,
+     "vt": 0,
+     "vtForUnity": 149169795
+    },
+    "styles": [
+     {
+      "id": 10045,
+      "name": "美食"
+     },
+     {
+      "id": 10065,
+      "name": "人文"
+     }
+    ],
+    "subtitle": "多年坚守守住老味道",
+    "title": "老馆正浪",
+    "url": "https://www.bilibili.com/bangumi/play/ss111333",
+    "user_status": {
+     "follow": 0
+    }
+   },
+   {
+    "actor": "杰伦·布朗、凯文·杜兰特、谢伊·吉尔杰斯-亚历山大、泰瑞斯·哈利伯顿、詹姆斯·哈登",
+    "badge": "大会员",
+    "badge_info": {
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "text": "大会员"
+    },
+    "badge_type": 0,
+    "cover": "https://i0.hdslb.com/bfs/bangumi/image/971a25c920a099eed13297fee26e62971995374b.png",
+    "from": 0,
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "73.6万"
+    },
+    "new_ep": {
+     "cover": "https://i0.hdslb.com/bfs/bangumi/image/b188fc88b06f9ffa0c7db3f481632d3b140dd1f2.jpg",
+     "index_show": "全8集"
+    },
+    "rcmd_reason": "",
+    "rights": {
+     "can_watch": 1,
+     "resource": ""
+    },
+    "season_id": 330052,
+    "season_type": 3,
+    "stat": {
+     "danmaku": 127,
+     "follow": 3505,
+     "view": 736001,
+     "vt": 0,
+     "vtForUnity": 0
+    },
+    "styles": [
+     {
+      "id": 10038,
+      "name": "运动"
+     }
+    ],
+    "subtitle": "NBA明星阵容纪实",
+    "title": "先发五虎 第二季",
+    "url": "https://www.bilibili.com/bangumi/play/ss330052",
+    "user_status": {
+     "follow": 0
+    }
+   },
+   {
+    "actor": "",
+    "badge": "出品",
+    "badge_info": {
+     "bg_color": "#00C0FF",
+     "bg_color_night": "#0B91BE",
+     "text": "出品"
+    },
+    "badge_type": 1,
+    "cover": "http://i0.hdslb.com/bfs/bangumi/7a790c64ff70f12c11888be0532b6981a923afd5.jpg",
+    "from": 0,
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "1.7亿"
+    },
+    "new_ep": {
+     "cover": "http://i0.hdslb.com/bfs/archive/f4dbd401829bd1acf20277d9394edf30ec7635be.png",
+     "index_show": "全6集"
+    },
+    "rating": {
+     "count": 24471,
+     "score": 9.8
+    },
+    "rcmd_reason": "9万评论热议中",
+    "rights": {
+     "can_watch": 1,
+     "resource": ""
+    },
+    "season_id": 24439,
+    "season_type": 3,
+    "stat": {
+     "danmaku": 1485534,
+     "follow": 2091522,
+     "view": 171510438,
+     "vt": 0,
+     "vtForUnity": 841044860
+    },
+    "styles": [
+     {
+      "id": 39,
+      "name": "美食"
+     },
+     {
+      "id": 1203,
+      "name": "社会"
+     }
+    ],
+    "subtitle": "撸上烤串，快意江湖",
+    "title": "人生一串",
+    "url": "https://www.bilibili.com/bangumi/play/ss24439",
+    "user_status": {
+     "follow": 0
+    }
+   }
+  ]
+ },
+ "message": "success"
+}
