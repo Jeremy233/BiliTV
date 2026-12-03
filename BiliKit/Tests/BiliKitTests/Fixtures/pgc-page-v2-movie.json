@@ -1,0 +1,87 @@
+{
+ "code": 0,
+ "data": {
+  "modules": [
+   {
+    "headers": [],
+    "items": [
+     {
+      "cover": "https://i0.hdslb.com/bfs/bangumi/image/a28103a011c46bf5296435cd8a6ab457a7050cec.png",
+      "img_badge": "",
+      "item_id": 217151,
+      "link": "https://www.bilibili.com/bangumi/play/ss317366",
+      "rank_id": 0,
+      "sub_title": "添麻烦了，哥。",
+      "text": [],
+      "title": "《欢迎来龙餐馆》"
+     },
+     {
+      "cover": "https://i0.hdslb.com/bfs/bangumi/image/a24e5d37d202dae08f51863445f1977c960086e7.png",
+      "img_badge": "",
+      "item_id": 217204,
+      "link": "https://www.bilibili.com/bangumi/play/ss377288",
+      "rank_id": 0,
+      "sub_title": "改编自晋江小说，BE美学拉满！",
+      "text": [],
+      "title": "《去你的岛》"
+     },
+     {
+      "cover": "https://i0.hdslb.com/bfs/bangumi/image/4e540e4a3553cedae16400d25ff230a197ee8e89.png",
+      "img_badge": "",
+      "item_id": 216965,
+      "link": "https://www.bilibili.com/blackboard/era/Vw55Sx4w2pAkPfQK.html",
+      "rank_id": 0,
+      "sub_title": "",
+      "text": [],
+      "title": "爽看蜘蛛侠，赢PS5套装！"
+     }
+    ],
+    "module_id": 1668,
+    "remove_rank_no": false,
+    "size": 6,
+    "spmid": "banner",
+    "style": "web_banner_v2",
+    "title": "banner",
+    "wids": [
+     10935
+    ]
+   },
+   {
+    "coursor": 0,
+    "has_next": false,
+    "headers": [],
+    "items": [
+     {
+      "cover": "https://i0.hdslb.com/bfs/bangumi/image/fe46d7fe6f01b598f8d1fbd4cad5d0fb1cc8bc27.png",
+      "episode_id": 8207886,
+      "hover": {
+       "img": "https://i0.hdslb.com/bfs/bangumi/image/ece955fbe6580a0c760c584f0b705fbc3eb5e1c5.png",
+       "text": [
+        "惊悚",
+        "恐怖"
+       ]
+      },
+      "link": "https://www.bilibili.com/bangumi/play/ep8207886?theme=movie",
+      "rank_id": 0,
+      "season_id": 342733,
+      "season_type": 2,
+      "sub_title": "真·河马生鲜",
+      "text": [],
+      "title": "饥饿河马",
+      "user_status": {
+       "follow": 0
+      }
+     }
+    ],
+    "module_id": 1674,
+    "remove_rank_no": false,
+    "size": 0,
+    "spmid": "feed",
+    "style": "web_feed_v2",
+    "title": "更多推荐",
+    "wids": []
+   }
+  ]
+ },
+ "message": "success"
+}

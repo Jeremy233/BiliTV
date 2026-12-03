@@ -1,0 +1,221 @@
+{
+ "code": 0,
+ "data": {
+  "filter": [
+   {
+    "field": "season_version",
+    "name": "类型",
+    "values": [
+     {
+      "keyword": "-1",
+      "name": "全部"
+     },
+     {
+      "keyword": "1",
+      "name": "正片"
+     },
+     {
+      "keyword": "2",
+      "name": "电影"
+     },
+     {
+      "keyword": "3",
+      "name": "其他"
+     }
+    ]
+   },
+   {
+    "field": "spoken_language_type",
+    "name": "配音",
+    "values": [
+     {
+      "keyword": "-1",
+      "name": "全部"
+     },
+     {
+      "keyword": "1",
+      "name": "原声"
+     },
+     {
+      "keyword": "2",
+      "name": "中文配音"
+     }
+    ]
+   },
+   {
+    "field": "area",
+    "name": "地区",
+    "values": [
+     {
+      "keyword": "-1",
+      "name": "全部"
+     },
+     {
+      "keyword": "2",
+      "name": "日本"
+     },
+     {
+      "keyword": "3",
+      "name": "美国"
+     },
+     {
+      "keyword": "1,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70",
+      "name": "其他"
+     }
+    ]
+   },
+   {
+    "field": "is_finish",
+    "name": "状态",
+    "values": [
+     {
+      "keyword": "-1",
+      "name": "全部"
+     },
+     {
+      "keyword": "1",
+      "name": "完结"
+     },
+     {
+      "keyword": "0",
+      "name": "连载"
+     }
+    ]
+   },
+   {
+    "field": "copyright",
+    "name": "版权",
+    "values": [
+     {
+      "keyword": "-1",
+      "name": "全部"
+     },
+     {
+      "keyword": "3",
+      "name": "独家"
+     },
+     {
+      "keyword": "1,2,4",
+      "name": "其他"
+     }
+    ]
+   },
+   {
+    "field": "season_status",
+    "name": "付费",
+    "values": [
+     {
+      "keyword": "-1",
+      "name": "全部"
+     },
+     {
+      "keyword": "1",
+      "name": "免费"
+     },
+     {
+      "keyword": "2,6",
+      "name": "付费"
+     },
+     {
+      "keyword": "4,6",
+      "name": "大会员"
+     }
+    ]
+   },
+   {
+    "field": "season_month",
+    "name": "季度",
+    "values": [
+     {
+      "keyword": "-1",
+      "name": "全部"
+     },
+     {
+      "keyword": "1",
+      "name": "1月"
+     },
+     {
+      "keyword": "4",
+      "name": "4月"
+     },
+     {
+      "keyword": "7",
+      "name": "7月"
+     }
+    ]
+   },
+   {
+    "field": "year",
+    "name": "年份",
+    "values": [
+     {
+      "keyword": "-1",
+      "name": "全部"
+     },
+     {
+      "keyword": "[2027,2028)",
+      "name": "2027"
+     },
+     {
+      "keyword": "[2026,2027)",
+      "name": "2026"
+     },
+     {
+      "keyword": "[2025,2026)",
+      "name": "2025"
+     }
+    ]
+   },
+   {
+    "field": "style_id",
+    "name": "风格",
+    "values": [
+     {
+      "keyword": "-1",
+      "name": "全部"
+     },
+     {
+      "keyword": "10010",
+      "name": "原创"
+     },
+     {
+      "keyword": "10011",
+      "name": "漫画改"
+     },
+     {
+      "keyword": "10012",
+      "name": "小说改"
+     }
+    ]
+   }
+  ],
+  "order": [
+   {
+    "field": "3",
+    "name": "追番人数",
+    "sort": "0,1"
+   },
+   {
+    "field": "0",
+    "name": "更新时间",
+    "sort": "0,1"
+   },
+   {
+    "field": "4",
+    "name": "最高评分",
+    "sort": "0"
+   },
+   {
+    "field": "2",
+    "name": "播放数量",
+    "sort": "0,1"
+   },
+   {
+    "field": "5",
+    "name": "开播时间",
+    "sort": "0,1"
+   }
+  ]
+ },
+ "message": "success"
+}

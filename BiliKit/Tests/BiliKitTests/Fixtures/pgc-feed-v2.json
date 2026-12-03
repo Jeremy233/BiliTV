@@ -1,0 +1,92 @@
+{
+ "code": 0,
+ "data": {
+  "coursor": 14,
+  "has_next": true,
+  "items": [
+   {
+    "cover": "https://i0.hdslb.com/bfs/bangumi/image/3208f441ea7b023e8ff3be4d1431cfd3ddfd26fa.png",
+    "episode_id": 8012073,
+    "hover": {
+     "img": "https://i0.hdslb.com/bfs/bangumi/image/fedd4cf85dcbf6f96dae42af418ec8662bbba72f.png",
+     "text": [
+      "剧情",
+      "战争",
+      "9.8分"
+     ]
+    },
+    "link": "https://www.bilibili.com/bangumi/play/ep8012073?theme=movie",
+    "rank_id": 0,
+    "rating": "9.8",
+    "season_id": 317366,
+    "season_type": 2,
+    "stat": {
+     "danmaku": 0,
+     "duration": 0,
+     "view": 10269029
+    },
+    "sub_title": "起锅开灶，好好吃饭",
+    "text": [],
+    "title": "欢迎来龙餐馆",
+    "user_status": {
+     "follow": 0
+    }
+   },
+   {
+    "cover": "https://i0.hdslb.com/bfs/bangumi/image/9954badce3067b8a4e54f941e5bcb0a91bed0072.png",
+    "episode_id": 7814757,
+    "hover": {
+     "img": "https://i0.hdslb.com/bfs/bangumi/image/70d60a5183d6a035319544c563a78c5951eccc6b.png",
+     "text": [
+      "剧情",
+      "冒险",
+      "9.5分"
+     ]
+    },
+    "link": "https://www.bilibili.com/bangumi/play/ep7814757?theme=movie",
+    "rank_id": 0,
+    "rating": "9.5",
+    "season_id": 218526,
+    "season_type": 2,
+    "stat": {
+     "danmaku": 0,
+     "duration": 0,
+     "view": 11818034
+    },
+    "sub_title": "虫你的全世界路过",
+    "text": [],
+    "title": "蜘蛛侠：崭新之日",
+    "user_status": {
+     "follow": 0
+    }
+   },
+   {
+    "cover": "https://i0.hdslb.com/bfs/bangumi/image/f53b37095fe441c5ae9e78f554ef323c1269bf52.png",
+    "episode_id": 6219816,
+    "hover": {
+     "img": "https://i0.hdslb.com/bfs/bangumi/image/976d3bd4b0179f8567ea593a80a99bf29202b214.png",
+     "text": [
+      "历史",
+      "战争"
+     ]
+    },
+    "link": "https://www.bilibili.com/bangumi/play/ep6219816?theme=movie",
+    "rank_id": 0,
+    "season_id": 253354,
+    "season_type": 2,
+    "stat": {
+     "danmaku": 0,
+     "duration": 0,
+     "view": 3701487
+    },
+    "sub_title": "我预判了你的预判",
+    "text": [],
+    "title": "四渡",
+    "user_status": {
+     "follow": 0
+    }
+   }
+  ]
+ },
+ "message": "success"
+}
