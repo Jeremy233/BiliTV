@@ -1,0 +1,28 @@
+{
+ "code": 0,
+ "message": "0",
+ "ttl": 1,
+ "data": {
+  "isLogin": true,
+  "email_verified": 1,
+  "face": "https://i0.hdslb.com/bfs/fixture/face-9.jpg",
+  "face_nft": 0,
+  "level_info": {"current_level": 5, "current_min": 10800, "current_exp": 12345, "next_exp": 28800},
+  "mid": 10009,
+  "mobile_verified": 1,
+  "money": 321.5,
+  "moral": 70,
+  "official": {"role": 0, "title": "", "desc": "", "type": -1},
+  "uname": "示例用户9",
+  "vipDueDate": 1767196800000,
+  "vipStatus": 1,
+  "vipType": 2,
+  "vip_label": {"path": "", "text": "年度大会员", "label_theme": "annual_vip"},
+  "wallet": {"mid": 10009, "bcoin_balance": 0, "coupon_balance": 0, "coupon_due_time": 0},
+  "wbi_img": {
+   "img_url": "https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png",
+   "sub_url": "https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png"
+  },
+  "is_jury": false
+ }
+}

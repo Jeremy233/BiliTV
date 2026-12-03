@@ -1,0 +1,88 @@
+{
+ "code": 0,
+ "message": "OK",
+ "ttl": 1,
+ "data": {
+  "aid": 388024033,
+  "bvid": "BV1Fd4y167ks",
+  "cid": 834952180,
+  "page_no": 1,
+  "has_next": false,
+  "login_mid": 0,
+  "is_owner": false,
+  "permission": "0",
+  "last_play_time": 95000,
+  "last_play_cid": 834952180,
+  "now_time": 1796274064,
+  "online_count": 1,
+  "need_login_subtitle": false,
+  "subtitle": {
+   "allow_submit": false,
+   "lan": "",
+   "lan_doc": "",
+   "subtitles": [
+    {
+     "id": 1,
+     "lan": "ai-zh",
+     "lan_doc": "中文（自动生成）",
+     "is_lock": false,
+     "subtitle_url": "//aisubtitle.hdslb.com/bfs/ai_subtitle/prod/fixture.json",
+     "type": 1,
+     "id_str": "1",
+     "ai_type": 0,
+     "ai_status": 2
+    }
+   ],
+   "subtitle_position": null,
+   "font_size_type": 0
+  },
+  "view_points": [
+   {
+    "type": 2,
+    "from": 95,
+    "to": 300,
+    "content": "第二章",
+    "imgUrl": "http://i0.hdslb.com/bfs/fixture/img-47.jpg",
+    "logoUrl": "",
+    "team_type": "",
+    "team_name": ""
+   },
+   {
+    "type": 2,
+    "from": 0,
+    "to": 95,
+    "content": "开场",
+    "imgUrl": "http://i0.hdslb.com/bfs/fixture/img-48.jpg",
+    "logoUrl": "",
+    "team_type": "",
+    "team_name": ""
+   },
+   {
+    "type": 1,
+    "from": 200,
+    "to": 210,
+    "content": "高能",
+    "imgUrl": "",
+    "logoUrl": "",
+    "team_type": "",
+    "team_name": ""
+   }
+  ],
+  "interaction": {
+   "graph_version": 915760,
+   "msg": "登录后才能体验全部结局哦～",
+   "error_toast": "剧情图被修改已失效",
+   "mark": 0,
+   "need_reload": 0
+  },
+  "options": {
+   "is_360": false,
+   "without_vip": false
+  },
+  "bgm_info": {
+   "music_id": "MA000000000000000000",
+   "music_title": "发现《示例曲目》",
+   "jump_url": ""
+  }
+ }
+}

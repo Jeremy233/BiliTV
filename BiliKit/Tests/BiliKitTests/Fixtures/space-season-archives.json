@@ -1,0 +1,93 @@
+{
+ "code": 0,
+ "message": "OK",
+ "ttl": 1,
+ "data": {
+  "aids": [
+   262599742,
+   902983955,
+   487299583
+  ],
+  "archives": [
+   {
+    "aid": 262599742,
+    "bvid": "BV1NY411f7rf",
+    "ctime": 1668177832,
+    "duration": 1418,
+    "enable_vt": false,
+    "interactive_video": false,
+    "pic": "http://i1.hdslb.com/bfs/fixture/img-5.jpg",
+    "playback_position": 0,
+    "pubdate": 1668177832,
+    "stat": {
+     "view": 3216611,
+     "vt": 0,
+     "danmaku": 8508
+    },
+    "state": 0,
+    "title": "合集视频16",
+    "ugc_pay": 0,
+    "vt_display": "",
+    "is_lesson_video": 0
+   },
+   {
+    "aid": 902983955,
+    "bvid": "BV1qP4y1R7Gs",
+    "ctime": 1669119401,
+    "duration": 1110,
+    "enable_vt": false,
+    "interactive_video": false,
+    "pic": "http://i0.hdslb.com/bfs/fixture/img-6.jpg",
+    "playback_position": 0,
+    "pubdate": 1669119401,
+    "stat": {
+     "view": 1482553,
+     "vt": 0,
+     "danmaku": 9460
+    },
+    "state": 0,
+    "title": "合集视频17",
+    "ugc_pay": 0,
+    "vt_display": "",
+    "is_lesson_video": 0
+   },
+   {
+    "aid": 487299583,
+    "bvid": "BV1KN411C7Kj",
+    "ctime": 1686895610,
+    "duration": 1143,
+    "enable_vt": false,
+    "interactive_video": false,
+    "pic": "http://i2.hdslb.com/bfs/fixture/img-7.jpg",
+    "playback_position": 0,
+    "pubdate": 1686895610,
+    "stat": {
+     "view": 1586021,
+     "vt": 0,
+     "danmaku": 6016
+    },
+    "state": 0,
+    "title": "合集视频18",
+    "ugc_pay": 0,
+    "vt_display": "",
+    "is_lesson_video": 0
+   }
+  ],
+  "meta": {
+   "category": 0,
+   "cover": "https://archive.biliimg.com/bfs/fixture/img-4.jpg",
+   "description": "示例简介",
+   "mid": 10001,
+   "name": "合集·示例合集 4K HDR",
+   "ptime": 1775707200,
+   "season_id": 897604,
+   "total": 31,
+   "title": "示例合集 4K HDR"
+  },
+  "page": {
+   "page_num": 1,
+   "page_size": 3,
+   "total": 31
+  }
+ }
+}

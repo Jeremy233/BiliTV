@@ -1,0 +1,273 @@
+{
+ "code": 0,
+ "message": "OK",
+ "ttl": 1,
+ "data": {
+  "media_list": [
+   {
+    "id": 117569528924926,
+    "offset": 0,
+    "index": 0,
+    "intro": "",
+    "attr": 0,
+    "tid": 250,
+    "copy_right": 1,
+    "cnt_info": {
+     "collect": 24425,
+     "play": 1398046,
+     "thumb_up": 71596,
+     "thumb_down": 0,
+     "share": 15841,
+     "reply": 2061,
+     "danmaku": 5101,
+     "coin": 53199,
+     "vt": 0,
+     "play_switch": 0,
+     "view_text_1": "139.8万"
+    },
+    "cover": "http://i2.hdslb.com/bfs/fixture/img-61.jpg",
+    "duration": 2765,
+    "pubtime": 1794024000,
+    "like_state": 0,
+    "fav_state": 0,
+    "page": 1,
+    "pages": [
+     {
+      "id": 43383590474,
+      "title": "P1",
+      "intro": "",
+      "duration": 2765,
+      "link": "",
+      "page": 1,
+      "from": "vupload",
+      "dimension": {
+       "width": 3840,
+       "height": 2160,
+       "rotate": 0
+      }
+     }
+    ],
+    "title": "空间视频8",
+    "type": 2,
+    "upper": {
+     "mid": 10001,
+     "name": "示例用户1",
+     "face": "https://i2.hdslb.com/bfs/fixture/face-2.jpg",
+     "followed": 0,
+     "fans": 0,
+     "vip_type": 2,
+     "vip_statue": 1,
+     "vip_due_date": 0,
+     "vip_pay_type": 1,
+     "official_role": 0,
+     "official_title": "",
+     "official_desc": "",
+     "display_name": ""
+    },
+    "link": "bilibili://video/117569528924926",
+    "bv_id": "BV1GL466zErB",
+    "short_link": "https://b23.tv/bfs/fixture/img-62.jpg",
+    "rights": {
+     "bp": 0,
+     "elec": 0,
+     "download": 0,
+     "movie": 0,
+     "pay": 0,
+     "ugc_pay": 0,
+     "hd5": 0,
+     "no_reprint": 1,
+     "autoplay": 1,
+     "no_background": 0
+    },
+    "coin": {
+     "max_num": 2,
+     "coin_number": 0
+    },
+    "progress_percent": 0,
+    "badge": null,
+    "more_type": 0,
+    "business_oid": 0,
+    "forbid_fav": false,
+    "show_trans": false,
+    "support_listen": true
+   },
+   {
+    "id": 117323121823355,
+    "offset": 0,
+    "index": 1,
+    "intro": "",
+    "attr": 0,
+    "tid": 250,
+    "copy_right": 1,
+    "cnt_info": {
+     "collect": 101516,
+     "play": 4953892,
+     "thumb_up": 234135,
+     "thumb_down": 0,
+     "share": 48275,
+     "reply": 5712,
+     "danmaku": 23538,
+     "coin": 207582,
+     "vt": 0,
+     "play_switch": 0,
+     "view_text_1": "495.4万"
+    },
+    "cover": "http://i1.hdslb.com/bfs/fixture/img-63.jpg",
+    "duration": 4284,
+    "pubtime": 1790222400,
+    "like_state": 0,
+    "fav_state": 0,
+    "page": 1,
+    "pages": [
+     {
+      "id": 42146467149,
+      "title": "P1",
+      "intro": "",
+      "duration": 4284,
+      "link": "",
+      "page": 1,
+      "from": "vupload",
+      "dimension": {
+       "width": 3840,
+       "height": 2160,
+       "rotate": 0
+      }
+     }
+    ],
+    "title": "空间视频9",
+    "type": 2,
+    "upper": {
+     "mid": 10001,
+     "name": "示例用户1",
+     "face": "https://i2.hdslb.com/bfs/fixture/face-2.jpg",
+     "followed": 0,
+     "fans": 0,
+     "vip_type": 2,
+     "vip_statue": 1,
+     "vip_due_date": 0,
+     "vip_pay_type": 1,
+     "official_role": 0,
+     "official_title": "",
+     "official_desc": "",
+     "display_name": ""
+    },
+    "link": "bilibili://video/117323121823355",
+    "bv_id": "BV19naF66Ezb",
+    "short_link": "https://b23.tv/bfs/fixture/img-64.jpg",
+    "rights": {
+     "bp": 0,
+     "elec": 0,
+     "download": 0,
+     "movie": 0,
+     "pay": 0,
+     "ugc_pay": 0,
+     "hd5": 0,
+     "no_reprint": 1,
+     "autoplay": 1,
+     "no_background": 0
+    },
+    "coin": {
+     "max_num": 2,
+     "coin_number": 0
+    },
+    "progress_percent": 0,
+    "badge": null,
+    "more_type": 0,
+    "business_oid": 0,
+    "forbid_fav": false,
+    "show_trans": false,
+    "support_listen": true
+   },
+   {
+    "id": 117181958331993,
+    "offset": 0,
+    "index": 2,
+    "intro": "",
+    "attr": 0,
+    "tid": 250,
+    "copy_right": 3,
+    "cnt_info": {
+     "collect": 48875,
+     "play": 3573797,
+     "thumb_up": 225756,
+     "thumb_down": 0,
+     "share": 11532,
+     "reply": 3831,
+     "danmaku": 65162,
+     "coin": 118449,
+     "vt": 0,
+     "play_switch": 0,
+     "view_text_1": "357.4万"
+    },
+    "cover": "http://i0.hdslb.com/bfs/fixture/img-65.jpg",
+    "duration": 1474,
+    "pubtime": 1788058800,
+    "like_state": 0,
+    "fav_state": 0,
+    "page": 1,
+    "pages": [
+     {
+      "id": 41414165124,
+      "title": "P1",
+      "intro": "",
+      "duration": 1474,
+      "link": "",
+      "page": 1,
+      "from": "vupload",
+      "dimension": {
+       "width": 3840,
+       "height": 2160,
+       "rotate": 0
+      }
+     }
+    ],
+    "title": "空间视频10",
+    "type": 2,
+    "upper": {
+     "mid": 10005,
+     "name": "示例用户5",
+     "face": "https://i0.hdslb.com/bfs/fixture/face-35.jpg",
+     "followed": 0,
+     "fans": 0,
+     "vip_type": 2,
+     "vip_statue": 1,
+     "vip_due_date": 0,
+     "vip_pay_type": 1,
+     "official_role": 0,
+     "official_title": "",
+     "official_desc": "",
+     "display_name": ""
+    },
+    "link": "bilibili://video/117181958331993",
+    "bv_id": "BV1Na4Q64Eos",
+    "short_link": "https://b23.tv/bfs/fixture/img-66.jpg",
+    "rights": {
+     "bp": 0,
+     "elec": 0,
+     "download": 0,
+     "movie": 0,
+     "pay": 0,
+     "ugc_pay": 0,
+     "hd5": 0,
+     "no_reprint": 0,
+     "autoplay": 1,
+     "no_background": 0
+    },
+    "coin": {
+     "max_num": 1,
+     "coin_number": 0
+    },
+    "progress_percent": 0,
+    "badge": null,
+    "more_type": 0,
+    "business_oid": 0,
+    "forbid_fav": false,
+    "show_trans": false,
+    "support_listen": true
+   }
+  ],
+  "has_more": true,
+  "total_count": 358,
+  "next_start_key": ""
+ }
+}

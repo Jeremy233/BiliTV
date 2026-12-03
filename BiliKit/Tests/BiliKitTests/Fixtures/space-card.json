@@ -1,0 +1,103 @@
+{
+ "code": 0,
+ "message": "OK",
+ "ttl": 1,
+ "data": {
+  "card": {
+   "mid": "10001",
+   "name": "示例用户1",
+   "approve": false,
+   "sex": "男",
+   "rank": "10000",
+   "face": "https://i2.hdslb.com/bfs/fixture/face-2.jpg",
+   "face_nft": 0,
+   "face_nft_type": 0,
+   "DisplayRank": "0",
+   "regtime": 0,
+   "spacesta": 0,
+   "birthday": "",
+   "place": "",
+   "description": "",
+   "article": 0,
+   "attentions": [],
+   "fans": 4934145,
+   "friend": 237,
+   "attention": 237,
+   "sign": "示例签名",
+   "level_info": {
+    "current_level": 6,
+    "current_min": 0,
+    "current_exp": 0,
+    "next_exp": 0
+   },
+   "Official": {
+    "role": 1,
+    "title": "示例认证",
+    "desc": "",
+    "type": 0
+   },
+   "official_verify": {
+    "type": 0,
+    "desc": "示例认证"
+   },
+   "vip": {
+    "type": 2,
+    "status": 1,
+    "due_date": 0,
+    "vip_pay_type": 1,
+    "theme_type": 0,
+    "label": {
+     "path": "http://i0.hdslb.com/bfs/fixture/img-8.jpg",
+     "text": "年度大会员",
+     "label_theme": "annual_vip",
+     "text_color": "#FFFFFF",
+     "bg_style": 1,
+     "bg_color": "#FB7299",
+     "border_color": "",
+     "use_img_label": true,
+     "img_label_uri_hans": "https://i0.hdslb.com/bfs/fixture/img-9.jpg",
+     "img_label_uri_hant": "",
+     "img_label_uri_hans_static": "https://i0.hdslb.com/bfs/fixture/img-10.jpg",
+     "img_label_uri_hant_static": "https://i0.hdslb.com/bfs/fixture/img-11.jpg",
+     "label_id": -22,
+     "img_label_uri_i18n": "",
+     "img_label_uri_i18n_static": "",
+     "label_type": 2
+    },
+    "avatar_subscript": 1,
+    "nickname_color": "#FB7299",
+    "role": 3,
+    "avatar_subscript_url": "",
+    "tv_vip_status": 1,
+    "tv_vip_pay_type": 0,
+    "tv_due_date": 1822406400,
+    "avatar_icon": {
+     "icon_type": 1,
+     "icon_resource": {}
+    },
+    "ott_info": {
+     "vip_type": 1,
+     "pay_type": 0,
+     "pay_channel_id": "",
+     "status": 1,
+     "overdue_time": 1822406400
+    },
+    "super_vip": {
+     "is_super_vip": true
+    },
+    "vipType": 2,
+    "vipStatus": 1
+   },
+   "is_senior_member": 0
+  },
+  "space": {
+   "s_img": "https://i0.hdslb.com/bfs/fixture/img-12.jpg",
+   "l_img": "https://i0.hdslb.com/bfs/fixture/img-13.jpg"
+  },
+  "following": false,
+  "archive_count": 358,
+  "article_count": 0,
+  "follower": 4934145,
+  "like_num": 13660402
+ }
+}
