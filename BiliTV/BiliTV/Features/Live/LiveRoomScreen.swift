@@ -97,7 +97,10 @@ private struct LiveRoomView: View {
         .onChange(of: model.isBannerVisible) { _, visible in
             if visible { withAnimation(.easeOut(duration: 0.3)) { hud = .hidden } }
         }
-        .task { scheduleHide() }
+        .task {
+            if hud == .controls { focus = .danmaku }
+            scheduleHide()
+        }
         .fullScreenCover(isPresented: $showingLogin) { LoginSheet() }
     }
 
@@ -115,10 +118,12 @@ private struct LiveRoomView: View {
                 .scaleEffect(1.3)
                 .blur(radius: 60, opaque: true)
                 .saturation(1.4)
-                .opacity(0.45)
-            if !hasPicture {
+                .opacity(model.content == .playing || model.content == .loading ? 0.45 : 0.7)
+            // The cover stands in for the picture until the stream's first frame; a room with nothing to
+            // play keeps only the blurred light, under its own content.
+            if !hasPicture, model.content == .playing || model.content == .loading {
                 RemoteImage(url: model.cover, maxPixel: 1280)
-                    .overlay(Color.black.opacity(model.content == .playing || model.content == .loading ? 0.3 : 0.62))
+                    .overlay(Color.black.opacity(0.3))
                     .transition(.opacity)
             }
         }
@@ -138,7 +143,18 @@ private struct LiveRoomView: View {
             .buttonStyle(SurfaceStyle())
             .focused($focus, equals: .surface)
             .accessibilityLabel(model.title)
+            .accessibilityValue(playbackDescription)
             .accessibilityIdentifier("player.surface")
+    }
+
+    /// What the picture is doing, for VoiceOver and the tests.
+    private var playbackDescription: String {
+        guard model.content == .playing else { return "正在进入直播间" }
+        switch model.stream.status {
+        case .idle, .starting: return "正在进入直播间"
+        case let .recovering(text): return text
+        case .playing: return model.isPaused ? "已暂停" : "正在播放"
+        }
     }
 
     private struct SurfaceStyle: ButtonStyle {
@@ -280,8 +296,9 @@ private struct LiveRoomView: View {
     private var metaText: String {
         var parts: [String] = []
         if let viewers = model.viewersText { parts.append(viewers) }
-        let area = [model.room?.parentAreaName, model.room?.areaName ?? model.entry.area].compactMap { $0 }
-        if !area.isEmpty { parts.append(Array(Set(area)).count == 1 ? area[0] : area.joined(separator: " · ")) }
+        for name in [model.room?.parentAreaName, model.room?.areaName ?? model.entry.area] {
+            if let name, !name.isEmpty, !parts.contains(name) { parts.append(name) }
+        }
         if let since = model.room?.liveSince {
             let minutes = max(1, Int(Date().timeIntervalSince(since) / 60))
             parts.append(minutes < 60 ? "已播 \(minutes) 分钟" : "已播 \(minutes / 60) 小时 \(minutes % 60) 分")
@@ -543,14 +560,18 @@ private struct LiveRoomView: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("player.unavailable")
             Spacer(minLength: 0)
-            if model.recommendations.isEmpty {
-                ShelfSkeleton(title: "同分区推荐").padding(.bottom, 110)
-            } else {
-                Shelf(model.recommendationsTitle, name: "liveRecommendations", items: model.recommendations) { card in
-                    LiveRoomLockup(card: card, section: "recommended") { model.open(card, in: model.recommendations) }
+            Group {
+                if model.recommendations.isEmpty {
+                    ShelfSkeleton(title: "同分区推荐")
+                } else {
+                    Shelf(model.recommendationsTitle, name: "liveRecommendations", items: model.recommendations) { card in
+                        LiveRoomLockup(card: card, section: "recommended") { model.open(card, in: model.recommendations) }
+                    }
                 }
-                .padding(.bottom, 110)
             }
+            // Its own height: a horizontal scroll view would otherwise take all the room below.
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.bottom, 100)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }

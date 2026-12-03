@@ -16,6 +16,7 @@ struct LiveAreaScreen: View {
     @State private var area: LiveArea?
     @State private var selected: Int?
     @State private var feed: LiveRoomFeed?
+    @FocusState private var focusedChip: Int?
 
     private var current: Int { selected ?? areaID }
 
@@ -28,6 +29,8 @@ struct LiveAreaScreen: View {
                 subAreaRow
                 content
                     .padding(.horizontal, Theme.Metrics.safeH)
+                    // So Down from the chips reaches a state's button, wherever it sits.
+                    .focusSection()
             }
             .padding(.vertical, Theme.Metrics.safeV)
         }
@@ -55,6 +58,8 @@ struct LiveAreaScreen: View {
         .scrollClipDisabled()
         .padding(.vertical, -24)
         .focusSection()
+        // Focus comes into the row on the chosen sub-area: on entry, and on the way up from the grid.
+        .defaultFocus($focusedChip, current)
     }
 
     private func chip(id: Int, title: String, icon: URL?) -> some View {
@@ -69,6 +74,7 @@ struct LiveAreaScreen: View {
             }
         }
         .buttonStyle(LiveChipStyle(isSelected: id == current))
+        .focused($focusedChip, equals: id)
         .accessibilityIdentifier("liveArea.sub.\(id)")
         .accessibilityAddTraits(id == current ? .isSelected : [])
     }

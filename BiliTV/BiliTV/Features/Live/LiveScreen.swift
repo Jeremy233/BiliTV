@@ -14,6 +14,7 @@ struct LiveScreen: View {
     @State private var followed: Followed = .hidden
     @State private var areas: Areas = .loading
     @State private var openedLaunchArea = false
+    @FocusState private var focusedCard: String?
 
     private enum Followed: Equatable {
         case hidden, loading
@@ -39,18 +40,22 @@ struct LiveScreen: View {
                 }
             }
             .padding(.vertical, Theme.Metrics.safeV)
+            // Watching first: focus starts on a room, not on the area chips above the grid.
+            .defaultFocus($focusedCard, defaultCard)
         }
         .ambientBackground()
         .screenID("live")
         // ⏯ refreshes, as in the rest of the app.
         .onPlayPauseCommand { Task { await reloadAll() } }
         .task {
-            openLaunchArea()
             if feed == nil {
                 let live = services.live
                 feed = LiveRoomFeed { page in try await live.recommended(page: page) }
             }
             await feed?.loadIfNeeded()
+            // Not before the first frame: a push during the app's first commit crashes SwiftUI's
+            // navigation (it resolves the destinations before the environment is in place).
+            openLaunchArea()
             if areas == .loading { await loadAreas() }
         }
         .task(id: account.isLoggedIn) { await loadFollowed() }
@@ -68,6 +73,7 @@ struct LiveScreen: View {
             if !rooms.isEmpty {
                 Shelf("我关注的", name: "liveFollowed", note: "\(rooms.count) 位主播正在直播", items: rooms) { card in
                     LiveRoomLockup(card: card, section: "followed") { open(card, in: rooms, section: "followed") }
+                        .focused($focusedCard, equals: "followed.\(card.roomID)")
                 }
             }
         case let .failed(message):
@@ -161,6 +167,7 @@ struct LiveScreen: View {
             if let feed, !feed.rooms.isEmpty {
                 LockupGrid(items: feed.rooms, onNearEnd: { Task { await feed.loadMore() } }) { card in
                     LiveRoomLockup(card: card, section: "recommended") { open(card, in: feed.rooms, section: "recommended") }
+                        .focused($focusedCard, equals: "recommended.\(card.roomID)")
                 }
                 if feed.isLoadingMore { ProgressView().frame(maxWidth: .infinity).padding(40) }
                 if feed.needsLoginForMore {
@@ -181,6 +188,12 @@ struct LiveScreen: View {
             }
         }
         .padding(.horizontal, Theme.Metrics.safeH)
+    }
+
+    /// The first followed room, or else the first recommended one.
+    private var defaultCard: String? {
+        if case let .loaded(rooms) = followed, let first = rooms.first { return "followed.\(first.roomID)" }
+        return feed?.rooms.first.map { "recommended.\($0.roomID)" }
     }
 
     // MARK: - Actions

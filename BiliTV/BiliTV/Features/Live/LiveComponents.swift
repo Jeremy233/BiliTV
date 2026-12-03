@@ -188,6 +188,9 @@ struct LiveGlassButtonStyle: ButtonStyle {
             configuration.label
                 .font(.callout.weight(.semibold))
                 .monospacedDigit()
+                .lineLimit(1)
+                // A menu's label is offered too little width on tvOS and would truncate to "…".
+                .fixedSize()
                 .foregroundStyle(isFocused ? LiveInk.lens : (prominent ? Theme.Palette.onAccent : Color.white))
                 .padding(.horizontal, height * 0.38)
                 .frame(minWidth: height, minHeight: height)

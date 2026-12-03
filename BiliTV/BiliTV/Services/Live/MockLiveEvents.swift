@@ -8,9 +8,11 @@ import BiliKit
 /// - `badVariant`: every line of the first variant answers 404; the second variant works.
 /// - `expired`: the first addresses handed out have already expired; fresh ones work.
 /// - `stall`: the first line never answers (a documentation-only address); the second works.
+/// - `renew`: the first addresses expire 100 seconds after they are handed out, so the room renews
+///   them early; the fresh ones come with a third line, which shows that the change-over happened.
 /// - `ends`: the streamer stops ten seconds after the danmaku connection opens.
 actor MockLiveScenario {
-    enum Kind: String { case badLine, badVariant, expired, stall, ends }
+    enum Kind: String { case badLine, badVariant, expired, stall, renew, ends }
 
     static let shared = MockLiveScenario()
 
@@ -43,8 +45,9 @@ actor MockLiveScenario {
 
         let now = Int(Date().timeIntervalSince1970)
         let isStale = kind == .expired && handedOut[roomID] == 1
+        let lifetime = kind == .renew && handedOut[roomID] == 1 ? 100 : 3600
         func url(_ base: String, line: Int) -> URL {
-            let expires = isStale ? now - 60 : now + 3600
+            let expires = isStale ? now - 60 : now + lifetime
             return URL(string: isStale ? "\(Self.missing)?expires=\(expires)&line=\(line)"
                                        : "\(base)?expires=\(expires)&qn=\(current.qn)&line=\(line)")!
         }
@@ -53,6 +56,7 @@ actor MockLiveScenario {
         case .badLine: first[0] = URL(string: Self.missing)!
         case .badVariant: first = [URL(string: Self.missing)!, URL(string: Self.missing + "?line=2")!]
         case .stall: first[0] = URL(string: Self.silent)!
+        case .renew where handedOut[roomID, default: 0] > 1: first.append(url(Self.hevc, line: 3))
         default: break
         }
         return LivePlayInfo(roomID: roomID, status: .live, qualities: Self.qualities, current: current,

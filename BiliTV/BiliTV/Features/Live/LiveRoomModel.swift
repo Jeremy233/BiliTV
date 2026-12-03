@@ -36,6 +36,8 @@ final class LiveRoomModel {
     private(set) var isDanmakuOn: Bool
     /// The quality asked for, kept while surfing.
     private(set) var requestedQuality = LiveQuality.best
+    /// The best quality the service serves this logged-out viewer; anything above needs login.
+    private(set) var loginCeiling: Int?
 
     /// The rooms of the list the room was opened from, and where this one is in it.
     private(set) var lineup: [LiveEntry]
@@ -104,6 +106,7 @@ final class LiveRoomModel {
     private func load() {
         loadTask?.cancel()
         eventsTask?.cancel()
+        eventsTask = nil
         recommendationsTask?.cancel()
         clearSuperChats()
         danmaku.clear()
@@ -154,21 +157,21 @@ final class LiveRoomModel {
         }
 
         guard !Task.isCancelled else { return }
-        if let playError {
-            switch playError {
-            case LiveError.offline: becomeUnavailable(.offline)
-            case let live as LiveError: becomeUnavailable(.restricted(live.localizedDescription))
-            default:
-                stream.stop()
-                content = .failed(liveErrorText(playError))
-                hideBannerSoon()
-                return
-            }
+        guard let playError else { return startEvents() }
+        switch playError {
+        case LiveError.offline:
+            becomeUnavailable(.offline)
+        case let live as LiveError:
+            becomeUnavailable(.restricted(live.localizedDescription))
+        default:
+            stream.stop()
+            content = .failed(liveErrorText(playError))
+            hideBannerSoon()
         }
-        startEvents()
     }
 
     private func play(_ info: LivePlayInfo) {
+        noteServedQuality(info)
         content = .playing
         stream.play(info) { [weak self] in
             guard let self else { throw CancellationError() }
@@ -208,7 +211,7 @@ final class LiveRoomModel {
         hideBannerSoon()
         loadRecommendations()
         // An offline room keeps listening: when the streamer starts, the room starts playing.
-        if reason == .offline, eventsTask == nil || eventsTask?.isCancelled == true { startEvents() }
+        if reason == .offline, eventsTask == nil { startEvents() }
     }
 
     // MARK: - Recommendations
@@ -333,11 +336,16 @@ final class LiveRoomModel {
 
     // MARK: - Quality and line
 
-    /// Qualities above the one served when the viewer asked for more and is logged out: the service
-    /// serves them only to logged-in viewers.
+    /// Qualities above the best one the service served this logged-out viewer: it serves them only
+    /// after login, although it lists them.
     func isLockedForLogin(_ quality: LiveQuality) -> Bool {
-        guard !isLoggedIn, let current = stream.info?.current else { return false }
-        return quality.qn > current.qn && requestedQuality > current.qn
+        guard !isLoggedIn, let ceiling = loginCeiling else { return false }
+        return quality.qn > ceiling
+    }
+
+    private func noteServedQuality(_ info: LivePlayInfo) {
+        guard !isLoggedIn, let served = info.current?.qn, served < requestedQuality else { return }
+        loginCeiling = max(loginCeiling ?? 0, served)
     }
 
     func selectQuality(_ quality: LiveQuality) {
@@ -347,6 +355,7 @@ final class LiveRoomModel {
         Task {
             do {
                 let info = try await services.live.playInfo(roomID: id, quality: quality.qn)
+                noteServedQuality(info)
                 if let served = info.current, served.qn < quality.qn {
                     ToastCenter.shared.show("\(quality.label)暂不可用，换成了\(served.label)", systemImage: "sparkles.tv")
                 }

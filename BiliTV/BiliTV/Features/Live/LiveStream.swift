@@ -10,10 +10,12 @@ import BiliKit
 /// is actually playing, so the screen never goes black between two streams.
 ///
 /// When the stream in front fails or stalls it moves on in this order: the next line (CDN) of the same
-/// rendition, then the next rendition, then fresh addresses from `refresh` (they expire after about
-/// an hour). Addresses whose `expires` has passed are skipped. A line that refuses the request
-/// (HTTP 401 or 403) is tried once more with the CDN headers. Live streams never go through the
-/// local proxy.
+/// rendition, then the next rendition, then fresh addresses from `refresh`. Addresses whose `expires`
+/// has passed are skipped. A line that refuses the request (HTTP 401 or 403) is tried once more with
+/// the CDN headers. Live streams never go through the local proxy.
+///
+/// Addresses expire after about an hour, so shortly before that the stream fetches fresh ones and
+/// changes over to them behind the picture; the recovery above is the safety net.
 @MainActor @Observable
 final class LiveStream {
     /// One player on screen; later layers are drawn on top.
@@ -58,8 +60,12 @@ final class LiveStream {
     /// How long a new stream may take to show its first picture, and how long a playing one may stall.
     static let startLimit: Duration = .seconds(10)
     static let stallLimit: Duration = .seconds(6)
+    /// How long before the playing addresses expire fresh ones are fetched.
+    static let renewAhead: TimeInterval = 90
 
-    private enum Purpose { case start, recover, change }
+    /// `change` is the viewer's quality or line; `renew` swaps in fresh addresses before the old expire.
+    /// Both leave the picture in front alone when they fail.
+    private enum Purpose { case start, recover, change, renew }
 
     /// One player and the addresses still to try after it.
     @MainActor private final class Attempt {
@@ -88,6 +94,7 @@ final class LiveStream {
     @ObservationIgnored private var refresh: (() async throws -> LivePlayInfo)?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var watchdog: Task<Void, Never>?
+    @ObservationIgnored private var renewal: Task<Void, Never>?
     @ObservationIgnored private var recentRecoveries: [ContinuousClock.Instant] = []
     @ObservationIgnored private var nextID = 0
 
@@ -97,6 +104,8 @@ final class LiveStream {
     /// new stream plays. `refresh` fetches fresh addresses when every address has failed.
     func play(_ info: LivePlayInfo, refresh: @escaping () async throws -> LivePlayInfo) {
         self.refresh = refresh
+        refreshTask?.cancel()
+        renewal?.cancel()
         cancelPending()
         status = .starting
         let sources = Self.sources(in: info, startingAt: Source(variant: 0, line: 0))
@@ -115,6 +124,7 @@ final class LiveStream {
     func hold() {
         cancelPending()
         refreshTask?.cancel()
+        renewal?.cancel()
         front?.isDone = true
         front?.player.isMuted = true
         front?.player.pause()
@@ -140,6 +150,7 @@ final class LiveStream {
     /// Stops everything; the screen shows no picture.
     func stop() {
         refreshTask?.cancel()
+        renewal?.cancel()
         watchdog?.cancel()
         watchdog = nil
         for attempt in [front, pending].compactMap({ $0 }) { tearDown(attempt) }
@@ -171,11 +182,15 @@ final class LiveStream {
         return urls.indices.contains(source.line) ? urls[source.line] : nil
     }
 
+    /// When the address stops working: its `expires` query, in Unix seconds.
+    private static func expiry(of url: URL) -> TimeInterval? {
+        URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+            .first { $0.name == "expires" }?.value.flatMap(TimeInterval.init)
+    }
+
     /// True when the address carries an `expires` time that has passed: it cannot work any more.
     private static func hasExpired(_ url: URL) -> Bool {
-        guard let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
-            .first(where: { $0.name == "expires" })?.value, let expires = TimeInterval(value) else { return false }
-        return expires < Date().timeIntervalSince1970
+        expiry(of: url).map { $0 < Date().timeIntervalSince1970 } ?? false
     }
 
     /// Starts the first usable source of `sources`; refreshes the addresses when none is left.
@@ -277,6 +292,7 @@ final class LiveStream {
             withAnimation(.easeInOut(duration: 0.35)) { layers[i].isVisible = true }
         }
         print("[Live] playing \(Self.describe(attempt.source))")
+        scheduleRenewal(of: attempt)
         onPlaying()
         guard let old else { return }
         old.player.isMuted = true
@@ -313,12 +329,9 @@ final class LiveStream {
             tearDown(attempt)
             layers.removeAll { $0.id == attempt.id }
             pending = nil
-            if attempt.purpose == .change {
+            if attempt.purpose == .change || attempt.purpose == .renew {
                 // A change tries the picked quality's other addresses, never fresh ones.
-                guard next != nil else {
-                    pendingChange = nil
-                    return onChangeFailed()
-                }
+                guard next != nil else { return exhausted(attempt.info, purpose: attempt.purpose, refreshed: true) }
             } else {
                 status = .recovering(Self.recoveryText(what, next: next, from: attempt.source))
             }
@@ -338,9 +351,15 @@ final class LiveStream {
 
     /// No address is left: fetch fresh ones once, or give up.
     private func exhausted(_ info: LivePlayInfo, purpose: Purpose, refreshed: Bool) {
-        if purpose == .change {
+        switch purpose {
+        case .change:
             pendingChange = nil
             return onChangeFailed()
+        case .renew:
+            // The addresses in front still play; recovery takes over if they do expire.
+            return print("[Live] renewal failed")
+        case .start, .recover:
+            break
         }
         guard !refreshed, let refresh else { return giveUp(LiveError.noPlayableStream) }
         if case .recovering = status { status = .recovering("正在重新获取直播地址") }
@@ -388,6 +407,23 @@ final class LiveStream {
 
     private static func describe(_ source: Source) -> String {
         "variant \(source.variant + 1) line \(source.line + 1)\(source.withHeaders ? " with headers" : "")"
+    }
+
+    // MARK: - Renewal
+
+    /// Fetches fresh addresses shortly before the playing ones expire and changes over behind the picture.
+    private func scheduleRenewal(of attempt: Attempt) {
+        renewal?.cancel()
+        guard let url = Self.url(of: attempt.source, in: attempt.info), let expires = Self.expiry(of: url) else { return }
+        let wait = max(5, expires - Self.renewAhead - Date().timeIntervalSince1970)
+        renewal = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard let self, !Task.isCancelled, let refresh = self.refresh else { return }
+            guard let fresh = try? await refresh(), !Task.isCancelled,
+                  let front = self.front, front === attempt, !front.isDone, self.pending == nil else { return }
+            print("[Live] renewing addresses before they expire")
+            self.begin(fresh, Self.sources(in: fresh, startingAt: attempt.source), purpose: .renew, refreshed: true)
+        }
     }
 
     // MARK: - Stalls
