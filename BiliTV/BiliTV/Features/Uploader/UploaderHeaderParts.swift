@@ -43,27 +43,3 @@ struct LiveDot: View {
         }
     }
 }
-
-/// The header while the profile loads: the avatar, the name if the caller knew it, and lines.
-struct UploaderHeaderSkeleton: View {
-    let name: String
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 48) {
-            Circle().fill(Theme.Palette.placeholder).frame(width: 160, height: 160)
-            VStack(alignment: .leading, spacing: 22) {
-                if name.isEmpty {
-                    RoundedRectangle(cornerRadius: 10).fill(Theme.Palette.placeholder).frame(width: 360, height: 52)
-                } else {
-                    Text(name).font(.title2.weight(.semibold)).lineLimit(1)
-                }
-                RoundedRectangle(cornerRadius: 8).fill(Theme.Palette.placeholder).frame(width: 620, height: 30)
-                RoundedRectangle(cornerRadius: 8).fill(Theme.Palette.placeholder).frame(width: 460, height: 30)
-                Capsule().fill(Theme.Palette.placeholder).frame(width: 190, height: 66).padding(.top, 24)
-            }
-        }
-        .padding(.horizontal, Theme.Metrics.safeH)
-        .padding(.top, 50)
-        .accessibilityHidden(true)
-    }
-}

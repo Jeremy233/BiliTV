@@ -17,36 +17,51 @@ struct UploaderScreen: View {
     @Environment(FollowStore.self) private var follows
     @Environment(AccountStore.self) private var account
     @Environment(PlayerCoordinator.self) private var player
-    @Environment(Navigator.self) private var navigator
     @Environment(AmbientLight.self) private var ambient
     @State private var model: UploaderModel?
     @State private var section: Section = .videos
     @State private var bannerTint: Color?
     @State private var isConfirmingUnfollow = false
+    /// The collection page on top of this one. Pushed with a destination of its own because a pushed
+    /// screen has no `Navigator` in its environment (`TabRoot` sets it on the stack, and
+    /// `navigationDestination` screens do not inherit it).
+    @State private var openCollection: UploaderCollection?
     @FocusState private var focusedControl: Control?
 
     var body: some View {
         ScreenScroll {
             VStack(alignment: .leading, spacing: 0) {
                 if let model {
-                    switch model.phase {
-                    case .loading:
-                        UploaderHeaderSkeleton(name: name)
-                        GridSkeleton().padding(.horizontal, Theme.Metrics.safeH).padding(.top, 150)
-                    case .failed(let message):
+                    if case .failed(let message) = model.phase {
                         ErrorStateView(message: message) { Task { await model.loadIfNeeded() } }
                             .containerRelativeFrame(.vertical)
-                    case .loaded(let profile):
-                        header(profile, model: model)
-                        sectionBar(model)
-                        sectionContent(model)
+                    } else {
+                        // One header for loading and loaded, so the follow button keeps focus when the profile arrives.
+                        header(model.profile, model: model)
+                        if model.profile != nil {
+                            sectionBar(model)
+                            sectionContent(model)
+                        } else {
+                            GridSkeleton().padding(.horizontal, Theme.Metrics.safeH).padding(.top, 150)
+                        }
                     }
                 }
             }
             .padding(.bottom, Theme.Metrics.safeV)
         }
         .ambientBackground(intensity: 0.34)
+        .defaultFocus($focusedControl, .follow)
+        .navigationDestination(item: $openCollection) { collection in
+            CollectionScreen(mid: collection.ownerMID, id: collection.collectionID, title: collection.title,
+                             isSeries: collection.kind == .series)
+        }
         .screenID("uploader")
+        // The header is lit by the banner, as covers light the rest of the page.
+        .onChange(of: focusedControl) { _, control in
+            if control != nil, let profile = model?.profile {
+                ambient.focus(imageURL: profile.banner ?? profile.face, tint: bannerTint)
+            }
+        }
         .task {
             if model == nil { model = UploaderModel(mid: mid, service: services.uploader) }
             await model?.loadIfNeeded()
@@ -57,32 +72,29 @@ struct UploaderScreen: View {
 
     // MARK: - Header
 
-    private func header(_ profile: UploaderProfile, model: UploaderModel) -> some View {
+    /// The profile, or placeholders in its shape while it loads. The follow button works either way:
+    /// it needs only the mid.
+    private func header(_ profile: UploaderProfile?, model: UploaderModel) -> some View {
         HStack(alignment: .top, spacing: 48) {
-            AvatarImage(url: resized(profile.face, width: 480, height: 480), size: 160)
+            AvatarImage(url: resized(profile?.face, width: 480, height: 480), size: 160)
                 .overlay { Circle().strokeBorder(.white.opacity(0.22), lineWidth: 2) }
                 .shadow(color: .black.opacity(0.45), radius: 24, y: 12)
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .firstTextBaseline, spacing: 18) {
-                    Text(profile.name.isEmpty ? name : profile.name)
-                        .font(.title2.weight(.semibold))
-                        .lineLimit(1)
-                    if profile.level > 0 { TagLabel(text: "LV\(profile.level)") }
+                    if let shown = displayName(profile) {
+                        Text(shown).font(.title2.weight(.semibold)).lineLimit(1)
+                    } else {
+                        placeholder(width: 360, height: 52)
+                    }
+                    if let level = profile?.level, level > 0 { TagLabel(text: "LV\(level)") }
                 }
-                if let verification = profile.verification {
-                    Label(verification, systemImage: "checkmark.seal.fill")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                if let profile {
+                    details(profile, model: model)
+                } else {
+                    placeholder(width: 620, height: 30)
+                    placeholder(width: 460, height: 30)
                 }
-                if !profile.sign.isEmpty {
-                    Text(profile.sign)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                stats(profile, model: model).padding(.top, 6)
-                actions(profile, model: model).padding(.top, 22)
+                actions(profile).padding(.top, 22)
             }
             .frame(maxWidth: 1300, alignment: .leading)
         }
@@ -90,17 +102,39 @@ struct UploaderScreen: View {
         .padding(.top, 50)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(alignment: .top) {
-            BannerBackdrop(url: profile.banner ?? profile.face) { bannerTint = $0 }
+            if let profile { BannerBackdrop(url: profile.banner ?? profile.face) { bannerTint = $0 } }
         }
     }
 
-    /// 粉丝, 关注 and 获赞; a count the service did not give is left out.
-    private func stats(_ profile: UploaderProfile, model: UploaderModel) -> some View {
+    private func displayName(_ profile: UploaderProfile?) -> String? {
+        if let profile, !profile.name.isEmpty { return profile.name }
+        return name.isEmpty ? nil : name
+    }
+
+    private func placeholder(width: CGFloat, height: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 8).fill(Theme.Palette.placeholder).frame(width: width, height: height)
+    }
+
+    /// 认证, the signature, and 粉丝, 关注 and 获赞; a count the service did not give is left out.
+    @ViewBuilder private func details(_ profile: UploaderProfile, model: UploaderModel) -> some View {
+        if let verification = profile.verification {
+            Label(verification, systemImage: "checkmark.seal.fill")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        if !profile.sign.isEmpty {
+            Text(profile.sign)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
         HStack(spacing: 44) {
             stat(max(0, profile.followers + model.followerChange), "粉丝")
             if profile.following > 0 { stat(profile.following, "关注") }
             if profile.likes > 0 { stat(profile.likes, "获赞") }
         }
+        .padding(.top, 6)
     }
 
     private func stat(_ value: Int, _ label: String) -> some View {
@@ -110,25 +144,26 @@ struct UploaderScreen: View {
         }
     }
 
-    private func actions(_ profile: UploaderProfile, model: UploaderModel) -> some View {
+    private func actions(_ profile: UploaderProfile?) -> some View {
         HStack(spacing: 24) {
             Group {
-                if follows.isFollowed(profile.mid) {
+                if follows.isFollowed(mid) {
                     Button { isConfirmingUnfollow = true } label: { Label("已关注", systemImage: "checkmark") }
                         .buttonStyle(.glass)
                 } else {
-                    Button { setFollow(true, profile: profile, model: model) } label: { Label("关注", systemImage: "plus") }
+                    Button { setFollow(true) } label: { Label("关注", systemImage: "plus") }
                         .primaryAction()
                 }
             }
             .focused($focusedControl, equals: .follow)
             .accessibilityIdentifier("uploader.follow")
-            .confirmationDialog("不再关注「\(profile.name)」？", isPresented: $isConfirmingUnfollow, titleVisibility: .visible) {
-                Button("取消关注", role: .destructive) { setFollow(false, profile: profile, model: model) }
+            .confirmationDialog("不再关注「\(displayName(profile) ?? "这位 UP 主")」？", isPresented: $isConfirmingUnfollow,
+                                titleVisibility: .visible) {
+                Button("取消关注", role: .destructive) { setFollow(false) }
                 Button("再想想", role: .cancel) {}
             }
 
-            if let room = profile.liveRoom, room.isLive {
+            if let room = profile?.liveRoom, room.isLive {
                 Button {
                     player.play(.live(roomID: room.roomID, title: room.title, cover: resized(room.cover, width: 1344, height: 756)))
                 } label: {
@@ -139,19 +174,15 @@ struct UploaderScreen: View {
             }
         }
         .focusSection()
-        // The header is lit by the banner, as covers light the rest of the page.
-        .onChange(of: focusedControl) { _, control in
-            if control != nil { ambient.focus(imageURL: profile.banner ?? profile.face, tint: bannerTint) }
-        }
     }
 
-    private func setFollow(_ on: Bool, profile: UploaderProfile, model: UploaderModel) {
+    private func setFollow(_ on: Bool) {
         guard account.isLoggedIn else { account.requireLogin(); return }
         Task {
             do {
-                try await services.interact.setFollow(mid: profile.mid, on)
-                follows.set(profile.mid, followed: on)
-                model.followerChange += on ? 1 : -1
+                try await services.interact.setFollow(mid: mid, on)
+                follows.set(mid, followed: on)
+                model?.followerChange += on ? 1 : -1
                 ToastCenter.shared.show(on ? "已关注" : "已取消关注")
                 // The button was replaced by its other state; keep focus on it.
                 focusedControl = .follow
@@ -175,7 +206,6 @@ struct UploaderScreen: View {
             if section == .videos {
                 FilterMenuButton(title: "排序", selection: Binding(get: { model.order }, set: { model.sort(by: $0) }),
                                  choices: SpaceVideoOrder.allCases.map { Choice($0, $0.title) })
-                .accessibilityIdentifier("uploader.sort")
             }
         }
         .padding(.horizontal, Theme.Metrics.safeH)
@@ -194,10 +224,7 @@ struct UploaderScreen: View {
             }
         case .collections:
             list(model.collections, empty: "还没有合集和系列", other: ("看看投稿", .videos)) { collection in
-                VideoLockup(model: Self.lockup(collection)) {
-                    navigator.push(.collection(mid: collection.ownerMID, id: collection.collectionID, title: collection.title,
-                                               isSeries: collection.kind == .series))
-                }
+                VideoLockup(model: Self.lockup(collection)) { openCollection = collection }
             }
         }
     }
@@ -245,7 +272,8 @@ struct UploaderScreen: View {
 
     private func openLaunchCollection() {
         guard let target = LaunchCollection.take() else { return }
-        navigator.push(.collection(mid: mid, id: target.id, title: "", isSeries: target.isSeries))
+        openCollection = UploaderCollection(kind: target.isSeries ? .series : .season, collectionID: target.id, ownerMID: mid,
+                                            title: "", cover: nil, count: 0, intro: "")
     }
 }
 

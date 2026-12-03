@@ -7,6 +7,8 @@ struct SearchHome: View {
     let history: SearchHistory
     let onPick: (String) -> Void
 
+    @FocusState private var focused: String?
+
     var body: some View {
         HStack(alignment: .top, spacing: 80) {
             VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
@@ -17,17 +19,7 @@ struct SearchHome: View {
             .focusSection()
 
             VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
-                HStack(alignment: .firstTextBaseline) {
-                    SectionHeader(title: "搜索历史")
-                    if !history.words.isEmpty {
-                        Button("清除", systemImage: "trash") {
-                            history.clear()
-                            ToastCenter.shared.show("已清除搜索历史")
-                        }
-                        .font(.callout)
-                        .accessibilityIdentifier("search.clearHistory")
-                    }
-                }
+                SectionHeader(title: "搜索历史")
                 historyList
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -35,6 +27,13 @@ struct SearchHome: View {
         }
         .padding(.horizontal, Theme.Metrics.safeH)
         .padding(.top, 44)
+        // Down from the keyboard goes to 热搜 #1, not to whatever sits highest (the 清除 button).
+        .defaultFocus($focused, entryPoint, priority: .userInitiated)
+    }
+
+    private var entryPoint: String? {
+        if !trending.items.isEmpty { return "search.trending.0" }
+        return history.words.isEmpty ? nil : "search.history.0"
     }
 
     @ViewBuilder private var trendingList: some View {
@@ -49,6 +48,7 @@ struct SearchHome: View {
         case .loaded:
             columns(of: Array(trending.items.prefix(10).enumerated())) { index, word in
                 Button { onPick(word.keyword) } label: { TrendingRow(word: word) }
+                    .focused($focused, equals: "search.trending.\(index)")
                     .accessibilityIdentifier("search.trending.\(index)")
             }
         }
@@ -75,12 +75,24 @@ struct SearchHome: View {
                 .foregroundStyle(.tertiary)
                 .padding(.vertical, 24)
         } else {
-            FlowLayout(spacing: 20, lineSpacing: 22) {
-                ForEach(Array(history.words.enumerated()), id: \.element) { index, word in
-                    Button(word) { onPick(word) }
-                        .lineLimit(1)
-                        .accessibilityIdentifier("search.history.\(index)")
+            VStack(alignment: .leading, spacing: 40) {
+                FlowLayout(spacing: 20, lineSpacing: 22) {
+                    ForEach(Array(history.words.enumerated()), id: \.element) { index, word in
+                        Button(word) { onPick(word) }
+                            .lineLimit(1)
+                            .focused($focused, equals: "search.history.\(index)")
+                            .accessibilityIdentifier("search.history.\(index)")
+                    }
                 }
+                // Last, and quieter than the words: clearing is rare and should not be the easy target.
+                Button {
+                    history.clear()
+                    ToastCenter.shared.show("已清除搜索历史")
+                } label: {
+                    Label("清除搜索历史", systemImage: "trash").font(.callout)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("search.clearHistory")
             }
         }
     }
@@ -101,7 +113,8 @@ private struct TrendingRow: View {
                 }
             }
             .font(.headline.monospacedDigit())
-            .frame(width: 44, alignment: .leading)
+            .lineLimit(1)
+            .frame(width: 58, alignment: .leading)
 
             Text(word.title)
                 .lineLimit(1)
@@ -155,10 +168,11 @@ struct FlowLayout: Layout {
     var lineSpacing: CGFloat = 20
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let frames = frames(for: subviews, width: proposal.width ?? .infinity)
-        let width = frames.map(\.maxX).max() ?? 0
-        let height = frames.map(\.maxY).max() ?? 0
-        return CGSize(width: proposal.width ?? width, height: height)
+        let available = proposal.width ?? .infinity
+        let frames = frames(for: subviews, width: available)
+        let used = frames.map(\.maxX).max() ?? 0
+        // Never report an infinite width: asked for its ideal size, the flow is one line long.
+        return CGSize(width: available.isFinite ? available : used, height: frames.map(\.maxY).max() ?? 0)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

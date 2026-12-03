@@ -90,12 +90,13 @@ struct SearchScreen: View {
         try? await Task.sleep(for: .milliseconds(200))
         guard !Task.isCancelled else { return }
         let term = keyword
-        suggestions = (try? await services.search.suggestions(for: term)) ?? []
+        // The system already offers the typed word itself as the first suggestion.
+        suggestions = ((try? await services.search.suggestions(for: term)) ?? []).filter { $0 != term }
     }
 
     /// A word from 热搜, the history or the no-results suggestions; empty clears the field.
     private func pick(_ word: String) {
-        searchAtOnce = !word.isEmpty
+        searchAtOnce = !word.isEmpty && word != keyword
         query = word
         history.record(word)
     }

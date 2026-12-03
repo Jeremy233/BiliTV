@@ -12,6 +12,7 @@ struct CollectionScreen: View {
     @Environment(\.services) private var services
     @Environment(PlayerCoordinator.self) private var player
     @Environment(AmbientLight.self) private var ambient
+    @Environment(\.dismiss) private var dismiss
     @State private var videos: PagedList<VideoCard, Int>?
     /// The name and size, looked up when the caller did not know the name (a launch argument).
     @State private var found: UploaderCollection?
@@ -32,6 +33,7 @@ struct CollectionScreen: View {
             .padding(.bottom, Theme.Metrics.safeV)
         }
         .ambientBackground(intensity: 0.34)
+        .defaultFocus($isPlayAllFocused, true)
         .screenID("collection")
         .task {
             if videos == nil {
@@ -40,10 +42,12 @@ struct CollectionScreen: View {
                     return (result.cards, result.nextPage)
                 }
             }
+            await videos?.loadIfNeeded()
+        }
+        .task {
             if title.isEmpty, found == nil {
                 found = try? await services.uploader.collections(mid: mid, page: 1).collections.first { $0.id == collection.id }
             }
-            await videos?.loadIfNeeded()
         }
     }
 
@@ -56,12 +60,13 @@ struct CollectionScreen: View {
                 .font(.title2.weight(.semibold))
                 .lineLimit(2)
                 .frame(maxWidth: 1300, alignment: .leading)
-            Button(action: playAll) { Label("播放全部", systemImage: "play.fill") }
-                .primaryAction()
-                .disabled(videos?.items.isEmpty ?? true)
-                .focused($isPlayAllFocused)
-                .accessibilityIdentifier("collection.playAll")
-                .padding(.top, 20)
+            if canPlay {
+                Button(action: playAll) { Label("播放全部", systemImage: "play.fill") }
+                    .primaryAction()
+                    .focused($isPlayAllFocused)
+                    .accessibilityIdentifier("collection.playAll")
+                    .padding(.top, 20)
+            }
         }
         .padding(.horizontal, Theme.Metrics.safeH)
         .focusSection()
@@ -78,7 +83,12 @@ struct CollectionScreen: View {
         case .failed(let message):
             ErrorStateView(message: message) { Task { await videos.reload() } }
         case .loaded where videos.items.isEmpty:
-            EmptyStateView(title: isSeries ? "这个系列里还没有视频" : "这个合集里还没有视频", systemImage: "rectangle.stack")
+            ContentUnavailableView {
+                Label(isSeries ? "这个系列里还没有视频" : "这个合集里还没有视频", systemImage: "rectangle.stack")
+            } actions: {
+                Button("返回") { dismiss() }
+            }
+            .frame(maxWidth: .infinity, minHeight: 420)
         case .loaded:
             let numbers = Dictionary(uniqueKeysWithValues: videos.items.enumerated().map { ($1.bvid, $0 + 1) })
             LockupGrid(items: videos.items, onNearEnd: { Task { await videos.loadMore() } }) { card in
@@ -97,6 +107,15 @@ struct CollectionScreen: View {
         model.ownerFace = nil
         model.meta = [card.viewsText.map { "\($0) 播放" }, publishedText(card.published)].compactMap { $0 }.joined(separator: " · ")
         return model
+    }
+
+    /// False once the list turned out empty or failed; those states bring their own button.
+    private var canPlay: Bool {
+        switch videos?.phase {
+        case .failed: false
+        case .loaded: !(videos?.items.isEmpty ?? true)
+        default: true
+        }
     }
 
     private func playAll() {

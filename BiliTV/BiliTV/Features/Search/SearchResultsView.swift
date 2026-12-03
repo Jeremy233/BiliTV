@@ -28,8 +28,9 @@ struct SearchResultsView: View {
         VStack(alignment: .leading, spacing: 44) {
             filterBar
             content
+                .defaultFocus($focused, entryPoint, priority: .userInitiated)
         }
-        .defaultFocus($focused, session.lastFocused[segment] ?? firstResult, priority: .userInitiated)
+        .defaultFocus($focused, entryPoint, priority: .userInitiated)
         .onChange(of: focused) { _, id in
             if let id { session.lastFocused[segment] = id }
         }
@@ -46,11 +47,9 @@ struct SearchResultsView: View {
                 FilterMenuButton(title: "排序", selection: Binding(get: { session.order }, set: {
                     session.filterVideos(order: $0, duration: session.duration)
                 }), choices: VideoSearchOrder.allCases.map { Choice($0, $0.title) })
-                .accessibilityIdentifier("search.sort")
                 FilterMenuButton(title: "时长", selection: Binding(get: { session.duration }, set: {
                     session.filterVideos(order: session.order, duration: $0)
                 }), choices: Self.durations, systemImage: "clock")
-                .accessibilityIdentifier("search.duration")
             }
         }
         .padding(.horizontal, Theme.Metrics.safeH)
@@ -195,7 +194,9 @@ struct SearchResultsView: View {
         player.play(current)
     }
 
-    /// Where focus goes when it comes down from the keyboard into a segment it has not been in.
+    /// Where focus lands when it comes into the results: the result it left, or the first one.
+    private var entryPoint: String? { session.lastFocused[segment] ?? firstResult }
+
     private var firstResult: String? {
         switch segment {
         case .all:
