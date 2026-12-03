@@ -101,6 +101,9 @@ struct PGCLiveTests {
 
     @Test func playURL() async throws {
         try await pace()
+        let unchecked = try await client.fetchPGCPlayURL(epID: 8379987)
+        #expect(unchecked.dash?.video.isEmpty == false)
+        try await pace()
         let free = try await client.pgcPlayURL(episodeID: 8379987)
         #expect(free.dash?.video.isEmpty == false)
         try await pace()
