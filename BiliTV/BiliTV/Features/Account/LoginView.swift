@@ -102,7 +102,7 @@ struct LoginView: View {
                 LoginSteps(phase: model.phase)
                     .padding(.top, 60)
                 LoginStatusLine(phase: model.phase)
-                    .frame(height: 60, alignment: .leading)
+                    .frame(minHeight: 60, alignment: .topLeading)
                     .padding(.top, 52)
                 HStack(spacing: 24) {
                     if case .failed = model.phase {
@@ -180,7 +180,7 @@ struct QRCodeCard: View {
                      angle: reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.2) * 300)
             }
         case .failed:
-            note("没有拿到二维码", systemImage: "exclamationmark.triangle")
+            note("二维码获取失败", systemImage: "exclamationmark.triangle")
         case .waiting, .succeeded:
             EmptyView()
         }
@@ -261,9 +261,19 @@ struct LoginStatusLine: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 18) {
-            indicator.frame(width: 40)
-            Text(text).font(.headline)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 18) {
+                indicator.frame(width: 40)
+                Text(text).font(.headline)
+            }
+            // Why it failed, with the code, on a line of its own so neither is cut off.
+            if let detail {
+                Text(detail)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .padding(.leading, 58)
+            }
         }
         .foregroundStyle(isProblem ? Color.white.opacity(0.64) : .white)
         .id(text)
@@ -279,9 +289,14 @@ struct LoginStatusLine: View {
         case .waiting: "等待扫码"
         case .scanned: "已扫码，请在手机上确认"
         case .expired: "二维码已过期，正在刷新…"
-        case .failed(let message): "获取二维码失败：\(message)"
+        case .failed: "获取二维码失败"
         case .succeeded: "登录成功"
         }
+    }
+
+    private var detail: String? {
+        if case .failed(let message) = phase { return message }
+        return nil
     }
 
     private var isProblem: Bool {
