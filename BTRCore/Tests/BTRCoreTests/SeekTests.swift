@@ -195,6 +195,20 @@ final class SeekTests: XCTestCase {
         XCTAssertTrue(audioMock.allRequests().allSatisfy { $0.range.end <= audio.indexRange.end }, "audio: init and index only")
     }
 
+    /// The start is the session's start: a cold engine primes with the startup boost, not with its 8 connections.
+    func testPrimeSplitsForTheSessionsConnections() async throws {
+        let mock = MockTransport()
+        var s = DownloaderSettings()
+        s.mode = .custom
+        s.customHosts = [host]
+        let d = Downloader(transport: mock, settings: s)
+        await d.register(id: "v", source: MediaSource(primary: mediaURL(host)))
+        let range = ByteRange(start: 0, length: 4 * 1024 * 1024)
+        await d.prime(id: "v", range: range)
+        for _ in 0..<200 where await d.cached(id: "v", range: range) == nil { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(mock.allRequests().count, AutoConcurrency.ladder[AutoConcurrency.startupLevel], "one piece per startup connection")
+    }
+
     func testPrimeTheFirstReadSkipsIsStopped() async throws {
         let (session, mock, file) = try await primed(.slow(bytesPerChunk: 16 * 1024, delayMs: 20))
         defer { session.proxy.stop() }

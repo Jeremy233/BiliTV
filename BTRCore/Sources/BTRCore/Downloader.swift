@@ -974,6 +974,9 @@ public actor Downloader {
     /// first jump elsewhere (`retarget`).
     public func prime(id: String, range: ByteRange) {
         guard !settings.passthrough, cached(id: id, range: range) == nil, inflight["\(id)|\(range)"] == nil else { return }
+        // Playback starts here: the session's connection boost comes first, or a cold engine splits the start for 8
+        // connections instead of 16 (the proxy's first request would only start the session after).
+        newSession()
         let deadline = clock() + 2_000
         Task { _ = try? await self.fetch(id: id, range: range, priority: .startup, deadline: deadline, reader: false, onPiece: nil) }
     }
