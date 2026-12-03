@@ -90,6 +90,12 @@ public actor Downloader {
     public static let hedgeFaster = 1.5
     public static let queueAgingPerMs = 20.0 / 900.0
     public static let speedSampleMinBytes = 48 * 1024
+    /// BiliTV: audio ranges up to this size are fetched as one piece.
+    public static let audioWholeBytes = 256 * 1024
+    /// BiliTV: added to an audio range's queue priority (a player read / a prefetch). 100 outweighs a video piece's
+    /// rank, a deadline's +12 and several seconds of aging.
+    static let audioReadBoost = 100.0
+    static let audioPrefetchBoost = 5.0
     static func roundPauseMs(_ round: Int) -> Double { min(2_000, 500 * pow(2, Double(round - 1))) }
 
     public nonisolated let transport: RangeTransport
@@ -1051,9 +1057,11 @@ public actor Downloader {
                           onPiece: @escaping @Sendable (Int, Data, Int?) -> Void) async throws -> FetchResult {
         let resolver = try self.resolver(id)
         // 音频加速 off: one piece over one connection, and no startup class (BTR maxConcurrency 1, startup false).
-        let plain = audioIDs.contains(id) && !settings.audioAcceleration
+        let audio = audioIDs.contains(id)
+        let plain = audio && !settings.audioAcceleration
         let priority = plain && priority == .startup ? RequestPriority.urgent : priority
-        let concurrency = plain ? 1 : limit
+        // BiliTV: a small audio range is one request; split, each piece paid its own first byte.
+        let concurrency = plain || (audio && range.length <= Self.audioWholeBytes) ? 1 : limit
         let rescueReserve = concurrency >= 8 ? min(8, max(1, Int((Double(concurrency) / 8).rounded(.up)))) : 0
         let pieceConcurrency = priority == .startup ? max(1, min(22, concurrency)) : max(1, concurrency - rescueReserve)
         let preferred = CDN.unique(resolver.rangeCandidates())
@@ -1062,7 +1070,10 @@ public actor Downloader {
         let primaries = assignPrimaries(preferred, resolverID: id, resolver: resolver, count: pieces.count)
         let earlyHedge = EarlyHedge(limit: rescueReserve)
         let total = TotalBox()
-        let basePriority: Double = priority == .urgent ? 100 : priority == .startup ? 120 : 50
+        // BiliTV (after BiliFast `audioFirst`): audio goes before video of its class. Its segments are a few hundred
+        // KiB, and at Dolby Vision bitrates an audio read queued behind video pieces runs the audio buffer dry.
+        let boost = audio ? (priority == .normal ? Self.audioPrefetchBoost : Self.audioReadBoost) : 0
+        let basePriority: Double = (priority == .urgent ? 100 : priority == .startup ? 120 : 50) + boost
 
         var results: [Int: (Data, URL)] = [:]
         var next = 0
