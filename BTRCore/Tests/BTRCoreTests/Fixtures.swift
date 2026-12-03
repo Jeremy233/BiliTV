@@ -31,8 +31,10 @@ enum Fixture {
         return ftyp + moov
     }
 
+    typealias File = (data: Data, initRange: ByteRange, indexRange: ByteRange)
+
     /// A complete small "DASH" file: init + sidx + media segments of the given sizes.
-    static func dashFile(segmentSizes: [UInt32], durationMs: UInt32 = 2000, sampleEntry: String = "hev1") -> (data: Data, initRange: ByteRange, indexRange: ByteRange) {
+    static func dashFile(segmentSizes: [UInt32], durationMs: UInt32 = 2000, sampleEntry: String = "hev1") -> File {
         let ini = initSegment(sampleEntry: sampleEntry)
         let idx = sidx(refs: segmentSizes.map { Ref(size: $0, duration: durationMs) })
         var media: [UInt8] = []
@@ -51,7 +53,7 @@ final class MockTransport: RangeTransport, @unchecked Sendable {
     var behaviors: [String: Behavior] = [:]
     var fileLength: Int
     var file: Data?
-    private(set) var requests: [(host: String, range: ByteRange, worker: Int)] = []
+    private(set) var requests: [(host: String, range: ByteRange, worker: Int, path: String)] = []
     private(set) var maxInFlight = 0
     private var inFlight = 0
 
@@ -62,14 +64,14 @@ final class MockTransport: RangeTransport, @unchecked Sendable {
 
     var name: String { "mock" }
     func count(_ host: String) -> Int { lock.withLock { requests.filter { $0.host == host }.count } }
-    func allRequests() -> [(host: String, range: ByteRange, worker: Int)] { lock.withLock { requests } }
+    func allRequests() -> [(host: String, range: ByteRange, worker: Int, path: String)] { lock.withLock { requests } }
 
     func bytes(_ r: ByteRange) -> Data { file.map { $0.subdata(in: r.start..<(r.end + 1)) } ?? Fixture.pattern(r.start, r.length) }
 
     func fetch(_ request: TransportRequest, into recorder: ByteRecorder) async throws -> TransportResponse {
         let host = request.url.host ?? ""
         let behavior: Behavior = lock.withLock {
-            requests.append((host, request.range, request.worker))
+            requests.append((host, request.range, request.worker, request.url.path))
             inFlight += 1; maxInFlight = max(maxInFlight, inFlight)
             return behaviors[host] ?? .ok
         }

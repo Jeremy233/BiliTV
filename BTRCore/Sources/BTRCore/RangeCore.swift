@@ -20,6 +20,7 @@ public struct ByteRange: Hashable, Sendable, CustomStringConvertible {
     public init(start: Int, length: Int) { self.init(start: start, end: start + length - 1) }
 
     public func contains(_ other: ByteRange) -> Bool { other.start >= start && other.end <= end }
+    public func overlaps(_ other: ByteRange) -> Bool { other.start <= end && other.end >= start }
     public var description: String { "\(start)-\(end)" }
     /// `bytes=start-end` for a Range request header.
     public var rangeHeader: String { "bytes=\(start)-\(end)" }

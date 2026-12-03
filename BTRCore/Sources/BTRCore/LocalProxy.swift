@@ -1,6 +1,9 @@
 import Foundation
 import Network
 
+// Jump detection (`ProxyState.plan`) is derived from BiliFast (GPL-3.0, https://github.com/KaiC5504/BiliFast,
+// ripper_session.dart `_isSeek`) — see THIRD_PARTY_NOTICES.md.
+//
 // HTTP/1.1 server on 127.0.0.1:<random>. AVPlayer fetches playlists and byte ranges from it;
 // media ranges are answered by a `ByteSource` (the BTR Downloader in the app, a file in tests).
 //
@@ -18,6 +21,13 @@ public protocol ByteSource: Sendable {
               onChunk: @escaping @Sendable (_ data: Data, _ total: Int?) async throws -> Void) async throws
     /// Warm the cache for `range` (best effort).
     func prefetch(_ range: ByteRange) async
+    /// Of this file playback now needs `keep`: the segment just asked for and the prefetch window after it. Sent
+    /// with every segment request; after a jump, downloads nobody reads outside it can stop.
+    func retarget(_ keep: ByteRange) async
+}
+
+extension ByteSource {
+    public func retarget(_ keep: ByteRange) async {}
 }
 
 /// Bytes from the BTR Downloader.
@@ -38,6 +48,7 @@ public struct DownloaderByteSource: ByteSource {
     }
 
     public func prefetch(_ range: ByteRange) async { await downloader.prefetch(id: id, range: range) }
+    public func retarget(_ keep: ByteRange) async { await downloader.retarget(id: id, keep: keep) }
 }
 
 /// Bytes from a local file (tests, offline cache).
@@ -215,24 +226,20 @@ public final class LocalProxy: @unchecked Sendable {
     }
 
     private func serve(_ conn: NWConnection) async {
-        var buffer = Data()
-        while true {
-            guard let request = await readRequest(conn, &buffer) else { return }
-            let keep = await handle(request, conn)
+        let client = ClientReader(conn)
+        while let request = await client.nextRequest() {
+            // AVPlayer hangs up on a segment it no longer wants (a seek, a switch): the handler is cancelled then,
+            // which lets the Downloader stop or demote that download instead of finishing it at urgent priority.
+            let handling = Task { await self.handle(request, conn) }
+            client.onClose { handling.cancel() }
+            let keep = await handling.value
+            client.onClose(nil)
             if !keep || !request.keepAlive { return }
         }
     }
 
-    private func readRequest(_ conn: NWConnection, _ buffer: inout Data) async -> HTTPRequest? {
-        let separator = Data("\r\n\r\n".utf8)
-        while buffer.range(of: separator) == nil {
-            guard let chunk = try? await conn.receiveChunk() else { return nil }
-            buffer.append(chunk)
-            if buffer.count > 32 * 1024 { return nil }
-        }
-        let end = buffer.range(of: separator)!
-        let text = String(decoding: buffer[..<end.lowerBound], as: UTF8.self)
-        buffer.removeSubrange(..<end.upperBound)
+    static func parseRequest(_ head: Data) -> HTTPRequest? {
+        let text = String(decoding: head, as: UTF8.self)
         let lines = text.components(separatedBy: "\r\n")
         let parts = lines[0].split(separator: " ")
         guard parts.count >= 3 else { return nil }
@@ -307,6 +314,12 @@ public final class LocalProxy: @unchecked Sendable {
         let segIndex = resource.segments.firstIndex { $0.range.contains(ByteRange(start: range.start, end: range.start)) }
         let plan = await state.plan(path: path, segment: segIndex, segments: resource.segments, startupSegments: startupSegments)
         if plan.newSession { await onNewSession?() }
+        // The window moves with every request, not only on a jump: a read AVPlayer drops and asks again for later in
+        // the film must not be judged against the window of the last jump.
+        if let i = segIndex {
+            await resource.source.retarget(Self.window(segments: resource.segments, from: i, bufferAheadSeconds: bufferAheadSeconds,
+                                                       fallbackCount: fallbackPrefetchSegments))
+        }
 
         if req.method == "HEAD" {
             var h = [("Content-Type", resource.contentType), ("Accept-Ranges", "bytes"), ("Content-Length", "\(range.length)")]
@@ -429,9 +442,84 @@ public final class LocalProxy: @unchecked Sendable {
         return ((i + 1)..<segments.count).filter { starts[$0] < horizon }
     }
 
+    /// What playback needs of the file around segment `i`: the segment before it (AVPlayer may still be reading it, as
+    /// `plan` allows), the segment itself and the prefetch window after it.
+    static func window(segments: [HLSSegment], from i: Int, bufferAheadSeconds: Double, fallbackCount: Int) -> ByteRange {
+        let last = prefetchIndices(segments: segments, after: i, playhead: nil, bufferAheadSeconds: bufferAheadSeconds,
+                                   fallbackCount: fallbackCount).last ?? i
+        return ByteRange(start: segments[max(0, i - 1)].range.start, end: segments[last].range.end)
+    }
+
     static func openEndedFallback(start: Int, segments: [HLSSegment]) -> Int {
         if let s = segments.first(where: { $0.range.end >= start }) { return max(start, s.range.end) }
         return start + 1024 * 1024 - 1
+    }
+}
+
+/// Reads one client connection on its own, so the proxy hears at once when the client hangs up, even in the middle
+/// of a response (a write would only fail on the next piece).
+final class ClientReader: @unchecked Sendable {
+    private let lock = NSLock()
+    private var buffer = Data()
+    private var closed = false
+    private var waiter: CheckedContinuation<Void, Never>?
+    private var closeHandler: (() -> Void)?
+
+    init(_ conn: NWConnection) {
+        Task {
+            while let chunk = try? await conn.receiveChunk() {
+                if !chunk.isEmpty { self.received(chunk) }
+            }
+            self.close()
+        }
+    }
+
+    private func received(_ chunk: Data) {
+        let w: CheckedContinuation<Void, Never>? = lock.withLock {
+            buffer.append(chunk)
+            let w = waiter; waiter = nil; return w
+        }
+        w?.resume()
+    }
+
+    private func close() {
+        let (w, handler): (CheckedContinuation<Void, Never>?, (() -> Void)?) = lock.withLock {
+            closed = true
+            let w = waiter; waiter = nil
+            return (w, closeHandler)
+        }
+        w?.resume()
+        handler?()
+    }
+
+    /// Called once the client hangs up (at once if it already has); nil stops it.
+    func onClose(_ handler: (() -> Void)?) {
+        let now: Bool = lock.withLock { closeHandler = handler; return closed && handler != nil }
+        if now { handler?() }
+    }
+
+    /// The next request head; nil once the client is gone or sent something that is not HTTP.
+    func nextRequest() async -> HTTPRequest? {
+        let separator = Data("\r\n\r\n".utf8)
+        while true {
+            let (head, done): (Data?, Bool) = lock.withLock {
+                if let end = buffer.range(of: separator) {
+                    let head = buffer[..<end.lowerBound]
+                    buffer.removeSubrange(..<end.upperBound)
+                    return (Data(head), false)
+                }
+                return (nil, closed || buffer.count > 32 * 1024)
+            }
+            if let head { return LocalProxy.parseRequest(head) }
+            if done { return nil }
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+                let ready: Bool = lock.withLock {
+                    if closed || buffer.range(of: separator) != nil { return true }
+                    waiter = c; return false
+                }
+                if ready { c.resume() }
+            }
+        }
     }
 }
 
@@ -476,12 +564,14 @@ actor ProxyState {
         do { return try await t.value } catch { patchedInits[path] = nil; throw error }
     }
 
-    /// Classify a segment request: a jump (not the next segment) starts a new session.
+    /// Classify a segment request: a jump starts a new session. AVPlayer may ask for a track's next segment before
+    /// the last is in, and two such requests can arrive out of order, so a request within one segment back or two
+    /// ahead of the previous one is not a jump (BiliFast `_isSeek`).
     func plan(path: String, segment: Int?, segments: [HLSSegment], startupSegments: Int) -> Plan {
         let now = systemMilliseconds()
         guard let segment else { return Plan(priority: .urgent, deadline: nil, newSession: false) }
         let previous = lastSegment[path]
-        let newSession = previous == nil ? lastSegment.isEmpty : !(segment == previous! + 1 || segment == previous!)
+        let newSession = previous.map { segment < $0 - 1 || segment > $0 + 2 } ?? lastSegment.isEmpty
         if newSession { sessionServed = 0 }
         lastSegment[path] = segment
         sessionServed += 1

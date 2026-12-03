@@ -90,6 +90,9 @@ public struct TransportResponse: Sendable {
     public var status: Int
     public var contentRange: ContentRange
     public var connection: ConnectionInfo?
+    public init(status: Int, contentRange: ContentRange, connection: ConnectionInfo?) {
+        self.status = status; self.contentRange = contentRange; self.connection = connection
+    }
 }
 
 public protocol RangeTransport: AnyObject, Sendable {

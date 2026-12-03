@@ -1,5 +1,8 @@
 import Foundation
 
+// Priming the start (`prepare(tracks:startPosition:)`) is derived from BiliFast (GPL-3.0,
+// https://github.com/KaiC5504/BiliFast, ripper_session.dart `prime`) — see THIRD_PARTY_NOTICES.md.
+
 /// One DASH representation as the app hands it over (mapped from BiliKit's playurl model).
 public struct DashTrack: Sendable {
     /// `iframe`: a low-resolution video stream used only for the scrubbing thumbnails
@@ -41,10 +44,12 @@ public final class BTRPlaybackSession: @unchecked Sendable {
         self.proxy = proxy ?? LocalProxy(downloader: downloader)
     }
 
-    /// From the user-facing settings (BTR defaults: mainland, auto threads, 45 s ahead, audio accelerated).
-    public convenience init(settings: BTRSettings, transport: RangeTransport = URLSessionTransport(strategy: .perWorker)) {
+    /// From the user-facing settings (BTR defaults: mainland, auto threads, 45 s ahead, audio accelerated). Node
+    /// speeds are remembered in the caches directory unless another `memory` (or nil) is given.
+    public convenience init(settings: BTRSettings, transport: RangeTransport = URLSessionTransport(strategy: .perWorker),
+                            memory: NodeMemory? = NodeMemory.inCaches()) {
         let s = settings.normalized()
-        let downloader = Downloader(settings: s, transport: transport)
+        let downloader = Downloader(settings: s, transport: transport, memory: memory)
         self.init(downloader: downloader, proxy: LocalProxy(downloader: downloader, bufferAheadSeconds: s.bufferAheadSeconds))
     }
 
@@ -57,8 +62,11 @@ public final class BTRPlaybackSession: @unchecked Sendable {
 
     struct Loaded: Sendable { var track: DashTrack; var initRange: ByteRange; var segments: [HLSSegment]; var total: Int? }
 
-    /// Load every track's index (in parallel), publish playlists, return the master URL.
-    public func prepare(tracks: [DashTrack]) async throws -> URL {
+    /// Load every track's index (in parallel), publish playlists, return the master URL. With `startPosition`, the
+    /// video segment playing there starts downloading at once, before AVPlayer asks for it (it joins the download
+    /// when it does); pass it only when it is where playback really starts. Audio is left to the player: it reads one
+    /// of the audio renditions, and which one is not known yet.
+    public func prepare(tracks: [DashTrack], startPosition: Double? = nil) async throws -> URL {
         try await proxy.start()
         await proxy.removeAll()
         await downloader.newVideo()
@@ -104,6 +112,14 @@ public final class BTRPlaybackSession: @unchecked Sendable {
             }
         }
         await proxy.setPlaylist(path: "/master.m3u8", body: HLSGenerator.masterPlaylist(videos: videos, audios: audios, iframes: iframes))
+        if let start = startPosition {
+            for l in loaded where l.track.kind == .video && !l.segments.isEmpty {
+                // The segment playing at `start`: the last one starting at or before it.
+                var at = 0, t = 0.0
+                for (i, s) in l.segments.enumerated() { if t <= start { at = i }; t += s.duration }
+                await downloader.prime(id: l.track.id, range: l.segments[at].range)
+            }
+        }
         return proxy.url(for: "/master.m3u8")!
     }
 

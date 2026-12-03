@@ -57,6 +57,27 @@ final class DownloaderTests: XCTestCase {
         XCTAssertTrue(status.contains { $0.state == .healthy })
     }
 
+    /// BiliTV: a banned node comes back through a prefetch piece's trial copy.
+    func testBannedNodeComesBackThroughAPrefetchTrial() async throws {
+        let mock = MockTransport()
+        let good = "upos-sz-mirrorali.bilivideo.com", flaky = "upos-sz-mirrorhw.bilivideo.com"
+        mock.behaviors = [good: .slow(bytesPerChunk: 16 * 1024, delayMs: 20), flaky: .dead(503)]
+        let clock = TestClock()
+        let d = Downloader(transport: mock, settings: settings { $0.mode = .custom; $0.customHosts = [good, flaky]; $0.cacheBytes = 0 },
+                           clock: clock.clock)
+        await d.register(id: "v", source: MediaSource(primary: mediaURL(good)))
+        // The first range is shared evenly: several pieces fail on the flaky node with nothing sent.
+        _ = try await d.fetch(id: "v", range: ByteRange(start: 0, length: 1024 * 1024), priority: .normal)
+        let bans = await d.bans
+        XCTAssertFalse(bans.allows(mediaURL(flaky)), "two silent failures")
+        mock.lock.withLock { mock.behaviors[flaky] = .ok }
+        let asked = mock.count(flaky)
+        clock.ms += BanList.probationFirstMs
+        _ = try await d.fetch(id: "v", range: ByteRange(start: 4 * 1024 * 1024, length: 64 * 1024), priority: .normal)
+        XCTAssertEqual(mock.count(flaky), asked + 1, "one trial copy")
+        XCTAssertTrue(bans.allows(mediaURL(flaky)), "it delivered: back in")
+    }
+
     func testResumesFromPartialWhenAtLeast32KiB() async throws {
         let mock = MockTransport()
         // Only one node, which breaks after 40 KiB the first time.
@@ -144,7 +165,8 @@ final class DownloaderTests: XCTestCase {
         final class Log: @unchecked Sendable { let lock = NSLock(); var order: [String] = []; func add(_ s: String) { lock.withLock { order.append(s) } } }
         let log = Log()
         var tasks: [Task<Void, Error>] = []
-        for (name, cls, prio) in [("normal", RequestPriority.normal, 200.0), ("startup", .startup, 0), ("urgent", .urgent, 0), ("normal2", .normal, 0)] {
+        // Each at its class's base rank, as `download` gives them; "normal" is a prefetch ranked far above its class.
+        for (name, cls, prio) in [("normal", RequestPriority.normal, 200.0), ("startup", .startup, 120), ("urgent", .urgent, 100), ("normal2", .normal, 50)] {
             tasks.append(Task {
                 let w = try await d.acquire(cls, priority: prio, deadline: nil, group: name == "normal2" ? "g" : nil)
                 log.add(name)
@@ -215,6 +237,18 @@ final class DownloaderTests: XCTestCase {
         XCTAssertGreaterThan(workers.count, 1)
         let stats = await d.stats()
         XCTAssertGreaterThan(stats.activeConnections, 1, "distinct (mock) local ports observed")
+    }
+
+    func testCountsOpenedAndDistinctConnections() async throws {
+        let mock = MockTransport()
+        let host = "upos-sz-mirrorali.bilivideo.com"
+        let d = Downloader(transport: mock, settings: settings { $0.mode = .custom; $0.customHosts = [host]; $0.concurrency = 4 })
+        await d.register(id: "v", source: MediaSource(primary: mediaURL(host)))
+        _ = try await d.fetch(id: "v", range: ByteRange(start: 0, length: 1024 * 1024), priority: .normal)
+        let stats = await d.stats()
+        // The mock never reuses a connection; it names one per worker slot.
+        XCTAssertEqual(stats.connectionsOpened, mock.allRequests().count)
+        XCTAssertEqual(stats.distinctConnections, Set(mock.allRequests().map(\.worker)).count)
     }
 
     func testFetchMetaRacesStartupCandidates() async throws {
