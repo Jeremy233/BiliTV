@@ -9,11 +9,13 @@ import BiliKit
 struct ZonesScreen: View {
     @Environment(Navigator.self) private var navigator: Navigator?
     @State private var openedLaunchSpecial = false
+    @State private var light: Color?
+    @State private var scrolled = false
 
     var body: some View {
         ScreenScroll {
             LockupGrid(items: ZoneEntry.all, columns: 5) { entry in
-                ZoneTile(entry: entry) {
+                ZoneTile(entry: entry, onFocus: { light = entry.tint }) {
                     switch entry {
                     case let .special(special): navigator?.push(SpecialRoute(special: special))
                     case let .zone(zone): navigator?.push(.zone(id: zone.tid, name: zone.name))
@@ -22,8 +24,10 @@ struct ZonesScreen: View {
             }
             .padding(.horizontal, Theme.Metrics.safeH)
             .padding(.vertical, Theme.Metrics.safeV)
+            .tracksScroll($scrolled)
         }
-        .ambientBackground(intensity: 0.5)
+        .topEdgeShade(scrolled)
+        .background { ZoneRoomLight(tint: light) }
         .screenID("zones")
         .navigationDestination(for: SpecialRoute.self) { ZoneScreen(special: $0.special) }
         .task {
@@ -51,6 +55,7 @@ struct ZoneScreen: View {
     @Environment(PlayerCoordinator.self) private var player
     @Environment(FollowStore.self) private var follows
     @State private var list: PagedList<VideoCard, Int>?
+    @State private var scrolled = false
     @FocusState private var focus: String?
 
     init(id: Int, name: String) {
@@ -86,7 +91,9 @@ struct ZoneScreen: View {
                 }
             }
             .padding(.vertical, Theme.Metrics.safeV)
+            .tracksScroll($scrolled)
         }
+        .topEdgeShade(scrolled)
         .ambientBackground(intensity: 0.4)
         .screenID("zone")
         .task {

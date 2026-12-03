@@ -18,6 +18,7 @@ struct PopularScreen: View {
     @State private var shown = Self.launchSegment
     @State private var direction: CGFloat = 1
     @State private var lastFocus: [PopularSegment: String] = [:]
+    @State private var scrolled = false
     @FocusState private var focus: String?
 
     private static let launchSegment = LaunchOptions.value("-popularSegment").flatMap(PopularSegment.init) ?? .hot
@@ -43,9 +44,11 @@ struct PopularScreen: View {
                 .defaultFocus($focus, lastFocus[shown] ?? store.flatMap { entryFocus(shown, $0) }, priority: .userInitiated)
             }
             .padding(.vertical, Theme.Metrics.safeV)
+            .tracksScroll($scrolled)
         }
         // Into the screen (launch, the sidebar): the content, not the picker.
         .defaultFocus($focus, lastFocus[shown] ?? store.flatMap { firstItem(shown, $0) }, priority: .userInitiated)
+        .topEdgeShade(scrolled)
         .ambientBackground(intensity: 0.4)
         .screenID("popular")
         .onChange(of: segment) { old, new in

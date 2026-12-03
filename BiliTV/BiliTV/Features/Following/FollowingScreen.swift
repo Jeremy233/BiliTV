@@ -21,6 +21,7 @@ struct FollowingScreen: View {
     @State private var direction: CGFloat = 1
     @State private var lastFocus: [DynamicFeedType: String] = [:]
     @State private var openedLaunchList = false
+    @State private var scrolled = false
     @FocusState private var focus: String?
 
     private static let launchSegment = LaunchOptions.value("-followingSegment").flatMap(DynamicFeedType.init) ?? .all
@@ -41,9 +42,11 @@ struct FollowingScreen: View {
                 }
             }
             .padding(.vertical, Theme.Metrics.safeV)
+            .tracksScroll($scrolled)
         }
         // Into the screen (launch, the sidebar): the newest item, or where the user left.
         .defaultFocus($focus, lastFocus[shown] ?? store?.feed(shown).items.first?.focusID, priority: .userInitiated)
+        .topEdgeShade(scrolled)
         .ambientBackground(intensity: 0.4)
         .screenID("following")
         .onChange(of: segment) { old, new in

@@ -10,6 +10,7 @@ struct FollowingListScreen: View {
     @Environment(AccountStore.self) private var account
     @Environment(Navigator.self) private var navigator: Navigator?
     @State private var model: FollowingListModel?
+    @State private var scrolled = false
 
     var body: some View {
         ScreenScroll {
@@ -28,7 +29,9 @@ struct FollowingListScreen: View {
                 }
             }
             .padding(.vertical, Theme.Metrics.safeV)
+            .tracksScroll($scrolled)
         }
+        .topEdgeShade(scrolled)
         .ambientBackground(intensity: 0.3)
         .screenID("followingList")
         .task(id: account.profile?.mid) {

@@ -86,6 +86,42 @@ struct ScreenTitle: View {
 }
 
 extension View {
+    /// The prototype's top edge: once the content has scrolled up, a shade fades in along the top
+    /// of the screen, so a row cut by the edge reads as passing under it. Put it on the
+    /// `ScreenScroll`, and `tracksScroll` on its content.
+    func topEdgeShade(_ isVisible: Bool) -> some View {
+        overlay(alignment: .top) {
+            LinearGradient(colors: [.black.opacity(0.9), .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 190)
+                .opacity(isVisible ? 1 : 0)
+                .animation(.easeOut(duration: 0.5), value: isVisible)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// Sets `scrolled` while this view, a screen's scroll content, sits higher than where it rests.
+    func tracksScroll(_ scrolled: Binding<Bool>) -> some View {
+        modifier(ScrollTracker(scrolled: scrolled))
+    }
+}
+
+private struct ScrollTracker: ViewModifier {
+    @Binding var scrolled: Bool
+    @State private var rest: CGFloat?
+
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top in
+            let resting = max(rest ?? top, top)
+            rest = resting
+            let isScrolled = top < resting - 24
+            if isScrolled != scrolled { scrolled = isScrolled }
+        }
+    }
+}
+
+extension View {
     /// A `.task` that starts once the view has stayed on screen for a moment, so a segment passed
     /// over while focus runs along a picker does not start loading.
     func settledTask(_ action: @escaping () async -> Void) -> some View {

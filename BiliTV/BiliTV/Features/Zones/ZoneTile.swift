@@ -78,12 +78,14 @@ enum ZoneEntry: Identifiable, Hashable {
 /// lifts it, and its colour lights the room.
 struct ZoneTile: View {
     let entry: ZoneEntry
+    /// Called when the tile gains focus, to light the room in its colour.
+    let onFocus: () -> Void
     let action: () -> Void
 
     static let size = CGSize(width: Theme.Metrics.columnWidth(5), height: 150)
 
     var body: some View {
-        Button(action: action) { ZoneTileLabel(entry: entry) }
+        Button(action: action) { ZoneTileLabel(entry: entry, onFocus: onFocus) }
             .buttonStyle(.borderless)
             .buttonBorderShape(.roundedRectangle(radius: Theme.Metrics.coverRadius))
             .accessibilityIdentifier("zone.\(entry.id)")
@@ -92,9 +94,9 @@ struct ZoneTile: View {
 
 private struct ZoneTileLabel: View {
     let entry: ZoneEntry
+    let onFocus: () -> Void
 
     @Environment(\.isFocused) private var isFocused
-    @Environment(AmbientLight.self) private var ambient: AmbientLight?
 
     var body: some View {
         let tint = entry.tint
@@ -129,7 +131,34 @@ private struct ZoneTileLabel: View {
         .background { FocusGlow(tint: tint, isOn: isFocused, cornerRadius: Theme.Metrics.coverRadius) }
         .animation(Theme.Motion.quick, value: isFocused)
         .onChange(of: isFocused) { _, focused in
-            if focused { ambient?.focus(imageURL: nil, tint: tint) }
+            if focused { onFocus() }
         }
+    }
+}
+
+/// The light of 分区: the focused tile's colour washing in from the top right and fading to black
+/// toward the bottom. Tiles have no artwork, so this stands in for the shared ambient backdrop
+/// (which, given no image, lays a grey wash over the screen).
+struct ZoneRoomLight: View {
+    let tint: Color?
+
+    var body: some View {
+        ZStack {
+            Theme.Palette.background
+            if let tint {
+                RadialGradient(colors: [tint.opacity(0.36), tint.opacity(0.12), tint.opacity(0)],
+                               center: UnitPoint(x: 0.72, y: 0.08), startRadius: 0, endRadius: 1250)
+                    .id(tint)
+                    .transition(.opacity)
+            }
+            LinearGradient(stops: [.init(color: .black.opacity(0), location: 0), .init(color: .black.opacity(0.5), location: 0.55),
+                                   .init(color: .black, location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+        // SPEC 3.4: the light follows focus after 0.1 s and fades over 0.9 s.
+        .animation(Theme.Motion.ambient.delay(0.1), value: tint)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
