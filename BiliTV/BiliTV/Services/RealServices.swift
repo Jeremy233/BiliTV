@@ -15,7 +15,16 @@ enum RealServices {
                     proxy: BiliPlaybackProxy(client: client),
                     browse: BiliBrowseService(client: client),
                     danmaku: BiliDanmakuService(client: client),
-                    interact: BiliInteractService(client: client))
+                    interact: BiliInteractService(client: client),
+                    home: RealHomeService(client: client),
+                    following: RealFollowingService(client: client),
+                    popular: RealPopularService(client: client),
+                    zones: RealZoneService(client: client),
+                    search: RealSearchService(client: client),
+                    uploader: RealUploaderService(client: client),
+                    library: RealLibraryService(client: client),
+                    pgc: RealPGCService(client: client),
+                    live: RealLiveService(client: client))
     }
 }
 

@@ -1,0 +1,636 @@
+# BiliTV app architecture
+
+How the tvOS app is put together, for whoever adds or changes a screen. It covers the app target
+(`BiliTV/BiliTV/`) and its end-to-end tests (`BiliTV/BiliTVUITests/`). The network layer (BiliKit),
+the playback proxy (BTRCore) and BiliPlayback are separate Swift packages and are not described here.
+
+The app needs tvOS 26 and is built with XcodeGen: `BiliTV/project.yml` lists folders, not files, so
+a new Swift file needs no project change.
+
+## Layout
+
+```
+BiliTV/BiliTV/
+  App/            the shell: app entry, sidebar, routes, launch options, shared stores
+  DesignSystem/   tokens and the components every screen is built from
+  Services/       AppServices and one folder per feature domain (protocol + real + mock)
+  Features/       one folder per feature, holding its screens and view models
+  Resources/      Info.plist, asset catalog
+BiliTV/BiliTVUITests/
+  Support/        BiliTVTestCase: launch, remote presses, focus assertions, screenshots
+  SmokeTests.swift    the shell: focus, sidebar, player, long-press menu, gallery
+  LaunchTests.swift   every tab and every -route destination opens
+scripts/          sim-build.sh, sim-shot.sh, ui-test.sh
+```
+
+| Feature folder | Screens |
+| --- | --- |
+| `Features/Home` | `HomeScreen` |
+| `Features/Following` | `FollowingScreen` |
+| `Features/Popular` | `PopularScreen` |
+| `Features/Zones` | `ZonesScreen`, `ZoneScreen` |
+| `Features/Search` | `SearchScreen` |
+| `Features/PGC` | `PGCScreen`, `SeasonScreen`, `BangumiFollowScreen` |
+| `Features/Live` | `LiveScreen`, `LiveAreaScreen`, `LiveRoomScreen` |
+| `Features/Library` | `HistoryScreen`, `WatchLaterScreen`, `FavoritesScreen`, `FolderScreen`, `FollowingListScreen` |
+| `Features/Uploader` | `UploaderScreen`, `CollectionScreen` |
+| `Features/VideoDetail` | `VideoDetailScreen` |
+| `Features/Player` | `PlayerHost` and the video player behind it |
+| `Features/Account` | `LoginSheet` |
+| `Features/Settings` | `SettingsScreen` |
+| `Features/Gallery` | `GalleryScreen`, every shared component in one place |
+
+Several of these screens are still a `PlaceholderScreen` or a first simple version. Their type names,
+initialisers and screen identifiers are the contract; replace the bodies, keep the names.
+
+## The shell
+
+`RootView` (`App/RootView.swift`) owns everything that is shared between screens:
+
+- the sidebar, a `TabView` with `.tabViewStyle(.sidebarAdaptable)`;
+- one `NavigationStack` per tab, each with its own `Navigator`;
+- the player, presented full screen for `PlayerCoordinator.current`;
+- the QR login, presented full screen for `AccountStore.isShowingLogin`;
+- the toast overlay.
+
+### Tabs
+
+```swift
+enum AppTab: String, CaseIterable, Hashable, Identifiable {
+    case search, home, following, popular, zones, pgc, live
+    case history, watchLater, favorites, bangumi
+    case settings
+    var title: String        // 搜索, 首页, 动态 …
+    var systemImage: String
+}
+```
+
+| Tab | Root screen | Screen identifier |
+| --- | --- | --- |
+| `search` | `SearchScreen()` | `screen.search` |
+| `home` | `HomeScreen()` | `screen.home` |
+| `following` | `FollowingScreen()` | `screen.following` |
+| `popular` | `PopularScreen()` | `screen.popular` |
+| `zones` | `ZonesScreen()` | `screen.zones` |
+| `pgc` | `PGCScreen()` | `screen.pgc` |
+| `live` | `LiveScreen()` | `screen.live` |
+| `history` | `HistoryScreen()` | `screen.history` |
+| `watchLater` | `WatchLaterScreen()` | `screen.watchLater` |
+| `favorites` | `FavoritesScreen()` | `screen.favorites` |
+| `bangumi` | `BangumiFollowScreen()` | `screen.bangumi` |
+| `settings` | `SettingsScreen()` | `screen.settings` |
+
+Root screens take no arguments and read what they need from the environment. They must not create
+their own `NavigationStack`: `RootView` wraps each one in `TabRoot`, which provides the stack, the
+shared destinations and the tab's `Navigator`.
+
+### Navigation
+
+```swift
+enum SeasonRef: Hashable, Sendable { case season(Int), episode(Int), media(Int) }
+
+enum Route: Hashable {
+    case uploader(mid: Int, name: String)                             // UploaderScreen(mid:name:)
+    case videoDetail(bvid: String)                                    // VideoDetailScreen(bvid:)
+    case season(SeasonRef)                                            // SeasonScreen(ref:)
+    case zone(id: Int, name: String)                                  // ZoneScreen(id:name:)
+    case favFolder(id: Int, title: String)                            // FolderScreen(id:title:)
+    case collection(mid: Int, id: Int, title: String, isSeries: Bool) // CollectionScreen(mid:id:title:isSeries:)
+    case liveArea(parentID: Int, areaID: Int, name: String)           // LiveAreaScreen(parentID:areaID:name:)
+    case followingList                                                // FollowingListScreen()
+}
+
+@MainActor @Observable final class Navigator {
+    var path: NavigationPath
+    func push(_ route: Route)
+    func push<Value: Hashable>(_ value: Value)   // a feature's private destination type
+    func popToRoot()
+}
+```
+
+Push from any screen inside a tab:
+
+```swift
+@Environment(Navigator.self) private var navigator
+navigator.push(.uploader(mid: card.ownerMID, name: card.ownerName))
+```
+
+`Route` holds the destinations that more than one feature opens. A destination only one feature
+uses stays private to it: declare a `Hashable` type, register it with `navigationDestination(for:)`
+on the feature's root screen, and push it with `navigator.push(value)`.
+
+Views presented over the tabs (the player, a sheet) are outside every tab's stack, so
+`@Environment(Navigator.self)` is not there. Read it as an optional
+(`@Environment(Navigator.self) private var navigator: Navigator?`) in code that can run in both places.
+
+### Playback
+
+```swift
+struct PlayRequest: Identifiable, Hashable {
+    enum Kind: Hashable {
+        case video(bvid: String, page: Int?)
+        case episode(epID: Int, seasonID: Int?)
+        case live(roomID: Int)
+    }
+    var kind: Kind
+    var title: String
+    var cover: URL?
+    var startPosition: Double?
+    var queue: [PlayRequest]
+    var sourceID: String?     // id of the lockup the player zooms out of
+
+    static func video(_ card: VideoCard, queue: [VideoCard] = []) -> PlayRequest
+    static func episode(epID: Int, seasonID: Int? = nil, title: String = "", cover: URL? = nil) -> PlayRequest
+    static func live(roomID: Int, title: String = "", cover: URL? = nil) -> PlayRequest
+}
+
+@MainActor @Observable final class PlayerCoordinator {
+    var current: PlayRequest?
+    func play(_ request: PlayRequest)
+    func stop()
+}
+```
+
+```swift
+@Environment(PlayerCoordinator.self) private var player
+player.play(.video(card))
+```
+
+`RootView` presents `PlayerHost(request:)` for `current`. `PlayerHost` picks the player for the kind:
+
+| Kind | Presented | State |
+| --- | --- | --- |
+| `.video` | `PlayerScreen` (the existing player) | works |
+| `.episode` | a placeholder | to be built with the PGC player |
+| `.live` | `LiveRoomScreen(roomID:)` | placeholder, to be built with live |
+
+Whatever `PlayerHost` shows carries the accessibility identifier `player`, and only that: a
+`.screenID` on the root of a view shown inside the player is replaced by it.
+
+`PlayRequest.video(_:)` resumes from the card's watch progress. The old per-video request type of
+the existing player is now called `VideoPlayRequest`; only `PlayerHost` builds it.
+
+### Account
+
+```swift
+@MainActor @Observable final class AccountStore {
+    private(set) var profile: BiliCredentials?   // nil when signed out
+    var isLoggedIn: Bool
+    var isShowingLogin: Bool
+    func refresh() async
+    func requireLogin()          // presents LoginSheet
+    func signOut() async
+}
+```
+
+A screen that needs an account shows `LoginRequiredView()` (its button calls `requireLogin()`). An
+action that fails because nobody is signed in calls `account.requireLogin()`. `LoginSheet` closes
+itself once the login succeeds; observe `account.isLoggedIn` to reload.
+
+`FollowStore` (`isFollowed(_ mid: Int) -> Bool`, `set(_:followed:)`) holds the uploaders the user
+follows, for the "followed" dot on lockups.
+
+### What is in the environment
+
+| Value | How to read it |
+| --- | --- |
+| services | `@Environment(\.services) private var services` |
+| account | `@Environment(AccountStore.self) private var account` |
+| player | `@Environment(PlayerCoordinator.self) private var player` |
+| follows | `@Environment(FollowStore.self) private var follows` |
+| ambient light | `@Environment(AmbientLight.self) private var ambient` |
+| navigator | `@Environment(Navigator.self) private var navigator` (inside a tab only) |
+
+## Services
+
+`AppServices` is one value with a property per service:
+
+```swift
+struct AppServices: Sendable {
+    // used by the player and the shared actions
+    let auth: any AuthService
+    let playURL: any PlayURLService
+    let proxy: any PlaybackProxy
+    let browse: any BrowseService
+    let danmaku: any DanmakuService
+    let interact: any InteractService
+    // one per feature domain
+    let home: any HomeService
+    let following: any FollowingService
+    let popular: any PopularService
+    let zones: any ZoneService
+    let search: any SearchService
+    let uploader: any UploaderService
+    let library: any LibraryService
+    let pgc: any PGCService
+    let live: any LiveService
+}
+```
+
+Each feature domain has one file, `Services/<Domain>/<Name>Service.swift`, with three declarations:
+
+```swift
+protocol ZoneService: Sendable {}                                  // what the screens need
+struct RealZoneService: ZoneService { let client: BiliClient }     // BiliKit
+struct MockZoneService: ZoneService {}                             // MockCatalog, offline
+```
+
+The protocols start empty. Whoever builds the feature adds methods to the protocol, implements them
+in the real service with BiliKit, and serves `MockCatalog` data from the mock. `AppServices`,
+`RealServices` and `MockServices` already construct all of them, so adding a method touches only the
+domain's own file. Until a domain service has methods, screens use the older `browse` and `interact`
+services, which cover the existing features.
+
+### Mocks
+
+`-useMocks` swaps every service for its mock. The mocks never talk to Bilibili and need no account.
+The one thing that still uses the network is mock playback, which streams Apple's public HLS sample.
+
+```swift
+enum MockCatalog {
+    static let uploaders: [Uploader]                 // mid, name, face, fans
+    static let videos: [VideoCard]                   // 24 videos; the first five carry watch progress
+    static func videos(_ count: Int, offset: Int = 0, tag: String = "") -> [VideoCard]
+    static var history: [VideoCard]
+    static let seasons: [PosterModel]                // ids 9000…
+    static let liveRooms: [AvatarModel]              // ids 7000…, isLive
+}
+```
+
+`videos(_:offset:tag:)` repeats the catalog with unique ids, for feeds longer than 24. Mock artwork
+needs no files: `mock://cover/<n>` (16:9), `mock://poster/<n>` (2:3) and `mock://avatar/<n>` (1:1) are
+drawn by `MockArt`, twelve scenes picked by `n`. `RemoteImage` understands these URLs, so mock models
+go through the same views as real ones.
+
+The mock account is signed in ("阿澄", mid 1). Add `-loggedOut` to start signed out.
+
+## Design system
+
+Everything visual comes from `DesignSystem/`. `-route gallery` shows all of it on one screen.
+
+### Tokens
+
+```swift
+Theme.Metrics.screenWidth      // 1920
+Theme.Metrics.safeH            // 80, side inset
+Theme.Metrics.safeV            // 60, top and bottom inset
+Theme.Metrics.gutter           // 40, between columns
+Theme.Metrics.rowSpacing       // 64, between rows and between shelves
+Theme.Metrics.headerSpacing    // 26, between a section title and its row
+Theme.Metrics.coverRadius      // 20
+Theme.Metrics.posterRadius     // 18
+Theme.Metrics.columnWidth(4)   // 410; 5 → 320; 6 → 260
+Theme.Palette.accent           // #FB7299
+Theme.Motion.spring / .soft / .ambient / .quick
+```
+
+Type uses the system text styles (`.headline` for section titles, `.body` for lockup titles,
+`.caption2` for meta), never fixed sizes, except the chips drawn on artwork.
+
+Colour comes from content. The interface is dark and neutral; the accent marks progress, the one
+primary action on a screen, and things that are the user's own (the followed dot, live). There is no
+app-wide tint: a global tint turns every button label pink.
+
+### Components
+
+| Component | Use |
+| --- | --- |
+| `ScreenScroll { … }` | The root of every screen in a tab. |
+| `RemoteImage(url:maxPixel:onLoad:)` | Any remote artwork. Fills the frame you give it; downsamples and caches. |
+| `AmbientBackdrop`, `.ambientBackground(intensity:)` | The screen background, lit by the focused artwork. |
+| `VideoLockup(model:width:action:)` | A 16:9 video with title, uploader and meta. |
+| `PosterLockup(model:width:action:)` | A 2:3 poster for anime, film and TV. |
+| `AvatarLockup(model:size:action:)` | A round avatar; draws the live ring when `isLive`. |
+| `Shelf(_:name:note:items:onShowAll:content:)` | A titled horizontal row. |
+| `LockupGrid(items:columns:onNearEnd:content:)` | A lazy grid, 4, 5 or 6 columns. |
+| `SectionHeader(title:note:)` | The title above a row or grid. |
+| `GlassSegmented(selection:choices:)` | Segmented picker at the top of a screen. |
+| `FilterMenuButton(title:selection:choices:)` | A button that opens a menu to pick one value. |
+| `.primaryAction()` | Styles the one primary button of a screen. |
+| `SkeletonLockup`, `ShelfSkeleton`, `GridSkeleton` | Loading. |
+| `EmptyStateView`, `ErrorStateView`, `LoginRequiredView` | Empty, failed, needs an account. |
+| `PlaceholderScreen(title:name:)` | A screen that is not built yet. |
+| `ToastCenter.shared.show(_:systemImage:)` | A short confirmation at the top of the screen. |
+| `.videoContextMenu(_:extra:)` | The long-press menu of a video: 稍后再看, 收藏, UP 主页, 查看详情, then the extras, each a `MenuAction(id:title:systemImage:isDestructive:perform:)`. |
+| `VideoFeedScreen(title:meta:extraActions:makeLoader:)` | A whole screen that is one paged grid of videos. |
+
+The lockup models:
+
+```swift
+struct LockupModel {            // VideoLockup
+    var id: String              // bvid
+    var title: String
+    var coverURL: URL?
+    var durationText: String?
+    var progress: Double?       // 0…1, draws the progress line
+    var ownerName: String?
+    var ownerFace: URL?
+    var meta: String?           // "12.3万 播放", "2 小时前"
+    var badge: String?          // top-left tag
+    var isFollowed: Bool
+    var identifier: String?     // overrides the accessibility identifier, e.g. "live.<roomid>"
+    init(_ card: VideoCard, meta: String? = nil, isFollowed: Bool = false)
+}
+struct PosterModel { var id, title: String; var posterURL: URL?; var subtitle, badge: String?; var progress: Double? }
+struct AvatarModel { var id, name: String; var avatarURL: URL?; var subtitle: String?; var isLive: Bool }
+```
+
+A typical row and grid:
+
+```swift
+ScreenScroll {
+    VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+        Shelf("继续观看", name: "continue", items: history) { card in
+            VideoLockup(model: LockupModel(card)) { player.play(.video(card)) }
+                .videoContextMenu(card)
+        }
+        VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
+            SectionHeader(title: "为你推荐")
+            LockupGrid(items: feed.cards) { card in
+                VideoLockup(model: LockupModel(card)) { player.play(.video(card)) }
+                    .videoContextMenu(card)
+                    .onAppear { Task { await feed.loadMore(after: card) } }
+            }
+        }
+        .padding(.horizontal, Theme.Metrics.safeH)
+    }
+    .padding(.vertical, Theme.Metrics.safeV)
+}
+.ambientBackground()
+.screenID("home")
+```
+
+A `Shelf` insets its own title and row, so it goes in the `ScreenScroll` without horizontal padding
+and its lockups scroll under the screen edge. A `LockupGrid` needs `Theme.Metrics.safeH` padding.
+
+`FeedModel` (`Services/Paging/FeedModel.swift`) pages a list of `VideoCard`s:
+`FeedModel(loader:)`, `cards`, `phase`, `loadIfNeeded()`, `reload()`, `loadMore(after:)`. Its
+loader is `(PageToken?) async throws -> (cards: [VideoCard], next: PageToken?)`. `loadMore(after:)`
+loads the next page when the card is near the end of the list, so call it as each lockup appears.
+A list that pages some other way uses `LockupGrid`'s `onNearEnd`.
+
+### Screens are built on ScreenScroll
+
+The root view of every screen in a tab is a `ScreenScroll`, also when nothing scrolls:
+
+```swift
+ScreenScroll {
+    VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) { … }
+        .padding(.vertical, Theme.Metrics.safeV)
+}
+.ambientBackground()
+.screenID("home")
+```
+
+tvOS keeps a tab's content clear of the sidebar by insetting it 160pt on the leading side, and
+`.ignoresSafeArea()` does not undo that. Only content that is exactly as wide as the screen spills
+over the inset and reaches both edges. `ScreenScroll` is a vertical scroll view that gives its
+content that width. Anything else at the root, a plain `ScrollView` with flexible content, a `ZStack`
+with a background and a scroll view in it, a row of shelves on their own, ends up shifted to the
+right and 160pt narrower.
+
+So:
+
+- Backgrounds, artwork behind the content and overlays are modifiers on the `ScreenScroll`
+  (`.background { … }`, `.ambientBackground()`, `.overlay { … }`), never siblings of it in a stack.
+- A fixed header goes inside the scroll content or in `.safeAreaInset(edge: .top)`.
+- The horizontal safe area inside a tab is zero, so content brings its own `Theme.Metrics.safeH`
+  margins. The top safe area is 120pt on a tab's root screen (60 plus room for the sidebar's pill)
+  and 60pt on a pushed screen; the bottom is 60pt.
+- Content that should be centred takes `.frame(maxWidth: .infinity)`; content that should fill the
+  screen's height takes `.containerRelativeFrame(.vertical)`.
+
+In debug builds `.screenID` checks that the screen spans the display and, if not, adds an element
+called `layout.inset`; `waitFor("screen.<name>")` fails on it and says where the screen ended up.
+Two kinds of screen are exempt and say so with `.screenID("<name>", fullBleed: false)`: a screen
+the system lays out itself (the `Form` of `SettingsScreen`, the `.searchable` `SearchScreen`) and a
+screen in a full-screen cover (`LoginSheet`). Views inside the player are not in a tab and may have
+any root.
+
+### Focus, and what the system does for us
+
+- Lockups are `Button`s with `.buttonStyle(.borderless)`; the artwork carries
+  `.hoverEffect(.highlight)`. tvOS draws the lift, the specular highlight and the glass rim.
+  `.buttonBorderShape` sets the shape of the lift (a circle for avatars).
+- A lockup reports to `AmbientLight` when it gains focus, and the background follows.
+- The caption steps down while its artwork is lifted (`Theme.Metrics.liftOffset`).
+- Give every row of a screen `.focusSection()` (`Shelf` and `LockupGrid` have it), so Down reaches
+  the next row even when nothing is straight below the focused item.
+- Never start a repeat-forever animation from `onAppear` (a pulsing skeleton, a spinning ring).
+  When such a view is replaced soon after it appears, the animation leaks into the views that
+  replace it: they look normal but never show focus, although the system has focused them. Drive
+  endless motion from the clock with `TimelineView`, as `SkeletonLockup` and the live ring do.
+- `matchedTransitionSource` clips its content to its bounds on tvOS. It has to go inside the hover
+  effect, as `VideoLockup` does, or the lift is cut off.
+- Scrolled content passes under a `navigationTitle`, because `ScreenScroll` does not clip. Screens
+  draw their title as the first item of the scroll content instead.
+- Glass is for the layer above content: the sidebar, pickers, menus, toasts, buttons over artwork.
+  Lockups and text never sit on glass.
+
+### How the remote behaves in the shell
+
+Measured in the tvOS 27.2 simulator; none of it is our code.
+
+- At launch the sidebar is open with focus on the current tab. After about ten seconds without input
+  it closes and focus moves to the first item of the screen. Right does the same at once.
+- Left from the first column opens the sidebar. Up and Down move in it without switching tabs;
+  Select switches to the focused tab and puts focus in its content.
+- Menu goes back one level: from a lower row to the top of the screen, from the top to the sidebar,
+  and from the sidebar out of the app. In a pushed screen it pops.
+- In the player the first Menu hides the playback controls and the second closes the player. Focus
+  returns to the lockup that opened it.
+- Holding Select on a lockup opens its menu.
+
+## Adding a screen
+
+1. Put it in `Features/<Feature>/`. If it replaces a placeholder, keep the type name and initialiser.
+2. Make its root a `ScreenScroll` (see "Screens are built on ScreenScroll"). End its body with
+   `.screenID("<name>")`, and `.ambientBackground()` if it shows artwork.
+3. Build it from the components above. Design the four states besides "loaded": loading (skeletons
+   in the shape of what is coming), empty, failed, needs an account.
+4. Get data through the feature's service in `Services/<Domain>/`. Add the method to the protocol,
+   to the real service and to the mock.
+5. To reach it: a root screen is already in the sidebar; a shared destination is a `Route` case; a
+   private destination is the feature's own `navigationDestination`.
+6. Make it reachable from a launch argument if it is not already (`-tab`, `-route`, or a feature
+   argument read with `LaunchOptions.value(_:)`), so it can be screenshotted and tested.
+7. Write an end-to-end test for it (below) and run it.
+
+## Launch options
+
+| Argument | Effect |
+| --- | --- |
+| `-useMocks` | Mock services and the mock catalog; no network. |
+| `-loggedOut` | With `-useMocks`: start signed out. |
+| `-tab <case>` | Start on that tab, an `AppTab` raw value: `-tab popular`. |
+| `-route gallery` | Open the component gallery. |
+| `-route uploader:<mid>` | Open an uploader. |
+| `-route video:<bvid>` | Open a video's detail screen. |
+| `-route play:<bvid>` | Play a video. |
+| `-route season:<id>` | Open a season. |
+| `-route zone:<id>` | Open a zone. |
+| `-route live:<roomid>` | Open a live room. |
+| `-route login` | Show the QR login. |
+| `-gallerySection <1…6>` | With `-route gallery`: scroll to a section. |
+
+`-route` opens its destination on top of the starting tab. Features read their own arguments with
+`LaunchOptions.value("-name")` and `LaunchOptions.flag("-name")`. The older debug arguments
+(`-autoplay <bvid>`, `-qn <n>`, `-page <n>`, `-probe <bvid>`) still work in debug builds.
+
+## Building and screenshots
+
+All agents share one simulator, "Apple TV 4K (4th generation) (at 1080p)". The scripts that use it
+take a global lock, so runs queue instead of colliding. Keep one derived-data directory per checkout.
+
+```sh
+# Build for the simulator. Prints errors only; the last line is the path of BiliTV.app.
+app=$(scripts/sim-build.sh /private/tmp/claude-502/<agent>/dd | tail -1)
+
+# Install, launch with arguments, wait, save a 1920x1080 screenshot, quit.
+scripts/sim-shot.sh "$app" /private/tmp/claude-502/<agent>/home.png 15 -- -useMocks
+scripts/sim-shot.sh "$app" /private/tmp/claude-502/<agent>/popular.png 15 -- -useMocks -tab popular
+scripts/sim-shot.sh "$app" /private/tmp/claude-502/<agent>/gallery.png 15 -- -useMocks -route gallery
+```
+
+`sim-shot.sh` cannot press buttons. Wait 15 seconds and the screenshot shows the screen with the
+sidebar closed and focus on its first item; wait 3 to 8 and it shows the open sidebar. For anything
+that needs the remote, write a test and use its screenshots.
+
+A device build that needs no signing, to check that the app compiles for a real Apple TV:
+
+```sh
+cd BiliTV && xcodegen generate && xcodebuild -project BiliTV.xcodeproj -scheme BiliTV \
+  -destination 'generic/platform=tvOS' -derivedDataPath /private/tmp/claude-502/<agent>/dd \
+  CODE_SIGNING_ALLOWED=NO -quiet build
+```
+
+A clean simulator build leaves about 400 MB in the derived-data directory.
+
+## End-to-end tests
+
+`BiliTVUITests` drives the real app in the simulator the way a person does: it launches it with mock
+data, presses remote buttons, and checks what has focus and what is on screen. Every screen gets one.
+
+### Writing a test
+
+Subclass `BiliTVTestCase` in `BiliTV/BiliTVUITests/<Feature>Tests.swift`:
+
+```swift
+import XCTest
+
+final class HistoryTests: BiliTVTestCase {
+    func testHistoryPlaysAVideo() {
+        launch(tab: "history")                 // -useMocks -tab history
+        waitFor("screen.history")
+        enterContent()                         // focus leaves the sidebar
+        XCTAssertTrue(focusedIdentifier.hasPrefix("video."))
+        attachScreenshot("history")
+        press(.select)
+        waitFor("player")
+        closePlayer()
+    }
+}
+```
+
+| Helper | What it does |
+| --- | --- |
+| `launch(tab:route:extra:mocks:)` | Launches with `-useMocks` (unless `mocks: false`), `-tab`, `-route` and any extra arguments. |
+| `press(_:times:)` | Presses `.up`, `.down`, `.left`, `.right`, `.select`, `.menu` or `.playPause`, and waits for focus to settle after each press. |
+| `longPressSelect(seconds:)` | Holds Select. |
+| `settle(_:)` | Waits for animations or loading. |
+| `enterContent()` | Moves focus from the sidebar into the screen, waiting for the screen to have something to focus. Does nothing if focus is already there. |
+| `waitForFocus(timeout:)` | Waits until something has focus. |
+| `openSidebar()` | Presses Left until focus is on a sidebar tab. |
+| `closePlayer()` | Presses Menu until the player is gone. |
+| `waitFor(_:timeout:)` | Waits for the element with this identifier and returns it. For a `screen.<name>` it also fails if the screen does not span the display (its root is not a `ScreenScroll`). |
+| `waitForDisappearance(of:timeout:)` | Waits for it to go away. |
+| `element(_:)` | The element with this identifier, of any type. |
+| `focusedIdentifier` | Identifier of what has focus now (`tab.<case>` for a sidebar tab). |
+| `assertFocused(_:)` | Fails unless that identifier has focus. |
+| `attachScreenshot(_:)` | Saves a named screenshot with the test, always kept. |
+| `app` | The `XCUIApplication`, for queries the helpers do not cover. |
+
+Launch with mocks. Tests must not depend on the network or on an account.
+
+### Identifiers
+
+Tests find things by accessibility identifier. These are stable; changing one means changing tests.
+
+| Identifier | What | Set by |
+| --- | --- | --- |
+| `screen.<name>` | The root of a screen | `.screenID("<name>")` |
+| `layout.inset` | Debug builds only: a screen that does not span the display | `.screenID` |
+| `tab.<case>` | A sidebar tab, `<case>` an `AppTab` raw value | `RootView` |
+| `shelf.<name>` | A shelf | `Shelf(_:name:…)` |
+| `video.<bvid>` | A video lockup | `LockupModel` |
+| `season.<id>` | A poster lockup | `PosterModel` |
+| `user.<mid>` | An avatar lockup | `AvatarModel` |
+| `live.<roomid>` | A live room | `AvatarModel` with `isLive`, or `LockupModel.identifier` |
+| `menu.<item>` | An item of the video menu: `menu.watchLater`, `menu.favorite`, `menu.uploader`, `menu.detail`, and `menu.<id>` for a `MenuAction` | `.videoContextMenu` |
+| `toast` | The toast | `ToastOverlay` |
+| `player` | Whatever `PlayerHost` shows: the video player, the episode player, a live room | `RootView` |
+
+Screen names in use: the twelve tab names, plus `uploader`, `collection`, `videoDetail`, `season`,
+`zone`, `favFolder`, `followingList`, `liveArea`, `login`, `gallery`. Views inside the player have no
+screen name; their controls are `player.<control>`.
+
+The components set their identifiers themselves; a screen only adds `.screenID`. A lockup's id is
+whatever its model's `id` is, so two lockups for the same video on one screen share an identifier;
+`focusedIdentifier` still tells them apart from other videos. Give any other control a test needs
+an identifier of the form `<screen>.<control>`, as `settings.account` has. A system control without
+one (a segment of a picker) is found by label, with care: the sidebar's tabs stay in the element
+tree while the sidebar is closed, so `app.buttons["稍后再看"]` finds the sidebar tab of that name.
+
+Two nested views that both use `.accessibilityElement(children: .contain)` on the same content
+collapse into one element, and the outer identifier wins. That is why `.screenID` goes on a screen's
+root once, and why nothing inside the player has a screen name.
+
+### Running
+
+```sh
+scripts/ui-test.sh /private/tmp/claude-502/<agent>/dd                                  # everything
+scripts/ui-test.sh -only-testing SmokeTests /private/tmp/claude-502/<agent>/dd         # one class
+scripts/ui-test.sh -only-testing SmokeTests/testGalleryRoute /private/tmp/claude-502/<agent>/dd
+```
+
+The script regenerates the project, builds the app and the tests, runs them in the shared simulator
+under the global lock, and prints one line per test (`SmokeTests.testGalleryRoute passed (8.9
+seconds).`), then the screenshot directory and the full log. It exits with xcodebuild's status.
+Use the same derived-data directory as `sim-build.sh`; the build is shared.
+
+Screenshots attached with `attachScreenshot(_:)` are exported to
+`<derived-data parent>/ui-test-screenshots/<Class>.<test>/<name>.png`. Each run replaces the
+previous run's screenshots. Look at them: a passing test with a broken picture is still broken.
+
+### What the scripted remote can and cannot do
+
+`SmokeTests` covers the shell. `LaunchTests` opens every tab and every `-route` destination, moves
+focus into each, and attaches a screenshot of each: after a change to the shell or to a shared
+component, its screenshot folder is a picture of the whole app.
+
+Works, checked by `SmokeTests`:
+
+- Up, Down, Left, Right, Select, Menu and Play/Pause presses.
+- Holding Select (`longPressSelect`): opens the long-press menu of a lockup; its items are found
+  by `menu.<item>`.
+- Reading focus: `hasFocus` is reported for lockups, buttons and sidebar tabs.
+- Opening the sidebar, switching tabs, opening and closing the player.
+
+Does not work or is not available:
+
+- Touch-surface gestures. `XCUIRemote` has button presses only, so swipes, the click-wheel scrub
+  gesture and the parallax tilt of a focused item cannot be driven.
+- Holding a direction for accelerated scrolling. Press repeatedly (`press(.down, times: 6)`).
+- The Siri, TV, volume and power buttons.
+- Text entry in the system keyboard: move focus over the on-screen keys and press Select, or pass
+  the text in with a launch argument.
+- Motion. A screenshot is one frame; whether a transition looks right still needs a person.
+- Real video output. With mocks the player streams Apple's public HLS sample, and the simulator
+  shows no Dolby Vision; player tests check the player's interface, not the picture.
+
+Two things to know when writing tests:
+
+- A sidebar tab's identifier is on a button inside the focused cell. `focusedIdentifier` and
+  `assertFocused` handle that; a raw `hasFocus` query on `tab.home` is false.
+- While the sidebar is open the screen behind it is disabled but still exists, so `waitFor("screen.home")`
+  succeeds before focus is in the content. Call `enterContent()` before pressing direction buttons.

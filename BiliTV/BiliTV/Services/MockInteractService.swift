@@ -20,10 +20,11 @@ actor MockInteractService: InteractService {
     func reportProgress(aid: Int, cid: Int, seconds: Int) async throws {}
     func comments(aid: Int, page: Int) async throws -> CommentPage { CommentPage(comments: [], total: 0, nextPage: nil) }
     func uploader(mid: Int) async throws -> UploaderCard {
-        UploaderCard(mid: mid, name: "Uploader \(mid)", face: nil, sign: "Mock uploader", fans: 12345, archiveCount: 12, following: false)
+        let up = MockCatalog.uploaders.first { $0.mid == mid } ?? MockCatalog.uploaders[0]
+        return UploaderCard(mid: mid, name: up.name, face: up.face, sign: "这是一段演示用的签名。", fans: up.fans, archiveCount: 12, following: state.attention)
     }
     func uploaderVideos(mid: Int, page: Int) async throws -> SpacePage { SpacePage(cards: MockBrowseService.cards("Up\(mid)-"), nextPage: nil) }
-    func followedMIDs() async throws -> Set<Int> { [1, 3] }
+    func followedMIDs() async throws -> Set<Int> { [103, 108] }
     func shortLink(_ url: String) async throws -> String { url }
     func subtitleTracks(aid: Int, cid: Int) async throws -> [SubtitleTrack] { [] }
     func subtitleLines(_ track: SubtitleTrack) async throws -> [SubtitleLine] { [] }
