@@ -23,9 +23,33 @@ struct MockPlaybackProxy: PlaybackProxy {
         var errorDescription: String? { "Mock proxy needs PlayInfo.directHLSURL (DASH → HLS requires BTRCore)." }
     }
 
+    /// Qualities the mock videos offer; the two best stream the Dolby Vision sample.
+    static let qualities: [VideoQuality] = [.dolbyVision, .hdr, .uhd4K, .p1080_60, .p1080, .p720]
+
     func prepare(_ info: PlayInfo, configuration: ProxyConfiguration) async throws -> PreparedPlayback {
         guard let url = info.directHLSURL else { throw NoDirectURL() }
-        return PreparedPlayback(url: url, quality: info.quality.rawValue, availableQualities: [info.quality.rawValue])
+        let detail = try? MockCatalog.videoDetail(bvid: info.bvid)
+        let part = detail?.parts.first { $0.page == info.page } ?? detail?.parts.first
+        return playback(url, quality: info.quality, aid: detail?.aid ?? 0, cid: part?.cid ?? 0, pageCount: detail?.parts.count ?? 1)
+    }
+
+    func prepareEpisode(epID: Int, season: PGCSeason?, quality: VideoQuality,
+                        configuration: ProxyConfiguration) async throws -> PreparedPlayback {
+        let season = season ?? MockCatalog.playbackSeason(episodeID: epID)
+        guard let episode = season.episode(id: epID) else { throw BiliError.api(code: -404, message: "啥都木有") }
+        if episode.isRegionLimited { throw PGCPlaybackError.regionLocked }
+        if episode.access == .paid { throw PGCPlaybackError.paymentRequired }
+        let info = try await MockPlayURLService().playInfo(bvid: episode.bvid, quality: quality)
+        return playback(info.directHLSURL!, quality: quality, aid: episode.aid, cid: episode.cid, pageCount: 1)
+    }
+
+    private func playback(_ url: URL, quality: VideoQuality, aid: Int, cid: Int, pageCount: Int) -> PreparedPlayback {
+        let picked = Self.qualities.first { $0.rawValue <= quality.rawValue } ?? .p720
+        return PreparedPlayback(url: url, aid: aid, cid: cid, pageCount: pageCount, quality: picked.rawValue,
+                                availableQualities: Self.qualities.map(\.rawValue),
+                                expires: Date().addingTimeInterval(7200),
+                                videoHeight: picked.rawValue >= VideoQuality.uhd4K.rawValue ? 2160 : 1080,
+                                frameRate: picked == .p1080 || picked == .p720 ? 30 : 60)
     }
 
     func stop() async {}

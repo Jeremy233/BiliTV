@@ -95,6 +95,49 @@ protocol PlayURLService: Sendable {
     func playInfo(bvid: String, quality: VideoQuality) async throws -> PlayInfo
 }
 
+// MARK: - Player data
+
+/// A CC or AI subtitle track of one part. (BiliKit's `SubtitleTrack` has no public initialiser, so
+/// the services hand out this one and the mocks can build it.)
+struct SubtitleOption: Hashable, Identifiable, Sendable {
+    /// "zh-CN", "ai-zh", "en-US".
+    let lan: String
+    /// "中文（自动生成）".
+    let name: String
+    let url: URL
+    let isAI: Bool
+    var id: String { lan + url.absoluteString }
+}
+
+/// One subtitle line, in seconds.
+struct CaptionLine: Hashable, Sendable {
+    let from: Double
+    let to: Double
+    let text: String
+}
+
+/// What the player shows around the stream of one part: chapters, 高能 moments, subtitles and where
+/// the account stopped last time.
+struct PlayerInfo: Sendable {
+    var chapters: [VideoChapter] = []
+    var highlights: [VideoChapter] = []
+    var subtitles: [SubtitleOption] = []
+    /// Subtitles exist but are only listed after login.
+    var subtitlesNeedLogin = false
+    var resumeCID: Int?
+    var resumeSeconds: Int?
+}
+
+/// The playhead of an episode, for the 追番 progress (`reportEpisodeProgress`).
+struct EpisodeProgress: Sendable {
+    let aid: Int
+    let cid: Int
+    let episodeID: Int
+    let seasonID: Int
+    let seasonType: Int
+    let seconds: Int
+}
+
 // MARK: - Interaction (needs login)
 
 /// Likes, coins, favourites, follows, watch later, progress, comments, uploader pages.
@@ -119,6 +162,21 @@ protocol InteractService: Sendable {
     func shortLink(_ url: String) async throws -> String
     /// mids of all uploaders the user follows.
     func followedMIDs() async throws -> Set<Int>
+
+    // The player and the detail page.
+
+    /// Comments sorted 最热 or 最新. Logged out, Bilibili sends three plus the pinned one and no more.
+    func videoComments(aid: Int, sort: CommentSort, after cursor: CommentCursor?) async throws -> CommentFeed
+    /// The replies under one comment, oldest first; `page` is 1-based.
+    func commentReplies(aid: Int, root: Int, page: Int) async throws -> CommentReplyPage
+    /// The AI summary of a part; nil when the video has none. Needs login.
+    func aiSummary(bvid: String, cid: Int, uploaderMID: Int) async throws -> AISummary?
+    /// 一键三连: like, one coin and the default folder at once.
+    func triple(bvid: String) async throws
+    /// 追番 / 取消追番.
+    func setSeasonFollow(seasonID: Int, _ on: Bool) async throws
+    func reportEpisodeProgress(_ progress: EpisodeProgress) async throws
+    func captions(_ track: SubtitleOption) async throws -> [CaptionLine]
 }
 
 // MARK: - Browsing
@@ -136,6 +194,16 @@ protocol BrowseService: Sendable {
     func searchUsers(_ keyword: String, page: Int) async throws -> UserSearchPage
     /// Qualities this video (part) offers, best first.
     func qualities(bvid: String, page: Int) async throws -> [VideoQuality]
+
+    // The player and the detail page.
+
+    /// View data, uploader, tags, related videos and the whole 合集, in one request.
+    func videoDetail(bvid: String) async throws -> VideoDetail
+    func playerInfo(aid: Int, cid: Int) async throws -> PlayerInfo
+    /// "1000+" people watching now; nil when the site hides the count.
+    func watchingNow(bvid: String, cid: Int) async throws -> String?
+    /// The season an episode belongs to, with every episode.
+    func season(episodeID: Int) async throws -> PGCSeason
 }
 
 // MARK: - Danmaku
@@ -189,12 +257,27 @@ struct PreparedPlayback: Sendable {
     var quality: Int?
     /// All qn values the video offers, best first.
     var availableQualities: [Int] = []
+    /// When the stream addresses stop working; `PlaybackProxy.renew()` before then.
+    var expires: Date?
+    /// The picked video stream, for the format tag ("杜比视界 · 4K · 60 帧").
+    var videoHeight: Int?
+    var frameRate: Double?
 }
 
 protocol PlaybackProxy: Sendable {
     /// Starts the local proxy (idempotent) and returns a `http://127.0.0.1:<port>/…m3u8`
     /// master playlist that AVPlayer can open.
     func prepare(_ info: PlayInfo, configuration: ProxyConfiguration) async throws -> PreparedPlayback
+    /// The same for an episode of a season. Throws `PGCPlaybackError` when the episode cannot be
+    /// played here (region, membership, purchase, DRM); pass the season when it is already loaded.
+    func prepareEpisode(epID: Int, season: PGCSeason?, quality: VideoQuality,
+                        configuration: ProxyConfiguration) async throws -> PreparedPlayback
+    /// Fetches new addresses for the streams that are playing and swaps them in without a break,
+    /// before the old ones expire. Returns the new expiry.
+    func renew() async throws -> Date?
+    /// Fetches a video's play URL ahead of time (focus resting on its lockup); `prepare` uses it
+    /// while it is fresh. Downloads no media.
+    func prewarm(bvid: String, page: Int) async
     /// Playhead feed so the proxy can prefetch `bufferAheadSeconds` past it.
     func updatePlayback(position: Double, rate: Double) async
     func stop() async
@@ -202,4 +285,6 @@ protocol PlaybackProxy: Sendable {
 
 extension PlaybackProxy {
     func updatePlayback(position: Double, rate: Double) async {}
+    func renew() async throws -> Date? { nil }
+    func prewarm(bvid: String, page: Int) async {}
 }

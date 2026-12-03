@@ -1,20 +1,12 @@
 import SwiftUI
 
-struct VideoPlayRequest: Identifiable, Equatable {
-    let id = UUID()
-    let bvid: String
-    let quality: VideoQuality
-    /// 1-based part.
-    var page: Int = 1
-    /// Resume position in seconds (from watch history).
-    var startPosition: Double? = nil
-}
-
+/// 设置 › 关于 › 调试播放: play any BV id, with the recent ones kept. Quality comes from the
+/// player's own 画质 menu. The launch arguments `-autoplay BVxxxx [-qn 126] [-page 2]` and
+/// `-probe BVxxxx` are handled by `RootView`.
 struct DebugPlayView: View {
     @AppStorage("debug.bvid") private var bvid = "BV19u8BzREBk"
     @AppStorage("debug.recent") private var recentRaw = "BV19u8BzREBk"
-    @AppStorage("debug.quality") private var quality: VideoQuality = .dolbyVision
-    @State private var request: VideoPlayRequest?
+    @Environment(PlayerCoordinator.self) private var player
 
     private var recent: [String] {
         recentRaw.split(separator: ",").map(String.init).filter { !$0.isEmpty }
@@ -22,54 +14,32 @@ struct DebugPlayView: View {
 
     var body: some View {
         Form {
-                Section("Video") {
-                    TextField("BV id", text: $bvid)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    CycleRow(title: "Quality", selection: $quality, options: VideoQuality.allCases) { $0.label }
-                    Button {
-                        play(bvid)
-                    } label: {
-                        Label("Play", systemImage: "play.fill")
-                    }
-                    .disabled(bvid.trimmingCharacters(in: .whitespaces).isEmpty)
+            Section("视频") {
+                TextField("BV 号", text: $bvid)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button {
+                    play(bvid)
+                } label: {
+                    Label("播放", systemImage: "play.fill")
                 }
-
-                if !recent.isEmpty {
-                    Section("Recent") {
-                        ForEach(recent, id: \.self) { id in
-                            Button(id) { bvid = id; play(id) }
-                        }
+                .disabled(bvid.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            if !recent.isEmpty {
+                Section("最近") {
+                    ForEach(recent, id: \.self) { id in
+                        Button(id) { bvid = id; play(id) }
                     }
                 }
             }
-        .navigationTitle("Debug Play")
-        .fullScreenCover(item: $request) { req in
-            PlayerScreen(request: req)
         }
-        .task { autoStart() }
-    }
-
-    /// Debug launch arguments: `-autoplay BVxxxx [-qn 126] [-page 2]` opens the player at once;
-    /// `-probe BVxxxx [-qn 126]` runs the CDN bandwidth probe (console only).
-    private func autoStart() {
-        #if DEBUG
-        let args = ProcessInfo.processInfo.arguments
-        func value(_ k: String) -> String? { args.firstIndex(of: k).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
-        let qn = value("-qn").flatMap(Int.init) ?? VideoQuality.dolbyVision.rawValue
-        if let bv = value("-probe") {
-            Task.detached { await NetProbe.run(bvid: bv, qn: qn, client: RealServices.client) }
-        } else if let bv = value("-autoplay"), request == nil {
-            request = VideoPlayRequest(bvid: bv, quality: VideoQuality(rawValue: qn) ?? .dolbyVision,
-                                  page: value("-page").flatMap(Int.init) ?? 1)
-        }
-        #endif
+        .navigationTitle("调试播放")
     }
 
     private func play(_ raw: String) {
         let id = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !id.isEmpty else { return }
         recentRaw = ([id] + recent.filter { $0 != id }).prefix(10).joined(separator: ",")
-        request = VideoPlayRequest(bvid: id, quality: quality)
+        player.play(PlayRequest(kind: .video(bvid: id, page: nil)))
     }
 }

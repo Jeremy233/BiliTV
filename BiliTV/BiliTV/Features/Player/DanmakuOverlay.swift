@@ -4,10 +4,11 @@ import BiliKit
 
 /// Danmaku renderer driven by Core Animation.
 ///
-/// The container layer's local time is kept equal to the video time (`speed` = playback rate,
-/// `timeOffset` = current item time). Every comment is a bitmap layer whose animation has
-/// `beginTime` = the comment's own progress, so the render server moves it in lock-step with the
-/// video — no per-frame work in the app. Pause / rate / seek only touch the container's timing.
+/// The container layer's local time follows a clock: the video time for a video (`speed` = playback
+/// rate, `timeOffset` = current item time), or the wall clock for a live room. Every comment is a
+/// bitmap layer whose animation has `beginTime` = the comment's own start, so the render server moves
+/// it in lock-step with the clock, with no per-frame work in the app. Pause, rate and seek only touch
+/// the container's timing.
 @MainActor
 final class DanmakuView: UIView {
     let container = CALayer()
@@ -30,62 +31,105 @@ final class DanmakuView: UIView {
     }
 }
 
+/// Lays danmaku out over a video or a live room.
+///
+/// Video: `init(settings:loadSegment:)`, then `attach(to:)` the player; `reload(loadSegment:)` when
+/// the part changes. Live: `init(settings:)` and hand each batch that arrives to `show(_:)`.
+/// Either way, put `view` over the picture and call `detach()` when done.
 @MainActor
 final class DanmakuController {
     private struct Active {
         let layer: CALayer
-        let mode: Danmaku.Mode
-        let lane: Int
-        let start: Double
         let end: Double
     }
 
     let view = DanmakuView()
     private(set) var settings: DanmakuSettings
-    private let loadSegment: @Sendable (Int) async throws -> [Danmaku]
+    private var loadSegment: (@Sendable (Int) async throws -> [Danmaku])?
+    /// The account's block list (keywords and users); nil lets everything through.
+    var isBlocked: ((Danmaku) -> Bool)?
 
     private weak var player: AVPlayer?
     private var timeObserver: Any?
     private var rateObservation: NSKeyValueObservation?
     private var statusObservation: NSKeyValueObservation?
+    /// Live rooms: housekeeping without a player.
+    private var liveTimer: Timer?
+    private let isLive: Bool
 
     /// Loaded segments (1-based index → comments sorted by time).
     private var segments: [Int: [Danmaku]] = [:]
     private var loading: Set<Int> = []
     private var failed: [Int: Date] = [:]
+    /// Bumped by `reload`, so a segment of the previous part arriving late is dropped.
+    private var generation = 0
     /// Everything with progress ≤ this (video seconds) has been considered for display.
     private var emittedUntil: Double = -1
     private var lastTick: Double = -1
     private var active: [Active] = []
-    /// Per lane: (start, width) of the last scrolling comment / end time of the last fixed one.
+    /// Per lane: (start, width, speed) of the last scrolling comment / end time of the last fixed one.
     private var scrollLanes: [(start: Double, width: CGFloat, speed: Double)?] = []
     private var topLanes: [Double] = []
     private var bottomLanes: [Double] = []
     private var laneHeight: CGFloat = 0
     private var layoutSize: CGSize = .zero
+    private var layoutFraction: Double = 0
+
+    /// While subtitles show, danmaku keep out of the band they sit in (with `avoidSubtitles`).
+    var subtitlesVisible = false {
+        didSet { if subtitlesVisible != oldValue { layoutSize = .zero; relayoutIfNeeded() } }
+    }
 
     private(set) var shownCount = 0
     private(set) var droppedCount = 0
-    private var logTick = 0
 
     static let fixedDuration = 4.0
     static let lookahead = 0.4
+    /// The lowest the danmaku area reaches while subtitles show, as a fraction of the height.
+    static let subtitleBandTop = 0.74
 
+    /// A video: comments come from 6-minute segments on the player's timeline.
     init(settings: DanmakuSettings, loadSegment: @escaping @Sendable (Int) async throws -> [Danmaku]) {
         self.settings = settings
         self.loadSegment = loadSegment
-        view.container.opacity = Float(settings.opacity)
-        view.isHidden = !settings.enabled
+        isLive = false
+        applyAppearance()
+    }
+
+    /// A live room: no timeline; `show(_:)` sends comments across as they arrive.
+    init(settings: DanmakuSettings) {
+        self.settings = settings
+        isLive = true
+        applyAppearance()
+        liveTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.liveTick() }
+        }
     }
 
     var isEnabled: Bool { settings.enabled }
 
     func setEnabled(_ on: Bool) {
-        settings.enabled = on
-        UserDefaults.standard.set(on, forKey: DanmakuSettings.Keys.enabled)
-        view.isHidden = !on
-        clearAll()
-        if on, let player { emittedUntil = player.currentTime().seconds - 2; tick() }
+        var s = settings
+        s.enabled = on
+        apply(s)
+    }
+
+    /// Takes new settings at once: area, size, speed and filters apply to what comes next.
+    func apply(_ new: DanmakuSettings) {
+        let old = settings
+        settings = new
+        applyAppearance()
+        if new.area != old.area || new.fontScale != old.fontScale || new.enabled != old.enabled
+            || new.avoidSubtitles != old.avoidSubtitles {
+            layoutSize = .zero
+            clearAll()
+            if new.enabled, !isLive, let player { emittedUntil = player.currentTime().seconds - 2; tick() }
+        }
+    }
+
+    private func applyAppearance() {
+        view.container.opacity = Float(settings.opacity)
+        view.isHidden = !settings.enabled
     }
 
     // MARK: - Player binding
@@ -104,11 +148,25 @@ final class DanmakuController {
         ensureSegments(around: player.currentTime().seconds)
     }
 
+    /// Another part or video on the same player: forget the comments of the old one.
+    func reload(loadSegment: @escaping @Sendable (Int) async throws -> [Danmaku]) {
+        self.loadSegment = loadSegment
+        generation += 1
+        segments = [:]
+        loading = []
+        failed = [:]
+        lastTick = -1
+        emittedUntil = -1
+        clearAll()
+    }
+
     func detach() {
         if let timeObserver { player?.removeTimeObserver(timeObserver) }
         timeObserver = nil
         rateObservation = nil
         statusObservation = nil
+        liveTimer?.invalidate()
+        liveTimer = nil
         clearAll()
     }
 
@@ -133,6 +191,26 @@ final class DanmakuController {
 
     private var containerTime: Double {
         view.container.convertTime(CACurrentMediaTime(), from: nil)
+    }
+
+    // MARK: - Live
+
+    /// Sends comments that just arrived across the screen, spread over the next moment so a burst
+    /// does not start in one column.
+    func show(_ items: [Danmaku]) {
+        guard isLive, settings.enabled else { return }
+        relayoutIfNeeded()
+        guard layoutSize.width > 0 else { return }
+        let now = containerTime
+        let usable = items.filter { settings.allows($0) && !(isBlocked?($0) ?? false) }
+        for (i, item) in usable.enumerated() {
+            place(item, start: now + Self.lookahead + Double(i) * 0.12, now: now)
+        }
+    }
+
+    private func liveTick() {
+        relayoutIfNeeded()
+        removeExpired(now: containerTime)
     }
 
     // MARK: - Tick
@@ -163,27 +241,25 @@ final class DanmakuController {
             emit(from: emittedUntil, to: until, now: now)
             emittedUntil = until
         }
-
-        logTick += 1
-        if logTick % 50 == 0 {
-            print("[Danmaku] t=\(Int(now)) onScreen=\(active.count) shown=\(shownCount) dropped=\(droppedCount) segments=\(segments.keys.sorted())")
-        }
     }
 
     private func ensureSegments(around t: Double) {
+        guard let load = loadSegment else { return }
         let idx = BiliClient.danmakuSegmentIndex(at: t)
         var want = [idx]
         // Prefetch the next segment 30 s before it starts.
         if t > Double(idx) * BiliClient.danmakuSegmentSeconds - 30 { want.append(idx + 1) }
+        let generation = self.generation
         for i in want where segments[i] == nil && !loading.contains(i) {
             if let f = failed[i], Date().timeIntervalSince(f) < 15 { continue }
             loading.insert(i)
-            let load = loadSegment
             Task { [weak self] in
                 do {
                     let list = try await load(i)
+                    guard self?.generation == generation else { return }
                     self?.didLoad(i, list)
                 } catch {
+                    guard self?.generation == generation else { return }
                     print("[Danmaku] segment \(i) failed: \(error)")
                     self?.loading.remove(i)
                     self?.failed[i] = Date()
@@ -196,7 +272,6 @@ final class DanmakuController {
         loading.remove(index)
         let usable = list.filter { $0.displayMode != nil && $0.pool != 2 }
         segments[index] = usable
-        print("[Danmaku] segment \(index): \(list.count) loaded, \(usable.count) displayable")
         // Catch up on what this segment would have shown in the last few seconds.
         if let now = player?.currentTime().seconds, now.isFinite, settings.enabled {
             let lo = max(now - 3, Double(index - 1) * BiliClient.danmakuSegmentSeconds)
@@ -223,37 +298,45 @@ final class DanmakuController {
         while lo < hi { let m = (lo + hi) / 2; if list[m].progressMs <= fromMs { lo = m + 1 } else { hi = m } }
         var i = lo
         while i < list.count, list[i].seconds <= to {
-            place(list[i], now: now)
+            let d = list[i]
+            if settings.allows(d), !(isBlocked?(d) ?? false) { place(d, start: d.seconds, now: now) }
             i += 1
         }
     }
 
+    /// The share of the height danmaku may use now.
+    private var areaFraction: Double {
+        let fraction = settings.area.fraction
+        return subtitlesVisible && settings.avoidSubtitles ? min(fraction, Self.subtitleBandTop) : fraction
+    }
+
     private func relayoutIfNeeded() {
         let size = view.bounds.size
-        guard size != layoutSize, size.width > 0 else { return }
+        guard size != layoutSize || areaFraction != layoutFraction, size.width > 0 else { return }
         layoutSize = size
-        laneHeight = (baseFontSize * 1.0 * settings.fontScale).rounded() * 1.3
-        let lanes = max(1, Int((size.height * settings.area.fraction) / laneHeight))
+        layoutFraction = areaFraction
+        laneHeight = (baseFontSize * settings.fontScale * 1.75).rounded()
+        let lanes = max(1, Int((size.height * areaFraction) / laneHeight))
         scrollLanes = Array(repeating: nil, count: lanes)
         topLanes = Array(repeating: -1, count: lanes)
         bottomLanes = Array(repeating: -1, count: lanes)
         clearAll()
     }
 
-    /// Bilibili's "25" (standard) maps to this many points on a 1920-pt wide screen.
-    private var baseFontSize: CGFloat { 44 * max(0.5, layoutSize.width / 1920) }
+    /// Bilibili's "25" (standard size) at 100 %, on a 1920-pt wide screen. The default 125 % gives the
+    /// prototype's 35 pt.
+    private var baseFontSize: CGFloat { 28 * max(0.5, layoutSize.width / 1920) }
 
-    private func place(_ d: Danmaku, now: Double) {
+    private func place(_ d: Danmaku, start: Double, now: Double) {
         guard let mode = d.displayMode else { return }
-        let start = d.seconds
         // Too old to be worth showing (a fixed comment that is almost over, etc.).
         if mode != .scroll, start + Self.fixedDuration - 0.5 < now { return }
         if mode == .scroll, start + settings.scrollDuration - 1 < now { return }
         if settings.maxOnScreen > 0, active.count >= settings.maxOnScreen { droppedCount += 1; return }
 
         let fontSize = (baseFontSize * CGFloat(d.fontSize) / 25 * settings.fontScale).rounded()
-        let image = DanmakuRenderer.render(d.content, fontSize: fontSize, color: d.color, scale: view.traitCollection.displayScale)
-        guard let image else { return }
+        guard let image = DanmakuRenderer.render(d.content, fontSize: fontSize, color: d.color,
+                                                 scale: view.traitCollection.displayScale) else { return }
         let w = image.size.width, h = image.size.height
         let W = layoutSize.width
         let dur = settings.scrollDuration
@@ -280,12 +363,12 @@ final class DanmakuController {
             anim.fillMode = .both
             anim.isRemovedOnCompletion = false
             anim.timingFunction = CAMediaTimingFunction(name: .linear)
-            add(layer, anim: anim, mode: mode, lane: lane, start: start, end: start + dur)
+            add(layer, anim: anim, end: start + dur)
         case .top, .bottom:
             let lanes = mode == .top ? topLanes : bottomLanes
             guard let lane = lanes.firstIndex(where: { $0 <= start }) else { droppedCount += 1; return }
             if mode == .top { topLanes[lane] = start + Self.fixedDuration } else { bottomLanes[lane] = start + Self.fixedDuration }
-            let areaH = layoutSize.height * settings.area.fraction
+            let areaH = layoutSize.height * areaFraction
             let rowY = mode == .top ? CGFloat(lane) * laneHeight : areaH - CGFloat(lane + 1) * laneHeight
             layer.position = CGPoint(x: (W - w) / 2, y: rowY + (laneHeight - h) / 2)
             layer.opacity = 0
@@ -296,18 +379,18 @@ final class DanmakuController {
             anim.duration = Self.fixedDuration
             anim.fillMode = .removed
             anim.isRemovedOnCompletion = false
-            add(layer, anim: anim, mode: mode, lane: lane, start: start, end: start + Self.fixedDuration)
+            add(layer, anim: anim, end: start + Self.fixedDuration)
         default:
             return
         }
     }
 
-    private func add(_ layer: CALayer, anim: CAAnimation, mode: Danmaku.Mode, lane: Int, start: Double, end: Double) {
+    private func add(_ layer: CALayer, anim: CAAnimation, end: Double) {
         CATransaction.begin(); CATransaction.setDisableActions(true)
         layer.add(anim, forKey: "d")
         view.container.addSublayer(layer)
         CATransaction.commit()
-        active.append(Active(layer: layer, mode: mode, lane: lane, start: start, end: end))
+        active.append(Active(layer: layer, end: end))
         shownCount += 1
     }
 
