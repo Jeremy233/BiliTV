@@ -1,0 +1,21 @@
+{
+ "code": 0,
+ "message": "0",
+ "ttl": 1,
+ "data": {
+  "info": {"id": 1000001, "fid": 10000, "mid": 10001, "attr": 0, "title": "默认收藏夹", "media_count": 5,
+           "upper": {"mid": 10001, "name": "示例用户1", "face": "https://i0.hdslb.com/bfs/fixture/face-1.jpg"}},
+  "medias": [
+   {"id": 900000201, "type": 2, "title": "示例收藏", "cover": "http://i0.hdslb.com/bfs/fixture/fav-v1.jpg", "intro": "", "page": 1,
+    "duration": 3723, "upper": {"mid": 10001, "name": "示例用户1", "face": "https://i0.hdslb.com/bfs/fixture/face-1.jpg"}, "attr": 0,
+    "cnt_info": {"collect": 10, "play": 123456789, "danmaku": 5}, "ctime": 1700000000, "pubtime": 1700000000, "fav_time": 1700000600,
+    "bv_id": "BV1fx411c7b1", "bvid": "BV1fx411c7b1"},
+   {"id": "900000202", "type": "2", "title": "示例收藏（字符串数字）", "cover": "//i1.hdslb.com/bfs/fixture/fav-v2.jpg", "duration": "61",
+    "upper": {"mid": "10002", "name": "示例用户2"}, "attr": "0", "cnt_info": {"play": "42"}, "pubtime": "1690000000", "bv_id": "BV1fx411c7b2"},
+   {"id": 900000203, "type": 2, "title": "已失效视频", "cover": "http://i0.hdslb.com/bfs/fixture/invalid.png", "attr": 9, "bvid": "BV1fx411c7b3"},
+   {"id": 900000204, "type": 12, "title": "示例音频", "attr": 0, "bvid": ""},
+   {"id": 900000205, "type": 2, "title": "示例收藏（字段很少）", "attr": 0, "bvid": "BV1fx411c7b5", "duration": 10}
+  ],
+  "has_more": true
+ }
+}
