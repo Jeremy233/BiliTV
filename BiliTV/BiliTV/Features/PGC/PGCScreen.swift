@@ -15,6 +15,8 @@ struct PGCScreen: View {
     @State private var scrolled: CGFloat = 0
     @State private var restingTop: CGFloat?
     @State private var artTint: Color?
+    /// False while another tab or a pushed page covers this one: the stage then holds still.
+    @State private var isVisible = false
     @FocusState private var heroFocus: HeroFocus?
 
     private var model: PGCChannelModel { models[channel]! }
@@ -28,7 +30,7 @@ struct PGCScreen: View {
                     .focusSection()
                     .accessibilityIdentifier("pgc.channels")
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { trackScroll($0) }
-                ChannelPage(model: model, heroFocus: $heroFocus)
+                ChannelPage(model: model, heroFocus: $heroFocus, isVisible: isVisible)
             }
             .padding(.bottom, Theme.Metrics.safeV)
         }
@@ -36,21 +38,33 @@ struct PGCScreen: View {
             FeaturedBackdrop(url: model.currentArt, scrolled: scrolled) { artTint = $0 }
         }
         .ambientBackground(intensity: 0.34)
-        .defaultFocus($heroFocus, .play)
+        // Also when the user moves in from the sidebar, not only when focus arrives by itself.
+        .defaultFocus($heroFocus, heroDefault, priority: .userInitiated)
         .screenID("pgc")
         .pgcDestinations()
         .onAppear {
+            isVisible = true
             if let page = PGCLaunch.takeInitialPage() { navigator.push(page) }
         }
-        // Debounced: moving focus across the channel picker selects each channel on the way.
+        .onDisappear { isVisible = false }
         .task(id: PageKey(channel: channel, mid: account.profile?.mid)) {
-            try? await Task.sleep(for: .milliseconds(model.phase == .idle ? 350 : 0))
-            guard !Task.isCancelled else { return }
+            // Moving focus along the channel picker selects every channel on the way: a channel
+            // switched to loads once focus rests on it.
+            if model.phase == .idle, models.values.contains(where: { $0.phase != .idle }) {
+                try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled else { return }
+            }
             await model.refresh(services, mid: account.profile?.mid)
         }
         .onChange(of: heroFocus != nil) { _, inHero in if inHero { lightRoom() } }
         .onChange(of: model.featured) { if heroFocus != nil { lightRoom() } }
         .onChange(of: artTint) { if heroFocus != nil { lightRoom() } }
+    }
+
+    /// 播放, or 追番 when the featured season will not play here.
+    private var heroDefault: HeroFocus {
+        guard let banner = model.currentBanner, let season = model.details[banner.id] else { return .play }
+        return SeasonPlan(season: season, isLoggedIn: account.isLoggedIn).refusal == nil ? .play : .follow
     }
 
     private struct PageKey: Hashable {
@@ -93,6 +107,7 @@ final class PGCChannelModel {
     var featured = 0
 
     @ObservationIgnored private var followsMID: Int?
+    @ObservationIgnored private var followsLoaded = false
 
     init(channel: PGCChannel) { self.channel = channel }
 
@@ -103,12 +118,18 @@ final class PGCChannelModel {
     /// Loads the channel the first time; afterwards only the user's own shelf follows the account.
     func refresh(_ services: AppServices, mid: Int?) async {
         if phase == .idle { await load(services) }
-        if followsMID != mid || (mid != nil && follows.isEmpty && phase == .loaded) { await loadFollows(services, mid: mid) }
+        guard followsMID != mid || !followsLoaded else { return }
+        if followsLoaded {
+            // Another account (or none): the featured details carry the old one's follow state and progress.
+            details = [:]
+            follow = [:]
+        }
+        await loadFollows(services, mid: mid)
     }
 
     func reload(_ services: AppServices, mid: Int?) async {
         phase = .idle
-        followsMID = nil
+        followsLoaded = false
         await refresh(services, mid: mid)
     }
 
@@ -135,12 +156,16 @@ final class PGCChannelModel {
 
     private func loadFollows(_ services: AppServices, mid: Int?) async {
         followsMID = mid
-        guard let mid else { follows = []; return }
-        let kind: PGCFollowKind = channel == .anime || channel == .guochuang ? .anime : .drama
-        guard let page = try? await services.pgc.followList(mid: mid, kind: kind, status: nil, page: 1) else {
-            followsMID = nil
+        followsLoaded = false
+        guard let mid else {
+            follows = []
+            followsLoaded = true
             return
         }
+        let kind: PGCFollowKind = channel == .anime || channel == .guochuang ? .anime : .drama
+        // On failure the shelf stays hidden and the next visit tries again.
+        guard let page = try? await services.pgc.followList(mid: mid, kind: kind, status: nil, page: 1) else { return }
+        followsLoaded = true
         // Seasons being watched or saved for later, of this channel; finished ones stay in 追番追剧.
         follows = page.items.filter { $0.status != .watched && ($0.card.seasonType ?? channel.rawValue) == channel.rawValue }
     }
@@ -177,6 +202,7 @@ private extension Result {
 private struct ChannelPage: View {
     let model: PGCChannelModel
     var heroFocus: FocusState<HeroFocus?>.Binding
+    let isVisible: Bool
 
     @Environment(\.services) private var services
     @Environment(AccountStore.self) private var account
@@ -185,7 +211,7 @@ private struct ChannelPage: View {
         if model.hasContent {
             VStack(alignment: .leading, spacing: 0) {
                 if model.currentBanner != nil {
-                    FeaturedHero(model: model, focus: heroFocus)
+                    FeaturedHero(model: model, focus: heroFocus, isVisible: isVisible)
                         .frame(height: FeaturedHero.height)
                 }
                 ChannelShelves(model: model)
@@ -292,7 +318,8 @@ private struct ChannelShelves: View {
     @ViewBuilder private var todayShelf: some View {
         let episodes = model.today?.episodes ?? []
         let items = episodes.map(TodayItem.episode) + [.timetable]
-        Shelf("今天更新", name: "today", note: episodes.isEmpty ? "今天没有新剧集" : "\(episodes.count) 部更新", items: items) { item in
+        let note: String? = model.today == nil ? nil : (episodes.isEmpty ? "今天没有新剧集" : "\(episodes.count) 部更新")
+        Shelf("今天更新", name: "today", note: note, items: items) { item in
             switch item {
             case let .episode(episode):
                 PosterLockup(model: PosterModel(id: String(episode.seasonID), title: episode.title,

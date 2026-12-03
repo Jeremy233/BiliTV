@@ -17,6 +17,7 @@ struct SeasonScreen: View {
     @State private var sibling: SeasonRef?
     @State private var scrolled: CGFloat = 0
     @State private var restingTop: CGFloat?
+    @State private var didPlaceFocus = false
     @FocusState private var focus: SeasonFocus?
 
     private var current: SeasonRef { sibling ?? ref }
@@ -40,13 +41,17 @@ struct SeasonScreen: View {
             }
         }
         .background { SeasonBackdrop(season: model.season, scrolled: scrolled) }
-        .defaultFocus($focus, model.plan?.refusal == nil ? .play : .follow)
+        .defaultFocus($focus, model.plan?.refusal == nil ? .play : .follow, priority: .userInitiated)
         .screenID("season")
         .task(id: current) { await model.load(current, services, isLoggedIn: account.isLoggedIn) }
         .onChange(of: account.isLoggedIn) { Task { await model.load(current, services, isLoggedIn: account.isLoggedIn) } }
         .onChange(of: model.season?.seasonID) {
             // First arrival: the primary button takes focus (or 追番 when there is nothing to play).
-            if focus == nil { focus = model.plan?.refusal == nil ? .play : .follow }
+            // A sibling season replacing this one leaves focus where the user is.
+            if !didPlaceFocus {
+                didPlaceFocus = true
+                focus = model.plan?.refusal == nil ? .play : .follow
+            }
             lightRoom()
         }
         .onChange(of: focus) { _, new in if new != nil { lightRoom() } }
@@ -146,6 +151,7 @@ private struct SeasonContent: View {
     // environment; it is there by the time the user acts.
     @Environment(Navigator.self) private var navigator: Navigator?
     @State private var showsSynopsis = false
+    @State private var opened: SeasonRef?
 
     var body: some View {
         @Bindable var model = model
@@ -163,7 +169,7 @@ private struct SeasonContent: View {
                 }
                 if !model.related.isEmpty {
                     Shelf("相关推荐", name: "related", items: model.related) { card in
-                        PosterLockup(model: PosterModel(card)) { navigator?.push(.season(.season(card.seasonID))) }
+                        PosterLockup(model: PosterModel(card)) { open(card.seasonID) }
                     }
                 }
             }
@@ -171,13 +177,14 @@ private struct SeasonContent: View {
             .padding(.bottom, Theme.Metrics.safeV)
         }
         .fullScreenCover(isPresented: $showsSynopsis) { SynopsisSheet(season: season) }
+        .seasonDestination($opened)
     }
 
     private var episodes: some View {
         let note = season.updateText.map { PGCText.spaced($0.replacingOccurrences(of: ", ", with: " · ")) }
         // Opens at the episode the primary button plays, so Down from it lands there.
         return ScrollViewReader { proxy in
-            Shelf("选集", name: "episodes", note: note, items: season.episodes) { episode in
+            Shelf(season.channel == .movie ? "正片" : "选集", name: "episodes", note: note, items: season.episodes) { episode in
                 lockup(episode, in: season.episodes)
             }
             .onAppear {
@@ -240,6 +247,10 @@ private struct SeasonContent: View {
         }
     }
 
+    private func open(_ seasonID: Int) {
+        if let navigator { navigator.push(.season(.season(seasonID))) } else { opened = .season(seasonID) }
+    }
+
     private func playPrimary() {
         guard let plan = model.plan, plan.refusal == nil, let request = plan.request(in: season) else { return }
         player.play(request)
@@ -271,6 +282,7 @@ private struct SeasonHeader: View {
                     .font(.title.weight(.semibold))
                     .lineLimit(2)
                     .padding(.top, 10)
+                    .accessibilityIdentifier("season.title")
                 if let original = season.originalTitle {
                     Text(original).font(.callout).foregroundStyle(.white.opacity(0.55)).lineLimit(1).padding(.top, 6)
                 }
@@ -306,11 +318,15 @@ private struct SeasonHeader: View {
                 HStack(spacing: 24) {
                     SeasonPlayButton(title: plan?.title ?? "播放", refusal: plan?.refusal, identifier: "season.play", action: onPlay)
                         .focused(focus, equals: .play)
-                    FollowButton(seasonID: season.seasonID, channel: season.channel, state: $follow, identifier: "season.follow")
-                        .focused(focus, equals: .follow)
+                    FollowButton(seasonID: season.seasonID, channel: season.channel, state: $follow, identifier: "season.follow") {
+                        focus.wrappedValue = .follow
+                    }
+                    .focused(focus, equals: .follow)
                 }
                 .padding(.top, 34)
                 .focusSection()
+                // Coming down from the wide synopsis, the primary button, not whichever is nearer.
+                .defaultFocus(focus, plan?.refusal == nil ? .play : .follow, priority: .userInitiated)
             }
             .frame(maxWidth: 1040, alignment: .leading)
             .shadow(color: .black.opacity(0.4), radius: 16, y: 2)
@@ -350,10 +366,13 @@ private struct SeasonFacts: View {
         parts += season.areas.prefix(2)
         if !season.isStarted {
             parts.append("即将上线")
-        } else if season.isFinished {
-            parts.append("已完结")
-        } else if let latest = season.episodes.last {
-            parts.append("更新至\(PGCText.number(latest, channel: season.channel))")
+        } else if season.channel != .movie {
+            // A film is simply out: the state and the episode count are for series.
+            if season.isFinished {
+                parts.append("已完结")
+            } else if let latest = season.episodes.last {
+                parts.append("更新至\(PGCText.number(latest, channel: season.channel))")
+            }
         }
         if let follow = season.stats.followText { parts.append(follow) }
         return parts

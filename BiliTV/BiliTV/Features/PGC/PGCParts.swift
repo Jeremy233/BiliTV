@@ -64,6 +64,8 @@ struct FollowButton: View {
     let channel: PGCChannel?
     @Binding var state: FollowState
     let identifier: String
+    /// Following swaps the button for a menu (and back): this puts focus on the new control.
+    let refocus: () -> Void
 
     @Environment(\.services) private var services
     @Environment(AccountStore.self) private var account
@@ -100,6 +102,8 @@ struct FollowButton: View {
                 try await services.pgc.setFollow(seasonID: seasonID, on)
                 state = FollowState(isFollowing: on, status: on ? .wantToWatch : nil)
                 ToastCenter.shared.show(on ? "已\(word)" : "已取消\(word)", systemImage: on ? "heart" : "heart.slash")
+                try? await Task.sleep(for: .milliseconds(80))
+                refocus()
             } catch {
                 PGCAction.report(error, account: account)
             }

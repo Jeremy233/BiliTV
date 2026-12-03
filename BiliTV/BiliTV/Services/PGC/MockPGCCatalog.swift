@@ -536,7 +536,8 @@ extension MockCatalog {
                                   likes: m.views / 30, replies: m.views / 900, shares: m.views / 2000,
                                   followText: "\(BiliFormat.count(m.followers))\(follow)"),
             publishText: started ? "\(m.year)年\(m.month)月\(m.id % 27 + 1)日" : nil,
-            updateText: releaseText ?? m.schedule ?? (m.finished ? "已完结, 全\(m.episodes)\(unit)" : "更新至第\(m.episodes)\(unit)"),
+            updateText: releaseText ?? m.schedule ?? (m.channel == .movie ? "\(m.year)年\(String(format: "%02d", m.month))月\(m.id % 27 + 1)日上映"
+                : m.finished ? "已完结, 全\(m.episodes)\(unit)" : "更新至第\(m.episodes)\(unit)"),
             isFinished: m.finished, isStarted: started, areas: [m.area], styles: m.styles, staff: staff, cast: cast,
             episodes: bare || !started ? [] : (1...max(1, m.episodes)).map { episode(m, number: $0) },
             sections: bare ? [] : extras(m), siblings: bare ? [] : siblings, user: user,

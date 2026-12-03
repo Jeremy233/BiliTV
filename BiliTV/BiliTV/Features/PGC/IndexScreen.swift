@@ -21,6 +21,10 @@ struct IndexScreen: View {
     @State private var total = 0
     @State private var nextPage: Int?
     @State private var isLoadingMore = false
+    @State private var opened: SeasonRef?
+    @FocusState private var focused: Int?
+    /// After 清除筛选 the button is gone; focus goes to the first result.
+    @State private var focusFirstResult = false
 
     init(route: PGCIndexRoute) {
         self.route = route
@@ -44,7 +48,10 @@ struct IndexScreen: View {
             .padding(.vertical, Theme.Metrics.safeV)
         }
         .ambientBackground(intensity: 0.34)
+        // The first poster; the filters are one press up.
+        .defaultFocus($focused, cards.first?.seasonID, priority: .userInitiated)
         .screenID("pgcIndex")
+        .seasonDestination($opened)
         .task(id: Query(filters: chosen, order: order)) { await reload() }
     }
 
@@ -125,15 +132,20 @@ struct IndexScreen: View {
             VStack(spacing: 10) {
                 EmptyStateView(title: "没有符合条件的内容", message: "换几个筛选条件试试。", systemImage: "line.3.horizontal.decrease.circle")
                 if !chosen.isEmpty {
-                    Button("清除筛选") { chosen = [:] }.accessibilityIdentifier("index.clear")
+                    Button("清除筛选") {
+                        focusFirstResult = true
+                        chosen = [:]
+                    }
+                    .accessibilityIdentifier("index.clear")
                 }
             }
             .frame(maxWidth: .infinity)
         case .loaded:
             LockupGrid(items: cards, columns: 6, onNearEnd: { Task { await loadMore() } }) { card in
                 PosterLockup(model: PosterModel(card, subtitle: (card.statText ?? card.progressText).map(PGCText.spaced))) {
-                    navigator?.push(.season(.season(card.seasonID)))
+                    if let navigator { navigator.push(.season(.season(card.seasonID))) } else { opened = .season(card.seasonID) }
                 }
+                .focused($focused, equals: card.seasonID)
             }
             .padding(.horizontal, Theme.Metrics.safeH)
             if isLoadingMore { ProgressView().frame(maxWidth: .infinity) }
@@ -153,6 +165,10 @@ struct IndexScreen: View {
             total = page.total
             nextPage = page.nextPage
             phase = .loaded
+            if focusFirstResult {
+                focusFirstResult = false
+                focused = cards.first?.seasonID
+            }
         } catch {
             guard !Task.isCancelled else { return }
             phase = .failed(actionErrorText(error))

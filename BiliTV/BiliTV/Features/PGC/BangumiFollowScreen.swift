@@ -44,7 +44,7 @@ struct BangumiFollowScreen: View {
             }
         }
         .ambientBackground(intensity: 0.34)
-        .defaultFocus($focused, items.first?.id)
+        .defaultFocus($focused, items.first?.id, priority: .userInitiated)
         .screenID("bangumi")
         .pgcDestinations()
         .task(id: Query(kind: kind, status: status, mid: account.profile?.mid)) { await reload() }

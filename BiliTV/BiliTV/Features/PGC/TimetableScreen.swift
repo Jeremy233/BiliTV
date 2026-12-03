@@ -17,6 +17,7 @@ struct TimetableScreen: View {
     @State private var phase = Phase.loading
     @State private var week: [PGCTimelineDay] = []
     @State private var day: Date?
+    @State private var opened: SeasonRef?
     @FocusState private var focused: String?
 
     private var selected: PGCTimelineDay? { week.first { $0.date == day } }
@@ -42,8 +43,9 @@ struct TimetableScreen: View {
             .padding(.vertical, Theme.Metrics.safeV)
         }
         .ambientBackground(intensity: 0.34)
-        .defaultFocus($focused, selected?.episodes.first?.id)
+        .defaultFocus($focused, selected?.episodes.first?.id, priority: .userInitiated)
         .screenID("pgcTimetable")
+        .seasonDestination($opened)
         .task { if week.isEmpty { await load() } }
     }
 
@@ -64,7 +66,7 @@ struct TimetableScreen: View {
                             VideoLockup(model: card(episode)) { open(episode) }
                                 .focused($focused, equals: episode.id)
                                 .contextMenu {
-                                    Button("查看详情", systemImage: "info.circle") { navigator?.push(.season(.season(episode.seasonID))) }
+                                    Button("查看详情", systemImage: "info.circle") { open(episode.seasonID) }
                                         .accessibilityIdentifier("menu.seasonDetail")
                                 }
                         }
@@ -84,12 +86,23 @@ struct TimetableScreen: View {
         return VStack(spacing: 10) {
             EmptyStateView(title: "这一天没有新剧集", message: selected.isToday ? "今天的番剧都还在路上。" : nil, systemImage: "calendar")
             if !selected.isToday, let today {
-                Button("回到今天") { day = today.date }
+                Button("回到今天") { show(today) }
             } else if let next {
-                Button("看看\(label(next))") { day = next.date }
+                Button("看看\(label(next))") { show(next) }
             }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    /// Switches to `target` from a button that goes away with the day it was on; focus follows to
+    /// the new day's first episode.
+    private func show(_ target: PGCTimelineDay) {
+        day = target.date
+        guard let first = target.episodes.first?.id else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            focused = first
+        }
     }
 
     /// "周三", or "今天".
@@ -112,12 +125,13 @@ struct TimetableScreen: View {
     }
 
     private func open(_ episode: PGCTimelineEpisode) {
-        guard episode.isPublished, let id = episode.episodeID else {
-            navigator?.push(.season(.season(episode.seasonID)))
-            return
-        }
+        guard episode.isPublished, let id = episode.episodeID else { return open(episode.seasonID) }
         player.play(.episode(epID: id, seasonID: episode.seasonID, title: "\(episode.title) \(episode.episodeTitle)",
                              cover: PGCText.image(episode.episodeCover, width: 1280, height: 720)))
+    }
+
+    private func open(_ seasonID: Int) {
+        if let navigator { navigator.push(.season(.season(seasonID))) } else { opened = .season(seasonID) }
     }
 
     private func load() async {

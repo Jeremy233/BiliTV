@@ -21,6 +21,15 @@ extension View {
     }
 }
 
+extension View {
+    /// Where a pushed screen opens a season when it has no navigator. SwiftUI builds pushed screens
+    /// where the tab's navigator is not in the environment, and a screen pushed at launch (`-route`,
+    /// `-pgcIndex`) still has none when the user acts, so `navigator?.push` alone would do nothing.
+    func seasonDestination(_ season: Binding<SeasonRef?>) -> some View {
+        navigationDestination(item: season) { SeasonScreen(ref: $0) }
+    }
+}
+
 extension PGCChannel {
     /// The name used in launch arguments.
     var launchName: String {

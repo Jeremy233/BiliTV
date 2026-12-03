@@ -12,6 +12,8 @@ enum HeroFocus: Hashable { case previous, play, follow, info, next }
 struct FeaturedHero: View {
     let model: PGCChannelModel
     var focus: FocusState<HeroFocus?>.Binding
+    /// The stage only turns by itself while the page is on screen.
+    let isVisible: Bool
 
     /// Height of the area below the channel picker; the key art behind it is taller.
     static let height: CGFloat = 520
@@ -22,7 +24,7 @@ struct FeaturedHero: View {
     @Environment(Navigator.self) private var navigator
     @State private var cycleStart = Date()
 
-    private var isPaused: Bool { focus.wrappedValue != nil || player.current != nil }
+    private var isPaused: Bool { focus.wrappedValue != nil || player.current != nil || !isVisible }
 
     var body: some View {
         if let banner = model.currentBanner {
@@ -52,7 +54,7 @@ struct FeaturedHero: View {
                 if refusal != nil, focus.wrappedValue == .play { focus.wrappedValue = .follow }
             }
             .task(id: Cycle(featured: model.featured, paused: isPaused, count: model.banners.count)) { await autoAdvance() }
-            .task(id: banner.id) { await prefetch() }
+            .task(id: "\(banner.id) \(season == nil)") { await prefetch() }
         }
     }
 
@@ -62,7 +64,7 @@ struct FeaturedHero: View {
                              identifier: "pgc.play") { play(banner) }
                 .focused(focus, equals: .play)
             FollowButton(seasonID: season?.seasonID ?? banner.seasonID ?? 0, channel: model.channel,
-                         state: followState(banner), identifier: "pgc.follow")
+                         state: followState(banner), identifier: "pgc.follow") { focus.wrappedValue = .follow }
                 .disabled(season == nil && banner.seasonID == nil)
                 .focused(focus, equals: .follow)
             Button { open(banner) } label: {
@@ -76,6 +78,8 @@ struct FeaturedHero: View {
         }
         .overlay(alignment: .leading) { if model.featured > 0 { stop(.previous).offset(x: -64) } }
         .overlay(alignment: .trailing) { if model.banners.count > 1 { stop(.next).offset(x: 64) } }
+        // Coming down from the picker or up from the shelves: 播放 (追番 when it cannot play).
+        .defaultFocus(focus, plan?.refusal == nil ? .play : .follow, priority: .userInitiated)
     }
 
     private func stop(_ which: HeroFocus) -> some View {
