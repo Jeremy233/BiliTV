@@ -1,0 +1,77 @@
+{
+ "code": 0,
+ "msg": "ok",
+ "message": "ok",
+ "data": {
+  "uid": 9001,
+  "room_id": 7000001,
+  "short_id": 6,
+  "attention": 123456,
+  "online": 61602,
+  "is_portrait": false,
+  "description": "<p>简介 &amp; 说明</p>",
+  "live_status": 1,
+  "area_id": 561,
+  "parent_area_id": 13,
+  "parent_area_name": "赛事",
+  "old_area_id": 12,
+  "background": "",
+  "title": "测试直播间标题",
+  "user_cover": "https://i0.hdslb.com/bfs/live/fake-user-cover.jpg",
+  "keyframe": "https://i0.hdslb.com/bfs/live-key-frame/fake-keyframe.jpg",
+  "is_strict_room": false,
+  "live_time": "2026-11-14 10:25:51",
+  "tags": "标签一, 标签二,",
+  "is_anchor": 0,
+  "room_silent_type": "",
+  "room_silent_level": 0,
+  "room_silent_second": 0,
+  "area_name": "游戏赛事",
+  "pendants": "",
+  "area_pendants": "",
+  "hot_words": [],
+  "hot_words_status": 0,
+  "verify": "",
+  "new_pendants": {
+   "frame": {
+    "name": "",
+    "value": "",
+    "position": 0,
+    "desc": "",
+    "area": 0,
+    "area_old": 0,
+    "bg_color": "",
+    "bg_pic": "",
+    "use_old_area": false
+   },
+   "badge": {
+    "name": "v_company",
+    "position": 3,
+    "value": "",
+    "desc": ""
+   },
+   "mobile_frame": {
+    "name": "",
+    "value": "",
+    "position": 0,
+    "desc": "",
+    "area": 0,
+    "area_old": 0,
+    "bg_color": "",
+    "bg_pic": "",
+    "use_old_area": false
+   },
+   "mobile_badge": null
+  },
+  "up_session": "0",
+  "pk_status": 0,
+  "pk_id": 0,
+  "battle_id": 0,
+  "allow_change_area_time": 0,
+  "allow_upload_cover_time": 0,
+  "studio_info": {
+   "status": 0,
+   "master_list": []
+  }
+ }
+}

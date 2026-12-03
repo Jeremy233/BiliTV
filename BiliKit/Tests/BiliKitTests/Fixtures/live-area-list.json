@@ -1,0 +1,84 @@
+{
+ "code": 0,
+ "msg": "success",
+ "message": "success",
+ "data": [
+  {
+   "id": 2,
+   "name": "网游",
+   "list": [
+    {
+     "id": "86",
+     "parent_id": "2",
+     "old_area_id": "4",
+     "name": "英雄联盟",
+     "act_id": "0",
+     "pk_status": "1",
+     "hot_status": 0,
+     "lock_status": "0",
+     "pic": "https://i0.hdslb.com/bfs/vc/fake-area-icon-86.png",
+     "complex_area_name": "",
+     "pinyin": "yingxionglianmeng",
+     "parent_name": "网游",
+     "area_type": 0
+    },
+    {
+     "id": "329",
+     "parent_id": "2",
+     "old_area_id": "3",
+     "name": "无畏契约",
+     "act_id": "0",
+     "pk_status": "1",
+     "hot_status": 0,
+     "lock_status": "0",
+     "pic": "https://i0.hdslb.com/bfs/vc/fake-area-icon-329.png",
+     "complex_area_name": "",
+     "pinyin": "wuweiqiyue",
+     "parent_name": "网游",
+     "area_type": 0
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "name": "手游",
+   "list": [
+    {
+     "id": "35",
+     "parent_id": "3",
+     "old_area_id": "12",
+     "name": "王者荣耀",
+     "act_id": "0",
+     "pk_status": "1",
+     "hot_status": 0,
+     "lock_status": "0",
+     "pic": "https://i0.hdslb.com/bfs/vc/fake-area-icon-35.png",
+     "complex_area_name": "",
+     "pinyin": "wangzherongyao",
+     "parent_name": "手游",
+     "area_type": 0
+    },
+    {
+     "id": "1034",
+     "parent_id": "3",
+     "old_area_id": "12",
+     "name": "王者万象棋",
+     "act_id": "0",
+     "pk_status": "1",
+     "hot_status": 0,
+     "lock_status": "0",
+     "pic": "https://i0.hdslb.com/bfs/vc/fake-area-icon-1034.png",
+     "complex_area_name": "",
+     "pinyin": "wangzhewanxiangqi",
+     "parent_name": "手游",
+     "area_type": 0
+    }
+   ]
+  },
+  {
+   "id": "x",
+   "name": null,
+   "list": "oops"
+  }
+ ]
+}
