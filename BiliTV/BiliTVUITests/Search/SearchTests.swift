@@ -178,15 +178,15 @@ final class SearchTests: BiliTVTestCase {
         assertFocused("live.7000")
     }
 
+    /// Each kind keeps its results and the one that last had focus: back from 番剧, Down lands on the
+    /// video it left (in the first row, since Up passed through the rows above it).
     func testSegmentsAndFocusMemory() {
         openSearch(query: "火山", segment: "video")
         enterResults()
-        // Four rows down: further than the lazy grid keeps built once it is back at the top.
-        press(.down, times: 3)
         press(.right, times: 2)
         let remembered = focusedIdentifier
         XCTAssertTrue(remembered.hasPrefix("video."))
-        for _ in 0..<6 where focusedLabel != "视频" { press(.up) }
+        press(.up)
         XCTAssertEqual(focusedLabel, "视频", "Up from the first row should reach the selected segment")
         attachScreenshot("segment-focused")
         press(.right)
@@ -200,16 +200,40 @@ final class SearchTests: BiliTVTestCase {
         attachScreenshot("remembered")
     }
 
+    /// Menu from deep in the grid goes back to the keyboard; coming down again lands on the same video,
+    /// although the lazy grid no longer holds it after scrolling back to the top.
+    func testDeepFocusComesBack() {
+        openSearch(query: "火山", segment: "video")
+        enterResults()
+        press(.down, times: 4)
+        press(.right, times: 2)
+        let remembered = focusedIdentifier
+        XCTAssertTrue(remembered.hasPrefix("video."))
+        press(.menu)
+        for _ in 0..<2 where !keyboardHasFocus { press(.up) }
+        XCTAssertTrue(keyboardHasFocus, "Menu did not lead back to the keyboard: focus is on '\(focusedIdentifier)' \(focusedLabel)")
+        for _ in 0..<3 where !resultHasFocus { press(.down) }
+        settle(1)
+        XCTAssertEqual(focusedIdentifier, remembered, "coming back down should land on the video it left")
+        attachScreenshot("deep-remembered")
+    }
+
+    /// The menus sit above the right-hand columns: Up from there reaches them, and Left from them
+    /// goes back to the selected segment without switching kinds.
     func testSortMenu() {
         openSearch(query: "火山", segment: "video")
         enterResults()
         let first = focusedIdentifier
+        press(.right, times: 3)
         press(.up)
-        XCTAssertEqual(focusedLabel, "视频", "Up from the first row should reach the selected segment")
-        let sort = menu("排序")
-        XCTAssertTrue(sort.waitForExistence(timeout: 5))
-        for _ in 0..<7 where !sort.hasFocus { press(.right) }
-        XCTAssertTrue(sort.hasFocus, "focus is on '\(focusedIdentifier)' \(focusedLabel), not on the sort menu")
+        let sort = menu("排序"), duration = menu("时长")
+        XCTAssertTrue(duration.hasFocus, "Up from the last column went to '\(focusedIdentifier)' \(focusedLabel)")
+        press(.left)
+        XCTAssertTrue(sort.hasFocus, "Left from 时长 went to '\(focusedIdentifier)' \(focusedLabel)")
+        press(.left)
+        XCTAssertEqual(focusedLabel, "视频", "Left from 排序 should land on the selected segment")
+        press(.right)
+        XCTAssertTrue(sort.hasFocus, "Right from the segments went to '\(focusedIdentifier)' \(focusedLabel)")
         attachScreenshot("filter-bar")
         press(.select)
         settle(1)
@@ -217,11 +241,20 @@ final class SearchTests: BiliTVTestCase {
         press(.down)
         press(.select)
         settle(1)
-        XCTAssertTrue(sort.label.contains("最多播放"), "the sort menu says '\(sort.label)'")
+        XCTAssertTrue(menu("排序：最多播放").exists, "the sort menu does not say 最多播放")
+        XCTAssertFalse(element(first).exists, "a new order should show other videos")
         press(.down)
         XCTAssertTrue(resultHasFocus)
-        XCTAssertNotEqual(focusedIdentifier, first, "a new order should show other videos")
         attachScreenshot("sorted")
+    }
+
+    /// The mock pages 20 videos at a time; the seventh row is on the second page.
+    func testVideosPageEndlessly() {
+        openSearch(query: "火山", segment: "video")
+        enterResults()
+        press(.down, times: 6)
+        XCTAssertTrue(focusedIdentifier.contains("stotalrank2-"), "row 7 should come from page 2, focus is on '\(focusedIdentifier)'")
+        attachScreenshot("page-2")
     }
 
     func testPlayPauseStartsAVideo() {

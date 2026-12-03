@@ -38,31 +38,34 @@ final class UploaderTests: BiliTVTestCase {
         waitFor("player")
         closePlayer()
         assertFocused(lockup)
-        press(.down, times: 3)
-        XCTAssertTrue(focusedIdentifier.hasPrefix("video."), "the grid ends early: focus is on '\(focusedIdentifier)'")
+        // The mock pages 20 videos at a time; the seventh row is on the second page.
+        press(.down, times: 6)
+        let position = Int(focusedIdentifier.split(separator: "-").last ?? "") ?? 0
+        XCTAssertGreaterThanOrEqual(position, 20, "row 7 should come from page 2, focus is on '\(focusedIdentifier)'")
         attachScreenshot("videos-scrolled")
     }
 
+    /// The sort menu sits above the right-hand columns of 投稿: Up from there reaches it.
     func testSortMenu() {
         openUploader()
         press(.down, times: 2)
         let first = focusedIdentifier
+        press(.right, times: 3)
         press(.up)
         // Found by its text: the shared FilterMenuButton is a Menu, whose button has no label or identifier.
         let sort = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "排序")).firstMatch
-        XCTAssertTrue(sort.waitForExistence(timeout: 5))
-        for _ in 0..<3 where !sort.hasFocus { press(.right) }
-        XCTAssertTrue(sort.hasFocus, "focus is on '\(focusedIdentifier)' \(focusedLabel), not on the sort menu")
+        XCTAssertTrue(sort.hasFocus, "Up from the last column went to '\(focusedIdentifier)' \(focusedLabel)")
         press(.select)
         settle(1)
         attachScreenshot("sort-menu")
         press(.down)
         press(.select)
         settle(1)
-        XCTAssertTrue(sort.label.contains("最多播放"), "the sort menu says '\(sort.label)'")
+        let sorted = app.buttons.containing(NSPredicate(format: "label == %@", "排序：最多播放")).firstMatch
+        XCTAssertTrue(sorted.exists, "the sort menu does not say 最多播放")
+        XCTAssertFalse(element(first).exists, "a new order should show other videos")
         press(.down)
         XCTAssertTrue(focusedIdentifier.hasPrefix("video."))
-        XCTAssertNotEqual(focusedIdentifier, first, "a new order should show other videos")
     }
 
     func testCollections() {
@@ -157,9 +160,11 @@ final class UploaderTests: BiliTVTestCase {
         enterContent()
         XCTAssertEqual(focusedLabel, "重试")
         attachScreenshot("error")
+        // While the profile loads, the follow button is already there to take focus.
         launch(route: "uploader:101", extra: ["-state", "loading"])
         waitFor("screen.uploader")
-        settle(3)
+        enterContent()
+        assertFocused("uploader.follow")
         attachScreenshot("loading")
     }
 }
