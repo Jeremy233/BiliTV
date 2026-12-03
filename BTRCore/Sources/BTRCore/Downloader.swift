@@ -2,6 +2,8 @@ import Foundation
 
 // Ported from Bilibili-thread-ripper (MIT, © 2026 Bilibili-thread-ripper contributors),
 // https://github.com/MrTangLuyao/Bilibili-thread-ripper — see THIRD-PARTY-NOTICES.md.
+// Priming (`prime`) and audio first are derived from BiliFast (GPL-3.0, https://github.com/KaiC5504/BiliFast,
+// ripper_session.dart and ripper_config.dart) — see THIRD_PARTY_NOTICES.md.
 
 // Port of BTR src/idm-downloader.js as a Swift actor.
 //

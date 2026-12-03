@@ -25,3 +25,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## BiliFast
+
+BTRCore's node memory, ban probation, seek detection tolerance, start priming and audio-first priority are derived from [BiliFast](https://github.com/KaiC5504/BiliFast) (commit 9a0e086, 2026-12-03), an iOS Bilibili client whose engine (`packages/bili_core/lib/src/engine/`) is a Dart port of the same BTR engine. BiliFast is licensed under the GNU General Public License v3.0, the same license as BiliTV; its full text is in [LICENSE](LICENSE). The files that carry derived parts say so in their header comments: `NodeMemory.swift`, `CDNResolver.swift` (`BanList` probation), `LocalProxy.swift` (jump detection), `Downloader.swift` and `PlaybackSession.swift` (priming, audio first).
+

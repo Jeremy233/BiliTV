@@ -30,3 +30,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## BiliFast
+
+Source: https://github.com/KaiC5504/BiliFast (GPL-3.0), commit 9a0e086 (2026-12-03)
+
+`NodeMemory.swift` and parts of `CDNResolver.swift` (ban probation), `LocalProxy.swift` (jump detection), `Downloader.swift` and `PlaybackSession.swift` (priming, audio first) are derived from its engine (`packages/bili_core/lib/src/engine/`). BiliTV is GPL-3.0 too; see the repository's `THIRD_PARTY_NOTICES.md` and `LICENSE`.
+

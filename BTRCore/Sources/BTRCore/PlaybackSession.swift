@@ -1,5 +1,8 @@
 import Foundation
 
+// Priming the start (`prepare(tracks:startPosition:)`) is derived from BiliFast (GPL-3.0,
+// https://github.com/KaiC5504/BiliFast, ripper_session.dart `prime`) — see THIRD_PARTY_NOTICES.md.
+
 /// One DASH representation as the app hands it over (mapped from BiliKit's playurl model).
 public struct DashTrack: Sendable {
     /// `iframe`: a low-resolution video stream used only for the scrubbing thumbnails

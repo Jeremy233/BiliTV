@@ -1,6 +1,9 @@
 import Foundation
 import Network
 
+// Jump detection (`ProxyState.plan`) is derived from BiliFast (GPL-3.0, https://github.com/KaiC5504/BiliFast,
+// ripper_session.dart `_isSeek`) — see THIRD_PARTY_NOTICES.md.
+//
 // HTTP/1.1 server on 127.0.0.1:<random>. AVPlayer fetches playlists and byte ranges from it;
 // media ranges are answered by a `ByteSource` (the BTR Downloader in the app, a file in tests).
 //

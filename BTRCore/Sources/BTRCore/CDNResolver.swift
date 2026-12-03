@@ -2,6 +2,8 @@ import Foundation
 
 // Ported from Bilibili-thread-ripper (MIT, © 2026 Bilibili-thread-ripper contributors),
 // https://github.com/MrTangLuyao/Bilibili-thread-ripper — see THIRD-PARTY-NOTICES.md.
+// BanList probation and the healing of silent strikes are derived from BiliFast (GPL-3.0,
+// https://github.com/KaiC5504/BiliFast, ban_list.dart) — see THIRD_PARTY_NOTICES.md.
 
 // Port of BTR src/cdn-resolver.js: built-in upos host lists, host swapping, the per-video
 // ban list and the per-representation resolver (health, speed routes, candidate ordering).
