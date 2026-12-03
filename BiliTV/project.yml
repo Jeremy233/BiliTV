@@ -2,8 +2,9 @@ name: BiliTV
 options:
   bundleIdPrefix: com.example
   deploymentTarget:
-    tvOS: "17.0"
+    tvOS: "26.0"
   createIntermediateGroups: true
+  developmentLanguage: zh-Hans
 
 settings:
   base:

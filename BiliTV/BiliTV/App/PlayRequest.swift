@@ -1,0 +1,61 @@
+import SwiftUI
+import Observation
+import BiliKit
+
+/// Something to play. Hand it to ``PlayerCoordinator/play(_:)`` from anywhere in the app.
+struct PlayRequest: Identifiable, Hashable {
+    enum Kind: Hashable {
+        /// A normal video. `page` is the 1-based part; nil plays the first, or the last watched one.
+        case video(bvid: String, page: Int?)
+        /// An episode of an anime, film or series.
+        case episode(epID: Int, seasonID: Int?)
+        case live(roomID: Int)
+    }
+
+    let id = UUID()
+    var kind: Kind
+    var title = ""
+    var cover: URL? = nil
+    /// Seconds to start from. Nil starts at the beginning.
+    var startPosition: Double? = nil
+    /// What plays after this, in order.
+    var queue: [PlayRequest] = []
+    /// `id` of the lockup whose artwork the player zooms out of (lockups set it up themselves;
+    /// pass the lockup model's id).
+    var sourceID: String? = nil
+}
+
+extension PlayRequest {
+    /// Plays a video card, resuming where the watch history left off.
+    static func video(_ card: VideoCard, queue: [VideoCard] = []) -> PlayRequest {
+        var resume: Double?
+        if let progress = card.progress, progress > 5 {
+            if let duration = card.durationSeconds, progress >= duration - 10 { resume = nil } else { resume = Double(progress) }
+        }
+        return PlayRequest(kind: .video(bvid: card.bvid, page: card.page), title: card.title,
+                           cover: card.coverURL(width: 1344, height: 756), startPosition: resume,
+                           queue: queue.map { PlayRequest.video($0) }, sourceID: card.bvid)
+    }
+
+    static func episode(epID: Int, seasonID: Int? = nil, title: String = "", cover: URL? = nil) -> PlayRequest {
+        PlayRequest(kind: .episode(epID: epID, seasonID: seasonID), title: title, cover: cover)
+    }
+
+    static func live(roomID: Int, title: String = "", cover: URL? = nil) -> PlayRequest {
+        PlayRequest(kind: .live(roomID: roomID), title: title, cover: cover)
+    }
+}
+
+/// The single entry point to playback. `RootView` presents ``PlayerHost`` full screen for
+/// `current`; setting it back to nil closes the player.
+///
+///     @Environment(PlayerCoordinator.self) private var player
+///     player.play(.video(card))
+@MainActor @Observable
+final class PlayerCoordinator {
+    var current: PlayRequest?
+
+    func play(_ request: PlayRequest) { current = request }
+
+    func stop() { current = nil }
+}

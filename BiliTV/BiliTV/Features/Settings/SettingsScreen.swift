@@ -56,7 +56,9 @@ enum SettingsKeys {
     }
 }
 
-struct SettingsView: View {
+struct SettingsScreen: View {
+    @Environment(AccountStore.self) private var account
+
     @AppStorage(SettingsKeys.cdnMode) private var cdnMode: CDNMode = .mainlandMultiThread
     @AppStorage(SettingsKeys.customHost) private var customHost = ""
     @AppStorage(SettingsKeys.threadCount) private var threadCount = 0
@@ -80,8 +82,14 @@ struct SettingsView: View {
     private let bufferOptions: [Double] = [30, 45, 90, 180]
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
+                Section("账号") {
+                    Button { account.requireLogin() } label: {
+                        LabeledContent("哔哩哔哩账号", value: account.profile?.displayName ?? "未登录")
+                    }
+                    .accessibilityIdentifier("settings.account")
+                }
+
                 Section {
                     CycleRow(title: "首选画质", selection: $preferredQuality, options: VideoQuality.allCases) { $0.label }
                     CycleRow(title: "音轨", selection: $audioMode, options: AudioMode.allCases) { $0.label }
@@ -132,11 +140,12 @@ struct SettingsView: View {
                     // Plain rows can't take focus on tvOS, so the list can't scroll down to them:
                     // make them (inert) buttons.
                     InfoRow(title: "版本", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
-                    InfoRow(title: "服务", value: ProcessInfo.processInfo.arguments.contains("-useMocks") ? "模拟数据" : "BiliKit + BTRCore")
+                    InfoRow(title: "服务", value: LaunchOptions.useMocks ? "模拟数据" : "BiliKit + BTRCore")
+                    NavigationLink("调试播放") { DebugPlayView() }
                 }
             }
-            .navigationTitle("设置")
-        }
+        .navigationTitle("设置")
+        .screenID("settings", fullBleed: false)
     }
 }
 

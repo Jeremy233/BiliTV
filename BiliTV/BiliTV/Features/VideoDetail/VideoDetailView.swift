@@ -11,7 +11,7 @@ struct VideoDetailView: View {
     @AppStorage(SettingsKeys.preferredQuality) private var quality: VideoQuality = .dolbyVision
     @State private var detail: VideoView?
     @State private var loadError: String?
-    @State private var request: PlayRequest?
+    @State private var request: VideoPlayRequest?
     @State private var relation = VideoRelation()
     @State private var actionMessage: String?
     @State private var showCoinDialog = false
@@ -25,69 +25,72 @@ struct VideoDetailView: View {
     @FocusState private var playFocused: Bool
 
     var body: some View {
-        ZStack {
-            // Full-screen blurred cover, darkened so white text stays readable.
-            Color(white: 0.06).ignoresSafeArea()
-            GeometryReader { g in
-                AsyncImage(url: cover(480, 270)) { img in
-                    img.resizable().scaledToFill()
-                } placeholder: { Color.clear }
-                .frame(width: g.size.width, height: g.size.height)
-                .clipped()
-                .blur(radius: 80)
-                .overlay(Color.black.opacity(0.6))
-            }
-            .ignoresSafeArea()
+        ScrollViewReader { proxy in
+        ScreenScroll {
+            // Marker for "at the top" and the scroll-to-top target.
+            Color.clear.frame(height: 0).id(Self.topID)
+                .background(GeometryReader { g in
+                    Color.clear.preference(key: TopOffsetKey.self, value: g.frame(in: .named(Self.topID)).minY)
+                })
+            VStack(alignment: .leading, spacing: 32) {
+                // Cover | title, stats, play row — the cover's height sets the block's height.
+                HStack(alignment: .top, spacing: 48) {
+                    RemoteImage(url: cover(960, 540), maxPixel: 1120)
+                        .frame(width: 560, height: 315)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .shadow(radius: 20)
 
-            ScrollViewReader { proxy in
-            ScrollView {
-                // Marker for "at the top" and the scroll-to-top target.
-                Color.clear.frame(height: 0).id(Self.topID)
-                    .background(GeometryReader { g in
-                        Color.clear.preference(key: TopOffsetKey.self, value: g.frame(in: .named(Self.topID)).minY)
-                    })
-                VStack(alignment: .leading, spacing: 32) {
-                    // Cover | title, stats, play row — the cover's height sets the block's height.
-                    HStack(alignment: .top, spacing: 48) {
-                        CoverImage(url: cover(960, 540))
-                            .frame(width: 560)
-                            .clipShape(RoundedRectangle(cornerRadius: 16))
-                            .shadow(radius: 20)
-
-                        VStack(alignment: .leading, spacing: 18) {
-                            Text(detail?.title ?? card.title)
-                                .font(.title3.bold())
-                                .lineLimit(3)
-                            Text(statsLine).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                            Spacer(minLength: 0)
-                            playButtons
-                        }
-                        .frame(maxHeight: .infinity, alignment: .topLeading)
+                    VStack(alignment: .leading, spacing: 18) {
+                        Text(detail?.title ?? card.title)
+                            .font(.title3.bold())
+                            .lineLimit(3)
+                        Text(statsLine).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                        Spacer(minLength: 0)
+                        playButtons
                     }
-                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxHeight: .infinity, alignment: .topLeading)
+                }
+                .fixedSize(horizontal: false, vertical: true)
 
-                    // Uploader · follow · like · coin · favourite · watch later across the full width.
-                    actionRow
-                    if let actionMessage { Text(actionMessage).font(.caption).foregroundStyle(.orange) }
-                    if let loadError { Text(loadError).font(.caption).foregroundStyle(.red) }
+                // Uploader · follow · like · coin · favourite · watch later across the full width.
+                actionRow
+                if let actionMessage { Text(actionMessage).font(.caption).foregroundStyle(.orange) }
+                if let loadError { Text(loadError).font(.caption).foregroundStyle(.red) }
 
-                    if let pages = detail?.pages, pages.count > 1 { partList(pages) }
+                if let pages = detail?.pages, pages.count > 1 { partList(pages) }
 
-                    if let desc = detail?.desc, !desc.isEmpty, desc != "-" { DescriptionCard(text: desc) }
+                if let desc = detail?.desc, !desc.isEmpty, desc != "-" { DescriptionCard(text: desc) }
 
-                    if let aid = detail?.aid { CommentsSection(aid: aid) }
+                if let aid = detail?.aid { CommentsSection(aid: aid) }
+            }
+            // The sidebar shell has no horizontal safe area, so the page brings its own margins.
+            .padding(.horizontal, Theme.Metrics.safeH)
+        }
+        .defaultFocus($playFocused, true)
+        .coordinateSpace(name: Self.topID)
+        .onPreferenceChange(TopOffsetKey.self) { atTop = $0 > -40 }
+        // Back: scrolled down → return to the top (and 播放); at the top → leave the page.
+        .onExitCommand(perform: atTop ? nil : {
+            playFocused = true
+            withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo(Self.topID, anchor: .top) }
+        })
+        }
+        // Full-screen blurred cover, darkened so white text stays readable. It is a background of the
+        // scroll view, not a layer under it in a ZStack: see `ScreenScroll`.
+        .background {
+            ZStack {
+                Color(white: 0.06)
+                GeometryReader { g in
+                    AsyncImage(url: cover(480, 270)) { img in
+                        img.resizable().scaledToFill()
+                    } placeholder: { Color.clear }
+                    .frame(width: g.size.width, height: g.size.height)
+                    .clipped()
+                    .blur(radius: 80)
+                    .overlay(Color.black.opacity(0.6))
                 }
             }
-            .scrollClipDisabled()
-            .defaultFocus($playFocused, true)
-            .coordinateSpace(name: Self.topID)
-            .onPreferenceChange(TopOffsetKey.self) { atTop = $0 > -40 }
-            // Back: scrolled down → return to the top (and 播放); at the top → leave the page.
-            .onExitCommand(perform: atTop ? nil : {
-                playFocused = true
-                withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo(Self.topID, anchor: .top) }
-            })
-            }
+            .ignoresSafeArea()
         }
         // The tab bar would float over the page (and its comments) while scrolling.
         .toolbar(.hidden, for: .tabBar)
@@ -171,7 +174,7 @@ struct VideoDetailView: View {
     private var actionRow: some View {
         HStack(spacing: 20) {
             if let mid = ownerMID, mid > 0 {
-                NavigationLink(value: UploaderRoute(mid: mid, name: ownerName)) {
+                NavigationLink(value: Route.uploader(mid: mid, name: ownerName)) {
                     Text(ownerName).lineLimit(1).frame(maxWidth: .infinity)
                 }
                 Button { toggleFollow(mid) } label: {
@@ -289,7 +292,7 @@ struct VideoDetailView: View {
     }
 
     private func play(page: Int, from start: Double?) {
-        request = PlayRequest(bvid: card.bvid, quality: effectiveQuality, page: page, startPosition: start)
+        request = VideoPlayRequest(bvid: card.bvid, quality: effectiveQuality, page: page, startPosition: start)
     }
 }
 

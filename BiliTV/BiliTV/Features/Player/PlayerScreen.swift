@@ -4,7 +4,7 @@ import AVFoundation
 
 /// Full-screen player: resolves the play URL, asks the proxy for a local HLS URL, then plays.
 struct PlayerScreen: View {
-    let request: PlayRequest
+    let request: VideoPlayRequest
 
     @Environment(\.services) private var services
     @Environment(\.dismiss) private var dismiss
@@ -60,7 +60,7 @@ final class PlayerSession: ObservableObject {
     @Published private(set) var menuRevision = 0
     /// Stats overlay on/off; toggled from the transport bar, remembered in settings.
     @Published private(set) var showStats = SettingsKeys.statsVisible()
-    private(set) var request: PlayRequest?
+    private(set) var request: VideoPlayRequest?
     private(set) var prepared: PreparedPlayback?
     var services: AppServices?
     private var progressTask: Task<Void, Never>?
@@ -104,7 +104,7 @@ final class PlayerSession: ObservableObject {
         }
     }
 
-    func start(_ request: PlayRequest, services: AppServices) async {
+    func start(_ request: VideoPlayRequest, services: AppServices) async {
         do {
             self.request = request
             state = .resolving("正在获取播放地址（\(request.quality.label)\(request.page > 1 ? " · P\(request.page)" : "")）…")
@@ -169,7 +169,7 @@ final class PlayerSession: ObservableObject {
     }
 
     /// The cid is resolved once, lazily, by the first segment load.
-    private func makeDanmaku(_ request: PlayRequest, services: AppServices, player: AVPlayer) -> DanmakuController {
+    private func makeDanmaku(_ request: VideoPlayRequest, services: AppServices, player: AVPlayer) -> DanmakuController {
         let service = services.danmaku
         let cid = Task { try await service.cid(bvid: request.bvid, page: request.page) }
         let dm = DanmakuController(settings: .load()) { index in
@@ -258,7 +258,7 @@ final class PlayerSession: ObservableObject {
     private func restart(quality: VideoQuality?, page: Int?, keepPosition: Bool) {
         guard let services, let old = request else { return }
         let position = keepPosition ? player?.currentTime().seconds : nil
-        var next = PlayRequest(bvid: old.bvid, quality: quality ?? old.quality, page: page ?? old.page,
+        var next = VideoPlayRequest(bvid: old.bvid, quality: quality ?? old.quality, page: page ?? old.page,
                                startPosition: position.flatMap { $0.isFinite ? $0 : nil })
         if !keepPosition { next.startPosition = nil }
         stop(services: services)

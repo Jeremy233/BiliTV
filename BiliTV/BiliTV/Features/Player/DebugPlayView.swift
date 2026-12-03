@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct PlayRequest: Identifiable, Equatable {
+struct VideoPlayRequest: Identifiable, Equatable {
     let id = UUID()
     let bvid: String
     let quality: VideoQuality
@@ -14,15 +14,14 @@ struct DebugPlayView: View {
     @AppStorage("debug.bvid") private var bvid = "BV19u8BzREBk"
     @AppStorage("debug.recent") private var recentRaw = "BV19u8BzREBk"
     @AppStorage("debug.quality") private var quality: VideoQuality = .dolbyVision
-    @State private var request: PlayRequest?
+    @State private var request: VideoPlayRequest?
 
     private var recent: [String] {
         recentRaw.split(separator: ",").map(String.init).filter { !$0.isEmpty }
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
+        Form {
                 Section("Video") {
                     TextField("BV id", text: $bvid)
                         .textInputAutocapitalization(.never)
@@ -44,8 +43,7 @@ struct DebugPlayView: View {
                     }
                 }
             }
-            .navigationTitle("Debug Play")
-        }
+        .navigationTitle("Debug Play")
         .fullScreenCover(item: $request) { req in
             PlayerScreen(request: req)
         }
@@ -62,7 +60,7 @@ struct DebugPlayView: View {
         if let bv = value("-probe") {
             Task.detached { await NetProbe.run(bvid: bv, qn: qn, client: RealServices.client) }
         } else if let bv = value("-autoplay"), request == nil {
-            request = PlayRequest(bvid: bv, quality: VideoQuality(rawValue: qn) ?? .dolbyVision,
+            request = VideoPlayRequest(bvid: bv, quality: VideoQuality(rawValue: qn) ?? .dolbyVision,
                                   page: value("-page").flatMap(Int.init) ?? 1)
         }
         #endif
@@ -72,6 +70,6 @@ struct DebugPlayView: View {
         let id = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !id.isEmpty else { return }
         recentRaw = ([id] + recent.filter { $0 != id }).prefix(10).joined(separator: ",")
-        request = PlayRequest(bvid: id, quality: quality)
+        request = VideoPlayRequest(bvid: id, quality: quality)
     }
 }

@@ -3,7 +3,8 @@ import Foundation
 /// Simulates the Bilibili TV QR flow: waiting → scanned (after ~6 s) → success (after ~12 s).
 actor MockAuthService: AuthService {
     private var issuedAt: Date?
-    private var credentials: BiliCredentials?
+    /// Mocks start signed in so account screens can be checked; `-loggedOut` starts signed out.
+    private var credentials: BiliCredentials? = LaunchOptions.flag("-loggedOut") ? nil : BiliCredentials(mid: 1, displayName: "阿澄")
 
     func createQRLogin() async throws -> QRLoginTicket {
         issuedAt = Date()
