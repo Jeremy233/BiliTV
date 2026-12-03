@@ -46,6 +46,13 @@ final class SettingsTests: BiliTVTestCase {
         assertFocused("settings.quality")
         XCTAssertNotEqual(element("settings.quality").label, before, "the quality did not change")
         attachScreenshot("quality-changed")
+        // Settings persist on the shared simulators: put the default back.
+        press(.select)
+        settle(1)
+        press(.up, times: 8)
+        press(.select)
+        settle(1)
+        XCTAssertEqual(element("settings.quality").label, before, "the quality was not restored")
     }
 
     func testDanmakuSwitch() {
