@@ -48,8 +48,8 @@ final class UploaderTests: BiliTVTestCase {
         press(.down, times: 2)
         let first = focusedIdentifier
         press(.up)
-        // Found by label: the identifier set on the shared FilterMenuButton (a Menu) does not reach the element.
-        let sort = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "排序")).firstMatch
+        // Found by its text: the shared FilterMenuButton is a Menu, whose button has no label or identifier.
+        let sort = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "排序")).firstMatch
         XCTAssertTrue(sort.waitForExistence(timeout: 5))
         for _ in 0..<3 where !sort.hasFocus { press(.right) }
         XCTAssertTrue(sort.hasFocus, "focus is on '\(focusedIdentifier)' \(focusedLabel), not on the sort menu")
@@ -87,7 +87,7 @@ final class UploaderTests: BiliTVTestCase {
     }
 
     func testCollectionPage() {
-        openUploader(extra: ["-collection", "5003"])
+        launch(route: "uploader:101", extra: ["-collection", "5003"])
         waitFor("screen.collection")
         enterContent()
         assertFocused("collection.playAll")
@@ -104,7 +104,7 @@ final class UploaderTests: BiliTVTestCase {
     }
 
     func testSeriesPage() {
-        openUploader(extra: ["-collection", "series:6000"])
+        launch(route: "uploader:101", extra: ["-collection", "series:6000"])
         waitFor("screen.collection")
         enterContent()
         attachScreenshot("series")
@@ -122,9 +122,11 @@ final class UploaderTests: BiliTVTestCase {
         press(.select)
         settle(1)
         attachScreenshot("unfollow-confirmation")
-        let unfollow = app.buttons["取消关注"]
+        // The dialog opens on 再想想; 取消关注 is to its right.
+        let unfollow = app.buttons["取消关注"].firstMatch
         XCTAssertTrue(unfollow.waitForExistence(timeout: 3), "no confirmation before unfollowing")
-        for _ in 0..<3 where !unfollow.hasFocus { press(.down) }
+        for _ in 0..<2 where !unfollow.hasFocus { press(.right) }
+        XCTAssertTrue(unfollow.hasFocus, "focus is on '\(focusedLabel)', not on 取消关注")
         press(.select)
         settle()
         assertFocused("uploader.follow")

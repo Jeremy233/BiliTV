@@ -18,14 +18,13 @@ struct UploaderScreen: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlayerCoordinator.self) private var player
     @Environment(AmbientLight.self) private var ambient
+    /// Optional: SwiftUI resolves a pushed screen once without the tab's navigator. It is there by
+    /// the time the user acts.
+    @Environment(Navigator.self) private var navigator: Navigator?
     @State private var model: UploaderModel?
     @State private var section: Section = .videos
     @State private var bannerTint: Color?
     @State private var isConfirmingUnfollow = false
-    /// The collection page on top of this one. Pushed with a destination of its own because a pushed
-    /// screen has no `Navigator` in its environment (`TabRoot` sets it on the stack, and
-    /// `navigationDestination` screens do not inherit it).
-    @State private var openCollection: UploaderCollection?
     @FocusState private var focusedControl: Control?
 
     var body: some View {
@@ -51,10 +50,6 @@ struct UploaderScreen: View {
         }
         .ambientBackground(intensity: 0.34)
         .defaultFocus($focusedControl, .follow)
-        .navigationDestination(item: $openCollection) { collection in
-            CollectionScreen(mid: collection.ownerMID, id: collection.collectionID, title: collection.title,
-                             isSeries: collection.kind == .series)
-        }
         .screenID("uploader")
         // The header is lit by the banner, as covers light the rest of the page.
         .onChange(of: focusedControl) { _, control in
@@ -66,7 +61,11 @@ struct UploaderScreen: View {
             if model == nil { model = UploaderModel(mid: mid, service: services.uploader) }
             await model?.loadIfNeeded()
             if let profile = model?.profile, account.isLoggedIn { follows.set(profile.mid, followed: profile.isFollowing) }
-            openLaunchCollection()
+        }
+        // `-collection`: pushed as soon as the navigator is there.
+        .task(id: navigator != nil) {
+            guard let navigator, let target = LaunchCollection.take() else { return }
+            navigator.push(.collection(mid: mid, id: target.id, title: "", isSeries: target.isSeries))
         }
     }
 
@@ -224,7 +223,10 @@ struct UploaderScreen: View {
             }
         case .collections:
             list(model.collections, empty: "还没有合集和系列", other: ("看看投稿", .videos)) { collection in
-                VideoLockup(model: Self.lockup(collection)) { openCollection = collection }
+                VideoLockup(model: Self.lockup(collection)) {
+                    navigator?.push(.collection(mid: collection.ownerMID, id: collection.collectionID, title: collection.title,
+                                                isSeries: collection.kind == .series))
+                }
             }
         }
     }
@@ -270,11 +272,6 @@ struct UploaderScreen: View {
                     identifier: "collection.\(collection.id)")
     }
 
-    private func openLaunchCollection() {
-        guard let target = LaunchCollection.take() else { return }
-        openCollection = UploaderCollection(kind: target.isSeries ? .series : .season, collectionID: target.id, ownerMID: mid,
-                                            title: "", cover: nil, count: 0, intro: "")
-    }
 }
 
 /// `-collection <id>` or `-collection series:<id>`: opened once, by the first uploader page.

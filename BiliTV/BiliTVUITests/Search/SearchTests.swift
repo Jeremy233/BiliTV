@@ -24,10 +24,10 @@ final class SearchTests: BiliTVTestCase {
     /// The label of what has focus: segments of the segmented control have no identifier.
     private var focusedLabel: String { focusedElement.exists ? focusedElement.label : "" }
 
-    /// The sort and duration menus are found by their label ("排序：综合排序"): the shared
-    /// `FilterMenuButton` is a `Menu`, and an identifier set on it does not reach the element.
+    /// The sort and duration menus are found by their text ("排序：综合排序"): the shared
+    /// `FilterMenuButton` is a `Menu`, whose button carries neither a label nor an identifier.
     private func menu(_ title: String) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
     }
 
     /// From the keyboard, Down passes the system's suggestion row and lands on a result.
@@ -53,7 +53,7 @@ final class SearchTests: BiliTVTestCase {
         press(.right)
         XCTAssertTrue(focusedIdentifier.hasPrefix("search.history."), "Right from 热搜 went to '\(focusedIdentifier)'")
         attachScreenshot("history-focused")
-        press(.up, times: 4)
+        for _ in 0..<4 where !keyboardHasFocus { press(.up) }
         XCTAssertTrue(keyboardHasFocus, "Up from the history did not reach the keyboard")
     }
 
@@ -133,6 +133,34 @@ final class SearchTests: BiliTVTestCase {
         assertFocused(card)
     }
 
+    /// The uploader page is pushed; from it, a collection is pushed again.
+    func testUploaderThenCollection() {
+        openSearch(query: "火山", segment: "user")
+        enterResults()
+        let card = focusedIdentifier
+        press(.select)
+        waitFor("screen.uploader")
+        assertFocused("uploader.follow")
+        press(.down)
+        press(.right)
+        XCTAssertEqual(focusedLabel, "合集和系列")
+        waitFor("collection.season-5000")
+        press(.down)
+        assertFocused("collection.season-5000")
+        press(.select)
+        waitFor("screen.collection")
+        assertFocused("collection.playAll")
+        attachScreenshot("collection")
+        press(.menu)
+        waitForDisappearance(of: "screen.collection")
+        settle()
+        assertFocused("collection.season-5000")
+        press(.menu)
+        waitForDisappearance(of: "screen.uploader")
+        settle()
+        assertFocused(card)
+    }
+
     func testSeasonOpens() {
         openSearch(query: "火山", segment: "bangumi")
         enterResults()
@@ -153,11 +181,12 @@ final class SearchTests: BiliTVTestCase {
     func testSegmentsAndFocusMemory() {
         openSearch(query: "火山", segment: "video")
         enterResults()
-        press(.down)
+        // Four rows down: further than the lazy grid keeps built once it is back at the top.
+        press(.down, times: 3)
         press(.right, times: 2)
         let remembered = focusedIdentifier
         XCTAssertTrue(remembered.hasPrefix("video."))
-        press(.up, times: 2)
+        for _ in 0..<6 where focusedLabel != "视频" { press(.up) }
         XCTAssertEqual(focusedLabel, "视频", "Up from the first row should reach the selected segment")
         attachScreenshot("segment-focused")
         press(.right)

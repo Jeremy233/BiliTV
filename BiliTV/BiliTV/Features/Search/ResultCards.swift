@@ -31,16 +31,16 @@ extension PosterModel {
 }
 
 /// An uploader found by search: the avatar lockup with followers, and the signature under it.
-/// Focus is reported through `focus` as `user.<mid>`, the lockup's accessibility identifier.
+/// Focus is reported through `focus`, keyed by the lockup's accessibility identifier `user.<mid>`.
 struct UploaderResultCard: View {
     let user: SearchUser
-    var focus: FocusState<String?>.Binding
+    var focus: FocusState<ResultFocus?>.Binding
     let action: () -> Void
 
     private static let avatarSize: CGFloat = 150
 
     var body: some View {
-        let id = "user.\(user.mid)"
+        let id = ResultFocus("user.\(user.mid)", id: user.id)
         let isFocused = focus.wrappedValue == id
         VStack(spacing: 14) {
             AvatarLockup(model: AvatarModel(id: "\(user.mid)", name: user.name, avatarURL: resized(user.face, width: 240, height: 240),
