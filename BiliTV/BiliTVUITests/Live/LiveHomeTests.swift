@@ -92,6 +92,22 @@ final class LiveHomeTests: BiliTVTestCase {
         XCTAssertTrue(focusedIdentifier.hasPrefix("live.area."), "focus is on \(focusedIdentifier), not on an area")
     }
 
+    /// The followed list's shape is unverified: when it does not decode, its shelf says so and offers a
+    /// retry, and the rest of the live home works.
+    func testAFollowedListThatFailsLeavesTheRestWorking() {
+        launch(tab: "live", extra: ["-liveScenario", "followedFails"])
+        waitFor("screen.live")
+        XCTAssertTrue(text(containing: "关注的直播加载失败").waitForExistence(timeout: 10))
+        waitFor("live.followedRetry")
+        enterContent()
+        assertFocused("live.7000")
+        attachScreenshot("followed-failed")
+        press(.up, times: 2)
+        assertFocused("live.followedRetry")
+        press(.down, times: 2)
+        XCTAssertTrue(focusedIdentifier.hasPrefix("live.70"), "focus is on \(focusedIdentifier), not in the grid")
+    }
+
     /// The grid pages on; for a logged-out viewer the third page needs login, and the list says so.
     func testTheGridLoadsMoreAndEndsWithALoginInvitation() {
         launch(tab: "live", extra: ["-loggedOut"])

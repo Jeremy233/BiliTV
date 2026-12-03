@@ -64,8 +64,16 @@ final class LiveRoomTests: BiliTVTestCase {
         XCTAssertEqual(element("player.quality").label, "原画")
         press(.select)
         waitFor("player.quality.400", timeout: 5)
+        assertFocused("player.quality.10000")
         attachScreenshot("quality-menu")
+        // Menu closes the picker and leaves focus on its button.
+        press(.menu)
+        waitForDisappearance(of: "player.quality.400", timeout: 3)
+        assertFocused("player.quality")
+        press(.select)
+        waitFor("player.quality.400", timeout: 5)
         press(.down)
+        assertFocused("player.quality.400")
         press(.select)
         XCTAssertTrue(waitUntil(20) { self.element("player.quality").exists && self.element("player.quality").label == "蓝光" },
                       "the quality did not change to 蓝光")
@@ -84,8 +92,10 @@ final class LiveRoomTests: BiliTVTestCase {
         XCTAssertEqual(element("player.line").label, "线路 1")
         press(.select)
         waitFor("player.line.2", timeout: 5)
+        assertFocused("player.line.1")
         attachScreenshot("line-menu")
         press(.down)
+        assertFocused("player.line.2")
         press(.select)
         XCTAssertTrue(waitUntil(20) { self.element("player.line").exists && self.element("player.line").label == "线路 2" },
                       "the line did not change")
@@ -119,6 +129,23 @@ final class LiveRoomTests: BiliTVTestCase {
         waitFor("toast", timeout: 3)
         XCTAssertTrue(waitUntil(3) { self.element("player.follow").label == "已关注" })
         attachScreenshot("followed")
+    }
+
+    /// Logged out, 关注 opens the QR login over the room. The mock login completes by itself after
+    /// about twelve seconds; the login then closes and the room is still there.
+    func testFollowingWhileLoggedOutAsksForTheLogin() {
+        launchRoom(7000, extra: ["-loggedOut"])
+        enterContent()
+        waitForLivePlayback()
+        press(.select)
+        waitFor("player.danmaku")
+        press(.up)
+        assertFocused("player.follow")
+        press(.select)
+        waitFor("screen.login", timeout: 5)
+        attachScreenshot("login")
+        waitForDisappearance(of: "screen.login", timeout: 40)
+        XCTAssertTrue(element("player").exists, "the room closed with the login")
     }
 
     func testPauseAndPlayGoesBackToLive() {
@@ -289,6 +316,24 @@ final class LiveRoomTests: BiliTVTestCase {
         press(.select)
         waitFor("player.line.3", timeout: 5)
         attachScreenshot("renewed-lines")
+    }
+
+    /// An offline room keeps listening: when the streamer goes live, the room starts playing by itself.
+    func testAnOfflineRoomStartsPlayingWhenTheStreamerGoesLive() {
+        launchRoom(7090, extra: ["-liveScenario", "starts"])
+        waitFor("player.unavailable")
+        attachScreenshot("waiting")
+        XCTAssertTrue(element("player.surface").waitForExistence(timeout: 30), "the room did not start")
+        waitForLivePlayback()
+        attachScreenshot("started")
+    }
+
+    func testATitleChangeShowsInTheRoom() {
+        launchRoom(7000, extra: ["-liveScenario", "retitle"])
+        enterContent()
+        waitForLivePlayback()
+        let surface = element("player.surface")
+        XCTAssertTrue(waitUntil(20) { surface.label == "观众点歌时间：今晚只唱你们点的歌" }, "the title did not change")
     }
 
     func testTheStreamerStoppingTurnsTheRoomOffline() {

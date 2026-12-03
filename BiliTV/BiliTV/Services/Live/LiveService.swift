@@ -49,6 +49,9 @@ struct MockLiveService: LiveService {
 
     func followed(page: Int) async throws -> LiveRoomPage {
         try await MockState.gate()
+        if MockLiveScenario.shared.kind == .followedFails {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "an unexpected followed-list shape"))
+        }
         return LiveRoomPage(rooms: MockState.isEmpty ? [] : MockCatalog.liveFollowed, nextPage: nil)
     }
 

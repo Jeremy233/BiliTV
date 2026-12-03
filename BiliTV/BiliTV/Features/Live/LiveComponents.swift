@@ -189,8 +189,6 @@ struct LiveGlassButtonStyle: ButtonStyle {
                 .font(.callout.weight(.semibold))
                 .monospacedDigit()
                 .lineLimit(1)
-                // A menu's label is offered too little width on tvOS and would truncate to "…".
-                .fixedSize()
                 .foregroundStyle(isFocused ? LiveInk.lens : (prominent ? Theme.Palette.onAccent : Color.white))
                 .padding(.horizontal, height * 0.38)
                 .frame(minWidth: height, minHeight: height)
@@ -210,6 +208,31 @@ struct LiveGlassButtonStyle: ButtonStyle {
             } else {
                 Capsule().fill(.clear).glassEffect(.regular, in: .capsule)
             }
+        }
+    }
+}
+
+/// An item of a picker panel, which is glass: no fill at rest, the white lens in focus, dimmed when it
+/// cannot be picked.
+struct LiveChoiceStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Item(configuration: configuration) }
+
+    private struct Item: View {
+        let configuration: Configuration
+
+        @Environment(\.isFocused) private var isFocused
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            configuration.label
+                .font(.callout.weight(.medium))
+                .foregroundStyle(isFocused ? LiveInk.lens : Color.white)
+                .padding(.horizontal, 24)
+                .frame(maxWidth: .infinity, minHeight: 70, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(isFocused ? LiveInk.lensFill : .clear))
+                .opacity(isEnabled ? 1 : 0.45)
+                .scaleEffect(configuration.isPressed ? 0.98 : 1)
+                .animation(Theme.Motion.spring, value: isFocused)
         }
     }
 }
@@ -268,6 +291,7 @@ struct LiveStateView: View {
 func liveErrorText(_ error: Error) -> String {
     if let live = error as? LiveError { return live.localizedDescription }
     if let url = error as? URLError { return "网络连接失败（\(url.code.rawValue)）" }
+    if error is DecodingError { return "返回的数据无法识别" }
     return actionErrorText(error)
 }
 

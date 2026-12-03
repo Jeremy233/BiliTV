@@ -46,11 +46,19 @@ private struct LiveRoomView: View {
     @State private var hud: HUD = Self.pinnedControls ? .controls : .info
     @State private var hideTask: Task<Void, Never>?
     @State private var showingLogin = false
+    @State private var picker: PickerKind?
     @FocusState private var focus: Control?
 
     /// Hidden, the passive "who is on" corner shown on entry, or the controls with focus in them.
     enum HUD { case hidden, info, controls }
-    enum Control: Hashable { case surface, follow, danmaku, quality, line }
+    enum Control: Hashable {
+        case surface, follow, danmaku, quality, line
+        /// An item of the open picker, by its accessibility name ("quality.400", "line.2").
+        case choice(String)
+    }
+
+    /// The quality or line picker opened from the control row.
+    enum PickerKind { case quality, line }
 
     /// `-liveControls`: the controls stay up, for screenshots.
     private static let pinnedControls = LaunchOptions.flag("-liveControls")
@@ -91,8 +99,8 @@ private struct LiveRoomView: View {
             if hud == .controls { scheduleHide() }
         }
         .onChange(of: account.isLoggedIn, initial: true) { _, loggedIn in model.isLoggedIn = loggedIn }
-        .onChange(of: model.content == .playing, initial: true) { _, playing in
-            // A playing room keeps the display awake, as video does; the offline page may sleep.
+        .onChange(of: model.content == .playing && !model.isPaused, initial: true) { _, playing in
+            // A playing room keeps the display awake, as video does; a paused or offline room may sleep.
             UIApplication.shared.isIdleTimerDisabled = playing
         }
         .onChange(of: model.isBannerVisible) { _, visible in
@@ -115,23 +123,31 @@ private struct LiveRoomView: View {
     /// Switching rooms: the old picture waits, frozen, under the banner.
     private var isSwitching: Bool { model.isBannerVisible && hasPicture && model.stream.status == .starting }
 
-    private var backdrop: some View {
-        ZStack {
-            // The room's cover, blurred, lights the bars beside a picture that is not 16:9.
-            RemoteImage(url: model.cover, maxPixel: 64)
-                .scaleEffect(1.3)
-                .blur(radius: 60, opaque: true)
-                .saturation(1.4)
-                .opacity(model.content == .playing || model.content == .loading ? 0.45 : 0.7)
-            // The cover stands in for the picture until the stream's first frame; a room with nothing to
-            // play keeps only the blurred light, under its own content.
-            if !hasPicture, model.content == .playing || model.content == .loading {
-                RemoteImage(url: model.cover, maxPixel: 1280)
-                    .overlay(Color.black.opacity(0.3))
-                    .transition(.opacity)
+    /// The room plays, or is on its way to: not offline, missing or failed.
+    private var isOn: Bool { model.content == .playing || model.content == .loading }
+
+    @ViewBuilder private var backdrop: some View {
+        if let cover = model.cover {
+            ZStack {
+                // The room's cover, blurred, lights the bars beside a picture that is not 16:9.
+                RemoteImage(url: cover, maxPixel: 64)
+                    .scaleEffect(1.3)
+                    .blur(radius: 60, opaque: true)
+                    .saturation(1.4)
+                    .opacity(isOn ? 0.45 : 0.7)
+                // The cover stands in for the picture until the stream's first frame. A room with nothing
+                // to play keeps only the blurred light, darkening downwards under its own content.
+                if !hasPicture, isOn {
+                    RemoteImage(url: cover, maxPixel: 1280)
+                        .overlay(Color.black.opacity(0.3))
+                        .transition(.opacity)
+                }
+                if !isOn {
+                    LinearGradient(colors: [.black.opacity(0.1), .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
+                }
             }
+            .accessibilityHidden(true)
         }
-        .accessibilityHidden(true)
     }
 
     // MARK: - Remote
@@ -177,6 +193,7 @@ private struct LiveRoomView: View {
     }
 
     private func exit() {
+        if let picker { return closePicker(picker) }
         if hud == .controls && !Self.pinnedControls { return hideControls() }
         player.stop()
     }
@@ -198,8 +215,7 @@ private struct LiveRoomView: View {
         Task { @MainActor in focus = .surface }
     }
 
-    /// Hides the controls after five quiet seconds, but not while one of their menus is open
-    /// (focus has then left the room's own controls).
+    /// Hides the controls after five quiet seconds, but not while a picker is open.
     private func scheduleHide() {
         hideTask?.cancel()
         guard !Self.pinnedControls else { return }
@@ -207,7 +223,7 @@ private struct LiveRoomView: View {
             try? await Task.sleep(for: Self.hideAfter)
             guard !Task.isCancelled else { return }
             switch hud {
-            case .controls where focus == nil: scheduleHide()
+            case .controls where picker != nil: scheduleHide()
             case .controls: hideControls()
             case .info: withAnimation(.easeOut(duration: 0.45)) { hud = .hidden }
             case .hidden: break
@@ -232,6 +248,9 @@ private struct LiveRoomView: View {
 
             VStack(alignment: .leading, spacing: 30) {
                 streamerCapsule
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // As wide as the screen, so Up from the buttons at the bottom right reaches 关注.
+                    .focusSection()
                 VStack(alignment: .leading, spacing: 14) {
                     Text(model.title)
                         .font(.title3.weight(.semibold))
@@ -246,6 +265,9 @@ private struct LiveRoomView: View {
 
             if hud == .controls {
                 controlRow
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    // As wide as the screen, so Down from 关注 reaches the buttons.
+                    .focusSection()
                     .padding(.trailing, Theme.Metrics.safeH)
                     .padding(.bottom, Theme.Metrics.safeV)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
@@ -282,7 +304,7 @@ private struct LiveRoomView: View {
         }
         .buttonStyle(LiveGlassButtonStyle(onGlass: true, height: 60, prominent: !followed))
         .focused($focus, equals: .follow)
-        .disabled(hud != .controls)
+        .disabled(hud != .controls || picker != nil)
         .accessibilityIdentifier("player.follow")
     }
 
@@ -323,53 +345,115 @@ private struct LiveRoomView: View {
             }
             .buttonStyle(LiveGlassButtonStyle())
             .focused($focus, equals: .danmaku)
+            .disabled(picker != nil)
             .accessibilityIdentifier("player.danmaku")
             .accessibilityValue(model.isDanmakuOn ? "开" : "关")
 
             if let info = model.stream.info {
-                Menu {
-                    ForEach(info.qualities) { quality in
-                        let locked = model.isLockedForLogin(quality)
-                        Button { model.selectQuality(quality) } label: {
-                            if quality.qn == info.current?.qn {
-                                Label(quality.label, systemImage: "checkmark")
-                            } else {
-                                Text(locked ? "\(quality.label)（登录后可用）" : quality.label)
-                            }
-                        }
-                        .disabled(locked)
-                        .accessibilityIdentifier("player.quality.\(quality.qn)")
-                    }
-                } label: {
-                    Text(info.current?.label ?? "画质")
-                }
-                .menuStyle(.button)
-                .buttonStyle(LiveGlassButtonStyle())
-                .focused($focus, equals: .quality)
-                .accessibilityIdentifier("player.quality")
+                Button { openPicker(.quality) } label: { Text(qualityLabel(info)) }
+                    .buttonStyle(LiveGlassButtonStyle())
+                    .focused($focus, equals: .quality)
+                    .disabled(picker != nil)
+                    .accessibilityIdentifier("player.quality")
+                    // The picker rises from its button, outside the disabled button itself.
+                    .overlay(alignment: .bottomTrailing) { if picker == .quality { qualityPanel(info) } }
 
-                Menu {
-                    ForEach(0..<model.lineCount, id: \.self) { line in
-                        Button { model.selectLine(line) } label: {
-                            if line == model.stream.source?.line {
-                                Label("线路 \(line + 1)", systemImage: "checkmark")
-                            } else {
-                                Text("线路 \(line + 1)")
-                            }
-                        }
-                        .accessibilityIdentifier("player.line.\(line + 1)")
-                    }
-                } label: {
-                    Text("线路 \((model.stream.source?.line ?? 0) + 1)")
-                }
-                .menuStyle(.button)
-                .buttonStyle(LiveGlassButtonStyle())
-                .focused($focus, equals: .line)
-                .accessibilityIdentifier("player.line")
+                Button { openPicker(.line) } label: { Text(lineLabel) }
+                    .buttonStyle(LiveGlassButtonStyle())
+                    .focused($focus, equals: .line)
+                    .disabled(picker != nil)
+                    .accessibilityIdentifier("player.line")
+                    .overlay(alignment: .bottomTrailing) { if picker == .line { linePanel } }
             }
         }
-        .focusSection()
     }
+
+    private func qualityLabel(_ info: LivePlayInfo) -> String { info.current?.label ?? "画质" }
+
+    // MARK: - Pickers
+
+    /// Qualities: the one playing is ticked; those the service keeps for logged-in viewers are
+    /// listed, marked "登录后可用", and cannot be picked.
+    private func qualityPanel(_ info: LivePlayInfo) -> some View {
+        choicePanel("画质", info.qualities.map { quality in
+            let locked = model.isLockedForLogin(quality)
+            return Choice(id: "quality.\(quality.qn)", title: quality.label, note: locked ? "登录后可用" : nil,
+                          isCurrent: quality.qn == info.current?.qn, isEnabled: !locked) { model.selectQuality(quality) }
+        })
+    }
+
+    private var linePanel: some View {
+        choicePanel("线路", (0..<model.lineCount).map { line in
+            Choice(id: "line.\(line + 1)", title: "线路 \(line + 1)", isCurrent: line == model.stream.source?.line) {
+                model.selectLine(line)
+            }
+        })
+    }
+
+    private struct Choice: Identifiable {
+        let id: String
+        let title: String
+        var note: String?
+        var isCurrent = false
+        var isEnabled = true
+        let pick: () -> Void
+    }
+
+    /// The prototype's player menu: a glass panel over the picture, rising from its button, with
+    /// the white lens on the focused item.
+    private func choicePanel(_ title: String, _ choices: [Choice]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 24)
+                .padding(.top, 10)
+                .padding(.bottom, 4)
+            ForEach(choices) { choice in
+                Button {
+                    choice.pick()
+                    if let picker { closePicker(picker) }
+                } label: {
+                    HStack(spacing: 14) {
+                        Text(choice.title)
+                        if let note = choice.note { Text(note).font(.caption) }
+                        Spacer(minLength: 24)
+                        if choice.isCurrent { Image(systemName: "checkmark") }
+                    }
+                }
+                .buttonStyle(LiveChoiceStyle())
+                .disabled(!choice.isEnabled)
+                .focused($focus, equals: .choice(choice.id))
+                .accessibilityIdentifier("player.\(choice.id)")
+            }
+        }
+        .padding(12)
+        .frame(width: 380)
+        .glassEffect(.regular, in: .rect(cornerRadius: 38, style: .continuous))
+        .focusSection()
+        .fixedSize()
+        .offset(y: -96)
+        .transition(motion(.scale(scale: 0.9, anchor: .bottomTrailing).combined(with: .opacity)))
+    }
+
+    private func openPicker(_ kind: PickerKind) {
+        withAnimation(Theme.Motion.spring) { picker = kind }
+        // Focus starts on what plays now.
+        let current: String = switch kind {
+        case .quality: "quality.\(model.stream.info?.current?.qn ?? 0)"
+        case .line: "line.\((model.stream.source?.line ?? 0) + 1)"
+        }
+        Task { @MainActor in focus = .choice(current) }
+        scheduleHide()
+    }
+
+    private func closePicker(_ kind: PickerKind) {
+        withAnimation(.easeOut(duration: 0.2)) { picker = nil }
+        Task { @MainActor in focus = kind == .quality ? .quality : .line }
+        scheduleHide()
+    }
+
+    private var lineLabel: String { "线路 \((model.stream.source?.line ?? 0) + 1)" }
 
     private func toggleFollow(_ uid: Int) {
         scheduleHide()
@@ -425,16 +509,15 @@ private struct LiveRoomView: View {
         }
     }
 
+    /// One glass panel, so the hint reads over any picture.
     private var pausedMark: some View {
-        VStack(spacing: 22) {
-            Image(systemName: "pause.fill")
-                .font(.largeTitle)
-                .frame(width: 156, height: 156)
-                .glassEffect(.regular, in: .circle)
-            Text("按播放键回到直播")
-                .font(.callout)
-                .foregroundStyle(.secondary)
+        VStack(spacing: 18) {
+            Image(systemName: "pause.fill").font(.largeTitle)
+            Text("按播放键回到直播").font(.callout)
         }
+        .padding(.horizontal, 48)
+        .padding(.vertical, 36)
+        .glassEffect(.regular, in: .rect(cornerRadius: 40, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("player.paused")
     }

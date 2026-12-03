@@ -73,7 +73,7 @@ extension MockCatalog {
     static var liveFollowed: [LiveRoomCard] { liveCards.filter { $0.streamerUID == 103 || $0.streamerUID == 108 } }
 
     /// The live home, 15 rooms a page for six pages. After the catalog runs out the rooms repeat
-    /// under new ids (7100…). Like the real service, page 3 and later need login.
+    /// under new ids (7100…7163). Like the real service, page 3 and later need login.
     static func liveRecommended(page: Int) throws -> LiveRoomPage {
         if page >= 3, LaunchOptions.flag("-loggedOut") { throw LiveError.loginRequired }
         let rooms = (0..<15).map { i in liveCard(at: (page - 1) * 15 + i) }
@@ -91,27 +91,27 @@ extension MockCatalog {
     static func liveCard(id: Int) -> LiveRoomCard? {
         switch id {
         case 7000..<(7000 + liveCards.count): liveCards[id - 7000]
-        case 7100..<8000: liveCard(at: id - 7100 + liveCards.count)
+        case 7100..<7200: liveCard(at: id - 7100 + liveCards.count)
         case 7090: offlineRoom
         case 7091: blockedRoom
         default: nil
         }
     }
 
-    /// The room detail of a mock id. Throws ``LiveError/roomNotFound`` for an id no list hands out.
+    /// The room detail of a mock id; `offline` comes from the scenario (room 7090 is offline unless it
+    /// starts). Throws ``LiveError/roomNotFound`` for an id no list hands out.
     static func liveRoomInfo(id: Int, offline: Bool) throws -> LiveRoomInfo {
         guard let card = liveCard(id: id) else { throw LiveError.roomNotFound }
         let index = id % 100
-        let isOffline = offline || id == offlineRoom.roomID
         return LiveRoomInfo(
-            roomID: card.roomID, shortID: nil, status: isOffline ? .offline : .live, title: card.title,
+            roomID: card.roomID, shortID: nil, status: offline ? .offline : .live, title: card.title,
             description: "这是一段演示用的直播间简介，内容是虚构的。", tags: [], cover: card.cover, keyframe: nil,
-            liveSince: isOffline ? nil : Date().addingTimeInterval(-Double(25 + index * 37) * 60),
+            liveSince: offline ? nil : Date().addingTimeInterval(-Double(25 + index * 37) * 60),
             areaID: card.areaID, areaName: card.areaName, parentAreaID: card.parentAreaID, parentAreaName: card.parentAreaName,
             streamer: LiveStreamer(uid: card.streamerUID, name: card.streamerName, face: card.streamerFace,
                                    followers: 12_000 + index * 7_919),
-            viewersText: isOffline ? nil : card.viewersText,
-            announcement: isOffline ? "每周六晚上八点开播，这周休息一次。" : nil)
+            viewersText: offline ? nil : card.viewersText,
+            announcement: offline ? "每周六晚上八点开播，这周休息一次。" : nil)
     }
 
     /// `liveCards` repeated under fresh ids once `position` runs past the catalog.

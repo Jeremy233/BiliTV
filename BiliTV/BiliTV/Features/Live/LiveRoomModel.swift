@@ -279,7 +279,7 @@ final class LiveRoomModel {
         case let .danmaku(item):
             if content == .playing, !stream.isPaused { danmaku.show(item) }
         case let .superChat(item):
-            if content == .playing { enqueue(item) }
+            if content == .playing, !stream.isPaused { enqueue(item) }
         case let .viewers(_, text):
             viewersText = text
         case let .titleChanged(text):
@@ -366,6 +366,7 @@ final class LiveRoomModel {
                 }
                 stream.change(to: info, startingAt: LiveStream.Source(variant: 0, line: stream.source?.line ?? 0))
             } catch {
+                guard id == roomID else { return }
                 ToastCenter.shared.show(liveErrorText(error), systemImage: "exclamationmark.triangle")
             }
         }

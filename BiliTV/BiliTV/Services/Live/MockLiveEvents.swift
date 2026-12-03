@@ -11,8 +11,14 @@ import BiliKit
 /// - `renew`: the first addresses expire 100 seconds after they are handed out, so the room renews
 ///   them early; the fresh ones come with a third line, which shows that the change-over happened.
 /// - `ends`: the streamer stops ten seconds after the danmaku connection opens.
+/// - `starts`: the offline room 7090 goes live eight seconds after its danmaku connection opens.
+/// - `retitle`: the streamer renames the room six seconds after the danmaku connection opens.
+/// - `followedFails`: the followed list does not decode (its real shape is unverified).
 actor MockLiveScenario {
-    enum Kind: String { case badLine, badVariant, expired, stall, renew, ends }
+    enum Kind: String { case badLine, badVariant, expired, stall, renew, ends, starts, retitle, followedFails }
+
+    /// The new name of a room in the `retitle` scenario.
+    static let newTitle = "观众点歌时间：今晚只唱你们点的歌"
 
     static let shared = MockLiveScenario()
 
@@ -29,10 +35,13 @@ actor MockLiveScenario {
     let kind = LaunchOptions.value("-liveScenario").flatMap(Kind.init(rawValue:))
     private var handedOut: [Int: Int] = [:]
     private var ended = Set<Int>()
+    private var started = Set<Int>()
 
-    func isOffline(roomID: Int) -> Bool { roomID == 7090 || ended.contains(roomID) }
+    func isOffline(roomID: Int) -> Bool { (roomID == 7090 && !started.contains(roomID)) || ended.contains(roomID) }
 
     func end(roomID: Int) { ended.insert(roomID) }
+
+    func start(roomID: Int) { started.insert(roomID) }
 
     func playInfo(roomID: Int, quality: Int) throws -> LivePlayInfo {
         guard MockCatalog.liveCard(id: roomID) != nil else { throw BiliError.api(code: 1, message: "未找到该房间") }
@@ -92,13 +101,19 @@ enum MockLiveEvents {
                     try await MockState.gate()
                     continuation.yield(.connected)
                     let scenario = MockLiveScenario.shared
-                    // An offline room is quiet.
-                    if await scenario.isOffline(roomID: roomID) { try await Task.sleep(for: .seconds(3600)) }
+                    // An offline room is quiet, unless its streamer is about to start.
+                    if await scenario.isOffline(roomID: roomID) {
+                        guard scenario.kind == .starts else { try await Task.sleep(for: .seconds(3600)); return }
+                        try await Task.sleep(for: .seconds(8))
+                        await scenario.start(roomID: roomID)
+                        continuation.yield(.liveStarted)
+                    }
                     var random = SeededRandom(seed: roomID)
                     let start = ContinuousClock.now
                     var viewers = 12_000 + (roomID % 100) * 1_337
                     var nextSuperChat: Duration = .seconds(3)
                     var sent = 0
+                    var retitled = false
                     while true {
                         try await Task.sleep(for: .milliseconds(random.next(in: 180...900)))
                         let elapsed = ContinuousClock.now - start
@@ -106,6 +121,10 @@ enum MockLiveEvents {
                             await scenario.end(roomID: roomID)
                             continuation.yield(.liveEnded)
                             try await Task.sleep(for: .seconds(3600))
+                        }
+                        if scenario.kind == .retitle, !retitled, elapsed > .seconds(6) {
+                            retitled = true
+                            continuation.yield(.titleChanged(MockLiveScenario.newTitle))
                         }
                         let color = random.next(in: 0...99) < 85 ? 0xFFFFFF : colors[random.next(in: 0...(colors.count - 1))]
                         let mode = random.next(in: 0...99) < 5 ? 5 : 1

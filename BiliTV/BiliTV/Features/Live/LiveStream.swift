@@ -370,8 +370,10 @@ final class LiveStream {
                 try Task.checkCancellation()
                 print("[Live] fresh addresses")
                 self.begin(fresh, Self.sources(in: fresh, startingAt: Source(variant: 0, line: 0)), purpose: purpose, refreshed: true)
-            } catch is CancellationError {
             } catch {
+                // A cancelled refresh (another room, another start) is no failure, even when the
+                // network layer reports the cancellation as an error of its own.
+                guard !Task.isCancelled else { return }
                 self.giveUp(error)
             }
         }
