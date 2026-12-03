@@ -132,25 +132,25 @@ func writePNG(_ image: CGImage, to url: URL) {
 
 // MARK: - The mark, in icon points
 //
-// The icon is 400x240 pt. tvOS shows its central 370x222 and keeps the rest as bleed for the
-// parallax, so the front layer stays inside x 60...346, y 68...172.
+// The icon is 400x240 pt. tvOS keeps the outer 15 pt left and right and 9 pt top and bottom as bleed
+// for the parallax; the front layer stays at least 24 pt inside that: x 49...358, y 64...176.
 
 let iconSize = CGSize(width: 400, height: 240)
-let screenRect = CGRect(x: 106, y: 57, width: 224, height: 126)
-let screenRadius: CGFloat = 20
-let triangle = playTriangle(x: 60, cy: 120, height: 104, width: 90, corner: 11)
-let commentWidth: CGFloat = 16
-let comments = [capsule(232, 346, y: 84, width: commentWidth),
-                capsule(172, 236, y: 120, width: commentWidth),
-                capsule(218, 300, y: 156, width: commentWidth)]
+let screenRect = CGRect(x: 97, y: 52, width: 242, height: 136)
+let screenRadius: CGFloat = 22
+let triangle = playTriangle(x: 49, cy: 120, height: 112, width: 97, corner: 12)
+let commentWidth: CGFloat = 17
+let comments = [capsule(235, 358, y: 81, width: commentWidth),
+                capsule(170, 239, y: 120, width: commentWidth),
+                capsule(219, 308, y: 159, width: commentWidth)]
 let glyph: CGPath = {
     let p = CGMutablePath()
     ([triangle] + comments).forEach { p.addPath($0) }
     return p
 }()
 /// The extent of screen and glyph together, for placing the mark elsewhere.
-let markBounds = CGRect(x: 60, y: 57, width: 286, height: 126)
-let lightCentre = CGPoint(x: 218, y: 122)
+let markBounds = CGRect(x: 49, y: 52, width: 309, height: 136)
+let lightCentre = CGPoint(x: 219, y: 122)
 
 /// Magenta light: hot at the centre, through violet into transparent. The opacity falls off as
 /// 1 - smoothstep, so the light has no visible rim. `strength` scales the opacity.
