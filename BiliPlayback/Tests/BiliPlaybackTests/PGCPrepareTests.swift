@@ -19,7 +19,7 @@ import Testing
                                                    lastEpisodeID: nil, lastPosition: nil),
                                rights: PGCRights(regionLimited: false, allowsPreview: false, requiresMembership: false,
                                                  isPaid: false, price: nil, paymentTip: nil))
-        let player = BiliPlayer(client: BiliClient(persistence: MemoryCookiePersistence()))
+        let player = BiliPlayer(client: BiliClient(persistence: MemoryCookiePersistence()), memory: nil)
         await #expect(throws: StreamSelection.SelectionError.self) {
             try await player.prepare(epID: 1, play: play, season: season, selection: StreamSelection())
         }
@@ -37,7 +37,7 @@ struct PGCPrepareLiveTests {
         let client = BiliClient(persistence: MemoryCookiePersistence())
         var settings = BTRSettings.defaults
         settings.acceleration = false
-        let player = BiliPlayer(client: client, settings: settings)
+        let player = BiliPlayer(client: client, settings: settings, memory: nil)
         defer { player.stop() }
         try await pause()
         let play = try await client.pgcPlayURL(episodeID: 8379987)
@@ -53,7 +53,7 @@ struct PGCPrepareLiveTests {
     }
 
     @Test func refusalsCarryTheReason() async throws {
-        let player = BiliPlayer(client: BiliClient(persistence: MemoryCookiePersistence()))
+        let player = BiliPlayer(client: BiliClient(persistence: MemoryCookiePersistence()), memory: nil)
         try await pause()
         await #expect(throws: PGCPlaybackError.regionLocked) { try await player.prepare(epID: 285987) }
         try await pause()

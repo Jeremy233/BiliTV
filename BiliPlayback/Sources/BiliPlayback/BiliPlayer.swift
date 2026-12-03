@@ -24,10 +24,11 @@ public final class BiliPlayer: @unchecked Sendable {
         public var availableQualities: [Int] = []
     }
 
-    public init(client: BiliClient, settings: BTRSettings = .defaults) {
+    /// Node speeds are remembered in the caches directory unless another `memory` (or nil) is given.
+    public init(client: BiliClient, settings: BTRSettings = .defaults, memory: NodeMemory? = NodeMemory.inCaches()) {
         self.client = client
         self.settings = settings
-        self.session = BTRPlaybackSession(settings: settings)
+        self.session = BTRPlaybackSession(settings: settings, memory: memory)
     }
 
     public func apply(_ settings: BTRSettings) async {
