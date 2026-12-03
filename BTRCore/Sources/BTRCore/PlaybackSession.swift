@@ -57,8 +57,10 @@ public final class BTRPlaybackSession: @unchecked Sendable {
 
     struct Loaded: Sendable { var track: DashTrack; var initRange: ByteRange; var segments: [HLSSegment]; var total: Int? }
 
-    /// Load every track's index (in parallel), publish playlists, return the master URL.
-    public func prepare(tracks: [DashTrack]) async throws -> URL {
+    /// Load every track's index (in parallel), publish playlists, return the master URL. With `startPosition`, the
+    /// segment playing there starts downloading on each track at once, before AVPlayer asks for it (it joins the
+    /// download when it does); pass it only when it is where playback really starts.
+    public func prepare(tracks: [DashTrack], startPosition: Double? = nil) async throws -> URL {
         try await proxy.start()
         await proxy.removeAll()
         await downloader.newVideo()
@@ -104,6 +106,14 @@ public final class BTRPlaybackSession: @unchecked Sendable {
             }
         }
         await proxy.setPlaylist(path: "/master.m3u8", body: HLSGenerator.masterPlaylist(videos: videos, audios: audios, iframes: iframes))
+        if let start = startPosition {
+            for l in loaded where l.track.kind != .iframe && !l.segments.isEmpty {
+                // The segment playing at `start`: the last one starting at or before it.
+                var at = 0, t = 0.0
+                for (i, s) in l.segments.enumerated() { if t <= start { at = i }; t += s.duration }
+                await downloader.prime(id: l.track.id, range: l.segments[at].range)
+            }
+        }
         return proxy.url(for: "/master.m3u8")!
     }
 

@@ -31,8 +31,10 @@ enum Fixture {
         return ftyp + moov
     }
 
+    typealias File = (data: Data, initRange: ByteRange, indexRange: ByteRange)
+
     /// A complete small "DASH" file: init + sidx + media segments of the given sizes.
-    static func dashFile(segmentSizes: [UInt32], durationMs: UInt32 = 2000, sampleEntry: String = "hev1") -> (data: Data, initRange: ByteRange, indexRange: ByteRange) {
+    static func dashFile(segmentSizes: [UInt32], durationMs: UInt32 = 2000, sampleEntry: String = "hev1") -> File {
         let ini = initSegment(sampleEntry: sampleEntry)
         let idx = sidx(refs: segmentSizes.map { Ref(size: $0, duration: durationMs) })
         var media: [UInt8] = []

@@ -237,7 +237,7 @@ enum Simulation {
                           codecs: "mp4a.40.2", bandwidth: 320_000)
         a.isDefault = true; a.initRange = audio.initRange; a.indexRange = audio.indexRange
         let t0 = systemMilliseconds()
-        let master = try await session.prepare(tracks: [v, a])
+        let master = try await session.prepare(tracks: [v, a], startPosition: 0)
         print(String(format: "prepare: %.2f s (init + sidx)", (systemMilliseconds() - t0) / 1000))
         if let d = o.degrade {
             Task {

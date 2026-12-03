@@ -35,16 +35,20 @@ public final class BiliPlayer: @unchecked Sendable {
         await session.apply(settings)
     }
 
-    public func prepare(bvid: String, page: Int = 1, selection: StreamSelection = StreamSelection()) async throws -> Prepared {
+    /// `startPosition`: where playback will start, when known (0 for the beginning, the resume point otherwise). The
+    /// engine then starts that segment before AVPlayer asks for it; leave it nil when the start is not known yet.
+    public func prepare(bvid: String, page: Int = 1, selection: StreamSelection = StreamSelection(),
+                        startPosition: Double? = nil) async throws -> Prepared {
         let (view, play) = try await client.fetchPlayURL(bvid: bvid, page: page)
-        return try await prepare(view: view, play: play, page: page, selection: selection)
+        return try await prepare(view: view, play: play, page: page, selection: selection, startPosition: startPosition)
     }
 
-    /// The second half of ``prepare(bvid:page:selection:)``: view and playurl already fetched.
-    func prepare(view: VideoView, play: PlayURLData, page: Int, selection: StreamSelection) async throws -> Prepared {
+    /// The second half of ``prepare(bvid:page:selection:startPosition:)``: view and playurl already fetched.
+    func prepare(view: VideoView, play: PlayURLData, page: Int, selection: StreamSelection,
+                 startPosition: Double? = nil) async throws -> Prepared {
         guard let dash = play.dash else { throw StreamSelection.SelectionError.noDash }
         let picked = try selection.pick(from: dash)
-        let url = try await session.prepare(tracks: StreamSelection.tracks(picked))
+        let url = try await session.prepare(tracks: StreamSelection.tracks(picked), startPosition: startPosition)
         let duration = Double(play.timelength ?? 0) / 1000
         let cid = view.pages?.first { $0.page == page }?.cid ?? view.cid
         return Prepared(masterURL: url, title: view.title, duration: duration, video: picked.video,
@@ -56,24 +60,26 @@ public final class BiliPlayer: @unchecked Sendable {
     /// A bangumi / film episode (ep id), played like ``prepare(bvid:page:selection:)``. When the
     /// episode can't be played here (region, 大会员, purchase, DRM) this throws `PGCPlaybackError`,
     /// whose `message` is ready for the UI.
-    public func prepare(epID: Int, selection: StreamSelection = StreamSelection()) async throws -> Prepared {
+    public func prepare(epID: Int, selection: StreamSelection = StreamSelection(), startPosition: Double? = nil) async throws -> Prepared {
         let play = try await client.pgcPlayURL(episodeID: epID)
         let season = try await client.pgcSeason(episodeID: epID)
-        return try await prepare(epID: epID, play: play, season: season, selection: selection)
+        return try await prepare(epID: epID, play: play, season: season, selection: selection, startPosition: startPosition)
     }
 
     /// Same as ``prepare(epID:selection:)`` for a caller that already loaded the season, which
     /// saves the season request (large for long series) at the start of playback.
-    public func prepare(epID: Int, season: PGCSeason, selection: StreamSelection = StreamSelection()) async throws -> Prepared {
+    public func prepare(epID: Int, season: PGCSeason, selection: StreamSelection = StreamSelection(),
+                        startPosition: Double? = nil) async throws -> Prepared {
         let play = try await client.pgcPlayURL(episodeID: epID)
-        return try await prepare(epID: epID, play: play, season: season, selection: selection)
+        return try await prepare(epID: epID, play: play, season: season, selection: selection, startPosition: startPosition)
     }
 
     /// The second half of ``prepare(epID:selection:)``: streams and season already fetched.
-    func prepare(epID: Int, play: PlayURLData, season: PGCSeason, selection: StreamSelection) async throws -> Prepared {
+    func prepare(epID: Int, play: PlayURLData, season: PGCSeason, selection: StreamSelection,
+                 startPosition: Double? = nil) async throws -> Prepared {
         guard let dash = play.dash else { throw StreamSelection.SelectionError.noDash }
         let picked = try selection.pick(from: dash)
-        let url = try await session.prepare(tracks: StreamSelection.tracks(picked))
+        let url = try await session.prepare(tracks: StreamSelection.tracks(picked), startPosition: startPosition)
         let episode = season.episode(id: epID)
         return Prepared(masterURL: url, title: episode.map { "\(season.title) \($0.displayTitle)" } ?? season.title,
                         duration: Double(play.timelength ?? 0) / 1000, video: picked.video, audio: picked.audio,

@@ -910,6 +910,15 @@ public actor Downloader {
     private var prefetchQueue: [String: [ByteRange]] = [:]
     private var prefetchRunning: [String: Int] = [:]
 
+    /// BiliTV (after BiliFast `primeStart`): start the segment playback opens on as AVPlayer's first read of it would
+    /// (startup class), before it asks; its read then joins the download. A prime nobody reads is stopped by the
+    /// first jump elsewhere (`retarget`).
+    public func prime(id: String, range: ByteRange) {
+        guard !settings.passthrough, cached(id: id, range: range) == nil, inflight["\(id)|\(range)"] == nil else { return }
+        let deadline = clock() + 2_000
+        Task { _ = try? await self.fetch(id: id, range: range, priority: .startup, deadline: deadline, reader: false, onPiece: nil) }
+    }
+
     /// Download into the cache (normal priority), queued per resource in request order.
     public func prefetch(id: String, range: ByteRange) {
         guard !settings.passthrough else { return }

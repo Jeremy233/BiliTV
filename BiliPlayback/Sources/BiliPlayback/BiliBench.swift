@@ -61,7 +61,8 @@ public enum BiliBench {
         let player = BiliPlayer(client: client, settings: options.settings)
         defer { player.stop() }
         let started = Date()
-        let p = try await player.prepare(view: view, play: play, page: page, selection: StreamSelection(quality: options.quality))
+        let p = try await player.prepare(view: view, play: play, page: page, selection: StreamSelection(quality: options.quality),
+                                         startPosition: options.start)
         log(String(format: "prepare: %.2f s (sidx and init, both tracks)", Date().timeIntervalSince(started)))
         log("video: qn=\(p.video.id) \(p.video.codecs) \(p.video.width ?? 0)x\(p.video.height ?? 0) \(p.video.bandwidth / 1000) kbps, offered \(p.availableQualities)")
         for a in p.audio { log("audio: \(a.id) \(a.codecs) \(a.bandwidth / 1000) kbps") }

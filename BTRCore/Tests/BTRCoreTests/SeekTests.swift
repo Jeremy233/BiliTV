@@ -107,6 +107,58 @@ final class SeekTests: XCTestCase {
         try await idle(d)
     }
 
+    // MARK: Prime
+
+    func primed(_ behavior: MockTransport.Behavior) async throws -> (BTRPlaybackSession, MockTransport, Fixture.File) {
+        let file = Fixture.dashFile(segmentSizes: [300_000, 400_000, 250_000, 250_000], sampleEntry: "hev1")
+        let mock = MockTransport(file: file.data)
+        mock.behaviors = [host: behavior]
+        var s = DownloaderSettings()
+        s.autoConcurrency = false
+        s.mode = .custom
+        s.customHosts = [host]
+        let downloader = Downloader(transport: mock, settings: s)
+        let session = BTRPlaybackSession(downloader: downloader, proxy: LocalProxy(downloader: downloader, bufferAheadSeconds: 0))
+        var track = DashTrack(id: "v", kind: .video, source: MediaSource(primary: mediaURL(host)), codecs: "hev1.1.6.L153.90", bandwidth: 1)
+        track.initRange = file.initRange; track.indexRange = file.indexRange
+        _ = try await session.prepare(tracks: [track], startPosition: 2.5)
+        return (session, mock, file)
+    }
+
+    func segment(_ file: Fixture.File, _ i: Int) -> ByteRange {
+        let sizes = [300_000, 400_000, 250_000, 250_000]
+        return ByteRange(start: file.indexRange.end + 1 + sizes[..<i].reduce(0, +), length: sizes[i])
+    }
+
+    func testPrimeStartsTheStartSegmentBeforeThePlayerAsks() async throws {
+        let (session, mock, file) = try await primed(.ok)
+        defer { session.proxy.stop() }
+        let start = segment(file, 1)  // 2 s segments: 2.5 s is in the second
+        for _ in 0..<200 where await session.downloader.cached(id: "v", range: start) == nil {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertFalse(mock.allRequests().contains { segment(file, 0).overlaps($0.range) }, "only the start segment")
+        let asked = mock.allRequests().count
+        var req = URLRequest(url: session.proxy.url(for: "/media/v.m4s")!)
+        req.setValue(start.rangeHeader, forHTTPHeaderField: "Range")
+        let (data, _) = try await URLSession.shared.data(for: req)
+        XCTAssertEqual(data, file.data.subdata(in: start.start..<(start.end + 1)))
+        XCTAssertEqual(mock.allRequests().count, asked, "the player's read was served from the prime")
+    }
+
+    func testPrimeTheFirstReadSkipsIsStopped() async throws {
+        let (session, mock, file) = try await primed(.slow(bytesPerChunk: 16 * 1024, delayMs: 20))
+        defer { session.proxy.stop() }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertTrue(mock.allRequests().contains { segment(file, 1).overlaps($0.range) })
+        var req = URLRequest(url: session.proxy.url(for: "/media/v.m4s")!)
+        req.setValue(segment(file, 3).rangeHeader, forHTTPHeaderField: "Range")
+        _ = try await URLSession.shared.data(for: req)
+        try await idle(session.downloader)
+        let cached = await session.downloader.cached(id: "v", range: segment(file, 1))
+        XCTAssertNil(cached, "playback started elsewhere: the prime stopped")
+    }
+
     // MARK: Proxy
 
     func segments(_ count: Int) -> [HLSSegment] {
