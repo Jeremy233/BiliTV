@@ -28,8 +28,9 @@ final class HistoryTests: BiliTVTestCase {
         assertFocused("video.BV1mock0003")
         press(.up)
         assertFocused("video.BV1mock0000")
-        // Up lands on 类型. A menu button has no identifier in the tree, so step right to 清空 to know.
+        // Up lands on the first control, 类型, whichever card it starts from.
         press(.up)
+        XCTAssertTrue(focusIsWithin("history.type"), "Up from the first row went to \(focusedIdentifier)")
         attachScreenshot("controls")
         press(.right)
         assertFocused("history.clear")
@@ -116,8 +117,10 @@ final class HistoryTests: BiliTVTestCase {
         launch(tab: "history")
         waitFor("screen.history")
         enterContent()
+        press(.right, times: 3)
+        assertFocused("live.7000")
         press(.up)
-        if focusedIdentifier == "history.clear" { press(.left) }
+        XCTAssertTrue(focusIsWithin("history.type"), "Up from the last column went to \(focusedIdentifier), not to 类型")
         press(.select)
         XCTAssertTrue(app.buttons["番剧影视"].waitForExistence(timeout: 3) && app.buttons["视频"].exists, "the type menu did not open")
         settle(0.5)

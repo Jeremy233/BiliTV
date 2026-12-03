@@ -19,6 +19,15 @@ extension BiliTVTestCase {
         return item.exists ? item.identifier : ""
     }
 
+    /// Whether focus is on the element `identifier` or inside it. A menu button (`FilterMenuButton`)
+    /// keeps its identifier on the button and takes focus through an element within it.
+    func focusIsWithin(_ identifier: String) -> Bool {
+        let container = element(identifier)
+        guard container.exists else { return false }
+        return container.hasFocus
+            || container.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch.exists
+    }
+
     /// Whether the focused element's label contains `text`.
     func focusedLabelContains(_ text: String) -> Bool {
         let focused = focusedElement

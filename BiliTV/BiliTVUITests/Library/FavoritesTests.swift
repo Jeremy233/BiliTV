@@ -58,8 +58,8 @@ final class FavoritesTests: BiliTVTestCase {
         press(.right)
         assertFocused("video.BV1mock0003")
         press(.up)
-        XCTAssertFalse(focusedIdentifier.hasPrefix("video.") || focusedIdentifier.hasPrefix("favorites.folder."),
-                       "Up from the first video went to \(focusedIdentifier)")
+        XCTAssertTrue(focusedIdentifier == "favorites.playAll" || focusIsWithin("favorites.sort"),
+                      "Up from the first video went to \(focusedIdentifier)")
         attachScreenshot("header")
         leaveToTheFolders()
         assertFocused("favorites.folder.1003")
@@ -106,8 +106,8 @@ final class FavoritesTests: BiliTVTestCase {
         waitFor("video.BV1mock0005", timeout: 5)
         press(.right)
         press(.up)
-        // From 播放全部 the sort menu is to the right; it has no identifier in the tree.
         if focusedIdentifier == "favorites.playAll" { press(.right) }
+        XCTAssertTrue(focusIsWithin("favorites.sort"), "focus is on \(focusedIdentifier), not on the sort menu")
         press(.select)
         XCTAssertTrue(app.buttons["最多播放"].waitForExistence(timeout: 3), "the sort menu did not open")
         settle(0.5)
