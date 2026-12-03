@@ -28,6 +28,11 @@ extension BiliTVTestCase {
             || container.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch.exists
     }
 
+    /// An item of an open menu, found by its label whatever kind of element the menu makes of it.
+    func menuItem(_ label: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+    }
+
     /// Whether the focused element's label contains `text`.
     func focusedLabelContains(_ text: String) -> Bool {
         let focused = focusedElement

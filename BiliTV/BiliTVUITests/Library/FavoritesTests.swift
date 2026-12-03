@@ -109,9 +109,9 @@ final class FavoritesTests: BiliTVTestCase {
         if focusedIdentifier == "favorites.playAll" { press(.right) }
         XCTAssertTrue(focusIsWithin("favorites.sort"), "focus is on \(focusedIdentifier), not on the sort menu")
         press(.select)
-        XCTAssertTrue(app.buttons["最多播放"].waitForExistence(timeout: 3), "the sort menu did not open")
-        settle(0.5)
+        settle(1)
         attachScreenshot("sort-menu")
+        XCTAssertTrue(menuItem("最多播放").waitForExistence(timeout: 3), "the sort menu did not open")
         press(.down)   // 最多播放
         press(.select)
         waitFor("video.BV1mock0000", timeout: 5)

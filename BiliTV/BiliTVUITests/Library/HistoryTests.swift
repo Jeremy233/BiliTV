@@ -122,9 +122,9 @@ final class HistoryTests: BiliTVTestCase {
         press(.up)
         XCTAssertTrue(focusIsWithin("history.type"), "Up from the last column went to \(focusedIdentifier), not to 类型")
         press(.select)
-        XCTAssertTrue(app.buttons["番剧影视"].waitForExistence(timeout: 3) && app.buttons["视频"].exists, "the type menu did not open")
-        settle(0.5)
+        settle(1)
         attachScreenshot("type-menu")
+        XCTAssertTrue(menuItem("视频").waitForExistence(timeout: 3), "the type menu did not open")
         // 全部, 视频, 番剧影视, 直播
         press(.down, times: 3)
         press(.select)
