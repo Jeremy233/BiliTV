@@ -375,10 +375,12 @@ extension HistoryEntry {
         if let progress, let duration = durationSeconds, duration > 0 {
             fraction = progress < 0 ? 1 : min(1, Double(progress) / Double(duration))
         }
+        // The info line is what a history card is for, so it takes the lockup's brighter secondary line
+        // (where the uploader usually goes) rather than the dim meta after it (SPEC 3.1, 3.2).
         var model = LockupModel(id: card?.bvid ?? id, title: subtitle.map { "\(title)\n\($0)" } ?? title,
                                 coverURL: cover.flatMap { URL(string: "\($0.absoluteString)@672w_378h_1c.webp") },
                                 durationText: durationSeconds.flatMap { $0 > 0 ? BiliFormat.duration($0) : nil },
-                                progress: fraction, meta: infoLine)
+                                progress: fraction, ownerName: infoLine)
         switch target {
         case .video:
             break
