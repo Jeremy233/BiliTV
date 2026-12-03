@@ -41,10 +41,12 @@ public final class BTRPlaybackSession: @unchecked Sendable {
         self.proxy = proxy ?? LocalProxy(downloader: downloader)
     }
 
-    /// From the user-facing settings (BTR defaults: mainland, auto threads, 45 s ahead, audio accelerated).
-    public convenience init(settings: BTRSettings, transport: RangeTransport = URLSessionTransport(strategy: .perWorker)) {
+    /// From the user-facing settings (BTR defaults: mainland, auto threads, 45 s ahead, audio accelerated). Node
+    /// speeds are remembered in the caches directory unless another `memory` (or nil) is given.
+    public convenience init(settings: BTRSettings, transport: RangeTransport = URLSessionTransport(strategy: .perWorker),
+                            memory: NodeMemory? = NodeMemory.inCaches()) {
         let s = settings.normalized()
-        let downloader = Downloader(settings: s, transport: transport)
+        let downloader = Downloader(settings: s, transport: transport, memory: memory)
         self.init(downloader: downloader, proxy: LocalProxy(downloader: downloader, bufferAheadSeconds: s.bufferAheadSeconds))
     }
 

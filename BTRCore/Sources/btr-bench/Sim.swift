@@ -184,6 +184,14 @@ final class SimCDN: RangeTransport, @unchecked Sendable {
     }
 }
 
+/// The simulation's node memory: kept for the run only, never written to disk.
+final class SimMemoryStore: NodeMemoryStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var data: Data?
+    func load() -> Data? { lock.withLock { data } }
+    func save(_ d: Data) { lock.withLock { data = d } }
+}
+
 /// `btr-bench sim`: one simulated playback, timed.
 enum Simulation {
     struct Options {
@@ -196,6 +204,9 @@ enum Simulation {
         var fillSeconds = 15.0
         var watchSeconds = 4.0
         var threads: Int?
+        /// Measure the engine's first video; otherwise a short unmeasured video plays first, as in an app that has
+        /// played something on this network before.
+        var cold = false
         /// "host@seconds": from then on the node answers late and slowly.
         var degrade: (host: String, at: Double)?
     }
@@ -226,7 +237,8 @@ enum Simulation {
         var settings = BTRSettings()
         settings.mode = .overseas
         if let n = o.threads { settings.concurrency = n; settings.autoConcurrency = false }
-        let session = BTRPlaybackSession(settings: settings, transport: cdn)
+        let memory = NodeMemory(store: SimMemoryStore(), networkSignature: { "sim" })
+        let session = BTRPlaybackSession(settings: settings, transport: cdn, memory: memory)
         defer { session.proxy.stop() }
         var v = DashTrack(id: "v126", kind: .video, source: MediaSource(primary: url(akamai, "1-1-30126", "akam"),
                           backups: [url("upos-sz-mirrorcosov.bilivideo.com", "1-1-30126", "cosovbv")]),
@@ -236,6 +248,13 @@ enum Simulation {
                           backups: [url("upos-sz-mirrorcosov.bilivideo.com", "1-1-30280", "cosovbv")]),
                           codecs: "mp4a.40.2", bandwidth: 320_000)
         a.isDefault = true; a.initRange = audio.initRange; a.indexRange = audio.indexRange
+        let proxy = session.proxy
+        if !o.cold {
+            var warm = PlaybackBench.Plan()
+            warm.fillSeconds = 8
+            _ = try await PlaybackBench.run(master: try await session.prepare(tracks: [v, a], startPosition: 0), plan: warm,
+                                            playback: { await proxy.updatePlayback(position: $0, rate: $1) }, stats: { await proxy.stats() })
+        }
         let t0 = systemMilliseconds()
         let master = try await session.prepare(tracks: [v, a], startPosition: 0)
         print(String(format: "prepare: %.2f s (init + sidx)", (systemMilliseconds() - t0) / 1000))
@@ -250,7 +269,6 @@ enum Simulation {
         plan.fillSeconds = o.fillSeconds
         plan.watchSeconds = o.watchSeconds
         plan.seeks = o.seeks.map { ($0 * o.minutes * 60 / segmentSeconds).rounded() * segmentSeconds + 1.5 }
-        let proxy = session.proxy
         let report = try await PlaybackBench.run(master: master, plan: plan,
                                                  playback: { await proxy.updatePlayback(position: $0, rate: $1) },
                                                  stats: { await proxy.stats() })

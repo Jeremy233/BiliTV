@@ -12,7 +12,7 @@ func masked(_ text: String) -> String {
 // connection strategy, then prints throughput and how many distinct TCP connections (local
 // ports from URLSessionTaskMetrics / NWPath) carried the data.
 //
-// btr-bench sim [--seed N] [--link MB/s] [--rtt ms] [--mbps N] [--threads N] [--degrade host@seconds]
+// btr-bench sim [--seed N] [--link MB/s] [--rtt ms] [--mbps N] [--threads N] [--cold] [--degrade host@seconds]
 //
 // One playback through the whole engine against a simulated CDN (see Sim.swift), timed by an emulated player.
 
@@ -29,7 +29,7 @@ struct Options {
 func usage() -> Never {
     print("""
     usage: btr-bench <url> [--threads N] [--bytes MB] [--strategy all|shared|per-worker|nw] [--swap] [--mode overseas|mainland] [--raw]
-           btr-bench sim [--seed N] [--link MB/s] [--rtt ms] [--mbps N] [--threads N] [--degrade host@seconds]
+           btr-bench sim [--seed N] [--link MB/s] [--rtt ms] [--mbps N] [--threads N] [--cold] [--degrade host@seconds]
       --threads N      workers for the parallel run (default 16)
       --bytes MB       how much of the file to fetch (default 32, clamped to file size)
       --strategy S     connection strategy to test (default all)
@@ -42,6 +42,7 @@ func usage() -> Never {
       --rtt ms         round trip to the CDN; a new connection costs two more (default 160)
       --mbps N         video bitrate (default 13, Bilibili's 杜比视界)
       --threads N      fixed thread count (default automatic)
+      --cold           measure the engine's first video (default: an 8 s video plays first, unmeasured)
       --degrade h@s    from s seconds on, node h answers late and at 5% of its speed
     """)
     exit(2)
@@ -172,6 +173,7 @@ func parseSim(_ arguments: [String]) -> Simulation.Options {
         case "--rtt": o.rttMs = Double(value()) ?? o.rttMs
         case "--mbps": o.videoMbps = Double(value()) ?? o.videoMbps
         case "--threads": o.threads = Int(value())
+        case "--cold": o.cold = true
         case "--degrade":
             let p = value().split(separator: "@")
             guard p.count == 2, let at = Double(p[1]) else { usage() }

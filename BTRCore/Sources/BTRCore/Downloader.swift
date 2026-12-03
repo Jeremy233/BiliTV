@@ -106,21 +106,25 @@ public actor Downloader {
     public let bans = BanList()
     private var resolvers: [String: CDNResolver] = [:]
     private var audioIDs = Set<String>()
+    /// BiliTV: node speeds kept across videos and launches (nil: every video starts blind, as BTR).
+    let memory: NodeMemory?
 
     public init(transport: RangeTransport = URLSessionTransport(strategy: .perWorker), settings: DownloaderSettings = .init(),
-                clock: @escaping MillisecondClock = systemMilliseconds) {
+                clock: @escaping MillisecondClock = systemMilliseconds, memory: NodeMemory? = nil) {
         self.transport = transport
         self.settings = settings
         self.clock = clock
         self.auto = AutoConcurrency(now: clock)
         self.cache = RangeCache(limitBytes: settings.cacheBytes)
         self.limit = settings.autoConcurrency ? auto.threads : settings.concurrency
+        self.memory = memory
+        self.ttfbMs = memory?.typicalFirstByteMs() ?? 0
     }
 
     /// Build from the user-facing settings.
     public init(settings: BTRSettings, transport: RangeTransport = URLSessionTransport(strategy: .perWorker),
-                clock: @escaping MillisecondClock = systemMilliseconds) {
-        self.init(transport: transport, settings: settings.downloaderSettings, clock: clock)
+                clock: @escaping MillisecondClock = systemMilliseconds, memory: NodeMemory? = nil) {
+        self.init(transport: transport, settings: settings.downloaderSettings, clock: clock, memory: memory)
     }
 
     // MARK: Resources
@@ -129,8 +133,10 @@ public actor Downloader {
     /// `isAudio` lets 音频加速 = off fetch this track without multi-threading.
     public func register(id: String, source: MediaSource, isAudio: Bool = false) {
         if isAudio { audioIDs.insert(id) } else { audioIDs.remove(id) }
+        let memory = self.memory
         resolvers[id] = CDNResolver(source: source, mode: settings.mode, customHosts: settings.customHosts,
-                                    hosts: settings.hostConfig, bans: bans, now: clock)
+                                    hosts: settings.hostConfig, bans: bans, now: clock,
+                                    priors: { memory?.prior(host: $0)?.bytesPerSecond ?? 0 })
     }
 
     public func unregister(id: String) { resolvers[id] = nil; audioIDs.remove(id) }
@@ -154,6 +160,11 @@ public actor Downloader {
         windows.removeAll()
         // BiliTV: the last video's downloads would only hold connections the new one needs.
         for d in inflight.values { d.task.cancel() }
+        if let memory {
+            memory.saveIfDue(force: true)
+            memory.refreshNetwork()
+            if ttfbMs == 0 { ttfbMs = memory.typicalFirstByteMs() }
+        }
         newSession()
     }
 
@@ -461,11 +472,14 @@ public actor Downloader {
             }
             let elapsed = max(1, clock() - startedAt)
             recordMeter(bytes: body.count, elapsedMs: elapsed)
-            if let first = recorder.firstByteAt {
-                let v = max(0, first - startedAt)
-                ttfbMs = ttfbMs > 0 ? ttfbMs * 0.8 + v * 0.2 : v
+            let firstByte = recorder.firstByteAt.map { max(0, $0 - startedAt) }
+            if let v = firstByte { ttfbMs = ttfbMs > 0 ? ttfbMs * 0.8 + v * 0.2 : v }
+            let measured = body.count >= Self.speedSampleMinBytes
+            resolver.success(url, bps: measured ? Double(body.count) * 1000 / elapsed : 0)
+            if let memory {
+                memory.record(host: CDN.host(of: url), bps: measured ? resolver.speed(url) : nil, firstByteMs: firstByte)
+                memory.saveIfDue()
             }
-            resolver.success(url, bps: body.count >= Self.speedSampleMinBytes ? Double(body.count) * 1000 / elapsed : 0)
             note(response.connection)
             if let t = response.contentRange.total { outTotal.set(t) }
             if settings.autoConcurrency { auto.activity() }

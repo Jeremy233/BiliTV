@@ -239,15 +239,19 @@ public final class CDNResolver {
     public let hostConfig: CDNHostConfig
     public let bans: BanList?
     let now: MillisecondClock
+    /// BiliTV: a node's speed remembered from earlier videos (`NodeMemory`), by host; 0 = unknown. A remembered node
+    /// counts as measured until this video measures it: no warm-up range goes wide for it and no range explores it.
+    let priors: (String) -> Double
 
     private var health: [URL: Health] = [:]
     private var routes: [String: Route] = [:]
     private var cursor = 0, mediaRangeCount = 0, rangeCursor = 0
 
     public init(source: MediaSource, mode: CDNMode, customHosts: [String] = [], hosts: CDNHostConfig = .builtIn,
-                bans: BanList? = nil, now: @escaping MillisecondClock = systemMilliseconds) {
+                bans: BanList? = nil, now: @escaping MillisecondClock = systemMilliseconds,
+                priors: @escaping (String) -> Double = { _ in 0 }) {
         self.source = source; self.mode = mode; self.customHosts = customHosts
-        self.hostConfig = hosts; self.bans = bans; self.now = now
+        self.hostConfig = hosts; self.bans = bans; self.now = now; self.priors = priors
     }
 
     private func routeKey(_ url: URL) -> String { (url.host ?? "") + (url.port.map { ":\($0)" } ?? "") + url.path }
@@ -256,11 +260,17 @@ public final class CDNResolver {
         guard let m = measurement(url), m.lastMeasuredAt > 0 else { return false }
         return t - m.lastMeasuredAt < Self.measurementTTLms
     }
+    private func prior(_ url: URL) -> Double { priors(CDN.host(of: url)) }
+    /// Measured within the TTL, or remembered.
+    private func known(_ url: URL, _ t: Double) -> Bool { measuredNow(url, t) || prior(url) > 0 }
+    /// Proven addresses first, then by speed: this video's fresh measurement, else the remembered one, else a stale one.
     private func bySpeed(_ a: URL, _ b: URL) -> Bool {
         let am = measurement(a) ?? Route(), bm = measurement(b) ?? Route()
         let asucc = am.lastSuccessAt > 0, bsucc = bm.lastSuccessAt > 0
         if asucc != bsucc { return asucc }
-        return am.bps > bm.bps
+        let t = now()
+        func rank(_ u: URL, _ m: Route) -> Double { measuredNow(u, t) ? m.bps : prior(u) > 0 ? prior(u) : m.bps }
+        return rank(a, am) > rank(b, bm)
     }
     private func notBlocked(_ t: Double) -> (URL) -> Bool { { (self.health[$0]?.blockedUntil ?? 0) <= t } }
 
@@ -298,7 +308,8 @@ public final class CDNResolver {
     }
 
     /// Nodes to spread one range over: all on the first range, measured-fastest plus one
-    /// exploration slot after warm-up (1 range on mainland, 4 elsewhere).
+    /// exploration slot after warm-up (1 range on mainland, 4 elsewhere). With remembered nodes
+    /// the warm-up is skipped.
     public func rangeCandidates() -> [URL] {
         let t = now()
         let pool = urls().filter(notBlocked(t)).sorted(by: bySpeed)
@@ -307,12 +318,12 @@ public final class CDNResolver {
         let width = min(firstRange ? pool.count : 6, pool.count)
         var selected: [URL]
         let warmup = mode == .mainland ? 1 : 4
-        if mediaRangeCount < warmup {
+        if mediaRangeCount < warmup && !pool.contains(where: { prior($0) > 0 }) {
             selected = Array(pool.prefix(width))
             rangeCursor = width % pool.count
         } else {
-            let measured = pool.filter { measuredNow($0, t) }
-            let rest = pool.filter { !measuredNow($0, t) }
+            let measured = pool.filter { known($0, t) }
+            let rest = pool.filter { !known($0, t) }
             let places = min(rest.count, max(1, width - measured.count))
             let explore = (0..<places).map { rest[(rangeCursor + $0) % rest.count] }
             rangeCursor = (rangeCursor + places) % max(1, pool.count)
@@ -323,12 +334,15 @@ public final class CDNResolver {
         return selected
     }
 
-    /// First request: races Bilibili's own addresses too (except custom mode); max 8.
+    /// First request: races Bilibili's own addresses too (except custom mode); max 8. BiliTV: remembered
+    /// nodes first, fastest first, so the race for init and index starts on the nodes that served this network.
     public func startupCandidates() -> [URL] {
         let t = now()
         let customActive = mode == .custom && !customHosts.map(RangeCore.normalizeCdnHost).filter { !$0.isEmpty }.isEmpty
         let originals = customActive ? [] : ([source.primary] + source.backups.map { Optional($0) }).compactMap(CDN.safeMediaURL)
-        return Array(unbanned(CDN.unique(originals + allURLs())).filter(notBlocked(t)).prefix(8))
+        let list = unbanned(CDN.unique(originals + allURLs())).filter(notBlocked(t))
+        let remembered = list.filter { prior($0) > 0 }.sorted { prior($0) > prior($1) }
+        return Array((remembered + list.filter { prior($0) <= 0 }).prefix(8))
     }
 
     public func rescueCandidates() -> [URL] {
@@ -367,8 +381,8 @@ public final class CDNResolver {
         health[url] = h
     }
 
-    /// Measured bytes/s of an address; 0 when unknown or stale.
-    public func speed(_ url: URL) -> Double { measuredNow(url, now()) ? measurement(url)?.bps ?? 0 : 0 }
+    /// Measured bytes/s of an address, else the remembered one (BiliTV); 0 when unknown or stale.
+    public func speed(_ url: URL) -> Double { measuredNow(url, now()) ? measurement(url)?.bps ?? 0 : prior(url) }
 
     public func status() -> [CDNNodeStatus] {
         let t = now()
