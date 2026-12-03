@@ -58,7 +58,8 @@ struct LiveAreaScreen: View {
         .scrollClipDisabled()
         .padding(.vertical, -24)
         .focusSection()
-        // Focus comes into the row on the chosen sub-area: on entry, and on the way up from the grid.
+        // Focus comes into the row on the chosen sub-area: on entry, and on the way up from the grid,
+        // where only that chip takes focus until focus is in the row.
         .defaultFocus($focusedChip, current)
     }
 
@@ -75,6 +76,7 @@ struct LiveAreaScreen: View {
         }
         .buttonStyle(LiveChipStyle(isSelected: id == current))
         .focused($focusedChip, equals: id)
+        .disabled(focusedChip == nil && id != current)
         .accessibilityIdentifier("liveArea.sub.\(id)")
         .accessibilityAddTraits(id == current ? .isSelected : [])
     }

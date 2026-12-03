@@ -258,6 +258,8 @@ struct LiveStateView: View {
         } actions: {
             Button(actionTitle, action: action)
         }
+        // A long explanation reads better in two lines than across the whole screen.
+        .frame(maxWidth: 1100)
         .frame(maxWidth: .infinity, minHeight: 420)
     }
 }

@@ -42,6 +42,7 @@ private struct LiveRoomView: View {
     @Environment(PlayerCoordinator.self) private var player
     @Environment(AccountStore.self) private var account
     @Environment(FollowStore.self) private var follows
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hud: HUD = Self.pinnedControls ? .controls : .info
     @State private var hideTask: Task<Void, Never>?
     @State private var showingLogin = false
@@ -71,7 +72,7 @@ private struct LiveRoomView: View {
             }
             if model.content == .playing, hud != .hidden { hudLayer.transition(.opacity) }
             statusCapsule
-            if model.isPaused { pausedMark.transition(.scale(scale: 0.8).combined(with: .opacity)) }
+            if model.isPaused { pausedMark.transition(motion(.scale(scale: 0.8).combined(with: .opacity))) }
             if let superChat = model.superChat { superChatCapsule(superChat) }
             if model.isBannerVisible, let entry = model.surfEntry { banner(entry) }
             switch model.content {
@@ -103,6 +104,9 @@ private struct LiveRoomView: View {
         }
         .fullScreenCover(isPresented: $showingLogin) { LoginSheet() }
     }
+
+    /// With Reduce Motion, movement and scaling become a fade (SPEC 2).
+    private func motion(_ transition: AnyTransition) -> AnyTransition { reduceMotion ? .opacity : transition }
 
     // MARK: - Picture
 
@@ -245,7 +249,7 @@ private struct LiveRoomView: View {
                     .padding(.trailing, Theme.Metrics.safeH)
                     .padding(.bottom, Theme.Metrics.safeV)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    .transition(.offset(y: 30).combined(with: .opacity))
+                    .transition(motion(.offset(y: 30).combined(with: .opacity)))
             }
         }
     }
@@ -286,7 +290,7 @@ private struct LiveRoomView: View {
         HStack(spacing: 16) {
             TagLabel(text: model.room?.status == .replay ? "轮播中" : "直播中", prominent: true)
             Text(metaText)
-                .font(.callout)
+                .font(.caption)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -461,7 +465,7 @@ private struct LiveRoomView: View {
         .padding(.trailing, Theme.Metrics.safeH)
         .padding(.top, Theme.Metrics.safeV)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-        .transition(.move(edge: .top).combined(with: .opacity))
+        .transition(motion(.move(edge: .top).combined(with: .opacity)))
         .id(item.id)
     }
 
@@ -513,7 +517,7 @@ private struct LiveRoomView: View {
             }
         }
         .id(entry.roomID)
-        .transition(.push(from: model.surfStep < 0 ? .top : .bottom))
+        .transition(motion(.push(from: model.surfStep < 0 ? .top : .bottom)))
         .padding(.vertical, 20)
         .padding(.leading, 20)
         .padding(.trailing, 36)
@@ -524,7 +528,7 @@ private struct LiveRoomView: View {
         .accessibilityIdentifier("player.banner")
         .padding(.bottom, Theme.Metrics.safeV)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .transition(motion(.move(edge: .bottom).combined(with: .opacity)))
     }
 
     // MARK: - Nothing to play

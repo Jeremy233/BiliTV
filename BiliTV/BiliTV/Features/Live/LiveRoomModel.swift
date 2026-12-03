@@ -121,13 +121,16 @@ final class LiveRoomModel {
 
     /// The stream first, so the picture comes as soon as possible; then the room's detail, which also
     /// tells an offline room from a missing one and resolves short ids; then the danmaku.
+    /// Every await is followed by a cancellation check: the viewer may have surfed on meanwhile, and a
+    /// late answer must not start the room they left.
     private func run(_ id: Int) async {
         var playError: Error?
         do {
-            play(try await services.live.playInfo(roomID: id, quality: requestedQuality))
-        } catch is CancellationError {
-            return
+            let info = try await services.live.playInfo(roomID: id, quality: requestedQuality)
+            guard !Task.isCancelled else { return }
+            play(info)
         } catch {
+            guard !Task.isCancelled else { return }
             playError = error
         }
 
@@ -138,20 +141,21 @@ final class LiveRoomModel {
             if playError != nil, info.roomID != id, info.status != .offline {
                 // Opened by its short id: the stream wants the long one.
                 do {
-                    play(try await services.live.playInfo(roomID: info.roomID, quality: requestedQuality))
+                    let stream = try await services.live.playInfo(roomID: info.roomID, quality: requestedQuality)
+                    guard !Task.isCancelled else { return }
+                    play(stream)
                     playError = nil
-                } catch is CancellationError {
-                    return
                 } catch {
+                    guard !Task.isCancelled else { return }
                     playError = error
                 }
             }
             if playError != nil, info.status == .offline { playError = LiveError.offline }
-        } catch is CancellationError {
-            return
         } catch LiveError.roomNotFound {
+            guard !Task.isCancelled else { return }
             return becomeUnavailable(.missing)
         } catch {
+            guard !Task.isCancelled else { return }
             // Without its detail the room still plays; the controls show what the list knew.
             print("[Live] room detail failed: \(error)")
         }
@@ -355,6 +359,7 @@ final class LiveRoomModel {
         Task {
             do {
                 let info = try await services.live.playInfo(roomID: id, quality: quality.qn)
+                guard id == roomID, content == .playing else { return }
                 noteServedQuality(info)
                 if let served = info.current, served.qn < quality.qn {
                     ToastCenter.shared.show("\(quality.label)暂不可用，换成了\(served.label)", systemImage: "sparkles.tv")

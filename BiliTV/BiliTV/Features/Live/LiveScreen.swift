@@ -9,7 +9,9 @@ struct LiveScreen: View {
     @Environment(\.services) private var services
     @Environment(PlayerCoordinator.self) private var player
     @Environment(AccountStore.self) private var account
-    @Environment(Navigator.self) private var navigator
+    // Optional: SwiftUI evaluates this screen while it resolves navigation destinations, in a pass
+    // where the tab's navigator is not in the environment yet.
+    @Environment(Navigator.self) private var navigator: Navigator?
     @State private var feed: LiveRoomFeed?
     @State private var followed: Followed = .hidden
     @State private var areas: Areas = .loading
@@ -48,14 +50,12 @@ struct LiveScreen: View {
         // ⏯ refreshes, as in the rest of the app.
         .onPlayPauseCommand { Task { await reloadAll() } }
         .task {
+            openLaunchArea()
             if feed == nil {
                 let live = services.live
                 feed = LiveRoomFeed { page in try await live.recommended(page: page) }
             }
             await feed?.loadIfNeeded()
-            // Not before the first frame: a push during the app's first commit crashes SwiftUI's
-            // navigation (it resolves the destinations before the environment is in place).
-            openLaunchArea()
             if areas == .loading { await loadAreas() }
         }
         .task(id: account.isLoggedIn) { await loadFollowed() }
@@ -124,7 +124,7 @@ struct LiveScreen: View {
                     LazyHStack(spacing: 22) {
                         ForEach(list) { area in
                             Button {
-                                navigator.push(.liveArea(parentID: area.id, areaID: 0, name: area.name))
+                                navigator?.push(.liveArea(parentID: area.id, areaID: 0, name: area.name))
                             } label: {
                                 Label(area.name, systemImage: liveAreaSymbol(area.name))
                             }
@@ -213,6 +213,6 @@ struct LiveScreen: View {
         openedLaunchArea = true
         let ids = spec.split(separator: ":").compactMap { Int($0) }
         guard let parent = ids.first else { return }
-        navigator.push(.liveArea(parentID: parent, areaID: ids.count > 1 ? ids[1] : 0, name: ""))
+        navigator?.push(.liveArea(parentID: parent, areaID: ids.count > 1 ? ids[1] : 0, name: ""))
     }
 }
