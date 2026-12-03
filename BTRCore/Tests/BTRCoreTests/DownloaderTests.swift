@@ -165,7 +165,8 @@ final class DownloaderTests: XCTestCase {
         final class Log: @unchecked Sendable { let lock = NSLock(); var order: [String] = []; func add(_ s: String) { lock.withLock { order.append(s) } } }
         let log = Log()
         var tasks: [Task<Void, Error>] = []
-        for (name, cls, prio) in [("normal", RequestPriority.normal, 200.0), ("startup", .startup, 0), ("urgent", .urgent, 0), ("normal2", .normal, 0)] {
+        // Each at its class's base rank, as `download` gives them; "normal" is a prefetch ranked far above its class.
+        for (name, cls, prio) in [("normal", RequestPriority.normal, 200.0), ("startup", .startup, 120), ("urgent", .urgent, 100), ("normal2", .normal, 50)] {
             tasks.append(Task {
                 let w = try await d.acquire(cls, priority: prio, deadline: nil, group: name == "normal2" ? "g" : nil)
                 log.add(name)

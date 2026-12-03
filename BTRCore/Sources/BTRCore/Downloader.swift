@@ -206,7 +206,7 @@ public actor Downloader {
     struct Waiter {
         let id: Int
         var queueClass: RequestPriority
-        let priority: Double
+        var priority: Double
         var deadline: Double?
         let queuedAt: Double
         let group: String?
@@ -268,8 +268,10 @@ public actor Downloader {
 
     func acquire(_ queueClass: RequestPriority, priority: Double, deadline: Double?, group: String?) async throws -> Int {
         try Task.checkCancellation()
-        // A download's group class (raised by `promote`, lowered by `demote`) wins over the one it started with.
+        // A download's group class (raised by `promote`, lowered by `demote`) wins over the one it started with, and
+        // its rank moves with it.
         let cls = group.flatMap { groupClass[$0] } ?? queueClass
+        let rank = priority + Self.basePriority(cls, audio: isAudio(group)) - Self.basePriority(queueClass, audio: isAudio(group))
         if active < limit && waiters.isEmpty {
             let w = takeWorker()
             if settings.autoConcurrency { auto.demand(active: active, limit: limit, queued: 0) }
@@ -279,7 +281,7 @@ public actor Downloader {
         let id = waiterSeq
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (c: CheckedContinuation<Int, Error>) in
-                waiters.append(Waiter(id: id, queueClass: cls, priority: priority, deadline: deadline,
+                waiters.append(Waiter(id: id, queueClass: cls, priority: rank, deadline: deadline,
                                       queuedAt: clock(), group: group, continuation: c))
                 drain()
             }
@@ -310,7 +312,12 @@ public actor Downloader {
             let d = deadline ?? clock() + 3_000
             groupDeadline[group] = min(d, groupDeadline[group] ?? d)
         }
-        for i in waiters.indices where waiters[i].group == group && cls < waiters[i].queueClass { waiters[i].queueClass = cls }
+        let audio = isAudio(group)
+        for i in waiters.indices where waiters[i].group == group && cls < waiters[i].queueClass {
+            waiters[i].priority += Self.basePriority(cls, audio: audio) - Self.basePriority(waiters[i].queueClass, audio: audio)
+            waiters[i].queueClass = cls
+            if let d = groupDeadline[group], d.isFinite { waiters[i].deadline = d }
+        }
         drain()
     }
 
@@ -318,7 +325,25 @@ public actor Downloader {
     func demote(group: String) {
         groupClass[group] = .normal
         groupDeadline[group] = .infinity
-        for i in waiters.indices where waiters[i].group == group { waiters[i].queueClass = .normal; waiters[i].deadline = nil }
+        let audio = isAudio(group)
+        for i in waiters.indices where waiters[i].group == group {
+            waiters[i].priority += Self.basePriority(.normal, audio: audio) - Self.basePriority(waiters[i].queueClass, audio: audio)
+            waiters[i].queueClass = .normal
+            waiters[i].deadline = nil
+        }
+    }
+
+    /// A range's queue rank before its piece index: by class, and audio first within a class (BiliTV, after BiliFast
+    /// `audioFirst`): its segments are a few hundred KiB, and at Dolby Vision bitrates an audio read queued behind
+    /// video pieces runs the audio buffer dry.
+    static func basePriority(_ cls: RequestPriority, audio: Bool) -> Double {
+        (cls == .urgent ? 100 : cls == .startup ? 120 : 50) + (audio ? (cls == .normal ? audioPrefetchBoost : audioReadBoost) : 0)
+    }
+
+    /// Whether a queue group ("id|range") downloads an audio file.
+    private func isAudio(_ group: String?) -> Bool {
+        guard let group, let bar = group.firstIndex(of: "|") else { return false }
+        return audioIDs.contains(String(group[..<bar]))
     }
 
     // MARK: Metering & stats
@@ -1103,6 +1128,7 @@ public actor Downloader {
         let audio = audioIDs.contains(id)
         let plain = audio && !settings.audioAcceleration
         let priority = plain && priority == .startup ? RequestPriority.urgent : priority
+        if plain, let g = groupClass[group], priority < g { groupClass[group] = priority }
         // BiliTV: a small audio range is one request; split, each piece paid its own first byte.
         let concurrency = plain || (audio && range.length <= Self.audioWholeBytes) ? 1 : limit
         let rescueReserve = concurrency >= 8 ? min(8, max(1, Int((Double(concurrency) / 8).rounded(.up)))) : 0
@@ -1113,10 +1139,7 @@ public actor Downloader {
         let primaries = assignPrimaries(preferred, resolverID: id, resolver: resolver, count: pieces.count)
         let earlyHedge = EarlyHedge(limit: rescueReserve)
         let total = TotalBox()
-        // BiliTV (after BiliFast `audioFirst`): audio goes before video of its class. Its segments are a few hundred
-        // KiB, and at Dolby Vision bitrates an audio read queued behind video pieces runs the audio buffer dry.
-        let boost = audio ? (priority == .normal ? Self.audioPrefetchBoost : Self.audioReadBoost) : 0
-        let basePriority: Double = (priority == .urgent ? 100 : priority == .startup ? 120 : 50) + boost
+        let basePriority = Self.basePriority(priority, audio: audio)
 
         var results: [Int: (Data, URL)] = [:]
         var next = 0

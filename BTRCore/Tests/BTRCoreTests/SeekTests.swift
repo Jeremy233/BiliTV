@@ -159,6 +159,42 @@ final class SeekTests: XCTestCase {
         XCTAssertEqual(mock.allRequests().count, asked, "the player's read was served from the prime")
     }
 
+    /// AVPlayer reads one of the audio renditions, not known at prepare: priming leaves audio alone.
+    func testPrimeLeavesAudioToThePlayer() async throws {
+        let video = Fixture.dashFile(segmentSizes: [300_000, 400_000], sampleEntry: "hev1")
+        let audio = Fixture.dashFile(segmentSizes: [20_000, 20_000], sampleEntry: "mp4a")
+        final class Files: RangeTransport, @unchecked Sendable {
+            let video: MockTransport, audio: MockTransport
+            init(_ v: MockTransport, _ a: MockTransport) { video = v; audio = a }
+            var name: String { "files" }
+            func fetch(_ r: TransportRequest, into rec: ByteRecorder) async throws -> TransportResponse {
+                try await (r.url.path.contains("30280") ? audio : video).fetch(r, into: rec)
+            }
+            func invalidate() {}
+        }
+        let audioMock = MockTransport(file: audio.data)
+        var s = DownloaderSettings()
+        s.autoConcurrency = false
+        s.mode = .custom
+        s.customHosts = [host]
+        let downloader = Downloader(transport: Files(MockTransport(file: video.data), audioMock), settings: s)
+        let session = BTRPlaybackSession(downloader: downloader, proxy: LocalProxy(downloader: downloader, bufferAheadSeconds: 0))
+        defer { session.proxy.stop() }
+        var v = DashTrack(id: "v", kind: .video, source: MediaSource(primary: mediaURL(host)), codecs: "hev1.1.6.L153.90", bandwidth: 1)
+        v.initRange = video.initRange; v.indexRange = video.indexRange
+        let audioURL = URL(string: "https://\(host)/upgcxcode/00/00/1/1-1-30280.m4s?deadline=0&upsig=REDACTED")!
+        var a = DashTrack(id: "a", kind: .audio, source: MediaSource(primary: audioURL), codecs: "mp4a.40.2", bandwidth: 1)
+        a.initRange = audio.initRange; a.indexRange = audio.indexRange
+        _ = try await session.prepare(tracks: [v, a], startPosition: 0)
+        let first = ByteRange(start: video.indexRange.end + 1, length: 300_000)
+        for _ in 0..<200 where await downloader.cached(id: "v", range: first) == nil {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let primed = await downloader.cached(id: "v", range: first)
+        XCTAssertNotNil(primed, "the video start is primed")
+        XCTAssertTrue(audioMock.allRequests().allSatisfy { $0.range.end <= audio.indexRange.end }, "audio: init and index only")
+    }
+
     func testPrimeTheFirstReadSkipsIsStopped() async throws {
         let (session, mock, file) = try await primed(.slow(bytesPerChunk: 16 * 1024, delayMs: 20))
         defer { session.proxy.stop() }
