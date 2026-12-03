@@ -16,7 +16,10 @@ struct StageDeck: View {
     let play: (StageItem) -> Void
     let menu: (StageItem) -> [MenuAction]
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var position: String?
+    /// Counts presses of Right on the last cover, which nudge the deck.
+    @State private var bumps = 0
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -46,9 +49,22 @@ struct StageDeck: View {
         .scrollDisabled(true)
         .scrollPosition(id: $position, anchor: .leading)
         .frame(width: StageMetrics.card.width, height: StageMetrics.card.height)
+        // At the end of the deck, Right nudges the covers 14pt and lets them spring back (SPEC 3.5).
+        .keyframeAnimator(initialValue: 0.0, trigger: bumps) { content, x in
+            content.offset(x: x)
+        } keyframes: { _ in
+            KeyframeTrack {
+                CubicKeyframe(14, duration: 0.12)
+                SpringKeyframe(0, duration: 0.2, spring: .snappy)
+            }
+        }
+        .onMoveCommand { direction in
+            if direction == .right, front == items.last?.id, !reduceMotion { bumps += 1 }
+        }
         .onAppear { position = front }
         .onChange(of: front) { _, front in
-            withAnimation(Theme.Motion.spring) { position = front }
+            // With Reduce Motion the deck changes in place; the text block fades.
+            withAnimation(reduceMotion ? nil : Theme.Motion.spring) { position = front }
         }
     }
 
@@ -163,7 +179,12 @@ private struct StageCardLabel: View {
         // Inside the hover effect: a transition source clips to its bounds, which would cut the lift.
         .transitionSource(id: item.id, in: namespace)
         .hoverEffect(.highlight)
-        .background { FocusGlow(tint: tint, isOn: isFocused, cornerRadius: StageMetrics.cardRadius) }
+        // A stage cover throws its light further than a lockup: lower and softer, as in the prototype.
+        .background {
+            FocusGlow(tint: tint, isOn: isFocused, cornerRadius: StageMetrics.cardRadius)
+                .offset(y: 40)
+                .blur(radius: 40)
+        }
         .animation(.easeOut(duration: 0.4), value: isFront)
         .onChange(of: isFocused) { _, focused in
             guard focused else { return }

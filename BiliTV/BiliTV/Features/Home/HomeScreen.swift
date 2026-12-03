@@ -49,10 +49,14 @@ struct HomeScreen: View {
                 }
             }
         }
-        // Rows that scroll away pass under a dark edge instead of being cut off.
+        // Rows that scroll away pass under a dark edge instead of being cut off. It is gone by the top
+        // of the safe area, where a row that takes focus comes to rest.
         .overlay(alignment: .top) {
-            LinearGradient(colors: [.black.opacity(0.9), .black.opacity(0)], startPoint: .top, endPoint: .bottom)
-                .frame(height: 190)
+            LinearGradient(stops: [.init(color: .black.opacity(0.96), location: 0),
+                                   .init(color: .black.opacity(0.88), location: 0.5),
+                                   .init(color: .black.opacity(0), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: 130)
                 .ignoresSafeArea()
                 .opacity(stageLit ? 0 : 1)
                 .allowsHitTesting(false)
@@ -115,16 +119,17 @@ struct HomeScreen: View {
         case let .recommended(items):
             stage(items, kind: .recommended, model: model)
         case .empty:
+            // Nothing else is on the page: the state sits in the middle of the screen.
             VStack(spacing: 30) {
                 EmptyStateView(title: "暂时没有推荐", message: "稍后再来看看，或者换一批试试。", systemImage: "sparkles.tv")
                 Button("换一批", systemImage: "arrow.clockwise") { Task { await model.shuffle() } }
             }
-            .padding(.top, 60)
+            .containerRelativeFrame(.vertical)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("home.empty")
         case let .failed(message):
             ErrorStateView(message: message) { model.reload() }
-                .padding(.top, 60)
+                .containerRelativeFrame(.vertical)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("home.error")
         }
@@ -132,7 +137,7 @@ struct HomeScreen: View {
 
     private func stage(_ items: [StageItem], kind: HomeStage.Kind, model: HomeModel) -> some View {
         HomeStage(items: items, kind: kind, details: model.details, front: front, showsLogin: !account.isLoggedIn,
-                  focus: $focus, play: play, menu: { stageMenu($0, kind: kind, model: model) },
+                  focus: $focus, play: { play($0) }, menu: { stageMenu($0, kind: kind, model: model) },
                   login: account.requireLogin)
             .id(deckGeneration)
     }
@@ -146,33 +151,25 @@ struct HomeScreen: View {
 
     private var stageIDs: [String] { stageItems.map(\.id) }
 
-    private func play(_ item: StageItem) {
+    /// Resumes a stage item, or plays it from the start.
+    private func play(_ item: StageItem, fromStart: Bool = false) {
+        var request: PlayRequest
         switch item.target {
         case let .video(card):
-            player.play(.video(card))
+            request = .video(card)
         case let .episode(epID):
-            var request = PlayRequest.episode(epID: epID, title: item.title, cover: item.stageCoverURL)
+            request = .episode(epID: epID, title: item.title, cover: item.stageCoverURL)
             request.startPosition = item.progress.map(Double.init)
             request.sourceID = item.id
-            player.play(request)
         }
+        if fromStart { request.startPosition = nil }
+        player.play(request)
     }
 
     private func stageMenu(_ item: StageItem, kind: HomeStage.Kind, model: HomeModel) -> [MenuAction] {
         switch kind {
         case .resume:
-            return [MenuAction(id: "restart", title: "从头播放", systemImage: "arrow.counterclockwise") {
-                switch item.target {
-                case let .video(card):
-                    var request = PlayRequest.video(card)
-                    request.startPosition = nil
-                    player.play(request)
-                case let .episode(epID):
-                    var request = PlayRequest.episode(epID: epID, title: item.title, cover: item.stageCoverURL)
-                    request.sourceID = item.id
-                    player.play(request)
-                }
-            }]
+            return [MenuAction(id: "restart", title: "从头播放", systemImage: "arrow.counterclockwise") { play(item, fromStart: true) }]
         case .recommended:
             guard let card = item.card else { return [] }
             return [notInterested(card, model: model)]
@@ -274,11 +271,19 @@ struct HomeScreen: View {
     private func notInterested(_ card: VideoCard, model: HomeModel) -> MenuAction {
         MenuAction(id: "dislike", title: "不感兴趣", systemImage: "hand.thumbsdown") {
             let onStage = stageIDs.contains(card.bvid)
-            let next = Self.neighbour(of: card.bvid, in: onStage ? stageIDs : model.gridCards.map(\.bvid))
-            // On the stage the next cover moves up into the gap, so it becomes the front one.
-            if onStage, let next { front = next }
-            withAnimation(Theme.Motion.spring) { model.dismiss(card) }
-            if let next { focus = onStage ? .stage(next) : .grid(next) }
+            let place: (String) -> HomeFocus = { onStage ? .stage($0) : .grid($0) }
+            let next = Self.neighbour(of: card.bvid, in: onStage ? stageIDs : model.gridCards.map(\.bvid)).map(place)
+            Task {
+                // Focus moves on before the card goes, so it never falls back to the top of the page:
+                // first the menu hands focus back to the card, then it moves to the neighbour (on the
+                // stage the deck brings that cover to the front), then the card folds away.
+                await waitForFocus(place(card.bvid), timeout: .seconds(2))
+                if let next {
+                    focus = next
+                    await waitForFocus(next, timeout: .seconds(1))
+                }
+                withAnimation(Theme.Motion.spring) { model.dismiss(card) }
+            }
             Task {
                 do {
                     try await model.reportNotInterested(card)
@@ -287,6 +292,15 @@ struct HomeScreen: View {
                     ToastCenter.shared.show(actionErrorText(error), systemImage: "exclamationmark.triangle")
                 }
             }
+        }
+    }
+
+    /// Returns once focus is on `target`, or after `timeout`.
+    private func waitForFocus(_ target: HomeFocus, timeout: Duration) async {
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        while focus != target, clock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
         }
     }
 
@@ -332,7 +346,7 @@ struct ShelfSlot<Item: Identifiable>: Identifiable {
     static func slots(_ items: [Item]) -> [ShelfSlot] { items.map { ShelfSlot(item: $0) } + [ShelfSlot(item: nil)] }
 }
 
-/// The card at the end of a shelf that opens the whole list: "全部", "全部 23 个".
+/// The card at the end of a shelf that opens the whole list: "全部 ›", "全部 23 个 ›".
 struct ShowAllCard: View {
     let title: String
     /// Round, for a row of avatars.
@@ -341,10 +355,12 @@ struct ShowAllCard: View {
 
     var body: some View {
         Button(action: action) {
-            Label(title, systemImage: "chevron.right")
-                .labelStyle(.titleAndIcon)
-                .font(.callout)
-                .frame(width: round ? 150 : 220, height: round ? 150 : (Theme.Metrics.columnWidth(4) * 9 / 16).rounded())
+            HStack(spacing: 8) {
+                Text(title)
+                Image(systemName: "chevron.right").imageScale(.small)
+            }
+            .font(.callout)
+            .frame(width: round ? 150 : 220, height: round ? 150 : (Theme.Metrics.columnWidth(4) * 9 / 16).rounded())
         }
         .buttonBorderShape(round ? .circle : .roundedRectangle)
     }

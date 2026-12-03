@@ -194,16 +194,25 @@ final class HomeTests: BiliTVTestCase {
         attachScreenshot("logged-out-login")
     }
 
+    /// Nothing to resume: the stage shows recommendations, and 不感兴趣 there brings the next cover
+    /// to the front.
     func testNothingToResume() {
         launch(extra: ["-homeNoResume"])
         waitFor("home.stage")
         enterContent()
-        XCTAssertTrue(focusedIdentifier.contains("rec"), "the stage shows \(focusedIdentifier), not a recommendation")
+        let first = focusedIdentifier
+        XCTAssertTrue(first.contains("rec"), "the stage shows \(first), not a recommendation")
         XCTAssertFalse(element("home.login").exists)
         attachScreenshot("no-resume")
         longPressSelect()
         waitFor("menu.dislike", timeout: 5)
         attachScreenshot("no-resume-menu")
+        press(.down, times: 4)
+        press(.select)
+        settle(1.5)
+        XCTAssertFalse(element(first).exists, "\(first) is still on the stage")
+        XCTAssertTrue(focusedIdentifier.contains("rec"), "focus went to \(focusedIdentifier)")
+        attachScreenshot("no-resume-dismissed")
     }
 
     func testLoading() {

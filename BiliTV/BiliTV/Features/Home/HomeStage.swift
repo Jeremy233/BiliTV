@@ -57,8 +57,9 @@ struct HomeStage: View {
             }
             .padding(.leading, Theme.Metrics.safeH)
             .padding(.top, StageMetrics.textTop)
-            // Left from the first cover reaches the login button under the text.
-            .focusSection()
+            // Left from the first cover reaches the login button under the text. Only then: an empty
+            // section above the shelves would swallow Up.
+            .modifier(FocusSectionIf(showsLogin))
 
             StageDeck(items: items, front: current.id, focus: focus, play: play, menu: menu)
                 // Coming into the deck lands on the front cover, not on whatever cover is straight
@@ -77,6 +78,17 @@ struct HomeStage: View {
         .frame(width: Theme.Metrics.screenWidth, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.stage")
+    }
+}
+
+/// `.focusSection()` when `isOn`.
+private struct FocusSectionIf: ViewModifier {
+    let isOn: Bool
+
+    init(_ isOn: Bool) { self.isOn = isOn }
+
+    func body(content: Content) -> some View {
+        if isOn { content.focusSection() } else { content }
     }
 }
 
