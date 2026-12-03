@@ -145,17 +145,46 @@ struct SettingsScreen: View {
     private static let bufferChoices: [(Double, String)] = [30, 45, 90, 180].map { ($0, "\(Int($0)) 秒") }
 }
 
-/// A row that shows its value and opens a menu of the choices, the system's menu-style picker.
+/// A row with its title and current value that pushes the list of choices, as the system Settings
+/// app does. (The menu-style `Picker` shows only the value on tvOS 26, and the navigation-link
+/// `Picker` pushes a list that renders blank inside this TabView and NavigationStack.)
 struct ChoiceRow<Value: Hashable>: View {
     let title: String
     @Binding var selection: Value
     let choices: [(Value, String)]
 
     var body: some View {
-        Picker(title, selection: $selection) {
-            ForEach(choices, id: \.0) { value, label in Text(label).tag(value) }
+        NavigationLink {
+            ChoiceList(title: title, selection: $selection, choices: choices)
+        } label: {
+            LabeledContent(title, value: choices.first { $0.0 == selection }?.1 ?? "")
         }
-        .pickerStyle(.menu)
+    }
+}
+
+/// The choices of a `ChoiceRow`; Select takes one and goes back.
+private struct ChoiceList<Value: Hashable>: View {
+    let title: String
+    @Binding var selection: Value
+    let choices: [(Value, String)]
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Form {
+            ForEach(choices, id: \.0) { value, label in
+                Button {
+                    selection = value
+                    dismiss()
+                } label: {
+                    HStack {
+                        Text(label)
+                        Spacer()
+                        if value == selection { Image(systemName: "checkmark") }
+                    }
+                }
+            }
+        }
+        .navigationTitle(title)
     }
 }
 

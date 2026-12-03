@@ -29,16 +29,23 @@ final class SettingsTests: BiliTVTestCase {
         XCTAssertTrue(account.label.contains("阿澄"), "the account row says \(account.label)")
     }
 
-    func testQualityMenu() {
+    /// 默认画质 pushes its choices; picking one comes back with the new value.
+    func testQualityChoices() {
         launch(tab: "settings")
         waitFor("screen.settings")
         enterContent()
         moveDown(to: "settings.quality")
+        let before = element("settings.quality").label
         press(.select)
         settle(1)
-        attachScreenshot("quality-menu")
-        XCTAssertTrue(app.buttons["4K"].exists, "the quality menu did not open")
-        press(.menu)
+        XCTAssertTrue(app.buttons["4K"].exists, "the quality choices did not open")
+        attachScreenshot("quality-choices")
+        press(.down, times: 2)
+        press(.select)
+        settle(1)
+        assertFocused("settings.quality")
+        XCTAssertNotEqual(element("settings.quality").label, before, "the quality did not change")
+        attachScreenshot("quality-changed")
     }
 
     func testDanmakuSwitch() {
