@@ -40,3 +40,13 @@ index with a filter applied; the follow list; logged-out, loading, empty and err
 Two channels with focus in the featured area and on a ranked poster, the timetable, the index with
 a filter menu open, a season page in each availability case, the synopsis sheet, the episode shelf
 with focus on a later episode, and the follow list.
+
+## What exists
+- Placeholders: `Features/PGC/PGCScreen.swift` (holds `PGCScreen` and `SeasonScreen`) and
+  `Features/PGC/BangumiFollowScreen.swift`. Split them into files as you see fit.
+- An episode is played with `player.play(.episode(epID:seasonID:title:cover:))`, with the rest of
+  the season in `queue`. In your checkout `PlayerHost` shows a placeholder for episodes; the player
+  brief builds the real one. Your tests check that `player` appears and closes, nothing more.
+- Poster badges (score, "会员", "独家") are neutral chips; the accent is not used for them.
+- Key art behind the featured area is a background modifier on the `ScreenScroll`, never a sibling
+  in a stack (`ARCHITECTURE.md`, "Screens are built on ScreenScroll").

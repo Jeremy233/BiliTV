@@ -42,3 +42,11 @@ uploader by id; open a collection.
 ## Screenshots required
 Empty-query state, results for each segment, the sort menu open, no results, error; uploader header
 with focus on the follow button, 投稿 grid, 合集和系列, a collection page.
+
+## What exists
+- Simple first versions: `Features/Search/SearchScreen.swift` and
+  `Features/Uploader/UploaderScreen.swift` (which also holds `CollectionScreen`). Replace them.
+- `SearchScreen` is laid out by the system (`searchable`), so it is exempt from the `ScreenScroll`
+  rule: keep `.screenID("search", fullBleed: false)`.
+- For the UP 主 segment BiliKit has only the older `searchUsers`. Its `UserResult` has no public
+  initialiser, so return your own small model from the service and build mocks from that.

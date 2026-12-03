@@ -36,4 +36,12 @@ Each screen and each segment directly; logged-out state for 动态; loading, emp
 
 ## Screenshots required
 动态 (all three segments, logged out), each 热门 segment, the issue menu open, a film ranking with
-posters, the zone tiles, one zone page with sub-zones, the following list.
+posters, the zone tiles, one zone page, the following list.
+
+## What exists
+- Simple first versions of `FollowingScreen` and `PopularScreen`; placeholders for `ZonesScreen` and
+  `ZoneScreen` (both in `Features/Zones/ZonesScreen.swift`) and for
+  `Features/Following/FollowingListScreen.swift`.
+- The shell has no hook for a sidebar badge yet. Keep the count of new items in a small
+  `@Observable` in your folder that loads and refreshes itself; the integrator connects it to the
+  sidebar. Say in your report how to read it.

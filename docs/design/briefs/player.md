@@ -11,7 +11,8 @@ and the player column of 5.1.
 - The legacy service files that playback depends on: `Services/ServiceProtocols.swift`,
   `Services/RealServices.swift`, `Services/MockServices.swift`, `Services/MockInteractService.swift`,
   `Services/MockDanmakuService.swift`, `Services/MockBrowseService.swift`. Other agents read these
-  and do not edit them, so keep existing signatures working.
+  and do not edit them, so keep existing signatures working. (`Services/MockAuthService.swift`
+  belongs to the library brief.)
 
 ## What to build
 - `PlayerHost` for `.video` and `.episode` requests on the system player, keeping everything that
@@ -36,9 +37,11 @@ and the player column of 5.1.
 - Settings (SPEC 6.17). The account section uses `AccountStore`. Settings that other features read
   (danmaku defaults, default quality, autoplay) live in one small observable settings store in your
   folder, persisted in `UserDefaults`.
-- Preloading, picture in picture and now-playing metadata (SPEC 6.18). `App/PlayerCoordinator.swift`
-  is the one shared file you may edit: add `prewarm(_:)` and `cancelPrewarm(_:)` there. The
-  integrator connects the lockups' focus-dwell to it afterwards.
+- Preloading, picture in picture and now-playing metadata (SPEC 6.18). `App/PlayRequest.swift`,
+  which holds `PlayerCoordinator`, is the one shared file you may edit: add
+  `prewarm(_ request: PlayRequest)` and `cancelPrewarm(_ request: PlayRequest)` to the coordinator
+  and change nothing else in it. The integrator connects the lockups' focus-dwell to them
+  afterwards, so make them cheap to call and safe to call repeatedly.
 - Renew the stream address before it expires on long videos (the first item under "下一步" in
   `TODO.md`).
 
@@ -69,3 +72,24 @@ Playing with the control bar visible, danmaku on, subtitles on with the bar visi
 the triple ring mid-way, the favourite-folder picker, the next-up card, the end state without a
 next item, an episode that cannot be played, the error state, the detail page, and each settings
 group.
+
+## What exists
+- `Features/Player/PlayerHost.swift` picks the player for a `PlayRequest`: `.video` opens the
+  existing `PlayerScreen` (through the older `VideoPlayRequest`), `.episode` shows a placeholder for
+  you to replace, and `.live` shows `LiveRoomScreen(roomID:)`, which the live brief builds: keep
+  that line as it is.
+- Whatever `PlayerHost` shows is identified as `player`; controls inside are `player.<control>`.
+- `VideoDetailView` still presents `PlayerScreen` through its own cover. Play through
+  `PlayerCoordinator` instead.
+- The settings account section reads `account.details` (`AccountProfile`: avatar, level,
+  membership, coins, counts) and signs out with `account.signOut()` behind a confirmation.
+  `App/AccountStore.swift` is read-only.
+- The live brief draws live danmaku with the renderer in `DanmakuOverlay.swift`
+  (`DanmakuController`, `DanmakuView`, `DanmakuRenderer`) while you rework it. Keep a way to feed
+  the renderer items that arrive in real time, without a video timeline, and describe the
+  renderer's public surface in your report so the integrator can connect the two.
+- 人像防挡 (SPEC 6.14) and 空降助手 (SPEC 6.20) are built later under their own briefs. Do not
+  build them; say in your report where each would attach.
+- `SmokeTests.testSelectOpensPlayer` and `testMenuReturnsToTheSameLockup` cover opening and closing
+  the player; keep them passing, and change those two methods if an expectation has to change.
+- With mocks, playback streams Apple's public HLS sample, so player tests need the network.

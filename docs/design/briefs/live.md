@@ -57,3 +57,16 @@ out; loading and error.
 ## Screenshots required
 Live home with focus on a card, an area page, a room playing with danmaku, the controls visible,
 the quality menu open, the channel-surfing banner, and the offline state.
+
+## What exists
+- Placeholders for all three screens are in `Features/Live/LiveScreens.swift`.
+- `LiveRoomScreen(roomID:)` is shown by `PlayerHost` inside the player cover when something calls
+  `player.play(.live(roomID:title:cover:))`. There is no `Navigator` in there, its identifier is
+  `player`, and its controls are `player.<control>`.
+- For channel surfing, whoever opens a room puts the neighbouring rooms in the request's `queue`.
+  Read them from `@Environment(PlayerCoordinator.self)` (`current?.queue`) and switch rooms inside
+  the room screen's own state. Do not call `play` again to switch: that would present the cover anew.
+- A live card is a `VideoLockup` whose model has `identifier: "live.<roomid>"`, `badge: "直播中"`
+  and `badgeIsLive: true`; build your own card only if the lockup cannot show what SPEC asks.
+- The player brief is reworking the danmaku renderer at the same time. Keep everything that touches
+  it in one adapter file of yours, so the integrator can reconnect it in one place.

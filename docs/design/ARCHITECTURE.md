@@ -26,13 +26,13 @@ scripts/          sim-build.sh, sim-shot.sh, ui-test.sh
 | Feature folder | Screens |
 | --- | --- |
 | `Features/Home` | `HomeScreen` |
-| `Features/Following` | `FollowingScreen` |
+| `Features/Following` | `FollowingScreen`, `FollowingListScreen` |
 | `Features/Popular` | `PopularScreen` |
 | `Features/Zones` | `ZonesScreen`, `ZoneScreen` |
 | `Features/Search` | `SearchScreen` |
 | `Features/PGC` | `PGCScreen`, `SeasonScreen`, `BangumiFollowScreen` |
 | `Features/Live` | `LiveScreen`, `LiveAreaScreen`, `LiveRoomScreen` |
-| `Features/Library` | `HistoryScreen`, `WatchLaterScreen`, `FavoritesScreen`, `FolderScreen`, `FollowingListScreen` |
+| `Features/Library` | `HistoryScreen`, `WatchLaterScreen`, `FavoritesScreen`, `FolderScreen` |
 | `Features/Uploader` | `UploaderScreen`, `CollectionScreen` |
 | `Features/VideoDetail` | `VideoDetailScreen` |
 | `Features/Player` | `PlayerHost` and the video player behind it |
@@ -175,6 +175,7 @@ the existing player is now called `VideoPlayRequest`; only `PlayerHost` builds i
 ```swift
 @MainActor @Observable final class AccountStore {
     private(set) var profile: BiliCredentials?   // nil when signed out
+    private(set) var details: AccountProfile?    // avatar, level, membership, coins, counts; nil until loaded
     var isLoggedIn: Bool
     var isShowingLogin: Bool
     func refresh() async
@@ -264,6 +265,20 @@ go through the same views as real ones.
 
 The mock account is signed in ("阿澄", mid 1). Add `-loggedOut` to start signed out.
 
+A feature keeps its mock data in its own files under `Services/<Domain>/`, as an
+`extension MockCatalog`; `Services/MockCatalog.swift` itself is shared and stays as it is.
+
+`-state <loading|empty|error>` asks the mocks to simulate a state, so every state of every screen
+can be opened directly (`-useMocks -tab history -state empty`). Every mock load starts with the
+gate and honours `isEmpty`:
+
+```swift
+func history() async throws -> [VideoCard] {
+    try await MockState.gate()        // never returns for loading, throws for error
+    return MockState.isEmpty ? [] : MockCatalog.history
+}
+```
+
 ## Design system
 
 Everything visual comes from `DesignSystem/`. `-route gallery` shows all of it on one screen.
@@ -326,7 +341,8 @@ struct LockupModel {            // VideoLockup
     var ownerName: String?
     var ownerFace: URL?
     var meta: String?           // "12.3万 播放", "2 小时前"
-    var badge: String?          // top-left tag
+    var badge: String?          // top-left tag, neutral
+    var badgeIsLive: Bool       // accent-coloured badge, for "直播中" only
     var isFollowed: Bool
     var identifier: String?     // overrides the accessibility identifier, e.g. "live.<roomid>"
     init(_ card: VideoCard, meta: String? = nil, isFollowed: Bool = false)
@@ -462,6 +478,7 @@ Measured in the tvOS 27.2 simulator; none of it is our code.
 | --- | --- |
 | `-useMocks` | Mock services and the mock catalog; no network. |
 | `-loggedOut` | With `-useMocks`: start signed out. |
+| `-state <loading\|empty\|error>` | With `-useMocks`: every mock load stays loading, returns nothing, or fails. |
 | `-tab <case>` | Start on that tab, an `AppTab` raw value: `-tab popular`. |
 | `-route gallery` | Open the component gallery. |
 | `-route uploader:<mid>` | Open an uploader. |
@@ -479,8 +496,12 @@ Measured in the tvOS 27.2 simulator; none of it is our code.
 
 ## Building and screenshots
 
-All agents share one simulator, "Apple TV 4K (4th generation) (at 1080p)". The scripts that use it
-take a global lock, so runs queue instead of colliding. Keep one derived-data directory per checkout.
+Several checkouts build and test on this machine at once, so the scripts ration two things
+(`scripts/sim-common.sh`): at most three builds run at the same time, and there is a pool of three
+simulators ("BiliTV Pool 1…3", Apple TV 4K at 1080p), each used by one script at a time. A script
+waits for a free build slot or simulator, so a run can take a while to start; it never needs a
+simulator name or id from you. Keep one derived-data directory per checkout (the default is
+`/private/tmp/claude-502/<checkout-folder-name>/dd`).
 
 ```sh
 # Build for the simulator. Prints errors only; the last line is the path of BiliTV.app.
@@ -593,8 +614,8 @@ scripts/ui-test.sh -only-testing SmokeTests /private/tmp/claude-502/<agent>/dd  
 scripts/ui-test.sh -only-testing SmokeTests/testGalleryRoute /private/tmp/claude-502/<agent>/dd
 ```
 
-The script regenerates the project, builds the app and the tests, runs them in the shared simulator
-under the global lock, and prints one line per test (`SmokeTests.testGalleryRoute passed (8.9
+The script regenerates the project, builds the app and the tests, runs them in a free simulator of
+the pool, and prints one line per test (`SmokeTests.testGalleryRoute passed (8.9
 seconds).`), then the screenshot directory and the full log. It exits with xcodebuild's status.
 Use the same derived-data directory as `sim-build.sh`; the build is shared.
 

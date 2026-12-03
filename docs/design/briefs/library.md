@@ -5,8 +5,9 @@ Build 历史记录, 稍后再看, 收藏夹, the folder page, and login. SPEC 6.
 ## You own
 - `BiliTV/BiliTV/Features/Library/` (`HistoryScreen`, `WatchLaterScreen`, `FavoritesScreen`,
   `FolderScreen(id:title:)`)
-- `BiliTV/BiliTV/Features/Account/` (`LoginSheet` and what `AccountStore` needs behind its
-  published interface; keep the interface in `ARCHITECTURE.md` unchanged)
+- `BiliTV/BiliTV/Features/Account/` (`LoginSheet`, `LoginView`)
+- `BiliTV/BiliTV/Services/MockAuthService.swift` (so each state of the login sheet can be opened
+  with a launch argument)
 - `BiliTV/BiliTV/Services/Library/`
 
 ## What to build
@@ -22,8 +23,6 @@ Build 历史记录, 稍后再看, 收藏夹, the folder page, and login. SPEC 6.
 - Login as SPEC 6.16: the QR code large on a white card, the three steps, live status, automatic
   refresh when the code expires, the welcome moment, then the page underneath reloads. It must also
   work as the logged-out state's action on every page.
-- The profile data `AccountStore` exposes (avatar, name, level, membership, coins, counts) for the
-  sidebar and the settings account section.
 - Destructive actions (clear history, clear watched, remove) are write requests: they are built and
   wired, exercised only against mocks, and listed as unverified against the real service.
 
@@ -40,3 +39,14 @@ states (waiting, scanned, expired, success).
 History with groups and focus on a card, the clear confirmation, watch later with focus on
 "播放全部", favourites with focus in the folder list and in the content, the long-press menus, each
 login state, and the logged-out state of one page.
+
+## What exists
+- Simple first versions of the three root screens and `FolderScreen`, and a working QR login
+  (`LoginSheet`, `LoginView`) on `services.auth`. Rebuild them to SPEC.
+- `App/AccountStore.swift` is read-only. It already exposes `profile` (who is signed in),
+  `details` (`AccountProfile`: avatar, name, level, membership, coins, counts, loaded by
+  `refresh()`), `requireLogin()` and `signOut()`. The welcome moment of the login sheet reads
+  `details`. If the store lacks something, say so in your report.
+- The real QR flow is `BiliAuthService` in `Services/RealServices.swift`, which the player brief
+  owns. It works today; if it has to change, make the smallest change and report it.
+- `FollowingListScreen` is not yours: it moved to `Features/Following/` (the discover brief).

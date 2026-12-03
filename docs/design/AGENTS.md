@@ -56,7 +56,7 @@ A pre-commit hook enforces part of this. Do not bypass it with `--no-verify`.
   use scrubbed fixtures under `BiliKit/Tests/BiliKitTests/Fixtures/`. Checks against the real
   service run only when the environment variable `BILIKIT_LIVE=1` is set, so the normal test run
   stays offline.
-- App: see "Building and screenshots" in `docs/design/SPEC.md`.
+- App: see "Building and screenshots" and "End-to-end tests" in `docs/design/ARCHITECTURE.md`.
 - Claim only what you checked. For each claim in your report, say how it was verified: a test name,
   a command and its result, or a screenshot path. List what you could not verify.
 

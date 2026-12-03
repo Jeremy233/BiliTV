@@ -38,3 +38,12 @@ A way to open home in each state: normal, loading, logged out, nothing to resume
 Stage with the first item, stage with the third item in front, focus on a shelf card, focus on a
 live avatar, focus in the recommendation grid after scrolling, long-press menu open, and each state
 above.
+
+## What exists
+- `Features/Home/HomeScreen.swift` is a simple first version (one shelf and one grid on the old
+  `browse` service). Replace it.
+- A live avatar plays its room with `player.play(.live(roomID:title:cover:))`.
+- `SmokeTests.swift` drives the home screen: it expects the first focused item to be a `video.<bvid>`
+  lockup, Select to open the player and Menu to return to the same lockup, and the long-press menu
+  with `menu.watchLater` and `menu.detail`. Give the stage cards those identifiers and keep these
+  tests passing; you own the home-related methods of that file if an expectation has to change.

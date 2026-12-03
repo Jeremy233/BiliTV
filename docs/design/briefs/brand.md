@@ -28,3 +28,13 @@ Make the app icon, the Top Shelf images and the launch screen. SPEC 7.
 - Build the app with `scripts/sim-build.sh` to prove the asset catalogue compiles, install it in
   the simulator, and take a screenshot of the Home Screen showing the icon.
 - List the image paths and the screenshots in your report.
+
+## What exists
+- The asset catalogue has placeholder icon stacks, Top Shelf images, `LaunchBackground` and
+  `LaunchLogo`; `project.yml` and `Info.plist` already point at those names, so keep the names.
+- `scripts/sim-shot.sh` launches the app, so it cannot show the Home Screen. For the icon
+  screenshot write a small script under `scripts/brand/` that sources `scripts/sim-common.sh`, calls
+  `sim_take` (it waits for a free simulator and sets `SIM_UDID`), installs the app, and takes the
+  screenshot with `xcrun simctl io "$SIM_UDID" screenshot` without launching it.
+- You write no Swift for the app and no end-to-end tests; rules about screens, services and tests
+  in the README do not apply to you.
