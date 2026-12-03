@@ -1,0 +1,83 @@
+{
+ "code": 0,
+ "message": "OK",
+ "ttl": 1,
+ "data": {
+  "list": [
+   {
+    "music_id": "MA409257943654000990",
+    "music_title": "示例歌曲1",
+    "singer": "UP主1",
+    "album": "示例专辑1",
+    "mv_aid": 0,
+    "mv_bvid": "",
+    "mv_cover": "http://i0.hdslb.com/bfs/archive/fake-cover-1.jpg",
+    "heat": 3034238,
+    "rank": 1,
+    "can_listen": false,
+    "recommendation": "",
+    "creation_aid": 900001,
+    "creation_first_cid": 900002,
+    "creation_bvid": "BV1FAKE00003X",
+    "creation_cover": "http://i0.hdslb.com/bfs/archive/fake-cover-2.jpg",
+    "creation_title": "示例投稿1",
+    "creation_up": 10001,
+    "creation_nickname": "UP主2",
+    "creation_duration": 241,
+    "creation_play": 5312138,
+    "vt": 0,
+    "creation_reason": "",
+    "achievements": [
+     "最高排名1"
+    ],
+    "material_id": 0,
+    "material_use_num": 0,
+    "material_duration": 0,
+    "material_show": 1,
+    "song_type": 2,
+    "is_vt": 0,
+    "vt_display": "",
+    "last_rank": 1,
+    "arc_list": null
+   },
+   {
+    "music_id": "MA645083801923369123",
+    "music_title": "示例歌曲2",
+    "singer": "UP主3",
+    "album": "示例专辑2",
+    "mv_aid": 0,
+    "mv_bvid": "",
+    "mv_cover": "https://i0.hdslb.com/bfs/archive/fake-cover-3.jpg",
+    "heat": 2292396,
+    "rank": 2,
+    "can_listen": false,
+    "recommendation": "",
+    "creation_aid": 900004,
+    "creation_first_cid": 900005,
+    "creation_bvid": "BV1FAKE00006X",
+    "creation_cover": "http://i0.hdslb.com/bfs/archive/fake-cover-4.jpg",
+    "creation_title": "示例投稿2",
+    "creation_up": 10002,
+    "creation_nickname": "UP主4",
+    "creation_duration": 74,
+    "creation_play": 3436652,
+    "vt": 0,
+    "creation_reason": "",
+    "achievements": [
+     "最高排名2"
+    ],
+    "material_id": 0,
+    "material_use_num": 0,
+    "material_duration": 0,
+    "material_show": 1,
+    "song_type": 2,
+    "is_vt": 0,
+    "vt_display": "",
+    "last_rank": 2,
+    "arc_list": null
+   }
+  ],
+  "list_id": 453,
+  "version": 2
+ }
+}

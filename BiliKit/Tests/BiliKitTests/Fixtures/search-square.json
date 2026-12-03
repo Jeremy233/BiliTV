@@ -1,0 +1,94 @@
+{
+ "code": 0,
+ "message": "OK",
+ "ttl": 1,
+ "data": {
+  "trending": {
+   "title": "示例标题1",
+   "trackid": "2491484097161325881",
+   "list": [
+    {
+     "keyword": "热搜词1",
+     "show_name": "热搜词1",
+     "icon": "http://i0.hdslb.com/bfs/activity-plat/static/20221118/eaf2dd702d7cc14d8d9511190245d057/UF7B1wVKT2.png",
+     "uri": "",
+     "goto": "",
+     "heat_score": 999000
+    },
+    {
+     "keyword": "热搜词2",
+     "show_name": "热搜词2",
+     "icon": "http://i0.hdslb.com/bfs/activity-plat/static/20221213/eaf2dd702d7cc14d8d9511190245d057/lrx9rnKo24.png",
+     "uri": "",
+     "goto": "",
+     "heat_score": 998000
+    },
+    {
+     "keyword": "热搜词3",
+     "show_name": "热搜词3",
+     "icon": "http://i0.hdslb.com/bfs/activity-plat/static/20221213/eaf2dd702d7cc14d8d9511190245d057/lrx9rnKo24.png",
+     "uri": "",
+     "goto": "",
+     "heat_score": 997000
+    },
+    {
+     "keyword": "热搜词4",
+     "show_name": "热搜词4",
+     "icon": "http://i0.hdslb.com/bfs/activity-plat/static/20240304/fbb6ffcfd09815bd66290b6b7bde1196/0ZVm0aB2HV.png",
+     "uri": "",
+     "goto": "",
+     "heat_score": 996000
+    },
+    {
+     "keyword": "热搜词5",
+     "show_name": "热搜词5 完整标题",
+     "icon": "https://i0.hdslb.com/bfs/activity-plat/static/20251027/aafcb8031fd171c428daaa9b45867226/VaxAnHMq6w.gif",
+     "uri": "",
+     "goto": "",
+     "heat_score": 995000
+    },
+    {
+     "keyword": "热搜词6",
+     "show_name": "热搜词6",
+     "icon": "",
+     "uri": "",
+     "goto": "",
+     "heat_score": 994000
+    },
+    {
+     "keyword": "热搜词7",
+     "show_name": "热搜词7",
+     "icon": "",
+     "uri": "",
+     "goto": "",
+     "heat_score": 993000
+    },
+    {
+     "keyword": "热搜词8",
+     "show_name": "热搜词8",
+     "icon": "http://i0.hdslb.com/bfs/activity-plat/static/20221118/eaf2dd702d7cc14d8d9511190245d057/UF7B1wVKT2.png",
+     "uri": "",
+     "goto": "",
+     "heat_score": 992000
+    },
+    {
+     "keyword": "热搜词9",
+     "show_name": "热搜词9",
+     "icon": "",
+     "uri": "",
+     "goto": "",
+     "heat_score": 991000
+    },
+    {
+     "keyword": "热搜词10",
+     "show_name": "热搜词10",
+     "icon": "",
+     "uri": "",
+     "goto": "",
+     "heat_score": 990000
+    }
+   ],
+   "top_list": []
+  }
+ }
+}
