@@ -498,6 +498,11 @@ public actor Downloader {
             if failure.isCancelled && got >= Self.speedSampleMinBytes {
                 resolver.sample(url, bps: Double(got) * 1000 / max(1, clock() - startedAt))
             }
+            // BiliTV: a remembered node that fails with nothing sent, without having delivered in this video, is
+            // remembered slower (a node that delivered and then times out is more likely queued than dead).
+            if let memory, !failure.isCancelled, got == 0, !(400..<500).contains(failure.status ?? 0), !resolver.hasDelivered(url) {
+                memory.recordFailure(host: CDN.host(of: url))
+            }
             resolver.failure(url, error: failure, receivedBytes: got)
             if settings.autoConcurrency {
                 if failure.status == 412 || failure.status == 429 { auto.pushback(status: failure.status!); applyLimit() }

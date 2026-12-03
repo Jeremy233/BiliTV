@@ -158,6 +158,7 @@ public final class BanList {
     private func judge(_ url: URL) -> Bool {
         var strikes: [String: Int] = [:]
         var order: [String] = []
+        var refusals = Set<String>()
         for key in emptyOrder {
             let count = emptyReplies[key] ?? 0
             let parts = key.components(separatedBy: "\n")
@@ -170,17 +171,19 @@ public final class BanList {
             if !blamed.isEmpty {
                 if strikes[blamed] == nil { order.append(blamed) }
                 strikes[blamed, default: 0] += count
+                if !refused.isEmpty { refusals.insert(blamed) }
             }
         }
         banned = Set(order.filter { strikes[$0]! >= limit })
-        turns = turns.filter { banned.contains("node:\($0.key)") }
+        // Probation is for silence alone: a node that refused gets no trial (BiliTV).
+        turns = turns.filter { banned.contains("node:\($0.key)") && !refusals.contains("node:\($0.key)") }
         reported = reported.filter { banned.contains($0) }
         var added = false
         for key in order where banned.contains(key) && !reported.contains(key) {
             reported.insert(key)
             added = true
             let isNode = key.hasPrefix("node:")
-            if isNode { turns[String(key.dropFirst(5))] = (now() + Self.probationFirstMs, Self.probationFirstMs) }
+            if isNode && !refusals.contains(key) { turns[String(key.dropFirst(5))] = (now() + Self.probationFirstMs, Self.probationFirstMs) }
             onBan?(isNode ? String(key.dropFirst(5)) : CDN.host(of: url), strikes[key]!, isNode ? "node" : "address")
         }
         return added
@@ -298,7 +301,15 @@ public final class CDNResolver {
         guard let m = measurement(url), m.lastMeasuredAt > 0 else { return false }
         return t - m.lastMeasuredAt < Self.measurementTTLms
     }
-    private func prior(_ url: URL) -> Double { priors(CDN.host(of: url)) }
+    /// BiliTV: hosts this video has measured or seen fail (their remembered speed no longer stands in), and hosts
+    /// that have delivered in this video.
+    private var measuredHosts = Set<String>(), deliveredHosts = Set<String>()
+    private func prior(_ url: URL) -> Double {
+        let host = CDN.host(of: url)
+        return measuredHosts.contains(host) ? 0 : priors(host)
+    }
+    /// The host has delivered a piece in this video.
+    public func hasDelivered(_ url: URL) -> Bool { deliveredHosts.contains(CDN.host(of: url)) }
     /// Measured within the TTL, or remembered.
     private func known(_ url: URL, _ t: Double) -> Bool { measuredNow(url, t) || prior(url) > 0 }
     /// Proven addresses first, then by speed: this video's fresh measurement, else the remembered one, else a stale one.
@@ -398,6 +409,8 @@ public final class CDNResolver {
     /// A completed transfer; `bps` is 0 when too short to measure.
     public func success(_ url: URL, bps: Double) {
         bans?.success(url)
+        deliveredHosts.insert(CDN.host(of: url))
+        if bps > 0 { measuredHosts.insert(CDN.host(of: url)) }
         let old = measurement(url) ?? Route()
         let t = now()
         let measured = bps > 0
@@ -411,6 +424,7 @@ public final class CDNResolver {
     /// Speed of a transfer cut off before its end (lost hedge race).
     public func sample(_ url: URL, bps: Double) {
         guard bps > 0 else { return }
+        measuredHosts.insert(CDN.host(of: url))
         let old = measurement(url) ?? Route()
         routes[routeKey(url)] = Route(lastSuccessAt: old.lastSuccessAt, lastMeasuredAt: now(),
                                       bps: old.bps > 0 ? old.bps * 0.65 + bps * 0.35 : bps)
@@ -419,6 +433,7 @@ public final class CDNResolver {
     /// Exponential back-off: 3 s × 2^min(failures,4), capped at 60 s.
     public func failure(_ url: URL, error: TransferFailure, receivedBytes: Int = 0) {
         if error.isCancelled { return }
+        measuredHosts.insert(CDN.host(of: url))
         bans?.record(url, receivedBytes: receivedBytes, error: error)
         var h = health[url] ?? Health()
         h.failures += 1

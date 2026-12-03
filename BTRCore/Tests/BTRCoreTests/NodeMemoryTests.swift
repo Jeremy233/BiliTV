@@ -135,6 +135,45 @@ final class NodeMemoryTests: XCTestCase {
         XCTAssertGreaterThan(remembered.filter { $0 == aliov }.count, remembered.filter { $0 == cosov }.count)
     }
 
+    /// A remembered node this video sees fail stops leading: its remembered speed no longer stands in.
+    func testFailingRememberedNodeLosesItsLead() {
+        let priors = [aliov: 2_000_000.0, cosov: 500_000.0]
+        let r = CDNResolver(source: MediaSource(primary: mediaURL(cosov)), mode: .overseas, priors: { priors[$0] ?? 0 })
+        r.failure(mediaURL(aliov), error: TransferFailure(.timeout, "CDN 首字节超时"))
+        XCTAssertEqual(r.speed(mediaURL(aliov)), 0)
+        XCTAssertEqual(r.startupCandidates().first.map(CDN.host), cosov)
+    }
+
+    func testSilentFailureHalvesTheRememberedSpeed() {
+        let m = memory(Store(), World())
+        m.record(host: "a", bps: 2_000_000)
+        m.recordFailure(host: "a")
+        XCTAssertEqual(m.prior(host: "a")?.bytesPerSecond, 1_000_000)
+        m.recordFailure(host: "unknown")
+        XCTAssertNil(m.prior(host: "unknown"))
+    }
+
+    /// Through the Downloader: a remembered node that fails with nothing sent is remembered slower; one that only
+    /// refuses an address is not.
+    func testDownloaderRemembersADeadNodeSlower() async throws {
+        let world = World()
+        let m = memory(Store(), world)
+        let good = "upos-sz-mirrorali.bilivideo.com", dead = "upos-sz-mirrorhw.bilivideo.com"
+        m.record(host: good, bps: 1_000_000)
+        m.record(host: dead, bps: 4_000_000)
+        let mock = MockTransport()
+        mock.behaviors = [dead: .dead(503)]
+        var s = DownloaderSettings()
+        s.autoConcurrency = false
+        s.mode = .custom
+        s.customHosts = [good, dead]
+        let d = Downloader(transport: mock, settings: s, memory: m)
+        await d.register(id: "v", source: MediaSource(primary: mediaURL(good)))
+        _ = try await d.fetch(id: "v", range: ByteRange(start: 0, length: 1024 * 1024), priority: .normal)
+        XCTAssertGreaterThan(mock.count(dead), 0)
+        XCTAssertLessThan(m.prior(host: dead)?.bytesPerSecond ?? 0, 4_000_000)
+    }
+
     func testDownloaderRemembersNodesForTheNextLaunch() async throws {
         let world = World(), store = Store()
         var s = DownloaderSettings()

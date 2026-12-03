@@ -156,6 +156,17 @@ public final class NodeMemory: @unchecked Sendable {
         dirty = true
     }
 
+    /// `host` failed with nothing sent before delivering anything in this video: its remembered speed halves, so a
+    /// node that has gone dark stops leading the next videos' first ranges.
+    public func recordFailure(host: String) {
+        guard !signature.isEmpty, let i = networks.lastIndex(where: { $0.signature == signature }),
+              var e = networks[i].nodes[host], e.bps > 0 else { return }
+        e.bps /= 2
+        e.bpsAt = wallClock()
+        networks[i].nodes[host] = e
+        dirty = true
+    }
+
     /// Writes the memory when it changed, at most every 30 s unless `force`.
     public func saveIfDue(force: Bool = false) {
         let t = wallClock()

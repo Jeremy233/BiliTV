@@ -97,6 +97,19 @@ final class CDNResolverTests: XCTestCase {
         XCTAssertTrue(bans.allows(hw), "strikes start over")
     }
 
+    /// A node banned for refusing an address that works elsewhere is not on probation: silence alone is.
+    func testRefusingNodeIsNotOnProbation() {
+        let clock = TestClock()
+        let bans = BanList(now: clock.clock)
+        bans.success(mediaURL("upos-sz-mirrorhw.bilivideo.com"))
+        let refusing = mediaURL("upos-sz-mirrorali.bilivideo.com")
+        bans.record(refusing, receivedBytes: 0, error: TransferFailure(.http(412)))
+        bans.record(refusing, receivedBytes: 0, error: TransferFailure(.http(412)))
+        XCTAssertFalse(bans.allowsNode(refusing))
+        clock.ms += BanList.probationCapMs
+        XCTAssertFalse(bans.probationDue(refusing))
+    }
+
     func testRefusedAddressIsNotOnProbation() {
         let clock = TestClock()
         let bans = BanList(now: clock.clock)
