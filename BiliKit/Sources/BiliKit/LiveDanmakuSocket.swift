@@ -162,7 +162,8 @@ private actor LiveSocketActivity {
 extension BiliClient {
     /// Real-time events of a live room (long room id). Connects, then keeps reconnecting with
     /// backoff over the server list until the consuming task is cancelled or stops iterating.
-    /// Finishes with an error only when the room can't be joined (e.g. ``LiveError/roomNotFound``).
+    /// Finishes with an error only when `getDanmuInfo` refuses the room (a ``BiliError`` such as
+    /// code -352, or a ``LiveError``); network failures are retried.
     public func liveEvents(roomID: Int) -> AsyncThrowingStream<LiveEvent, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {

@@ -139,14 +139,17 @@ struct LiveFollowedDTO: Decodable {
 
 extension BiliClient {
     /// Live home recommendations, 15 rooms a page; page 1 starts with the featured rooms.
+    /// The site treats -101 on a later page as "log in to see more": that is ``LiveError/loginRequired``.
     public func liveRecommended(page: Int = 1) async throws -> LiveRoomPage {
-        try await get(LiveHomeDTO.self, "https://api.live.bilibili.com/xlive/web-interface/v1/index/getListV2",
-                      query: ["platform": "web", "page": String(page)]).page(requested: page)
+        try await live {
+            try await get(LiveHomeDTO.self, "https://api.live.bilibili.com/xlive/web-interface/v1/index/getListV2",
+                          query: ["platform": "web", "page": String(page)])
+        }.page(requested: page)
     }
 
     /// Rooms of a parent area (`areaID` 0: all its sub-areas) or of one sub-area, in the site's default order.
-    /// Signed like the site's area page. Anonymous calls were refused with code -352 (risk control) on
-    /// 2026-12-02 because the site also sends a page-issued token BiliKit doesn't; see docs/api/live.md.
+    /// Signed like the site's area page, except for its page-issued `w_webid` token. Anonymous calls
+    /// were refused with code -352 (risk control) on 2026-12-02; see docs/api/live.md.
     public func liveRooms(parentAreaID: Int, areaID: Int = 0, page: Int = 1) async throws -> LiveRoomPage {
         try await live {
             try await getSigned(LiveAreaRoomsDTO.self, "https://api.live.bilibili.com/xlive/web-interface/v1/second/getList", query: [

@@ -7,7 +7,7 @@ public struct LiveDanmaku: Sendable, Hashable {
     public let color: UInt32
     /// 1 scroll, 4 bottom, 5 top (the values of ``Danmaku/Mode``).
     public let mode: Int
-    /// Masked for anonymous viewers, e.g. "用***".
+    /// Not masked for anonymous viewers (checked 2026-12-02).
     public let senderName: String
 
     public init(text: String, color: UInt32, mode: Int, senderName: String) {
