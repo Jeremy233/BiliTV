@@ -38,6 +38,9 @@ struct HomeStage: View {
     let front: String?
     /// Signed out: a 扫码登录 button under the text.
     let showsLogin: Bool
+    /// Focus is on the stage. Otherwise the text and the dots step back while the stage scrolls under
+    /// the top edge; the deck stays, so focus can come back to it.
+    let isLit: Bool
     var focus: FocusState<HomeFocus?>.Binding
     let play: (StageItem) -> Void
     let menu: (StageItem) -> [MenuAction]
@@ -57,6 +60,7 @@ struct HomeStage: View {
             }
             .padding(.leading, Theme.Metrics.safeH)
             .padding(.top, StageMetrics.textTop)
+            .opacity(isLit ? 1 : 0)
             // Left from the first cover reaches the login button under the text. Only then: an empty
             // section above the shelves would swallow Up.
             .modifier(FocusSectionIf(showsLogin))
@@ -73,6 +77,7 @@ struct HomeStage: View {
                 PageDots(count: items.count, current: items.firstIndex(of: current) ?? 0)
                     .padding(.leading, StageMetrics.deckLeading)
                     .padding(.top, StageMetrics.dotsTop)
+                    .opacity(isLit ? 1 : 0)
             }
         }
         .frame(width: Theme.Metrics.screenWidth, alignment: .topLeading)

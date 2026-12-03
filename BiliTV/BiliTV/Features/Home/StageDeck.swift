@@ -20,6 +20,7 @@ struct StageDeck: View {
     @State private var position: String?
     /// Counts presses of Right on the last cover, which nudge the deck.
     @State private var bumps = 0
+    @State private var frontChanged = Date.distantPast
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -59,10 +60,14 @@ struct StageDeck: View {
             }
         }
         .onMoveCommand { direction in
-            if direction == .right, front == items.last?.id, !reduceMotion { bumps += 1 }
+            // A press that has just brought focus to the last cover is not a press against the end.
+            guard direction == .right, front == items.last?.id, !reduceMotion,
+                  Date.now.timeIntervalSince(frontChanged) > 0.2 else { return }
+            bumps += 1
         }
         .onAppear { position = front }
         .onChange(of: front) { _, front in
+            frontChanged = .now
             // With Reduce Motion the deck changes in place; the text block fades.
             withAnimation(reduceMotion ? nil : Theme.Motion.spring) { position = front }
         }

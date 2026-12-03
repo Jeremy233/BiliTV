@@ -16,6 +16,7 @@ final class HomeTests: BiliTVTestCase {
         press(.right, times: 2)
         assertFocused("video.BV1mock0002")
         settle(1)
+        assertInFront("video.BV1mock0002")
         attachScreenshot("stage-third")
         press(.left)
         assertFocused("video.BV1mock0001")
@@ -179,6 +180,13 @@ final class HomeTests: BiliTVTestCase {
         attachScreenshot("back-to-top")
     }
 
+    /// The cover is the one drawn in front of the deck (its left edge at about x 900), not one of the
+    /// covers already passed, which sit invisibly to its left.
+    private func assertInFront(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
+        let minX = element(identifier).frame.minX
+        XCTAssertTrue((850...950).contains(minX), "\(identifier) is at x \(minX), not in front", file: file, line: line)
+    }
+
     // MARK: - States
 
     func testLoggedOut() {
@@ -212,6 +220,7 @@ final class HomeTests: BiliTVTestCase {
         settle(1.5)
         XCTAssertFalse(element(first).exists, "\(first) is still on the stage")
         XCTAssertTrue(focusedIdentifier.contains("rec"), "focus went to \(focusedIdentifier)")
+        assertInFront(focusedIdentifier)
         attachScreenshot("no-resume-dismissed")
     }
 

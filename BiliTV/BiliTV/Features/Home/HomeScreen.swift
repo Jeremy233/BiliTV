@@ -52,8 +52,8 @@ struct HomeScreen: View {
         // Rows that scroll away pass under a dark edge instead of being cut off. It is gone by the top
         // of the safe area, where a row that takes focus comes to rest.
         .overlay(alignment: .top) {
-            LinearGradient(stops: [.init(color: .black.opacity(0.96), location: 0),
-                                   .init(color: .black.opacity(0.88), location: 0.5),
+            LinearGradient(stops: [.init(color: .black.opacity(0.98), location: 0),
+                                   .init(color: .black.opacity(0.9), location: 0.5),
                                    .init(color: .black.opacity(0), location: 1)],
                            startPoint: .top, endPoint: .bottom)
                 .frame(height: 130)
@@ -119,11 +119,16 @@ struct HomeScreen: View {
         case let .recommended(items):
             stage(items, kind: .recommended, model: model)
         case .empty:
-            // Nothing else is on the page: the state sits in the middle of the screen.
-            VStack(spacing: 30) {
-                EmptyStateView(title: "暂时没有推荐", message: "稍后再来看看，或者换一批试试。", systemImage: "sparkles.tv")
+            // Nothing else is on the page: the state sits in the middle of the screen. EmptyStateView has
+            // no room for the action, so this is the same system view with one.
+            ContentUnavailableView {
+                Label("暂时没有推荐", systemImage: "sparkles.tv")
+            } description: {
+                Text("稍后再来看看，或者换一批试试。")
+            } actions: {
                 Button("换一批", systemImage: "arrow.clockwise") { Task { await model.shuffle() } }
             }
+            .frame(maxWidth: .infinity)
             .containerRelativeFrame(.vertical)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("home.empty")
@@ -137,7 +142,7 @@ struct HomeScreen: View {
 
     private func stage(_ items: [StageItem], kind: HomeStage.Kind, model: HomeModel) -> some View {
         HomeStage(items: items, kind: kind, details: model.details, front: front, showsLogin: !account.isLoggedIn,
-                  focus: $focus, play: { play($0) }, menu: { stageMenu($0, kind: kind, model: model) },
+                  isLit: stageLit, focus: $focus, play: { play($0) }, menu: { stageMenu($0, kind: kind, model: model) },
                   login: account.requireLogin)
             .id(deckGeneration)
     }
@@ -271,18 +276,26 @@ struct HomeScreen: View {
     private func notInterested(_ card: VideoCard, model: HomeModel) -> MenuAction {
         MenuAction(id: "dislike", title: "不感兴趣", systemImage: "hand.thumbsdown") {
             let onStage = stageIDs.contains(card.bvid)
-            let place: (String) -> HomeFocus = { onStage ? .stage($0) : .grid($0) }
-            let next = Self.neighbour(of: card.bvid, in: onStage ? stageIDs : model.gridCards.map(\.bvid)).map(place)
+            let next = Self.neighbour(of: card.bvid, in: onStage ? stageIDs : model.gridCards.map(\.bvid))
             Task {
-                // Focus moves on before the card goes, so it never falls back to the top of the page:
-                // first the menu hands focus back to the card, then it moves to the neighbour (on the
-                // stage the deck brings that cover to the front), then the card folds away.
-                await waitForFocus(place(card.bvid), timeout: .seconds(2))
-                if let next {
-                    focus = next
-                    await waitForFocus(next, timeout: .seconds(1))
+                // First the menu hands focus back to the card.
+                await waitForFocus(onStage ? .stage(card.bvid) : .grid(card.bvid), timeout: .seconds(2))
+                if onStage {
+                    // The next cover slides into the gap and becomes the front one, which is also where
+                    // focus falls back to when the card goes.
+                    withAnimation(Theme.Motion.spring) {
+                        if let next { front = next }
+                        model.dismiss(card)
+                    }
+                    if let next { focus = .stage(next) }
+                } else {
+                    // Focus moves on before the card goes, so it never falls back to the top of the page.
+                    if let next {
+                        focus = .grid(next)
+                        await waitForFocus(.grid(next), timeout: .seconds(1))
+                    }
+                    withAnimation(Theme.Motion.spring) { model.dismiss(card) }
                 }
-                withAnimation(Theme.Motion.spring) { model.dismiss(card) }
             }
             Task {
                 do {
