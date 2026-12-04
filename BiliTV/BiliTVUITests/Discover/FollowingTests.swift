@@ -23,27 +23,27 @@ final class FollowingTests: BiliTVTestCase {
     func testMovesFromTheFirstItem() {
         open()
         press(.right)
-        assertFocus(startsWith: "video.")
+        assertDiscoverFocus(startsWith: "video.")
         press(.right)
-        assertFocus(startsWith: "episode.")
+        assertDiscoverFocus(startsWith: "episode.")
         press(.left, times: 2)
         assertFocused(newest)
         press(.down)
-        assertFocus(startsWith: "video.")
+        assertDiscoverFocus(startsWith: "video.")
         press(.up)
         assertFocused(newest)
         press(.up)
-        assertSegmentFocused("全部")
+        assertDiscoverSegment("全部")
         press(.up)
-        assertFocus(startsWith: "live.")
+        assertDiscoverFocus(startsWith: "live.")
         attachScreenshot("live-row")
         press(.up)
-        assertFocus(startsWith: "user.")
+        assertDiscoverFocus(startsWith: "user.")
         attachScreenshot("uploader-row")
         press(.up)
         assertFocused("following.list")
         press(.down)
-        assertFocus(startsWith: "user.")
+        assertDiscoverFocus(startsWith: "user.")
         openSidebar()
         assertFocused("tab.following")
     }
@@ -53,6 +53,7 @@ final class FollowingTests: BiliTVTestCase {
         press(.select)
         waitFor("player")
         closePlayer()
+        waitForFocus()
         assertFocused(newest)
     }
 
@@ -61,6 +62,7 @@ final class FollowingTests: BiliTVTestCase {
         press(.playPause)
         waitFor("player")
         closePlayer()
+        waitForFocus()
         assertFocused(newest)
     }
 
@@ -68,16 +70,16 @@ final class FollowingTests: BiliTVTestCase {
     func testSegmentsSwitchTheFeed() {
         open()
         press(.up)
-        assertSegmentFocused("全部")
+        assertDiscoverSegment("全部")
         press(.right)
-        assertSegmentFocused("视频")
+        assertDiscoverSegment("视频")
         settle(1)
         press(.down)
         assertFocused("video.BV1mock0005dynvideo5")
         attachScreenshot("videos")
         press(.up)
         press(.right)
-        assertSegmentFocused("追番追剧")
+        assertDiscoverSegment("追番追剧")
         settle(1)
         press(.down)
         assertFocused("episode.800000")
@@ -85,6 +87,7 @@ final class FollowingTests: BiliTVTestCase {
         press(.select)
         waitFor("player")
         closePlayer()
+        waitForFocus()
         assertFocused("episode.800000")
     }
 
@@ -98,12 +101,12 @@ final class FollowingTests: BiliTVTestCase {
         let left = focusedIdentifier
         XCTAssertEqual(left, "video.BV1mock0006dynall6")
         press(.up)
-        assertSegmentFocused("全部")
+        assertDiscoverSegment("全部")
         press(.right)
-        assertSegmentFocused("视频")
+        assertDiscoverSegment("视频")
         settle(1)
         press(.left)
-        assertSegmentFocused("全部")
+        assertDiscoverSegment("全部")
         settle(1)
         press(.down)
         assertFocused(left)
@@ -124,7 +127,7 @@ final class FollowingTests: BiliTVTestCase {
     func testEpisodeUpdate() {
         open()
         press(.right, times: 2)
-        assertFocus(startsWith: "episode.")
+        assertDiscoverFocus(startsWith: "episode.")
         let episode = focusedIdentifier
         attachScreenshot("episode")
         longPressSelect()
@@ -140,7 +143,7 @@ final class FollowingTests: BiliTVTestCase {
     func testUploaderRowOpensTheUploader() {
         open()
         press(.up, times: 3)
-        assertFocus(startsWith: "user.")
+        assertDiscoverFocus(startsWith: "user.")
         let uploader = focusedIdentifier
         press(.select)
         waitFor("screen.uploader")
@@ -153,12 +156,13 @@ final class FollowingTests: BiliTVTestCase {
     func testLiveRowOpensTheRoom() {
         open()
         press(.up, times: 2)
-        assertFocus(startsWith: "live.")
+        assertDiscoverFocus(startsWith: "live.")
         let room = focusedIdentifier
         press(.select)
         waitFor("player")
         attachScreenshot("live-room")
         closePlayer()
+        waitForFocus()
         assertFocused(room)
     }
 
@@ -176,8 +180,8 @@ final class FollowingTests: BiliTVTestCase {
 
     func testSignedOut() {
         open(["-loggedOut"])
-        waitForText("登录后查看动态")
-        XCTAssertEqual(focusedLabel, "扫码登录")
+        waitForDiscoverText("登录后查看动态")
+        XCTAssertEqual(discoverFocusedLabel, "扫码登录")
         attachScreenshot("signed-out")
         press(.select)
         waitFor("screen.login")
@@ -188,13 +192,13 @@ final class FollowingTests: BiliTVTestCase {
         launch(tab: "following", extra: ["-state", "loading"])
         waitFor("screen.following")
         enterContent()
-        assertSegmentFocused("全部")
+        assertDiscoverSegment("全部")
         attachScreenshot("loading")
     }
 
     func testEmptyState() {
         open(["-state", "empty"])
-        waitForText("关注的 UP 主还没有新动态")
+        waitForDiscoverText("关注的 UP 主还没有新动态")
         attachScreenshot("empty")
         XCTAssertTrue(element("following.list").exists, "the following list stays reachable")
     }
@@ -202,7 +206,7 @@ final class FollowingTests: BiliTVTestCase {
     /// The failure says why, with its code, and offers 重试.
     func testErrorState() {
         open(["-state", "error"])
-        waitForText(containing: "错误码 -500")
+        waitForDiscoverText(containing: "错误码 -500")
         XCTAssertTrue(app.buttons["重试"].exists)
         attachScreenshot("error")
     }

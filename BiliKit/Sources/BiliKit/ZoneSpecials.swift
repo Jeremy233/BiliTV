@@ -40,7 +40,7 @@ public struct ZoneSpecial: Sendable, Hashable, Identifiable {
 // MARK: - DTOs
 
 /// `x/activity_components/eva_operation/list`: `{list, page{num, ps, total}}`.
-struct OperationList: Decodable {
+struct SpecialOperationList: Decodable {
     struct Item: Decodable {
         struct Object: Decodable {
             struct Owner: Decodable { let mid: FlexInt?; let name: String?; let face: String? }
@@ -79,7 +79,7 @@ struct OperationList: Decodable {
 }
 
 /// `medialist/gateway/base/detail`: `{info{media_count}, medias}`; `medias` is null past the end.
-struct PlaylistDetail: Decodable {
+struct SpecialPlaylistDetail: Decodable {
     struct Info: Decodable { let media_count: FlexInt? }
     struct Media: Decodable {
         struct Upper: Decodable { let mid: FlexInt?; let name: String?; let face: String? }
@@ -125,11 +125,11 @@ extension BiliClient {
         try await ensureBuvid()
         switch special.source {
         case let .operationList(sourceID):
-            return try await get(OperationList.self, "https://api.bilibili.com/x/activity_components/eva_operation/list",
+            return try await get(SpecialOperationList.self, "https://api.bilibili.com/x/activity_components/eva_operation/list",
                                  query: ["source_id": sourceID, "pn": String(page), "ps": "50"])
                 .zonePage(requested: page, pageSize: 50)
         case let .playlist(mediaID):
-            return try await get(PlaylistDetail.self, "https://api.bilibili.com/medialist/gateway/base/detail",
+            return try await get(SpecialPlaylistDetail.self, "https://api.bilibili.com/medialist/gateway/base/detail",
                                  query: ["media_id": String(mediaID), "pn": String(page), "ps": "20"])
                 .zonePage(requested: page, pageSize: 20)
         }

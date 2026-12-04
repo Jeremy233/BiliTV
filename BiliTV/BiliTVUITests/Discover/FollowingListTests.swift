@@ -12,7 +12,7 @@ final class FollowingListTests: BiliTVTestCase {
         open()
         enterContent()
         assertFocused("user.101")
-        waitForText("共 128 位")
+        waitForDiscoverText("共 128 位")
         attachScreenshot("default")
     }
 
@@ -40,7 +40,7 @@ final class FollowingListTests: BiliTVTestCase {
         open()
         enterContent()
         press(.down, times: 9)
-        assertFocus(startsWith: "user.")
+        assertDiscoverFocus(startsWith: "user.")
         XCTAssertTrue(element("user.1055").waitForExistence(timeout: 5), "the second page did not load")
         attachScreenshot("page-2")
     }
@@ -81,9 +81,9 @@ final class FollowingListTests: BiliTVTestCase {
 
     func testSignedOut() {
         open(["-loggedOut"])
-        waitForText("需要登录")
+        waitForDiscoverText("需要登录")
         enterContent()
-        XCTAssertEqual(focusedLabel, "扫码登录")
+        XCTAssertEqual(discoverFocusedLabel, "扫码登录")
         attachScreenshot("signed-out")
     }
 
@@ -95,17 +95,17 @@ final class FollowingListTests: BiliTVTestCase {
 
     func testEmpty() {
         open(["-state", "empty"])
-        waitForText("还没有关注任何人")
+        waitForDiscoverText("还没有关注任何人")
         enterContent()
-        XCTAssertEqual(focusedLabel, "刷新")
+        XCTAssertEqual(discoverFocusedLabel, "刷新")
         attachScreenshot("empty")
     }
 
     func testError() {
         open(["-state", "error"])
-        waitForText(containing: "错误码 -500")
+        waitForDiscoverText(containing: "错误码 -500")
         enterContent()
-        XCTAssertEqual(focusedLabel, "重试")
+        XCTAssertEqual(discoverFocusedLabel, "重试")
         attachScreenshot("error")
     }
 }

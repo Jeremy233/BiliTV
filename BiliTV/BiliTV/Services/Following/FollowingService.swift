@@ -35,13 +35,13 @@ struct RealFollowingService: FollowingService {
 struct MockFollowingService: FollowingService {
     func portal() async throws -> DynamicPortal {
         try await MockState.gate()
-        return MockState.isEmpty ? DynamicPortal(uploaders: [], moreUploaders: nil, liveNow: []) : MockCatalog.dynamicPortal
+        return MockState.isEmpty ? DynamicPortal(uploaders: [], moreUploaders: nil, liveNow: []) : MockCatalog.followingPortal
     }
 
     func feed(_ type: DynamicFeedType, offset: String?) async throws -> DynamicFeedPage {
         try await MockState.gate()
         let page = offset.flatMap(Int.init) ?? 1
-        let items = MockState.isEmpty ? [] : MockCatalog.dynamics(type, page: page)
+        let items = MockState.isEmpty ? [] : MockCatalog.followingDynamics(type, page: page)
         return DynamicFeedPage(items: items, nextOffset: page < 4 && !items.isEmpty ? String(page + 1) : nil,
                                updateBaseline: "mock-\(type.rawValue)")
     }
@@ -53,7 +53,7 @@ struct MockFollowingService: FollowingService {
 
     func followings(mid: Int, page: Int) async throws -> FollowingPage {
         try await MockState.gate()
-        let all = MockState.isEmpty ? [] : MockCatalog.followedUsers
+        let all = MockState.isEmpty ? [] : MockCatalog.followingUsers
         let slice = Array(all.dropFirst((page - 1) * 50).prefix(50))
         return FollowingPage(users: slice, total: all.count, nextPage: page * 50 < all.count ? page + 1 : nil)
     }

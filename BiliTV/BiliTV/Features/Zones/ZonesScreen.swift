@@ -13,17 +13,17 @@ struct ZonesScreen: View {
 
     var body: some View {
         ScreenScroll {
-            LockupGrid(items: ZoneEntry.all, columns: 5) { entry in
-                ZoneTile(entry: entry, onFocus: { light = entry.tint }) {
+            LockupGrid(items: ZonesEntry.all, columns: 5) { entry in
+                ZonesTile(entry: entry, onFocus: { light = entry.tint }) {
                     navigator?.push(ZoneRoute(entry: entry))
                 }
             }
             .padding(.horizontal, Theme.Metrics.safeH)
             .padding(.vertical, Theme.Metrics.safeV)
-            .tracksScroll($scrolled)
+            .discoverTracksScroll($scrolled)
         }
-        .topEdgeShade(scrolled)
-        .background { ZoneRoomLight(tint: light) }
+        .discoverTopEdgeShade(scrolled)
+        .background { ZonesRoomLight(tint: light) }
         .screenID("zones")
         .navigationDestination(for: ZoneRoute.self) { route in
             Group {
@@ -49,7 +49,7 @@ struct ZonesScreen: View {
     /// `Route` does not see the navigator the shell sets on the stack, so its video menu could
     /// not open an uploader or a detail page. `Route.zone` still opens a zone from elsewhere.
     struct ZoneRoute: Hashable {
-        let entry: ZoneEntry
+        let entry: ZonesEntry
     }
 }
 
@@ -63,7 +63,7 @@ struct ZoneScreen: View {
     @Environment(\.services) private var services
     @Environment(PlayerCoordinator.self) private var player
     @Environment(FollowStore.self) private var follows
-    @State private var list: PagedList<VideoCard, Int>?
+    @State private var list: DiscoverPagedList<VideoCard, Int>?
     @State private var scrolled = false
     @FocusState private var focus: String?
 
@@ -78,37 +78,37 @@ struct ZoneScreen: View {
         self.special = special
     }
 
-    private var entry: ZoneEntry? {
+    private var entry: ZonesEntry? {
         if let special { return .special(special) }
-        return Zone.all.first { $0.tid == id }.map(ZoneEntry.zone)
+        return Zone.all.first { $0.tid == id }.map(ZonesEntry.zone)
     }
 
-    private var title: String { name.nilIfEmpty ?? entry?.name ?? "分区" }
+    private var title: String { name.discoverNonEmpty ?? entry?.name ?? "分区" }
 
     var body: some View {
         ScreenScroll {
             VStack(alignment: .leading, spacing: 40) {
-                ScreenTitle(title: title, systemImage: entry?.systemImage ?? "square.grid.2x2",
+                DiscoverScreenTitle(title: title, systemImage: entry?.systemImage ?? "square.grid.2x2",
                             note: special == .ultraHD ? "站方精选的 4K 视频" : special == .videoPodcast ? "最新的视频播客在最前" : nil)
                 if let list {
-                    ListStateView(list: list, emptyTitle: "这里暂时没有视频", holdsFocusWhileLoading: true) {
-                        VideoGrid(items: list.items, card: { $0 }, focus: $focus, onNearEnd: { Task { await list.loadMore() } },
+                    DiscoverListState(list: list, emptyTitle: "这里暂时没有视频", holdsFocusWhileLoading: true) {
+                        DiscoverVideoGrid(items: list.items, card: { $0 }, focus: $focus, onNearEnd: { Task { await list.loadMore() } },
                                   model: { LockupModel($0, isFollowed: follows.isFollowed($0.ownerMID)) }, play: play)
                     }
                 } else {
-                    LoadingGrid(holdsFocus: true).padding(.horizontal, Theme.Metrics.safeH)
+                    DiscoverLoadingGrid(holdsFocus: true).padding(.horizontal, Theme.Metrics.safeH)
                 }
             }
             .padding(.vertical, Theme.Metrics.safeV)
-            .tracksScroll($scrolled)
+            .discoverTracksScroll($scrolled)
         }
-        .topEdgeShade(scrolled)
+        .discoverTopEdgeShade(scrolled)
         .ambientBackground(intensity: 0.4)
         .screenID("zone")
         .task {
             if list == nil {
                 let services = services, special = special, id = id
-                list = PagedList { page in
+                list = DiscoverPagedList { page in
                     let result = if let special {
                         try await services.zones.videos(special: special, page: page ?? 1)
                     } else {

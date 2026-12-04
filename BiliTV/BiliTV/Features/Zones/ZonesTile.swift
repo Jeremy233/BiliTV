@@ -2,12 +2,12 @@ import SwiftUI
 import BiliKit
 
 /// An entry of 分区: one of the two special pages or a zone, with its symbol and colour.
-enum ZoneEntry: Identifiable, Hashable {
+enum ZonesEntry: Identifiable, Hashable {
     case special(ZoneSpecial)
     case zone(Zone)
 
     /// The specials first (SPEC 6.4), then the zones in the site's order.
-    static let all: [ZoneEntry] = ZoneSpecial.all.map(ZoneEntry.special) + Zone.all.map(ZoneEntry.zone)
+    static let all: [ZonesEntry] = ZoneSpecial.all.map(ZonesEntry.special) + Zone.all.map(ZonesEntry.zone)
 
     var id: String {
         switch self {
@@ -76,8 +76,8 @@ enum ZoneEntry: Identifiable, Hashable {
 
 /// A tile of 分区: the name and a symbol on a faint wash of the zone's colour (SPEC 6.4). Focus
 /// lifts it, and its colour lights the room.
-struct ZoneTile: View {
-    let entry: ZoneEntry
+struct ZonesTile: View {
+    let entry: ZonesEntry
     /// Called when the tile gains focus, to light the room in its colour.
     let onFocus: () -> Void
     let action: () -> Void
@@ -85,15 +85,15 @@ struct ZoneTile: View {
     static let size = CGSize(width: Theme.Metrics.columnWidth(5), height: 150)
 
     var body: some View {
-        Button(action: action) { ZoneTileLabel(entry: entry, onFocus: onFocus) }
+        Button(action: action) { ZonesTileLabel(entry: entry, onFocus: onFocus) }
             .buttonStyle(.borderless)
             .buttonBorderShape(.roundedRectangle(radius: Theme.Metrics.coverRadius))
             .accessibilityIdentifier("zone.\(entry.id)")
     }
 }
 
-private struct ZoneTileLabel: View {
-    let entry: ZoneEntry
+private struct ZonesTileLabel: View {
+    let entry: ZonesEntry
     let onFocus: () -> Void
 
     @Environment(\.isFocused) private var isFocused
@@ -125,7 +125,7 @@ private struct ZoneTileLabel: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 20)
         }
-        .frame(width: ZoneTile.size.width, height: ZoneTile.size.height)
+        .frame(width: ZonesTile.size.width, height: ZonesTile.size.height)
         .clipShape(.rect(cornerRadius: Theme.Metrics.coverRadius, style: .continuous))
         .hoverEffect(.highlight)
         .background { FocusGlow(tint: tint, isOn: isFocused, cornerRadius: Theme.Metrics.coverRadius) }
@@ -139,7 +139,7 @@ private struct ZoneTileLabel: View {
 /// The light of 分区: the focused tile's colour washing in from the top right and fading to black
 /// toward the bottom. Tiles have no artwork, so this stands in for the shared ambient backdrop
 /// (which, given no image, lays a grey wash over the screen).
-struct ZoneRoomLight: View {
+struct ZonesRoomLight: View {
     let tint: Color?
 
     var body: some View {

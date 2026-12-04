@@ -20,15 +20,15 @@ final class PopularTests: BiliTVTestCase {
     func testMovesFromTheFirstVideo() {
         open()
         press(.right)
-        assertFocus(startsWith: "video.")
+        assertDiscoverFocus(startsWith: "video.")
         press(.down)
-        assertFocus(startsWith: "video.")
+        assertDiscoverFocus(startsWith: "video.")
         press(.left)
-        assertFocus(startsWith: "video.")
+        assertDiscoverFocus(startsWith: "video.")
         press(.up)
         assertFocused(firstHot)
         press(.up)
-        assertSegmentFocused("综合热门")
+        assertDiscoverSegment("综合热门")
         press(.down)
         assertFocused(firstHot)
         // The picker keeps Left to itself; the first column opens the sidebar.
@@ -43,6 +43,7 @@ final class PopularTests: BiliTVTestCase {
         press(.select)
         waitFor("player")
         closePlayer()
+        waitForFocus()
         assertFocused(video)
     }
 
@@ -66,15 +67,15 @@ final class PopularTests: BiliTVTestCase {
         let left = focusedIdentifier
         XCTAssertEqual(left, "video.BV1mock0001hot1")
         press(.up)
-        assertSegmentFocused("综合热门")
+        assertDiscoverSegment("综合热门")
         press(.right)
-        assertSegmentFocused("每周必看")
+        assertDiscoverSegment("每周必看")
         settle(1)
         press(.right)
-        assertSegmentFocused("入站必刷")
+        assertDiscoverSegment("入站必刷")
         settle(1)
         press(.left, times: 2)
-        assertSegmentFocused("综合热门")
+        assertDiscoverSegment("综合热门")
         settle(1)
         press(.down)
         assertFocused(left)
@@ -83,31 +84,31 @@ final class PopularTests: BiliTVTestCase {
     /// 每周必看: the issue title with its menu; picking an older issue loads it.
     func testWeeklyIssueMenu() {
         open("weekly")
-        assertFocus(startsWith: "video.")
-        waitForText("第 401 期")
+        assertDiscoverFocus(startsWith: "video.")
+        waitForDiscoverText("第 401 期")
         attachScreenshot("weekly")
         press(.up)
-        XCTAssertEqual(focusedLabel, "往期", "focus is on \(focusedIdentifier)")
+        XCTAssertEqual(discoverFocusedLabel, "往期", "focus is on \(focusedIdentifier)")
         press(.select)
         settle(1)
         attachScreenshot("issue-menu")
         press(.down)
         press(.select)
-        waitForText("第 400 期")
+        waitForDiscoverText("第 400 期")
         attachScreenshot("issue-400")
     }
 
     func testMustWatch() {
         open("mustWatch")
-        assertFocus(startsWith: "video.")
-        waitForText("这些视频在站内被一遍遍翻出来，每一个都值得一看。")
+        assertDiscoverFocus(startsWith: "video.")
+        waitForDiscoverText("这些视频在站内被一遍遍翻出来，每一个都值得一看。")
         attachScreenshot("must-watch")
     }
 
     func testMusicChart() {
         open("music")
-        assertFocus(startsWith: "video.")
-        waitForText("全站音乐榜")
+        assertDiscoverFocus(startsWith: "video.")
+        waitForDiscoverText("全站音乐榜")
         attachScreenshot("music")
     }
 
@@ -115,7 +116,7 @@ final class PopularTests: BiliTVTestCase {
     /// posters that open the season.
     func testRankingTabsAndPosters() {
         open("ranking")
-        assertFocus(startsWith: "video.")
+        assertDiscoverFocus(startsWith: "video.")
         attachScreenshot("ranking")
         press(.up)
         assertFocused("rankingTab.all")
@@ -124,7 +125,7 @@ final class PopularTests: BiliTVTestCase {
         press(.select)
         settle(1)
         press(.down)
-        assertFocus(startsWith: "season.")
+        assertDiscoverFocus(startsWith: "season.")
         let poster = focusedIdentifier
         attachScreenshot("film-ranking")
         press(.select)
@@ -141,7 +142,7 @@ final class PopularTests: BiliTVTestCase {
         press(.right)
         assertFocused("season.9001")
         press(.down)
-        assertFocus(startsWith: "season.")
+        assertDiscoverFocus(startsWith: "season.")
         attachScreenshot("film-ranking")
     }
 
@@ -149,25 +150,25 @@ final class PopularTests: BiliTVTestCase {
         launch(tab: "popular", extra: ["-state", "loading"])
         waitFor("screen.popular")
         enterContent()
-        assertSegmentFocused("综合热门")
+        assertDiscoverSegment("综合热门")
         attachScreenshot("loading")
     }
 
     func testEmptyState() {
         open(nil, ["-state", "empty"])
-        waitForText("暂时没有热门视频")
-        assertSegmentFocused("综合热门")
+        waitForDiscoverText("暂时没有热门视频")
+        assertDiscoverSegment("综合热门")
         press(.down)
-        XCTAssertEqual(focusedLabel, "刷新")
+        XCTAssertEqual(discoverFocusedLabel, "刷新")
         attachScreenshot("empty")
     }
 
     func testErrorState() {
         open(nil, ["-state", "error"])
-        waitForText(containing: "错误码 -500")
-        assertSegmentFocused("综合热门")
+        waitForDiscoverText(containing: "错误码 -500")
+        assertDiscoverSegment("综合热门")
         press(.down)
-        XCTAssertEqual(focusedLabel, "重试")
+        XCTAssertEqual(discoverFocusedLabel, "重试")
         attachScreenshot("error")
     }
 }

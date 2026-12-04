@@ -6,7 +6,7 @@ import BiliKit
 // colour; the rest follow in the usual grid.
 
 /// One ranked video: a ranking entry, or a chart song shown through the video it links to.
-struct RankedVideo: Identifiable {
+struct PopularRankedVideo: Identifiable {
     let rank: Int
     let card: VideoCard
     /// Replaces the card's title (a song's name).
@@ -32,7 +32,7 @@ struct RankedVideo: Identifiable {
 ///
 /// Lockups take no custom overlay, so this goes over the lockup from outside, sized to the
 /// artwork, and grows with it when the system lifts the focused lockup.
-struct RankOverlay: View {
+struct PopularRankOverlay: View {
     let rank: Int
     let artwork: CGSize
     let cornerRadius: CGFloat
@@ -70,8 +70,8 @@ struct RankOverlay: View {
 }
 
 /// A video lockup with its rank.
-struct RankedVideoLockup: View {
-    let item: RankedVideo
+struct PopularRankedVideoLockup: View {
+    let item: PopularRankedVideo
     let width: CGFloat
     let isLifted: Bool
     let action: () -> Void
@@ -79,7 +79,7 @@ struct RankedVideoLockup: View {
     var body: some View {
         VideoLockup(model: item.model, width: width, action: action)
             .overlay(alignment: .topLeading) {
-                RankOverlay(rank: item.rank, artwork: CGSize(width: width, height: (width * 9 / 16).rounded()),
+                PopularRankOverlay(rank: item.rank, artwork: CGSize(width: width, height: (width * 9 / 16).rounded()),
                             cornerRadius: Theme.Metrics.coverRadius, isLifted: isLifted)
             }
             .accessibilityValue("第 \(item.rank) 名")
@@ -87,7 +87,7 @@ struct RankedVideoLockup: View {
 }
 
 /// A poster lockup with its rank, for the anime and film rankings.
-struct RankedPosterLockup: View {
+struct PopularRankedPosterLockup: View {
     let season: RankedSeason
     let width: CGFloat
     let isLifted: Bool
@@ -98,7 +98,7 @@ struct RankedPosterLockup: View {
                                         subtitle: subtitle, badge: season.badge),
                      width: width, action: action)
             .overlay(alignment: .topLeading) {
-                RankOverlay(rank: season.rank, artwork: CGSize(width: width, height: (width * 1.5).rounded()),
+                PopularRankOverlay(rank: season.rank, artwork: CGSize(width: width, height: (width * 1.5).rounded()),
                             cornerRadius: Theme.Metrics.posterRadius, isLifted: isLifted)
             }
             .accessibilityValue("第 \(season.rank) 名")
@@ -112,10 +112,10 @@ struct RankedPosterLockup: View {
 }
 
 /// A ranking of videos: the top three on a podium of three wide covers, then four columns.
-struct RankedVideoGrid: View {
-    let items: [RankedVideo]
+struct PopularRankedVideoGrid: View {
+    let items: [PopularRankedVideo]
     var focus: FocusState<String?>.Binding
-    let play: (RankedVideo) -> Void
+    let play: (PopularRankedVideo) -> Void
 
     var body: some View {
         let podium = Array(items.prefix(3)), rest = Array(items.dropFirst(3))
@@ -130,8 +130,8 @@ struct RankedVideoGrid: View {
         }
     }
 
-    private func cell(_ item: RankedVideo, width: CGFloat) -> some View {
-        RankedVideoLockup(item: item, width: width, isLifted: focus.wrappedValue == item.id) { play(item) }
+    private func cell(_ item: PopularRankedVideo, width: CGFloat) -> some View {
+        PopularRankedVideoLockup(item: item, width: width, isLifted: focus.wrappedValue == item.id) { play(item) }
             .videoContextMenu(item.card)
             .focused(focus, equals: item.id)
     }

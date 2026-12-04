@@ -6,7 +6,7 @@ import BiliKit
 
 extension DynamicItem {
     /// The id focus is bound to: the bvid of a video, `ep<id>` for an episode.
-    var focusID: String {
+    var followingFocusID: String {
         switch content {
         case let .video(card): card.bvid
         case let .episode(episode): "ep\(episode.episodeID)"
@@ -15,7 +15,7 @@ extension DynamicItem {
     }
 }
 
-extension DynamicEpisode {
+fileprivate extension DynamicEpisode {
     /// "第 12 话" and "归途" from a feed title such as "第12话 归途"; a title without the episode
     /// number is all name.
     var parts: (number: String?, name: String?) {
@@ -30,7 +30,7 @@ extension DynamicEpisode {
 }
 
 /// A new episode of a followed season: a 16:9 lockup titled "剧名 第 N 话" that plays the episode.
-struct EpisodeUpdateLockup: View {
+struct FollowingEpisodeLockup: View {
     let item: DynamicItem
     let episode: DynamicEpisode
     let play: () -> Void
@@ -54,15 +54,15 @@ struct EpisodeUpdateLockup: View {
         case (false, nil): season
         case (true, _): [number, name].compactMap { $0 }.joined(separator: " ")
         }
-        return LockupModel(id: item.focusID, title: title, coverURL: sizedImage(episode.cover, 672, 378),
-                           ownerName: season.isEmpty ? nil : name, meta: item.publishedText.nilIfEmpty?.spacedNumbers,
+        return LockupModel(id: item.followingFocusID, title: title, coverURL: discoverSizedImage(episode.cover, 672, 378),
+                           ownerName: season.isEmpty ? nil : name, meta: item.publishedText.discoverNonEmpty?.discoverSpacedNumbers,
                            badge: episode.badge, identifier: "episode.\(episode.episodeID)")
     }
 }
 
 /// The accent dot on the avatar of an uploader who posted something new. It sits on the avatar's
 /// rim, at one o'clock, and moves out with the avatar when the system lifts it.
-struct UpdateDot: View {
+struct FollowingUpdateDot: View {
     /// The `AvatarLockup` size.
     let avatarSize: CGFloat
     let isLifted: Bool
@@ -162,13 +162,13 @@ private struct PeopleCluster: View {
 }
 
 /// A row of round placeholders with names, while the avatar shelves load.
-struct AvatarRowSkeleton: View {
+struct FollowingAvatarRowSkeleton: View {
     let title: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
             SectionHeader(title: title)
-            AvatarSkeleton()
+            DiscoverAvatarSkeleton()
         }
         .padding(.horizontal, Theme.Metrics.safeH)
     }
@@ -176,7 +176,7 @@ struct AvatarRowSkeleton: View {
 
 /// Round placeholders, each with a bar for the name, in rows. SkeletonLockup only draws 16:9 and
 /// 2:3 artwork.
-struct AvatarSkeleton: View {
+struct DiscoverAvatarSkeleton: View {
     var columns = 8
     var rows = 1
     var size: CGFloat = 150

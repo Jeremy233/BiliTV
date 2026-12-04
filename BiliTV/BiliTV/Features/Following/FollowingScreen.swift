@@ -14,7 +14,7 @@ struct FollowingScreen: View {
     @Environment(PlayerCoordinator.self) private var player
     @Environment(Navigator.self) private var navigator: Navigator?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var store: DynamicsStore?
+    @State private var store: FollowingFeedStore?
     @State private var segment = Self.launchSegment
     /// The segment on screen; follows `segment` with the animation.
     @State private var shown = Self.launchSegment
@@ -36,17 +36,17 @@ struct FollowingScreen: View {
                     content(store)
                 } else {
                     VStack(alignment: .leading, spacing: 48) {
-                        AvatarRowSkeleton(title: "最近更新")
+                        FollowingAvatarRowSkeleton(title: "最近更新")
                         GridSkeleton().padding(.horizontal, Theme.Metrics.safeH)
                     }
                 }
             }
             .padding(.vertical, Theme.Metrics.safeV)
-            .tracksScroll($scrolled)
+            .discoverTracksScroll($scrolled)
         }
         // Into the screen (launch, the sidebar): the newest item, or where the user left.
-        .defaultFocus($focus, lastFocus[shown] ?? store?.feed(shown).items.first?.focusID, priority: .userInitiated)
-        .topEdgeShade(scrolled)
+        .defaultFocus($focus, lastFocus[shown] ?? store?.feed(shown).items.first?.followingFocusID, priority: .userInitiated)
+        .discoverTopEdgeShade(scrolled)
         .ambientBackground(intensity: 0.4)
         .screenID("following")
         .onChange(of: segment) { old, new in
@@ -55,11 +55,11 @@ struct FollowingScreen: View {
             withAnimation(.timingCurve(0.16, 1, 0.3, 1, duration: 0.6)) { shown = new }
         }
         .onChange(of: focus) { _, id in
-            if let id, store?.feed(shown).items.contains(where: { $0.focusID == id }) == true { lastFocus[shown] = id }
+            if let id, store?.feed(shown).items.contains(where: { $0.followingFocusID == id }) == true { lastFocus[shown] = id }
         }
         .task(id: account.isLoggedIn) {
             guard account.isLoggedIn else { store = nil; lastFocus = [:]; return }
-            if store == nil { store = DynamicsStore(services) }
+            if store == nil { store = FollowingFeedStore(services) }
             await store?.loadPortal()
         }
         .task {
@@ -74,7 +74,7 @@ struct FollowingScreen: View {
 
     // MARK: - Signed in
 
-    private func content(_ store: DynamicsStore) -> some View {
+    private func content(_ store: FollowingFeedStore) -> some View {
         let uploaderRow = store.portal.map { !$0.uploaders.isEmpty } ?? false
         return VStack(alignment: .leading, spacing: 48) {
             rows(store)
@@ -93,18 +93,18 @@ struct FollowingScreen: View {
                         insertion: .offset(x: 46 * direction).combined(with: .opacity), removal: .opacity))
             }
             // Down from the picker: where the user left this segment, else its newest item.
-            .defaultFocus($focus, lastFocus[shown] ?? store.feed(shown).items.first?.focusID, priority: .userInitiated)
+            .defaultFocus($focus, lastFocus[shown] ?? store.feed(shown).items.first?.followingFocusID, priority: .userInitiated)
         }
     }
 
     /// The avatar rows. When they fail to load the screen goes on without them; the feed below
     /// says why if it fails too.
-    @ViewBuilder private func rows(_ store: DynamicsStore) -> some View {
+    @ViewBuilder private func rows(_ store: FollowingFeedStore) -> some View {
         if let portal = store.portal {
             if !portal.uploaders.isEmpty { uploaders(portal.uploaders) }
             if !portal.liveNow.isEmpty { live(portal.liveNow) }
         } else if store.isLoadingPortal {
-            AvatarRowSkeleton(title: "最近更新")
+            FollowingAvatarRowSkeleton(title: "最近更新")
         }
     }
 
@@ -114,11 +114,11 @@ struct FollowingScreen: View {
         let ordered = updated + all.filter { !$0.hasUpdate }
         return Shelf("最近更新", name: "uploaders", note: updated.isEmpty ? nil : "\(updated.count) 位有新动态", items: ordered) { up in
             let id = "user.\(up.mid)"
-            AvatarLockup(model: AvatarModel(id: String(up.mid), name: up.name, avatarURL: sizedImage(up.face, 300, 300))) {
+            AvatarLockup(model: AvatarModel(id: String(up.mid), name: up.name, avatarURL: discoverSizedImage(up.face, 300, 300))) {
                 navigator?.push(.uploader(mid: up.mid, name: up.name))
             }
             .overlay(alignment: .topLeading) {
-                if up.hasUpdate { UpdateDot(avatarSize: 150, isLifted: focus == id) }
+                if up.hasUpdate { FollowingUpdateDot(avatarSize: 150, isLifted: focus == id) }
             }
             .focused($focus, equals: id)
         }
@@ -150,16 +150,16 @@ struct FollowingScreen: View {
     private func live(_ rooms: [LiveRoomCard]) -> some View {
         Shelf("正在直播", name: "live", note: "\(rooms.count) 位", items: rooms) { room in
             AvatarLockup(model: AvatarModel(id: String(room.roomID), name: room.streamerName,
-                                            avatarURL: sizedImage(room.streamerFace, 300, 300),
-                                            subtitle: room.title.nilIfEmpty ?? room.area, isLive: true)) {
+                                            avatarURL: discoverSizedImage(room.streamerFace, 300, 300),
+                                            subtitle: room.title.discoverNonEmpty ?? room.area, isLive: true)) {
                 player.play(.live(roomID: room.roomID, title: room.title, cover: room.cover))
             }
             .focused($focus, equals: "live.\(room.roomID)")
         }
     }
 
-    private func feed(_ list: PagedList<DynamicItem, String>) -> some View {
-        ListStateView(list: list, emptyTitle: shown == .pgc ? "追的番剧和影视还没有更新" : "关注的 UP 主还没有新动态",
+    private func feed(_ list: DiscoverPagedList<DynamicItem, String>) -> some View {
+        DiscoverListState(list: list, emptyTitle: shown == .pgc ? "追的番剧和影视还没有更新" : "关注的 UP 主还没有新动态",
                       emptyMessage: shown == .pgc ? "追番追剧之后，新的一集会出现在这里。" : "关注更多 UP 主，他们的新视频会出现在这里。",
                       loginMessage: Self.loginMessage) {
             LockupGrid(items: list.items, onNearEnd: { Task { await list.loadMore() } }) { item in
@@ -167,21 +167,21 @@ struct FollowingScreen: View {
             }
             .padding(.horizontal, Theme.Metrics.safeH)
         }
-        .settledTask { await list.loadIfNeeded() }
+        .discoverSettledTask { await list.loadIfNeeded() }
     }
 
     @ViewBuilder private func lockup(_ item: DynamicItem, in items: [DynamicItem]) -> some View {
         switch item.content {
         case let .video(card):
-            VideoLockup(model: LockupModel(card, meta: item.publishedText.nilIfEmpty?.spacedNumbers)) { play(card, in: items) }
+            VideoLockup(model: LockupModel(card, meta: item.publishedText.discoverNonEmpty?.discoverSpacedNumbers)) { play(card, in: items) }
                 .videoContextMenu(card)
                 .onPlayPauseCommand { play(card, in: items) }
-                .focused($focus, equals: item.focusID)
+                .focused($focus, equals: item.followingFocusID)
         case let .episode(episode):
-            EpisodeUpdateLockup(item: item, episode: episode) {
+            FollowingEpisodeLockup(item: item, episode: episode) {
                 player.play(.episode(epID: episode.episodeID, seasonID: episode.seasonID, title: item.authorName, cover: episode.cover))
             }
-            .focused($focus, equals: item.focusID)
+            .focused($focus, equals: item.followingFocusID)
         case .live:
             // Filtered out by the store: the 正在直播 row shows who is live.
             EmptyView()
@@ -207,11 +207,11 @@ struct FollowingScreen: View {
 
 /// The feed's lists and rows for one signed-in session.
 @MainActor @Observable
-final class DynamicsStore {
+final class FollowingFeedStore {
     private(set) var portal: DynamicPortal?
     private(set) var isLoadingPortal = true
     @ObservationIgnored private let services: AppServices
-    @ObservationIgnored private var feeds: [DynamicFeedType: PagedList<DynamicItem, String>] = [:]
+    @ObservationIgnored private var feeds: [DynamicFeedType: DiscoverPagedList<DynamicItem, String>] = [:]
 
     init(_ services: AppServices) { self.services = services }
 
@@ -224,10 +224,10 @@ final class DynamicsStore {
 
     /// The list of one segment, made the first time it is asked for. Live items are left out:
     /// the 正在直播 row already shows who is live.
-    func feed(_ type: DynamicFeedType) -> PagedList<DynamicItem, String> {
+    func feed(_ type: DynamicFeedType) -> DiscoverPagedList<DynamicItem, String> {
         if let list = feeds[type] { return list }
         let services = services
-        let list = PagedList<DynamicItem, String> { offset in
+        let list = DiscoverPagedList<DynamicItem, String> { offset in
             let page = try await services.following.feed(type, offset: offset)
             if offset == nil, type == .all, let baseline = page.updateBaseline {
                 FollowingBadge.shared.markSeen(baseline)

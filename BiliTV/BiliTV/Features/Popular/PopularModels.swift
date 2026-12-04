@@ -27,33 +27,33 @@ final class PopularStore {
 
     init(_ services: AppServices) { self.services = services }
 
-    lazy var hot = PagedList<PopularVideo, Int> { [services] page in
+    lazy var hot = DiscoverPagedList<PopularVideo, Int> { [services] page in
         let result = try await services.popular.hot(page: page ?? 1)
         return (result.videos, result.nextPage)
     }
 
-    lazy var weekly = WeeklyModel(services)
-    lazy var mustWatch = MustWatchModel(services)
-    lazy var ranking = RankingModel(services)
-    lazy var music = MusicChartModel(services)
+    lazy var weekly = PopularWeeklyModel(services)
+    lazy var mustWatch = PopularMustWatchModel(services)
+    lazy var ranking = PopularRankingModel(services)
+    lazy var music = PopularMusicChartModel(services)
 }
 
 /// 每周必看: the list of issues, and the videos of the issues looked at.
 @MainActor @Observable
-final class WeeklyModel {
-    let issues: PagedList<WeeklyIssue, Int>
+final class PopularWeeklyModel {
+    let issues: DiscoverPagedList<WeeklyIssue, Int>
     /// The issue on screen; `load()` fetches its videos.
     var selected: WeeklyIssue?
-    @ObservationIgnored private var lists: [Int: PagedList<PopularVideo, Int>] = [:]
+    @ObservationIgnored private var lists: [Int: DiscoverPagedList<PopularVideo, Int>] = [:]
     @ObservationIgnored private let services: AppServices
 
     init(_ services: AppServices) {
         self.services = services
-        issues = PagedList { _ in (try await services.popular.weeklyIssues(), nil) }
+        issues = DiscoverPagedList { _ in (try await services.popular.weeklyIssues(), nil) }
     }
 
     /// The selected issue's videos.
-    var videos: PagedList<PopularVideo, Int>? { selected.map(list) }
+    var videos: DiscoverPagedList<PopularVideo, Int>? { selected.map(list) }
 
     /// Loads the issues and opens the newest, or the one `-weeklyIssue <number>` asks for.
     func load() async {
@@ -65,10 +65,10 @@ final class WeeklyModel {
         await videos?.loadIfNeeded()
     }
 
-    private func list(_ issue: WeeklyIssue) -> PagedList<PopularVideo, Int> {
+    private func list(_ issue: WeeklyIssue) -> DiscoverPagedList<PopularVideo, Int> {
         if let list = lists[issue.number] { return list }
         let services = services
-        let list = PagedList<PopularVideo, Int> { _ in (try await services.popular.weekly(issue: issue.number), nil) }
+        let list = DiscoverPagedList<PopularVideo, Int> { _ in (try await services.popular.weekly(issue: issue.number), nil) }
         lists[issue.number] = list
         return list
     }
@@ -76,13 +76,13 @@ final class WeeklyModel {
 
 /// 入站必刷: one list and the page's summary line.
 @MainActor @Observable
-final class MustWatchModel {
+final class PopularMustWatchModel {
     private(set) var summary = ""
     @ObservationIgnored private let services: AppServices
 
     init(_ services: AppServices) { self.services = services }
 
-    @ObservationIgnored lazy var videos = PagedList<PopularVideo, Int> { [weak self, services] _ in
+    @ObservationIgnored lazy var videos = DiscoverPagedList<PopularVideo, Int> { [weak self, services] _ in
         let result = try await services.popular.mustWatch()
         self?.summary = result.summary
         return (result.videos, nil)
@@ -90,8 +90,8 @@ final class MustWatchModel {
 }
 
 /// One entry of a ranking: a video, or a season for the anime and film tabs.
-enum RankEntry: Identifiable {
-    case video(RankedVideo)
+enum PopularRankEntry: Identifiable {
+    case video(PopularRankedVideo)
     case season(RankedSeason)
 
     var id: String {
@@ -104,10 +104,10 @@ enum RankEntry: Identifiable {
 
 /// 排行榜: the chosen tab and every tab's list once loaded.
 @MainActor @Observable
-final class RankingModel {
+final class PopularRankingModel {
     /// The tab on screen; its list loads when first shown.
     var tab: RankingTab
-    @ObservationIgnored private var lists: [String: PagedList<RankEntry, Int>] = [:]
+    @ObservationIgnored private var lists: [String: DiscoverPagedList<PopularRankEntry, Int>] = [:]
     @ObservationIgnored private let services: AppServices
 
     init(_ services: AppServices) {
@@ -116,17 +116,17 @@ final class RankingModel {
         tab = RankingTab.all.first { $0.route == asked } ?? RankingTab.all[0]
     }
 
-    var entries: PagedList<RankEntry, Int> { list(tab) }
+    var entries: DiscoverPagedList<PopularRankEntry, Int> { list(tab) }
 
-    private func list(_ tab: RankingTab) -> PagedList<RankEntry, Int> {
+    private func list(_ tab: RankingTab) -> DiscoverPagedList<PopularRankEntry, Int> {
         if let list = lists[tab.route] { return list }
         let services = services
-        let list = PagedList<RankEntry, Int> { _ in
+        let list = DiscoverPagedList<PopularRankEntry, Int> { _ in
             switch try await services.popular.ranking(tab) {
             case let .videos(cards):
-                return (cards.enumerated().map { .video(RankedVideo(rank: $0.offset + 1, card: $0.element)) }, nil)
+                return (cards.enumerated().map { .video(PopularRankedVideo(rank: $0.offset + 1, card: $0.element)) }, nil)
             case let .seasons(seasons):
-                return (seasons.map(RankEntry.season), nil)
+                return (seasons.map(PopularRankEntry.season), nil)
             }
         }
         lists[tab.route] = list
@@ -136,19 +136,19 @@ final class RankingModel {
 
 /// 全站音乐榜: the newest issue's songs that link to a video.
 @MainActor @Observable
-final class MusicChartModel {
+final class PopularMusicChartModel {
     private(set) var issue: MusicChartIssue?
     @ObservationIgnored private let services: AppServices
 
     init(_ services: AppServices) { self.services = services }
 
-    @ObservationIgnored lazy var songs = PagedList<RankedVideo, Int> { [weak self, services] _ in
+    @ObservationIgnored lazy var songs = DiscoverPagedList<PopularRankedVideo, Int> { [weak self, services] _ in
         guard let latest = try await services.popular.musicChartIssues().first else { return ([], nil) }
         self?.issue = latest
         let entries = try await services.popular.musicChart(issueID: latest.id)
         // A song without a video cannot be played here.
         return (entries.compactMap { entry in
-            entry.video.map { RankedVideo(rank: entry.rank, card: $0, title: entry.title, meta: entry.singer) }
+            entry.video.map { PopularRankedVideo(rank: entry.rank, card: $0, title: entry.title, meta: entry.singer) }
         }, nil)
     }
 }

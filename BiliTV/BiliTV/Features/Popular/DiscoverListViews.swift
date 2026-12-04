@@ -6,14 +6,14 @@ import BiliKit
 /// What a list shows besides its items (SPEC 5.3): skeletons in the shape of what is coming while
 /// the first page loads, one line and 刷新 when there is nothing, the reason and its code with 重试
 /// when loading failed, and the login prompt when the list needs an account.
-struct ListStateView<Item: Identifiable, Token, Content: View>: View {
-    let list: PagedList<Item, Token>
+struct DiscoverListState<Item: Identifiable, Token, Content: View>: View {
+    let list: DiscoverPagedList<Item, Token>
     let emptyTitle: String
     var emptyMessage: String? = nil
     var loginMessage = "扫码登录后，这里会显示你的内容。"
     /// The shape of what is coming.
-    var skeleton = LoadingGrid.Shape.videos
-    /// For a pushed screen with nothing else to focus: see `LoadingGrid`.
+    var skeleton = DiscoverLoadingGrid.Shape.videos
+    /// For a pushed screen with nothing else to focus: see `DiscoverLoadingGrid`.
     var holdsFocusWhileLoading = false
     @ViewBuilder let content: () -> Content
 
@@ -24,7 +24,7 @@ struct ListStateView<Item: Identifiable, Token, Content: View>: View {
             Group {
                 switch list.phase {
                 case .idle, .loading:
-                    LoadingGrid(shape: skeleton, holdsFocus: holdsFocusWhileLoading)
+                    DiscoverLoadingGrid(shape: skeleton, holdsFocus: holdsFocusWhileLoading)
                 case .loaded:
                     // EmptyStateView has no action; SPEC 5.3 asks for one.
                     ContentUnavailableView {
@@ -49,7 +49,7 @@ struct ListStateView<Item: Identifiable, Token, Content: View>: View {
 /// The skeleton of a grid. On a pushed screen whose only content is the grid, it can hold focus
 /// while it loads: with nothing focused, Menu does not leave a pushed screen, and a slow network
 /// would trap the user.
-struct LoadingGrid: View {
+struct DiscoverLoadingGrid: View {
     enum Shape { case videos, posters, avatars }
 
     var shape = Shape.videos
@@ -60,7 +60,7 @@ struct LoadingGrid: View {
             switch shape {
             case .videos: GridSkeleton()
             case .posters: GridSkeleton(columns: 6, aspect: 1.5)
-            case .avatars: AvatarSkeleton(columns: 6, rows: 2, size: 160, cellWidth: Theme.Metrics.columnWidth(6))
+            case .avatars: DiscoverAvatarSkeleton(columns: 6, rows: 2, size: 160, cellWidth: Theme.Metrics.columnWidth(6))
             }
         }
         .focusable(holdsFocus)
@@ -70,7 +70,7 @@ struct LoadingGrid: View {
 
 /// A four-column grid of videos. Select and Play/Pause play the focused one, with the videos after
 /// it queued; holding Select opens the video menu. Each lockup binds `focus` to its bvid.
-struct VideoGrid<Item: Identifiable>: View {
+struct DiscoverVideoGrid<Item: Identifiable>: View {
     let items: [Item]
     let card: (Item) -> VideoCard
     var focus: FocusState<String?>.Binding
@@ -93,7 +93,7 @@ struct VideoGrid<Item: Identifiable>: View {
 
 /// The title of a pushed screen, drawn as the first item of its scroll content (a navigation
 /// title would let content pass under it), with an optional symbol before it and a note after.
-struct ScreenTitle: View {
+struct DiscoverScreenTitle: View {
     let title: String
     var systemImage: String? = nil
     var note: String? = nil
@@ -110,11 +110,11 @@ struct ScreenTitle: View {
 }
 
 extension String {
-    var nilIfEmpty: String? { isEmpty ? nil : self }
+    var discoverNonEmpty: String? { isEmpty ? nil : self }
 
     /// With a space between digits and Chinese characters ("8分钟前" → "8 分钟前"), the way the rest
     /// of the interface sets numbers.
-    var spacedNumbers: String {
+    var discoverSpacedNumbers: String {
         replacing(#/(\d)(\p{Han})/#) { "\($0.1) \($0.2)" }
             .replacing(#/(\p{Han})(\d)/#) { "\($0.1) \($0.2)" }
     }
@@ -122,15 +122,15 @@ extension String {
 
 /// An image URL with Bilibili's resize suffix, so a list asks for what it shows. `mock://` art
 /// ignores the suffix.
-func sizedImage(_ url: URL?, _ width: Int, _ height: Int) -> URL? {
+func discoverSizedImage(_ url: URL?, _ width: Int, _ height: Int) -> URL? {
     url.flatMap { URL(string: "\($0.absoluteString)@\(width)w_\(height)h_1c.webp") }
 }
 
 extension View {
     /// The prototype's top edge: once the content has scrolled up, a shade fades in along the top
     /// of the screen, so a row cut by the edge reads as passing under it. Put it on the
-    /// `ScreenScroll`, and `tracksScroll` on its content.
-    func topEdgeShade(_ isVisible: Bool) -> some View {
+    /// `ScreenScroll`, and `discoverTracksScroll` on its content.
+    func discoverTopEdgeShade(_ isVisible: Bool) -> some View {
         overlay(alignment: .top) {
             LinearGradient(colors: [.black.opacity(0.9), .black.opacity(0)], startPoint: .top, endPoint: .bottom)
                 .frame(height: 190)
@@ -143,7 +143,7 @@ extension View {
     }
 
     /// Sets `scrolled` while this view, a screen's scroll content, sits higher than where it rests.
-    func tracksScroll(_ scrolled: Binding<Bool>) -> some View {
+    func discoverTracksScroll(_ scrolled: Binding<Bool>) -> some View {
         modifier(ScrollTracker(scrolled: scrolled))
     }
 }
@@ -165,12 +165,12 @@ private struct ScrollTracker: ViewModifier {
 extension View {
     /// A `.task` that starts once the view has stayed on screen for a moment, so a segment passed
     /// over while focus runs along a picker does not start loading.
-    func settledTask(_ action: @escaping () async -> Void) -> some View {
-        settledTask(id: 0, action)
+    func discoverSettledTask(_ action: @escaping () async -> Void) -> some View {
+        discoverSettledTask(id: 0, action)
     }
 
-    /// `settledTask` that starts again whenever `id` changes.
-    func settledTask<ID: Equatable>(id: ID, _ action: @escaping () async -> Void) -> some View {
+    /// `discoverSettledTask` that starts again whenever `id` changes.
+    func discoverSettledTask<ID: Equatable>(id: ID, _ action: @escaping () async -> Void) -> some View {
         task(id: id) {
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }

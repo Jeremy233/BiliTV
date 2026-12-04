@@ -12,7 +12,7 @@ import Testing
     }
 
     @Test func operationList() throws {
-        let page = try decode(OperationList.self, "zone-special-hd").zonePage(requested: 1, pageSize: 50)
+        let page = try decode(SpecialOperationList.self, "zone-special-hd").zonePage(requested: 1, pageSize: 50)
         // A non-video entry and one without its object are dropped.
         #expect(page.cards.map(\.bvid) == ["BV1FAKE00301X", "BV1FAKE00302X", "BV1FAKE00303X"])
         #expect(page.nextPage == 2)
@@ -26,12 +26,12 @@ import Testing
     }
 
     @Test func operationListLastPage() throws {
-        let page = try decode(OperationList.self, "zone-special-hd").zonePage(requested: 2, pageSize: 50)
+        let page = try decode(SpecialOperationList.self, "zone-special-hd").zonePage(requested: 2, pageSize: 50)
         #expect(page.nextPage == nil)
     }
 
     @Test func playlist() throws {
-        let list = try decode(PlaylistDetail.self, "zone-special-podcast")
+        let list = try decode(SpecialPlaylistDetail.self, "zone-special-podcast")
         let page = list.zonePage(requested: 1, pageSize: 20)
         // The deleted entry (attr 9) is dropped.
         #expect(page.cards.map(\.bvid) == ["BV1FAKE00401X", "BV1FAKE00402X", "BV1FAKE00403X"])
@@ -45,7 +45,7 @@ import Testing
 
     @Test func playlistPastTheEnd() throws {
         let json = #"{"code":0,"message":"success","data":{"info":{"media_count":575},"medias":null}}"#
-        let list = try JSONDecoder().decode(Envelope<PlaylistDetail>.self, from: Data(json.utf8)).unwrap()
+        let list = try JSONDecoder().decode(Envelope<SpecialPlaylistDetail>.self, from: Data(json.utf8)).unwrap()
         let page = list.zonePage(requested: 30, pageSize: 20)
         #expect(page.cards.isEmpty && page.nextPage == nil)
     }

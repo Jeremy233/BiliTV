@@ -3,7 +3,7 @@ import BiliKit
 
 /// Fictional 动态 data for `-useMocks`: the uploader and live rows, three feeds and a following list.
 extension MockCatalog {
-    static let dynamicPortal = DynamicPortal(
+    static let followingPortal = DynamicPortal(
         uploaders: uploaders.enumerated().map { index, up in
             FollowedUploader(mid: up.mid, name: up.name, face: up.face, hasUpdate: index < 4)
         },
@@ -16,7 +16,7 @@ extension MockCatalog {
     )
 
     /// One page of a feed: 12 items; 全部 mixes in an episode update every few videos.
-    static func dynamics(_ type: DynamicFeedType, page: Int) -> [DynamicItem] {
+    static func followingDynamics(_ type: DynamicFeedType, page: Int) -> [DynamicItem] {
         let base = (page - 1) * 12
         return (0..<12).map { i in
             let index = base + i
@@ -69,7 +69,7 @@ extension MockCatalog {
     ]
 
     /// 128 accounts, the uploaders of the catalog first.
-    static let followedUsers: [FollowedUser] = {
+    static let followingUsers: [FollowedUser] = {
         let signs = ["记录路上的风景。", "每周五更新，做好吃的。", "一个人的深夜电台。", "把复杂的事讲简单。", "慢慢走，慢慢拍。",
                      "喜欢老电影和旧唱片。", "做游戏，也玩游戏。", "听见自然的声音。", "认真生活，偶尔更新。", ""]
         let known = uploaders.map(\.name)

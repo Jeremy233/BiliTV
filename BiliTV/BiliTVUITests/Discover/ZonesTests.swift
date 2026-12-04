@@ -41,8 +41,8 @@ final class ZonesTests: BiliTVTestCase {
         assertFocused("zone.1005")
         press(.select)
         waitFor("screen.zone")
-        waitForText("动画")
-        assertFocus(startsWith: "video.")
+        waitForDiscoverText("动画")
+        assertDiscoverFocus(startsWith: "video.")
         attachScreenshot("zone")
         press(.menu)
         waitForDisappearance(of: "screen.zone")
@@ -56,7 +56,7 @@ final class ZonesTests: BiliTVTestCase {
         press(.right, times: 2)
         press(.select)
         waitFor("screen.zone")
-        assertFocus(startsWith: "video.")
+        assertDiscoverFocus(startsWith: "video.")
         let video = focusedIdentifier
         longPressSelect()
         waitFor("menu.uploader", timeout: 5)
@@ -73,17 +73,17 @@ final class ZonesTests: BiliTVTestCase {
         openTiles()
         press(.select)
         waitFor("screen.zone")
-        waitForText("超高清")
-        assertFocus(startsWith: "video.")
+        waitForDiscoverText("超高清")
+        assertDiscoverFocus(startsWith: "video.")
         attachScreenshot("ultra-hd")
     }
 
     func testVideoPodcastPage() {
         launch(tab: "zones", extra: ["-zoneSpecial", "video_podcast"])
         waitFor("screen.zone")
-        waitForText("视频播客")
+        waitForDiscoverText("视频播客")
         enterContent()
-        assertFocus(startsWith: "video.")
+        assertDiscoverFocus(startsWith: "video.")
         attachScreenshot("video-podcast")
     }
 
@@ -94,15 +94,16 @@ final class ZonesTests: BiliTVTestCase {
         let first = focusedIdentifier
         XCTAssertTrue(first.hasPrefix("video."))
         press(.right)
-        assertFocus(startsWith: "video.")
+        assertDiscoverFocus(startsWith: "video.")
         press(.down)
-        assertFocus(startsWith: "video.")
+        assertDiscoverFocus(startsWith: "video.")
         press(.up)
         press(.left)
         assertFocused(first)
         press(.select)
         waitFor("player")
         closePlayer()
+        waitForFocus()
         assertFocused(first)
         longPressSelect()
         waitFor("menu.detail", timeout: 5)
@@ -115,7 +116,7 @@ final class ZonesTests: BiliTVTestCase {
         waitFor("screen.zone")
         enterContent()
         press(.down, times: 5)
-        assertFocus(startsWith: "video.")
+        assertDiscoverFocus(startsWith: "video.")
         XCTAssertTrue(element("video.BV1mock0018z1005-18").exists || element("video.BV1mock0022z1005-22").exists,
                       "the second page did not load")
         attachScreenshot("scrolled")
@@ -124,9 +125,9 @@ final class ZonesTests: BiliTVTestCase {
     func testZonePageLoading() {
         launch(tab: "zones", route: "zone:1005", extra: ["-state", "loading"])
         waitFor("screen.zone")
-        settle(2)
+        // The skeleton holds focus while the page loads, so Menu still goes back.
+        enterContent()
         attachScreenshot("loading")
-        // Nothing can take focus while it loads; Menu still goes back.
         press(.menu)
         waitForDisappearance(of: "screen.zone")
     }
@@ -134,18 +135,18 @@ final class ZonesTests: BiliTVTestCase {
     func testZonePageEmpty() {
         launch(tab: "zones", route: "zone:1005", extra: ["-state", "empty"])
         waitFor("screen.zone")
-        waitForText("这里暂时没有视频")
+        waitForDiscoverText("这里暂时没有视频")
         enterContent()
-        XCTAssertEqual(focusedLabel, "刷新")
+        XCTAssertEqual(discoverFocusedLabel, "刷新")
         attachScreenshot("empty")
     }
 
     func testZonePageError() {
         launch(tab: "zones", route: "zone:1005", extra: ["-state", "error"])
         waitFor("screen.zone")
-        waitForText(containing: "错误码 -500")
+        waitForDiscoverText(containing: "错误码 -500")
         enterContent()
-        XCTAssertEqual(focusedLabel, "重试")
+        XCTAssertEqual(discoverFocusedLabel, "重试")
         attachScreenshot("error")
     }
 }

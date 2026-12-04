@@ -44,11 +44,11 @@ struct PopularScreen: View {
                 .defaultFocus($focus, lastFocus[shown] ?? store.flatMap { entryFocus(shown, $0) }, priority: .userInitiated)
             }
             .padding(.vertical, Theme.Metrics.safeV)
-            .tracksScroll($scrolled)
+            .discoverTracksScroll($scrolled)
         }
         // Into the screen (launch, the sidebar): the content, not the picker.
         .defaultFocus($focus, lastFocus[shown] ?? store.flatMap { firstItem(shown, $0) }, priority: .userInitiated)
-        .topEdgeShade(scrolled)
+        .discoverTopEdgeShade(scrolled)
         .ambientBackground(intensity: 0.4)
         .screenID("popular")
         .onChange(of: segment) { old, new in
@@ -74,19 +74,19 @@ struct PopularScreen: View {
         }
     }
 
-    private func hot(_ list: PagedList<PopularVideo, Int>) -> some View {
-        ListStateView(list: list, emptyTitle: "暂时没有热门视频") {
-            VideoGrid(items: list.items, card: \.card, focus: $focus, onNearEnd: { Task { await list.loadMore() } },
+    private func hot(_ list: DiscoverPagedList<PopularVideo, Int>) -> some View {
+        DiscoverListState(list: list, emptyTitle: "暂时没有热门视频") {
+            DiscoverVideoGrid(items: list.items, card: \.card, focus: $focus, onNearEnd: { Task { await list.loadMore() } },
                       model: { video in
                           var model = LockupModel(video.card)
                           model.badge = video.reason
                           return model
                       }, play: play)
         }
-        .settledTask { await list.loadIfNeeded() }
+        .discoverSettledTask { await list.loadIfNeeded() }
     }
 
-    private func mustWatch(_ model: MustWatchModel) -> some View {
+    private func mustWatch(_ model: PopularMustWatchModel) -> some View {
         VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
             if !model.summary.isEmpty {
                 Text(model.summary)
@@ -94,26 +94,26 @@ struct PopularScreen: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, Theme.Metrics.safeH)
             }
-            ListStateView(list: model.videos, emptyTitle: "入站必刷暂时是空的") {
-                VideoGrid(items: model.videos.items, card: \.card, focus: $focus,
+            DiscoverListState(list: model.videos, emptyTitle: "入站必刷暂时是空的") {
+                DiscoverVideoGrid(items: model.videos.items, card: \.card, focus: $focus,
                           model: { LockupModel($0.card, meta: $0.reason) }, play: play)
             }
         }
-        .settledTask { await model.videos.loadIfNeeded() }
+        .discoverSettledTask { await model.videos.loadIfNeeded() }
     }
 
-    private func music(_ model: MusicChartModel) -> some View {
+    private func music(_ model: PopularMusicChartModel) -> some View {
         VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
             if let issue = model.issue {
-                SectionHeader(title: "全站音乐榜", note: "第 \(issue.number) 期 · \(issue.published.formatted(.dateTime.month().day().locale(Self.chinese)).spacedNumbers) 发布")
+                SectionHeader(title: "全站音乐榜", note: "第 \(issue.number) 期 · \(issue.published.formatted(.dateTime.month().day().locale(Self.chinese)).discoverSpacedNumbers) 发布")
                     .padding(.horizontal, Theme.Metrics.safeH)
             }
-            ListStateView(list: model.songs, emptyTitle: "这一期音乐榜还没有内容") {
-                RankedVideoGrid(items: model.songs.items, focus: $focus) { play($0.card, after: model.songs.items.map(\.card)) }
+            DiscoverListState(list: model.songs, emptyTitle: "这一期音乐榜还没有内容") {
+                PopularRankedVideoGrid(items: model.songs.items, focus: $focus) { play($0.card, after: model.songs.items.map(\.card)) }
                     .padding(.horizontal, Theme.Metrics.safeH)
             }
         }
-        .settledTask { await model.songs.loadIfNeeded() }
+        .discoverSettledTask { await model.songs.loadIfNeeded() }
     }
 
     static let chinese = Locale(identifier: "zh_CN")
@@ -148,7 +148,7 @@ struct PopularScreen: View {
 
 /// The issue title with the issue menu beside it, then the issue's videos with the editors' notes.
 private struct WeeklySection: View {
-    let model: WeeklyModel
+    let model: PopularWeeklyModel
     var focus: FocusState<String?>.Binding
     let play: (VideoCard, [VideoCard]) -> Void
 
@@ -162,17 +162,17 @@ private struct WeeklySection: View {
                     .focusSection()
             }
             if let videos = model.videos {
-                ListStateView(list: videos, emptyTitle: "这一期还没有视频") {
-                    VideoGrid(items: videos.items, card: \.card, focus: focus,
+                DiscoverListState(list: videos, emptyTitle: "这一期还没有视频") {
+                    DiscoverVideoGrid(items: videos.items, card: \.card, focus: focus,
                               model: { LockupModel($0.card, meta: $0.reason) }, play: play)
                 }
                 .id(model.selected?.number)
                 .transition(.opacity)
             } else {
-                ListStateView(list: model.issues, emptyTitle: "每周必看暂时是空的") { EmptyView() }
+                DiscoverListState(list: model.issues, emptyTitle: "每周必看暂时是空的") { EmptyView() }
             }
         }
-        .settledTask { await model.load() }
+        .discoverSettledTask { await model.load() }
     }
 
     private func header(_ issue: WeeklyIssue) -> some View {
@@ -227,7 +227,7 @@ private struct IssueMenu: View {
     }
 }
 
-extension WeeklyIssue {
+fileprivate extension WeeklyIssue {
     /// "11.20 – 11.26", from a period such as "2026第401期 11.20 - 11.26".
     var dates: String? {
         guard let range = period.range(of: "期") else { return nil }
@@ -243,7 +243,7 @@ extension WeeklyIssue {
 
 /// The row of ranking tabs, then the chosen tab's ranking.
 private struct RankingSection: View {
-    let model: RankingModel
+    let model: PopularRankingModel
     var focus: FocusState<String?>.Binding
     let play: (VideoCard, [VideoCard]) -> Void
 
@@ -252,7 +252,7 @@ private struct RankingSection: View {
     static func tabFocusID(_ tab: RankingTab) -> String { "rankingTab.\(tab.route)" }
 
     /// The anime and film tabs rank seasons, shown as posters.
-    private var skeleton: LoadingGrid.Shape {
+    private var skeleton: DiscoverLoadingGrid.Shape {
         if case .seasons = model.tab.kind { return .posters }
         return .videos
     }
@@ -262,28 +262,28 @@ private struct RankingSection: View {
             RankingTabRow(selected: model.tab, focus: focus) { tab in
                 withAnimation(.easeInOut(duration: 0.35)) { model.tab = tab }
             }
-            ListStateView(list: model.entries, emptyTitle: "这个榜单暂时是空的", skeleton: skeleton) {
+            DiscoverListState(list: model.entries, emptyTitle: "这个榜单暂时是空的", skeleton: skeleton) {
                 ranking(model.entries.items).padding(.horizontal, Theme.Metrics.safeH)
             }
             .id(model.tab.route)
             .transition(.opacity)
         }
-        .settledTask(id: model.tab.route) { await model.entries.loadIfNeeded() }
+        .discoverSettledTask(id: model.tab.route) { await model.entries.loadIfNeeded() }
     }
 
-    @ViewBuilder private func ranking(_ entries: [RankEntry]) -> some View {
+    @ViewBuilder private func ranking(_ entries: [PopularRankEntry]) -> some View {
         let videos = entries.compactMap { if case let .video(v) = $0 { v } else { nil } }
         let seasons = entries.compactMap { if case let .season(s) = $0 { s } else { nil } }
         if !seasons.isEmpty {
             LockupGrid(items: seasons, columns: 6) { season in
                 let id = "season.\(season.seasonID)"
-                RankedPosterLockup(season: season, width: Theme.Metrics.columnWidth(6), isLifted: focus.wrappedValue == id) {
+                PopularRankedPosterLockup(season: season, width: Theme.Metrics.columnWidth(6), isLifted: focus.wrappedValue == id) {
                     navigator?.push(.season(.season(season.seasonID)))
                 }
                 .focused(focus, equals: id)
             }
         } else {
-            RankedVideoGrid(items: videos, focus: focus) { play($0.card, videos.map(\.card)) }
+            PopularRankedVideoGrid(items: videos, focus: focus) { play($0.card, videos.map(\.card)) }
         }
     }
 }

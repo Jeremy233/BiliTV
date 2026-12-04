@@ -4,29 +4,29 @@ import BiliKit
 /// Fictional 热门 data for `-useMocks`.
 extension MockCatalog {
     /// `count` catalog videos with ids made unique by `tag`, each with the next line of `reasons`.
-    static func popular(_ count: Int, offset: Int, tag: String, reasons: [String?]) -> [PopularVideo] {
+    static func popularVideos(_ count: Int, offset: Int, tag: String, reasons: [String?]) -> [PopularVideo] {
         videos(count, offset: offset, tag: tag).enumerated().map { index, card in
             PopularVideo(card: card, reason: reasons[(offset + index) % reasons.count])
         }
     }
 
     /// 综合热门's tags; most videos have none.
-    static let hotReasons: [String?] = ["百万播放", nil, "12万点赞", nil, nil, "千万播放", nil, "5万点赞", nil, nil]
+    static let popularHotReasons: [String?] = ["百万播放", nil, "12万点赞", nil, nil, "千万播放", nil, "5万点赞", nil, nil]
 
-    static let editorNotes: [String?] = [
+    static let popularEditorNotes: [String?] = [
         "看完就想出发的一次旅行", "一碗面里的物理课", "零下三十度的耐心", "把桌面当作品来做", "手感是改出来的",
         "无人区里的修车课", "适合睡前听的雨声", "一本书改变的时间观", "十年华语独立音乐", "雪山小屋的一夜",
     ]
 
-    static let achievements: [String?] = [
+    static let popularAchievements: [String?] = [
         "全站排行榜最高第 1 名", "播放量突破千万", "2019 年度百大视频", "全站排行榜最高第 3 名", "被三百万人收藏",
         "一年里被反复翻出的经典", "全站排行榜最高第 2 名", "弹幕数突破百万",
     ]
 
-    static let mustWatchSummary = "这些视频在站内被一遍遍翻出来，每一个都值得一看。"
+    static let popularMustWatchSummary = "这些视频在站内被一遍遍翻出来，每一个都值得一看。"
 
     /// Issues 401 to 340 of 每周必看, newest first, a week apart.
-    static let weeklyIssues: [WeeklyIssue] = {
+    static let popularWeeklyIssues: [WeeklyIssue] = {
         let subjects = ["向着光走", "冬天的第一碗热汤", "在路上", "慢下来的一周", "山那边的海", "灯火可亲", "旧物新生",
                         "风吹过的地方", "夜航", "一起去看雪"]
         var calendar = Calendar(identifier: .gregorian)
@@ -46,7 +46,7 @@ extension MockCatalog {
     }()
 
     /// A ranking of seasons; the first eight are the catalog's seasons, so the season screen finds them.
-    static func rankedSeasons(_ tab: RankingTab) -> [RankedSeason] {
+    static func popularRankedSeasons(_ tab: RankingTab) -> [RankedSeason] {
         let more = ["灯塔守夜人", "松鼠镇的冬天", "第七号月台", "风之谷地", "纸飞机", "白夜行舟", "银河便利店", "云上书店", "旧城往事",
                     "极地来客", "小镇医生", "海底两万里", "星火", "远山的呼唤", "雾港", "花火与少年"]
         let titles = seasons.map(\.title) + more
@@ -61,12 +61,12 @@ extension MockCatalog {
         }
     }
 
-    static let musicChartIssues = [
+    static let popularMusicChartIssues = [
         MusicChartIssue(id: 2330, number: 233, published: Date(timeIntervalSince1970: 1_795_996_800)),
         MusicChartIssue(id: 2320, number: 232, published: Date(timeIntervalSince1970: 1_795_392_000)),
     ]
 
-    static let musicChart: [MusicChartEntry] = {
+    static let popularMusicChart: [MusicChartEntry] = {
         let songs = [("海边的信", "林间"), ("夜航船", "北岛乐队"), ("雪落下的声音", "周小满"), ("小行星", "南风"), ("等一场雨", "白鹿"),
                      ("旧唱片", "陈默"), ("山歌", "阿依"), ("末班车", "地下室乐团"), ("晚风", "苏苏"), ("灯塔", "程远"),
                      ("春日来信", "柠檬"), ("远方", "许言"), ("盐湖", "空白合唱团"), ("一万公里", "阿哲"), ("萤火", "小满"),

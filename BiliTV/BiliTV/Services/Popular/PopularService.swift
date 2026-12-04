@@ -35,41 +35,41 @@ struct MockPopularService: PopularService {
     func hot(page: Int) async throws -> PopularPage {
         try await MockState.gate()
         guard !MockState.isEmpty else { return PopularPage(videos: [], nextPage: nil) }
-        return PopularPage(videos: MockCatalog.popular(20, offset: (page - 1) * 20, tag: "hot", reasons: MockCatalog.hotReasons),
+        return PopularPage(videos: MockCatalog.popularVideos(20, offset: (page - 1) * 20, tag: "hot", reasons: MockCatalog.popularHotReasons),
                            nextPage: page < 5 ? page + 1 : nil)
     }
 
     func weeklyIssues() async throws -> [WeeklyIssue] {
         try await MockState.gate()
-        return MockState.isEmpty ? [] : MockCatalog.weeklyIssues
+        return MockState.isEmpty ? [] : MockCatalog.popularWeeklyIssues
     }
 
     func weekly(issue: Int) async throws -> [PopularVideo] {
         try await MockState.gate()
-        return MockState.isEmpty ? [] : MockCatalog.popular(30, offset: issue % 24, tag: "w\(issue)-", reasons: MockCatalog.editorNotes)
+        return MockState.isEmpty ? [] : MockCatalog.popularVideos(30, offset: issue % 24, tag: "w\(issue)-", reasons: MockCatalog.popularEditorNotes)
     }
 
     func mustWatch() async throws -> (summary: String, videos: [PopularVideo]) {
         try await MockState.gate()
         guard !MockState.isEmpty else { return ("", []) }
-        return (MockCatalog.mustWatchSummary, MockCatalog.popular(48, offset: 7, tag: "must", reasons: MockCatalog.achievements))
+        return (MockCatalog.popularMustWatchSummary, MockCatalog.popularVideos(48, offset: 7, tag: "must", reasons: MockCatalog.popularAchievements))
     }
 
     func ranking(_ tab: RankingTab) async throws -> Ranking {
         try await MockState.gate()
         switch tab.kind {
         case .videos: return .videos(MockState.isEmpty ? [] : MockCatalog.videos(100, offset: tab.route.count, tag: "rank-\(tab.route)-"))
-        case .seasons: return .seasons(MockState.isEmpty ? [] : MockCatalog.rankedSeasons(tab))
+        case .seasons: return .seasons(MockState.isEmpty ? [] : MockCatalog.popularRankedSeasons(tab))
         }
     }
 
     func musicChartIssues() async throws -> [MusicChartIssue] {
         try await MockState.gate()
-        return MockState.isEmpty ? [] : MockCatalog.musicChartIssues
+        return MockState.isEmpty ? [] : MockCatalog.popularMusicChartIssues
     }
 
     func musicChart(issueID: Int) async throws -> [MusicChartEntry] {
         try await MockState.gate()
-        return MockState.isEmpty ? [] : MockCatalog.musicChart
+        return MockState.isEmpty ? [] : MockCatalog.popularMusicChart
     }
 }

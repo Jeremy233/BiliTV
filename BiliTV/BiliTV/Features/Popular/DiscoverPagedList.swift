@@ -8,12 +8,12 @@ import BiliKit
 /// state a screen shows around it. `FeedModel` does the same for `VideoCard`s only; this one holds
 /// any item (dynamics, users, ranked videos). Items are de-duplicated by id across pages.
 @MainActor @Observable
-final class PagedList<Item: Identifiable, Token> {
+final class DiscoverPagedList<Item: Identifiable, Token> {
     typealias Loader = (Token?) async throws -> (items: [Item], next: Token?)
 
     enum Phase {
         case idle, loading, loaded, needsLogin
-        case failed(LoadFailure)
+        case failed(DiscoverLoadFailure)
     }
 
     private(set) var items: [Item] = []
@@ -57,7 +57,7 @@ final class PagedList<Item: Identifiable, Token> {
             } else if items.isEmpty {
                 phase = Self.phase(for: error)
             } else {
-                ToastCenter.shared.show("刷新失败：\(LoadFailure(error).reason)", systemImage: "exclamationmark.triangle")
+                ToastCenter.shared.show("刷新失败：\(DiscoverLoadFailure(error).reason)", systemImage: "exclamationmark.triangle")
             }
         }
     }
@@ -97,12 +97,12 @@ final class PagedList<Item: Identifiable, Token> {
 
     static func phase(for error: Error) -> Phase {
         if let bili = error as? BiliError, bili.isNotLoggedIn { return .needsLogin }
-        return .failed(LoadFailure(error))
+        return .failed(DiscoverLoadFailure(error))
     }
 }
 
 /// Why a load failed, in words for the screen, with the code to quote when reporting it (SPEC 5.3).
-struct LoadFailure: Equatable {
+struct DiscoverLoadFailure: Equatable {
     let reason: String
     let code: String
 
