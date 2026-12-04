@@ -27,6 +27,7 @@ enum SettingsKeys {
     static let btrEnabled = "settings.btrEnabled"
     static let preferredQuality = "settings.preferredQuality"
     static let autoplayNextKey = "settings.autoplayNext"
+    static let loopPlaybackKey = "settings.loopPlayback"
     static let showStats = "settings.showStats"
     static let audioMode = "settings.audioMode"
 
@@ -39,6 +40,9 @@ enum SettingsKeys {
     static func autoplayNext(_ d: UserDefaults = .standard) -> Bool {
         d.object(forKey: autoplayNextKey) == nil ? true : d.bool(forKey: autoplayNextKey)
     }
+
+    /// Start the video again when it ends instead of showing the end screen (default off).
+    static func loopPlayback(_ d: UserDefaults = .standard) -> Bool { d.bool(forKey: loopPlaybackKey) }
 
     static func proxyConfiguration(_ defaults: UserDefaults = .standard) -> ProxyConfiguration {
         var config = ProxyConfiguration()
@@ -65,6 +69,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKeys.btrEnabled) private var btrEnabled = true
     @AppStorage(SettingsKeys.preferredQuality) private var preferredQuality: VideoQuality = .dolbyVision
     @AppStorage(SettingsKeys.autoplayNextKey) private var autoplayNext = true
+    @AppStorage(SettingsKeys.loopPlaybackKey) private var loopPlayback = false
     @AppStorage(SettingsKeys.showStats) private var showStats = true
     @AppStorage(SettingsKeys.audioMode) private var audioMode: AudioMode = .dolby
 
@@ -86,11 +91,12 @@ struct SettingsView: View {
                     CycleRow(title: "首选画质", selection: $preferredQuality, options: VideoQuality.allCases) { $0.label }
                     CycleRow(title: "音轨", selection: $audioMode, options: AudioMode.allCases) { $0.label }
                     SwitchRow(title: "自动播放下一集", isOn: $autoplayNext)
+                    SwitchRow(title: "循环播放", isOn: $loopPlayback)
                     SwitchRow(title: "显示播放统计", isOn: $showStats)
                 } header: {
                     Text("播放")
                 } footer: {
-                    Text("播放不高于首选画质的最好一档：杜比视界 → HDR → 4K → 1080P 60帧 → … 音轨：杜比 / Hi-Res 只在视频有时使用，设备不支持时自动用普通音轨。播放中下滑打开信息栏，可切换画质、倍速、字幕和分集。")
+                    Text("播放不高于首选画质的最好一档：杜比视界 → HDR → 4K → 1080P 60帧 → … 音轨：杜比 / Hi-Res 只在视频有时使用，设备不支持时自动用普通音轨。循环播放：播完从头再放；关闭时最后一集播完显示播放列表和相关推荐。播放中下滑打开信息栏，可切换画质、倍速、字幕和分集；进度条显示时再按下键看简介、评论、播放列表和相关推荐。")
                 }
 
                 Section {

@@ -1,5 +1,6 @@
 import SwiftUI
 import AVKit
+import UIKit.UIGestureRecognizerSubclass
 
 /// `AVPlayerViewController` for SwiftUI with Match Content enabled and a stats overlay
 /// placed in `contentOverlayView` (above video, below the transport controls).
@@ -12,10 +13,16 @@ struct PlayerView: UIViewControllerRepresentable {
     var menuItems: [UIMenuElement] = []
     var menuRevision = 0
     var showStats = true
+    /// Hides the transport bar while our own panel / end screen is up.
+    var controlsHidden = false
+    /// Down (click or swipe) while the transport bar is showing, with the progress bar focused.
+    var onDown: (() -> Void)? = nil
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let vc = AVPlayerViewController()
         vc.player = player
+        vc.delegate = context.coordinator
+        context.coordinator.install(on: vc)
         // Lets tvOS switch the display mode (frame rate + SDR/HDR10/Dolby Vision) to match the
         // asset's `preferredDisplayCriteria` when the user has Match Content enabled.
         vc.appliesPreferredDisplayCriteriaAutomatically = !ProcessInfo.processInfo.arguments.contains("-noMatchContent")
@@ -66,6 +73,10 @@ struct PlayerView: UIViewControllerRepresentable {
 
     func updateUIViewController(_ vc: AVPlayerViewController, context: Context) {
         if vc.player !== player { vc.player = player }
+        context.coordinator.onDown = onDown
+        if vc.showsPlaybackControls == controlsHidden { vc.showsPlaybackControls = !controlsHidden }
+        // Flying danmaku behind the panel's text would be hard to read through.
+        danmaku?.view.isHidden = controlsHidden
         context.coordinator.statsView?.isHidden = !showStats
         if context.coordinator.menuRevision != menuRevision {
             context.coordinator.menuRevision = menuRevision
@@ -73,9 +84,47 @@ struct PlayerView: UIViewControllerRepresentable {
         }
     }
 
-    final class Coordinator {
+    final class Coordinator: NSObject, AVPlayerViewControllerDelegate, UIGestureRecognizerDelegate {
         var menuRevision = -1
         weak var statsView: UIView?
+        var onDown: (() -> Void)?
+        /// From the delegate; `nil` until the first callback.
+        private var transportBarVisible: Bool?
+
+        /// Watches Down presses (clickpad) and Down swipes (touch surface) next to AVKit's own
+        /// handling: neither recognizer cancels or delays anything.
+        func install(on vc: AVPlayerViewController) {
+            let press = FocusNotingTap(target: self, action: #selector(down(_:)))
+            press.allowedPressTypes = [NSNumber(value: UIPress.PressType.downArrow.rawValue)]
+            press.allowedTouchTypes = []
+            let swipe = FocusNotingSwipe(target: self, action: #selector(down(_:)))
+            swipe.direction = .down
+            for g in [press, swipe] as [UIGestureRecognizer] {
+                g.cancelsTouchesInView = false
+                g.delaysTouchesBegan = false
+                g.delaysTouchesEnded = false
+                g.delegate = self
+                vc.view.addGestureRecognizer(g)
+            }
+        }
+
+        @objc private func down(_ g: UIGestureRecognizer) {
+            let focused = (g as? FocusNoting)?.focusedAtStart ?? ""
+            print("[Panel] down (\(g is UISwipeGestureRecognizer ? "swipe" : "press")) bar=\(transportBarVisible.map(String.init) ?? "?") focused=\(focused)")
+            // Only from the progress bar: Down from the 弹幕 / 画质 … buttons above it just moves
+            // focus back to the bar. With the bar hidden Down keeps AVKit's behaviour.
+            let isButton = focused.split(separator: "<").first?.contains("Button") ?? false
+            guard transportBarVisible ?? true, !isButton else { return }
+            onDown?()
+        }
+
+        func playerViewController(_ playerViewController: AVPlayerViewController,
+                                  willTransitionToVisibilityOfTransportBar visible: Bool,
+                                  with coordinator: any AVPlayerViewControllerAnimationCoordinator) {
+            transportBarVisible = visible
+        }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
 }
@@ -112,5 +161,33 @@ struct StatsOverlay: View {
             Text(title).foregroundStyle(.white.opacity(0.6)).frame(width: 230, alignment: .leading)
             Text(value)
         }
+    }
+}
+
+/// Remembers what had focus when the gesture began (by then a Down press may already have moved it).
+private protocol FocusNoting { var focusedAtStart: String { get } }
+
+private func focusedClassChain(_ view: UIView?) -> String {
+    guard let view, let focused = view.window?.windowScene?.focusSystem?.focusedItem else { return "" }
+    var names: [String] = []
+    var v = focused as? UIView
+    while let cur = v, names.count < 4 { names.append(String(describing: type(of: cur))); v = cur.superview }
+    if names.isEmpty { names.append(String(describing: type(of: focused))) }
+    return names.joined(separator: "<")
+}
+
+private final class FocusNotingTap: UITapGestureRecognizer, FocusNoting {
+    var focusedAtStart = ""
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent) {
+        focusedAtStart = focusedClassChain(view)
+        super.pressesBegan(presses, with: event)
+    }
+}
+
+private final class FocusNotingSwipe: UISwipeGestureRecognizer, FocusNoting {
+    var focusedAtStart = ""
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        focusedAtStart = focusedClassChain(view)
+        super.touchesBegan(touches, with: event)
     }
 }

@@ -133,6 +133,8 @@ protocol BrowseService: Sendable {
     func searchUsers(_ keyword: String, page: Int) async throws -> UserSearchPage
     /// Qualities this video (part) offers, best first.
     func qualities(bvid: String, page: Int) async throws -> [VideoQuality]
+    /// 相关推荐 for a video.
+    func related(bvid: String) async throws -> [VideoCard]
 }
 
 // MARK: - Danmaku

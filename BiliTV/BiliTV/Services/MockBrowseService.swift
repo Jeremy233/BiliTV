@@ -23,4 +23,5 @@ struct MockBrowseService: BrowseService {
     func hotWords() async throws -> [String] { ["杜比视界", "4K HDR", "影视飓风"] }
     func searchUsers(_ keyword: String, page: Int) async throws -> UserSearchPage { UserSearchPage(users: [], page: 1, numPages: 1) }
     func qualities(bvid: String, page: Int) async throws -> [VideoQuality] { VideoQuality.allCases }
+    func related(bvid: String) async throws -> [VideoCard] { Self.cards("Related", count: 16) }
 }

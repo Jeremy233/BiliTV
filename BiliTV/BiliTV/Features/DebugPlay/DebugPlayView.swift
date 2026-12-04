@@ -52,7 +52,7 @@ struct DebugPlayView: View {
         .task { autoStart() }
     }
 
-    /// Debug launch arguments: `-autoplay BVxxxx [-qn 126] [-page 2]` opens the player at once;
+    /// Debug launch arguments: `-autoplay BVxxxx [-qn 126] [-page 2] [-seek s] [-panel info|list]` opens the player at once;
     /// `-probe BVxxxx [-qn 126]` runs the CDN bandwidth probe (console only).
     private func autoStart() {
         #if DEBUG
@@ -63,7 +63,8 @@ struct DebugPlayView: View {
             Task.detached { await NetProbe.run(bvid: bv, qn: qn, client: RealServices.client) }
         } else if let bv = value("-autoplay"), request == nil {
             request = PlayRequest(bvid: bv, quality: VideoQuality(rawValue: qn) ?? .dolbyVision,
-                                  page: value("-page").flatMap(Int.init) ?? 1)
+                                  page: value("-page").flatMap(Int.init) ?? 1,
+                                  startPosition: value("-seek").flatMap(Double.init))
         }
         #endif
     }
