@@ -45,9 +45,9 @@ final class PGCChannelTests: BiliTVTestCase {
         XCTAssertTrue(focusedIdentifier.hasPrefix("season."), "focus is on \(focusedIdentifier)")
         press(.right)
         attachScreenshot("ranked")
+        // Up from a poster on the right of the ranking still comes back to 播放.
         press(.up, times: 2)
-        XCTAssertTrue(["pgc.play", "pgc.follow", "pgc.info"].contains { pgcHasFocus(within: $0) },
-                      "focus is on \(focusedIdentifier), not in the featured area")
+        assertFocused("pgc.play")
     }
 
     /// Up from the featured area reaches the channel picker; moving along it switches channel.
