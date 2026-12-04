@@ -116,6 +116,7 @@ private struct VideoLockupLabel: View {
             .overlay(alignment: .topLeading) { if let badge = model.badge { TagLabel(text: badge, prominent: model.badgeIsLive).padding(12) } }
             .overlay(alignment: .bottomTrailing) { if let text = model.durationText { TagLabel(text: text).padding(12) } }
             .overlay(alignment: .bottom) { if let progress = model.progress { ProgressLine(value: progress) } }
+            .focusLight(isFocused, width: width)
             .clipShape(.rect(cornerRadius: Theme.Metrics.coverRadius, style: .continuous))
             // Inside the hover effect: a transition source clips to its bounds, which would cut the lift.
             .transitionSource(id: model.id, in: namespace)
@@ -196,6 +197,7 @@ private struct PosterLockupLabel: View {
             .frame(width: width, height: (width * 1.5).rounded())
             .overlay(alignment: .topTrailing) { if let badge = model.badge { TagLabel(text: badge).padding(10) } }
             .overlay(alignment: .bottom) { if let progress = model.progress { ProgressLine(value: progress) } }
+            .focusLight(isFocused, width: width)
             .clipShape(.rect(cornerRadius: Theme.Metrics.posterRadius, style: .continuous))
             .hoverEffect(.highlight)
             .background { FocusGlow(tint: tint, isOn: isFocused, cornerRadius: Theme.Metrics.posterRadius) }
@@ -350,6 +352,58 @@ struct FocusGlow: View {
             .offset(y: 30)
             .opacity(isOn ? 0.75 : 0)
             .animation(.easeOut(duration: 0.5), value: isOn)
+    }
+}
+
+// MARK: - Light on artwork
+
+/// SPEC 3.4 on a piece of artwork: without focus it sits at 80 % brightness, and when it takes
+/// focus a diagonal highlight crosses it once, left to right, in about a second.
+private struct FocusLight: ViewModifier {
+    let isFocused: Bool
+    /// Width of the artwork, which the highlight travels.
+    let width: CGFloat
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var sweeps = 0
+
+    func body(content: Content) -> some View {
+        content
+            .overlay { Color.black.opacity(isFocused ? 0 : 0.2).allowsHitTesting(false) }
+            .overlay {
+                FocusSheen().keyframeAnimator(initialValue: -1.3, trigger: sweeps) { sheen, offset in
+                    sheen.offset(x: offset * width)
+                } keyframes: { _ in
+                    KeyframeTrack {
+                        MoveKeyframe(-1.3)
+                        LinearKeyframe(-1.3, duration: 0.06)
+                        LinearKeyframe(1.3, duration: 1.05, timingCurve: .bezier(startControlPoint: UnitPoint(x: 0.16, y: 1),
+                                                                                endControlPoint: UnitPoint(x: 0.3, y: 1)))
+                    }
+                }
+            }
+            .onChange(of: isFocused) { _, focused in
+                if focused, !reduceMotion { sweeps += 1 }
+            }
+    }
+}
+
+/// The diagonal highlight that crosses artwork once when it takes focus.
+private struct FocusSheen: View {
+    var body: some View {
+        LinearGradient(stops: [.init(color: .white.opacity(0), location: 0.32),
+                               .init(color: .white.opacity(0.36), location: 0.48),
+                               .init(color: .white.opacity(0), location: 0.64)],
+                       startPoint: UnitPoint(x: 0, y: 0.18), endPoint: UnitPoint(x: 1, y: 0.82))
+            .allowsHitTesting(false)
+    }
+}
+
+extension View {
+    /// The light every piece of focusable artwork carries (SPEC 3.4). Apply it before clipping the
+    /// artwork to its shape.
+    func focusLight(_ isFocused: Bool, width: CGFloat) -> some View {
+        modifier(FocusLight(isFocused: isFocused, width: width))
     }
 }
 

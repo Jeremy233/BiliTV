@@ -37,20 +37,36 @@ final class AmbientLight {
 
 /// Full-screen backdrop that shows the ambient light. Put it behind a screen's content with
 /// ``SwiftUICore/View/ambientBackground(intensity:)``.
+///
+/// A change of light is a true cross-fade: each new light fades in over the ones before it, which
+/// stay until they are covered. (Swapping one layer for another by identity dropped the old light
+/// in a single frame, and the whole screen blinked to black on every move of focus.)
 struct AmbientBackdrop: View {
     /// 0…1. Use about 0.6 behind a hero and 0.35 behind dense grids.
     var intensity: Double = 0.45
 
+    private struct Layer: Identifiable {
+        let id: Int
+        let source: AmbientLight.Source
+    }
+
     @Environment(AmbientLight.self) private var light: AmbientLight?
+    /// Oldest first; the last one is the current light, the others are still being covered by it.
+    @State private var layers: [Layer] = []
+    @State private var serial = 0
+    /// False once the light has been cleared: everything fades to the dark background.
+    @State private var isLit = false
 
     var body: some View {
         ZStack {
             Theme.Palette.background
-            if let source = light?.source {
-                layer(source)
-                    .id(source.imageURL?.absoluteString ?? "tint")
-                    .transition(.opacity)
+            ZStack {
+                ForEach(layers) { layer in
+                    // Once a light is fully in, the ones beneath it are covered and can go.
+                    AmbientLayer(source: layer.source) { layers.removeAll { $0.id < layer.id } }
+                }
             }
+            .opacity(isLit ? intensity : 0)
             // Fade to black toward the bottom so lower rows sit on darkness, as in the prototype.
             LinearGradient(stops: [.init(color: .black.opacity(0.2), location: 0),
                                    .init(color: .black.opacity(0.52), location: 0.42),
@@ -58,23 +74,62 @@ struct AmbientBackdrop: View {
                                    .init(color: .black, location: 1)],
                            startPoint: .top, endPoint: .bottom)
         }
-        .animation(Theme.Motion.ambient, value: light?.source)
+        .onChange(of: light?.source, initial: true) { _, source in show(source) }
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
-    private func layer(_ source: AmbientLight.Source) -> some View {
+    private func show(_ source: AmbientLight.Source?) {
+        guard let source else {
+            withAnimation(Theme.Motion.ambient) { isLit = false }
+            return
+        }
+        // Lights from before a clear are invisible by now.
+        if !isLit { layers = [] }
+        if layers.last?.source != source {
+            serial += 1
+            layers.append(Layer(id: serial, source: source))
+        }
+        if !isLit { withAnimation(Theme.Motion.ambient) { isLit = true } }
+    }
+}
+
+/// One light: the blurred artwork with its tint, opaque, fading in once its artwork has arrived.
+/// It loads the artwork itself rather than through `RemoteImage`, whose placeholder, blurred and
+/// saturated, would show as a grey flash.
+private struct AmbientLayer: View {
+    let source: AmbientLight.Source
+    /// Called when the light has fully faded in.
+    let onArrival: () -> Void
+
+    @State private var image: UIImage?
+    @State private var isIn = false
+
+    var body: some View {
         ZStack {
-            // A tiny decode scaled up is already a blur; the blur on top only smooths the blocks.
-            RemoteImage(url: source.imageURL, maxPixel: 64)
+            // A base that is opaque for certain: whatever the blur leaves see-through shows black,
+            // not the light underneath, so removing the covered lights changes nothing on screen.
+            Color.black
+            Color.black
+                .overlay {
+                    if let image { Image(uiImage: image).resizable().scaledToFill() }
+                }
+                .clipped()
+                // A tiny decode scaled up is already a blur; the blur on top only smooths the blocks.
                 .scaleEffect(1.25)
                 .blur(radius: 70, opaque: true)
                 .saturation(1.7)
             RadialGradient(colors: [source.tint.opacity(0.42), source.tint.opacity(0)],
                            center: UnitPoint(x: 0.68, y: 0.3), startRadius: 0, endRadius: 760)
         }
-        .opacity(intensity)
+        .opacity(isIn ? 1 : 0)
+        .task {
+            if let url = source.imageURL {
+                image = await ImagePipeline.shared.image(for: url, maxPixel: 64)?.image
+            }
+            withAnimation(Theme.Motion.ambient, completionCriteria: .removed) { isIn = true } completion: { onArrival() }
+        }
     }
 }
 
