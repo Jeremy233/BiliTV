@@ -435,13 +435,22 @@ any root.
   `.hoverEffect(.highlight)`. tvOS draws the lift, the specular highlight and the glass rim.
   `.buttonBorderShape` sets the shape of the lift (a circle for avatars).
 - A lockup reports to `AmbientLight` when it gains focus, and the background follows.
-- The caption steps down while its artwork is lifted (`Theme.Metrics.liftOffset`).
+- The caption steps down while its artwork is lifted (`Theme.Metrics.liftOffset`), animated with
+  `Theme.Motion.focus` so it moves with the system lift.
+- Focus is the system's lift, tilt and highlight and nothing else. No glow, sweep or dimming of our
+  own, and no live blur that changes with focus: the Apple TV draws the interface at 4K, and every
+  such effect cost it frames on each move. Blur artwork ahead of time if a picture must look blurred
+  (`ImagePipeline.backdrop(for:)`, used by the ambient light).
+- Measure motion on the Apple TV, not in the simulator, which draws with the Mac's GPU:
+  `MotionTests` with `-framePacing` (see `FramePacingProbe`).
 - Give every row of a screen `.focusSection()` (`Shelf` and `LockupGrid` have it), so Down reaches
   the next row even when nothing is straight below the focused item.
 - Never start a repeat-forever animation from `onAppear` (a pulsing skeleton, a spinning ring).
   When such a view is replaced soon after it appears, the animation leaks into the views that
   replace it: they look normal but never show focus, although the system has focused them. Drive
-  endless motion from the clock with `TimelineView`, as `SkeletonLockup` and the live ring do.
+  endless motion from the clock with `TimelineView`, as `SkeletonLockup` does, and keep it to
+  slow fades: a `TimelineView` redraws on the main thread, and anything that visibly travels at its
+  30 frames a second stutters.
 - `matchedTransitionSource` clips its content to its bounds on tvOS. It has to go inside the hover
   effect, as `VideoLockup` does, or the lift is cut off.
 - Scrolled content passes under a `navigationTitle`, because `ScreenScroll` does not clip. Screens

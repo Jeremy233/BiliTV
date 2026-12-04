@@ -38,8 +38,8 @@ struct HomeStage: View {
     let front: String?
     /// Signed out: a 扫码登录 button under the text.
     let showsLogin: Bool
-    /// Focus is on the stage. Otherwise the text and the dots step back while the stage scrolls under
-    /// the top edge; the deck stays, so focus can come back to it.
+    /// Focus is on the stage. Otherwise the text and the dots fade and the deck dims, so the row that
+    /// has focus below leads; the deck stays in place, so focus can come back to it.
     let isLit: Bool
     var focus: FocusState<HomeFocus?>.Binding
     let play: (HomeStageItem) -> Void
@@ -65,7 +65,7 @@ struct HomeStage: View {
             // section above the shelves would swallow Up.
             .modifier(FocusSectionIf(showsLogin))
 
-            HomeStageDeck(items: items, front: current.id, focus: focus, play: play, menu: menu)
+            HomeStageDeck(items: items, front: current.id, isLit: isLit, focus: focus, play: play, menu: menu)
                 // Coming into the deck lands on the front cover, not on whatever cover is straight
                 // ahead: the ones already passed sit invisibly to its left.
                 .defaultFocus(focus, .stage(current.id), priority: .userInitiated)

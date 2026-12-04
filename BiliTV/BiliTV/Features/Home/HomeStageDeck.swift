@@ -12,6 +12,8 @@ import BiliKit
 struct HomeStageDeck: View {
     let items: [HomeStageItem]
     let front: String?
+    /// False while focus is below the stage: the covers dim.
+    let isLit: Bool
     var focus: FocusState<HomeFocus?>.Binding
     let play: (HomeStageItem) -> Void
     let menu: (HomeStageItem) -> [MenuAction]
@@ -26,7 +28,7 @@ struct HomeStageDeck: View {
         ScrollView(.horizontal) {
             HStack(spacing: 0) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                    HomeStageCard(item: item, isFront: item.id == front) { play(item) }
+                    HomeStageCard(item: item, isFront: item.id == front, isLit: isLit) { play(item) }
                         .stageMenu(item, extra: menu(item))
                         .focused(focus, equals: .stage(item.id))
                         .zIndex(zIndex(of: index))
@@ -128,10 +130,11 @@ struct HomeStageCard: View {
     let item: HomeStageItem
     /// The front card shows its duration and progress; the ones behind are bare artwork.
     let isFront: Bool
+    var isLit = true
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) { HomeStageCardLabel(item: item, isFront: isFront) }
+        Button(action: action) { HomeStageCardLabel(item: item, isFront: isFront, isLit: isLit) }
             .buttonStyle(.borderless)
             .buttonBorderShape(.roundedRectangle(radius: HomeStageMetrics.cardRadius))
             .accessibilityIdentifier(item.accessibilityID)
@@ -141,6 +144,7 @@ struct HomeStageCard: View {
 private struct HomeStageCardLabel: View {
     let item: HomeStageItem
     let isFront: Bool
+    let isLit: Bool
 
     @Environment(\.isFocused) private var isFocused
     @Environment(AmbientLight.self) private var ambient: AmbientLight?
@@ -163,6 +167,7 @@ private struct HomeStageCardLabel: View {
             if let fraction = item.fraction { ProgressLine(value: fraction).opacity(isFront ? 1 : 0) }
         }
         .overlay { DeckShade() }
+        .overlay { Color.black.opacity(isLit ? 0 : 0.5).allowsHitTesting(false) }
         .clipShape(.rect(cornerRadius: HomeStageMetrics.cardRadius, style: .continuous))
         // Inside the hover effect: a transition source clips to its bounds, which would cut the lift.
         .transitionSource(id: item.id, in: namespace, while: isFocused)
