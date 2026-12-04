@@ -52,9 +52,13 @@ struct PGCTimetableScreen: View {
     @ViewBuilder private var content: some View {
         switch phase {
         case .loading:
-            GridSkeleton(columns: 4, rows: 2)
-                .padding(.horizontal, Theme.Metrics.safeH)
-                .transition(.pgcSwap)
+            // The day's heading and its cards, where they will be.
+            VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
+                PGCSkeletonBar(width: 360, height: 40)
+                GridSkeleton(columns: 4, rows: 2)
+            }
+            .padding(.horizontal, Theme.Metrics.safeH)
+            .transition(.pgcSwap)
         case let .failed(message):
             ErrorStateView(message: message) { Task { await load() } }
                 .frame(height: PGCMetrics.stateHeight)
