@@ -13,6 +13,7 @@ struct BiliTVApp: App {
     @State private var ambient = AmbientLight()
 
     init() {
+        FramePacingProbe.shared.startIfAsked()
         #if DEBUG
         BTRLog.handler = { print("[BTR] \($0)") }
         print("[Display] eligibleForHDR=\(AVPlayer.eligibleForHDRPlayback)")

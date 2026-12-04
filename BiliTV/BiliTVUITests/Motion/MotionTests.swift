@@ -10,6 +10,10 @@ import XCTest
 ///
 /// Each walk ends where it started, so `measure` can repeat it. With `TEST_RUNNER_BILITV_REAL_DATA=1`
 /// in xcodebuild's environment the app uses the real service and whatever account it is signed in to.
+///
+/// On this project's Apple TV the hitch metric reports zero even with a deliberate 100 ms stall on
+/// every move, so the app also runs with `-framePacing` (see `FramePacingProbe`), whose counts are
+/// fetched from the device afterwards.
 final class MotionTests: BiliTVTestCase {
     /// Pause between presses when browsing.
     private let browsing: TimeInterval = 0.5
@@ -18,7 +22,7 @@ final class MotionTests: BiliTVTestCase {
     private let mocks = ProcessInfo.processInfo.environment["BILITV_REAL_DATA"] == nil
 
     func testBrowseHome() {
-        launch(mocks: mocks)
+        launch(extra: ["-framePacing"], mocks: mocks)
         waitFor("screen.home")
         enterContent()
         settle(2)
@@ -33,7 +37,7 @@ final class MotionTests: BiliTVTestCase {
     }
 
     func testOpenAndClosePlayer() {
-        launch(mocks: mocks)
+        launch(extra: ["-framePacing"], mocks: mocks)
         waitFor("screen.home")
         enterContent()
         settle(2)
