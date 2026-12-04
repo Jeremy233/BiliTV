@@ -60,6 +60,18 @@ final class HomeHeroState {
     }
 }
 
+/// Makes the item the hero shows the default focus of the view it modifies. Reading the hero here, and
+/// not in the body of the view it modifies, keeps a change of the hero from rebuilding that view.
+struct HeroDefaultFocus: ViewModifier {
+    let hero: HomeHeroState
+    var focus: FocusState<HomeFocus?>.Binding
+    var priority: DefaultFocusEvaluationPriority = .automatic
+
+    func body(content: Content) -> some View {
+        content.defaultFocus(focus, hero.shown.map(HomeFocus.first), priority: priority)
+    }
+}
+
 /// The top of the home screen (SPEC 6.1). The cover of the item the hero shows fills the top right,
 /// sharp, fading into the light along its left and bottom edges; the text block sits on the left; the
 /// first row runs along the bottom, over the faded edge, and drives both.
@@ -85,7 +97,9 @@ struct HomeHero: View {
     var body: some View {
         VStack(alignment: .leading, spacing: HeroMetrics.textToRow) {
             VStack(alignment: .leading, spacing: 40) {
-                HeroText(items: items, kind: kind, model: model, hero: hero)
+                // Signed out, the line beside 扫码登录 takes the place of the hint: both do not fit
+                // above the row with a title of two lines.
+                HeroText(items: items, kind: kind, showsHint: !showsLogin, model: model, hero: hero)
                 if showsLogin {
                     HStack(spacing: 32) {
                         Button("扫码登录", systemImage: "qrcode", action: login)
@@ -164,13 +178,14 @@ private struct HeroCover: View {
 private struct HeroText: View {
     let items: [HomeStageItem]
     let kind: HomeHero.Kind
+    let showsHint: Bool
     let model: HomeModel
     let hero: HomeHeroState
 
     var body: some View {
         let item = items.first { $0.id == hero.shown } ?? items[0]
         ZStack(alignment: .bottomLeading) {
-            HeroLines(item: item, kind: kind, details: model.details[item.id])
+            HeroLines(item: item, kind: kind, showsHint: showsHint, details: model.details[item.id])
                 .id(item.id)
                 .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.2))))
         }
@@ -189,6 +204,8 @@ private struct HeroText: View {
 private struct HeroLines: View {
     let item: HomeStageItem
     let kind: HomeHero.Kind
+    /// "按下继续播放" under the lines.
+    let showsHint: Bool
     let details: HomeStageDetails?
 
     @State private var shown = false
@@ -220,9 +237,11 @@ private struct HeroLines: View {
                     }
                     .padding(.top, 30)
                 }
-                Text(kind == .resume ? "按下继续播放" : "按下开始播放")
-                    .foregroundStyle(Theme.Palette.tertiaryText)
-                    .padding(.top, 26)
+                if showsHint {
+                    Text(kind == .resume ? "按下继续播放" : "按下开始播放")
+                        .foregroundStyle(Theme.Palette.tertiaryText)
+                        .padding(.top, 26)
+                }
             }
             .font(Theme.Typography.meta)
             .monospacedDigit()
@@ -308,7 +327,7 @@ private struct FirstRow: View {
         .scrollClipDisabled()
         .padding(.vertical, -30)
         // Coming back up into the row lands on the item the hero shows, not on whatever is straight above.
-        .defaultFocus(focus, hero.shown.map(HomeFocus.first), priority: .userInitiated)
+        .modifier(HeroDefaultFocus(hero: hero, focus: focus, priority: .userInitiated))
         .focusSection()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.firstRow")

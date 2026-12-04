@@ -55,8 +55,9 @@ struct HomeScreen: View {
             // the system's, and the page lurched at its start.
         })
         .ambientBackground(intensity: inFirstRow ? 0.62 : 0.34)
-        // When the sidebar closes by itself, focus starts on the first item of the first row.
-        .defaultFocus($focus, firstRowIDs.first.map(HomeFocus.first))
+        // Focus coming into the page (the sidebar closing) lands on the item the hero shows: at launch
+        // the first item of the first row.
+        .modifier(HeroDefaultFocus(hero: hero, focus: $focus))
         .onExitCommand(perform: inFirstRow ? nil : backToFirstRow)
         .screenID("home")
         .onPlayPauseCommand(perform: playPause)
