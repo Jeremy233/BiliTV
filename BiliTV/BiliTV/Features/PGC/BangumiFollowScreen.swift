@@ -23,38 +23,34 @@ struct BangumiFollowScreen: View {
     @State private var isLoadingMore = false
     @FocusState private var focused: Int?
 
-    private static let top = "bangumi.top"
     private static let columns = 6
 
     private var query: Query { Query(kind: kind, status: status, mid: account.profile?.mid) }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScreenScroll {
-                if account.isLoggedIn {
-                    VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
-                        ControlBar {
-                            GlassSegmented(selection: $kind, choices: PGCFollowKind.allCases.map { Choice($0, $0.title) })
-                                .fixedSize()
-                                .accessibilityIdentifier("bangumi.kind")
-                        } trailing: {
-                            FilterMenuButton(title: "状态", selection: $status,
-                                             choices: [Choice(nil, "全部")] + PGCFollowStatus.allCases.map { Choice(Optional($0), $0.title) })
-                                .accessibilityIdentifier("bangumi.status")
-                        }
-                        .id(Self.top)
-                        ZStack(alignment: .topLeading) { content }
-                            .animation(Theme.Motion.fade, value: shownQuery)
-                            .animation(Theme.Motion.fade, value: phase)
-                            // Back from below the first row (SPEC 4): to the top of the page and its
-                            // first poster. From the first row it opens the sidebar, as the system does.
-                            .onExitCommand(perform: isBelowFirstRow ? { backToTop(proxy) } : nil)
+        ScreenScroll {
+            if account.isLoggedIn {
+                VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+                    ControlBar {
+                        GlassSegmented(selection: $kind, choices: PGCFollowKind.allCases.map { Choice($0, $0.title) })
+                            .fixedSize()
+                            .accessibilityIdentifier("bangumi.kind")
+                    } trailing: {
+                        FilterMenuButton(title: "状态", selection: $status,
+                                         choices: [Choice(nil, "全部")] + PGCFollowStatus.allCases.map { Choice(Optional($0), $0.title) })
+                            .accessibilityIdentifier("bangumi.status")
                     }
-                    .padding(.bottom, Theme.Metrics.safeV)
-                } else {
-                    LoginRequiredView(message: "登录后，这里会显示你追的番剧和剧集，以及它们更新到了哪一集。")
-                        .containerRelativeFrame(.vertical)
+                    ZStack(alignment: .topLeading) { content }
+                        .animation(Theme.Motion.fade, value: shownQuery)
+                        .animation(Theme.Motion.fade, value: phase)
+                        // Back from below the first row (SPEC 4): to the top of the page and its
+                        // first poster. From the first row it opens the sidebar, as the system does.
+                        .onExitCommand(perform: isBelowFirstRow ? { backToTop() } : nil)
                 }
+                .padding(.bottom, Theme.Metrics.safeV)
+            } else {
+                LoginRequiredView(message: "登录后，这里会显示你追的番剧和剧集，以及它们更新到了哪一集。")
+                    .containerRelativeFrame(.vertical)
             }
         }
         .ambientBackground(intensity: 0.36)
@@ -86,7 +82,7 @@ struct BangumiFollowScreen: View {
                 // Down from anywhere in the control bar reaches the button.
                 .focusSection()
                 .id(shownQuery)
-                .transition(.opacity)
+                .transition(.pgcSwap)
             } else {
                 VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
                     LockupGrid(items: items, columns: Self.columns, onNearEnd: { Task { await loadMore() } },
@@ -105,7 +101,7 @@ struct BangumiFollowScreen: View {
                 // The old list stays, quieter, until the new one replaces it.
                 .opacity(phase == .loading ? 0.4 : 1)
                 .id(shownQuery)
-                .transition(.opacity)
+                .transition(.pgcSwap)
             }
         } else {
             switch phase {
@@ -115,7 +111,7 @@ struct BangumiFollowScreen: View {
             case .loading, .loaded:
                 GridSkeleton(columns: Self.columns, rows: 2, aspect: 1.5)
                     .padding(.horizontal, Theme.Metrics.safeH)
-                    .transition(.opacity)
+                    .transition(.pgcSwap)
             }
         }
     }
@@ -136,9 +132,9 @@ struct BangumiFollowScreen: View {
         return index >= Self.columns
     }
 
-    private func backToTop(_ proxy: ScrollViewProxy) {
+    /// The focus engine scrolls the page up to the first poster, in one movement.
+    private func backToTop() {
         focused = items.first?.id
-        withAnimation(Theme.Motion.glide) { proxy.scrollTo(Self.top, anchor: .top) }
     }
 
     private func reload() async {

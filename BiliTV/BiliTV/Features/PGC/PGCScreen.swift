@@ -22,42 +22,37 @@ struct PGCScreen: View {
     @State private var topInset: CGFloat = 0
     @FocusState private var focus: PGCFocus?
 
-    private static let top = "pgc.top"
-
     private var model: PGCChannelModel { models[channel]! }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScreenScroll {
-                VStack(alignment: .leading, spacing: 0) {
-                    ControlBar(leading: {
-                        GlassSegmented(selection: $channel, choices: PGCChannel.allCases.map { Choice($0, $0.title) })
-                            // Its own width, not the bar's.
-                            .fixedSize()
-                            .focused($focus, equals: .channels)
-                            .accessibilityIdentifier("pgc.channels")
-                    })
-                    .id(Self.top)
-                    // Switching channel fades the page below the picker; nothing slides. The old and
-                    // the new page overlap while they cross.
-                    ZStack(alignment: .topLeading) {
-                        ChannelPage(model: model, focus: $focus, isVisible: isVisible) { backToTop(proxy) }
-                            .id(channel)
-                            .transition(.opacity)
-                    }
-                    .animation(Theme.Motion.fade, value: channel)
+        ScreenScroll {
+            VStack(alignment: .leading, spacing: 0) {
+                ControlBar(leading: {
+                    GlassSegmented(selection: $channel, choices: PGCChannel.allCases.map { Choice($0, $0.title) })
+                        // Its own width, not the bar's.
+                        .fixedSize()
+                        .focused($focus, equals: .channels)
+                        .accessibilityIdentifier("pgc.channels")
+                })
+                // Switching channel fades the page below the picker; nothing slides. The old and the
+                // new page overlap while they cross.
+                ZStack(alignment: .topLeading) {
+                    ChannelPage(model: model, focus: $focus, isVisible: isVisible) { backToTop() }
+                        .id(channel)
+                        .transition(.pgcSwap)
                 }
-                .padding(.bottom, Theme.Metrics.safeV)
-                // The key art scrolls with the page, from the top edge of the screen.
-                .background(alignment: .topTrailing) {
-                    HeroBackdrop(url: model.currentArt)
-                        .opacity(showsArt ? 1 : 0)
-                        .animation(Theme.Motion.fade, value: showsArt)
-                        .offset(y: -topInset)
-                }
+                .animation(Theme.Motion.fade, value: channel)
             }
-            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
+            .padding(.bottom, Theme.Metrics.safeV)
+            // The key art scrolls with the page, from the top edge of the screen.
+            .background(alignment: .topTrailing) {
+                HeroBackdrop(url: model.currentArt)
+                    .opacity(showsArt ? 1 : 0)
+                    .animation(Theme.Motion.fade, value: showsArt)
+                    .offset(y: -topInset)
+            }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
         .ambientBackground(intensity: heroLit ? 0.62 : 0.36)
         // Also when the user moves in from the sidebar, not only when focus arrives by itself.
         .defaultFocus($focus, heroDefault, priority: .userInitiated)
@@ -125,11 +120,12 @@ struct PGCScreen: View {
         ambient.focus(imageURL: art, tint: nil)
     }
 
-    /// Back from anywhere below the featured area (SPEC 4): the page goes back to its top, focus to
-    /// the featured season's first button. Back from there opens the sidebar, as the system does.
-    private func backToTop(_ proxy: ScrollViewProxy) {
+    /// Back from anywhere below the featured area (SPEC 4): focus goes to the featured season's first
+    /// button and the focus engine scrolls the page up to it, in one movement; a scroll of our own on
+    /// top of the system's made the page lurch at the end. Back from there opens the sidebar, as the
+    /// system does.
+    private func backToTop() {
         focus = heroDefault
-        withAnimation(Theme.Motion.glide) { proxy.scrollTo(Self.top, anchor: .top) }
     }
 }
 
@@ -157,11 +153,11 @@ private struct ChannelPage: View {
                         .focused(focus, equals: .shelves)
                         .onExitCommand(perform: backToTop)
                 }
-                .transition(.opacity)
+                .transition(.pgcSwap)
             } else {
                 switch model.phase {
                 case .idle, .loading:
-                    PGCChannelSkeleton().transition(.opacity)
+                    PGCChannelSkeleton().transition(.pgcSwap)
                 case let .failed(message):
                     ErrorStateView(message: message) { Task { await model.reload(services, mid: account.profile?.mid) } }
                         .focused(focus, equals: .state)

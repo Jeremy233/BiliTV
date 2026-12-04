@@ -34,7 +34,7 @@ struct SeasonScreen: View {
                     ErrorStateView(message: message) { Task { await model.load(current, services, isLoggedIn: account.isLoggedIn) } }
                         .containerRelativeFrame(.vertical)
                 } else {
-                    SeasonSkeleton().transition(.opacity)
+                    SeasonSkeleton().transition(.pgcSwap)
                 }
             }
             // The key art scrolls with the page, from the top edge of the screen.
@@ -109,7 +109,7 @@ private struct SeasonContent: View {
             // whole, the old over the new; the row of seasons, where focus is, stays.
             VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
                 if !season.episodes.isEmpty {
-                    ZStack(alignment: .topLeading) { episodes.id(season.seasonID).transition(.opacity) }
+                    ZStack(alignment: .topLeading) { episodes.id(season.seasonID).transition(.pgcSwap) }
                 }
                 if season.siblings.count > 1 { siblings }
                 if !season.sections.isEmpty || !model.related.isEmpty {
@@ -127,7 +127,7 @@ private struct SeasonContent: View {
                             }
                         }
                         .id(season.seasonID)
-                        .transition(.opacity)
+                        .transition(.pgcSwap)
                     }
                 }
             }
@@ -301,7 +301,7 @@ private struct SeasonHeader: View {
                         .frame(width: 400, height: 600)
                         .clipShape(.rect(cornerRadius: Theme.Metrics.posterRadius, style: .continuous))
                         .id(season.seasonID)
-                        .transition(.opacity)
+                        .transition(.pgcSwap)
                 }
                 .accessibilityHidden(true)
             }

@@ -54,7 +54,7 @@ struct PGCTimetableScreen: View {
         case .loading:
             GridSkeleton(columns: 4, rows: 2)
                 .padding(.horizontal, Theme.Metrics.safeH)
-                .transition(.opacity)
+                .transition(.pgcSwap)
         case let .failed(message):
             ErrorStateView(message: message) { Task { await load() } }
                 .frame(height: PGCMetrics.stateHeight)
@@ -79,7 +79,7 @@ struct PGCTimetableScreen: View {
                 }
                 .padding(.horizontal, Theme.Metrics.safeH)
                 .id(selected.date)
-                .transition(.opacity)
+                .transition(.pgcSwap)
             } else {
                 ContentUnavailableView {
                     Label("暂时没有时间表", systemImage: "calendar")

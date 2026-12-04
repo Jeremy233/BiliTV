@@ -370,6 +370,14 @@ struct PGCPosterShelfSkeleton: View {
 // MARK: - Motion
 
 extension AnyTransition {
+    /// One piece of content replacing another (a channel, a day, a list, a skeleton giving way to
+    /// what it stood for): the old one goes in 0.2 s and the new one fades in over 0.35 s just after,
+    /// so two layouts never show through each other.
+    static var pgcSwap: AnyTransition {
+        .asymmetric(insertion: .opacity.animation(.easeInOut(duration: 0.35).delay(0.1)),
+                    removal: .opacity.animation(.easeOut(duration: 0.2)))
+    }
+
     /// Text of a hero replaced by the next one's (SPEC 3.5): the old lines go in 0.2 s; the new ones
     /// fade in over 0.35 s, each line 40 ms after the one above it. Opacity only, nothing moves.
     static func pgcHeroLine(_ order: Int) -> AnyTransition {

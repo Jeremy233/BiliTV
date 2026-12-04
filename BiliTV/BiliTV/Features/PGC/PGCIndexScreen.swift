@@ -165,7 +165,7 @@ struct PGCIndexScreen: View {
                 .frame(height: PGCMetrics.stateHeight)
                 .focusSection()
                 .id(shownQuery)
-                .transition(.opacity)
+                .transition(.pgcSwap)
             } else {
                 VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
                     LockupGrid(items: cards, columns: 6, onNearEnd: { Task { await loadMore() } },
@@ -186,7 +186,7 @@ struct PGCIndexScreen: View {
                 // The old results stay, quieter, until the new ones replace them.
                 .opacity(phase == .loading ? 0.4 : 1)
                 .id(shownQuery)
-                .transition(.opacity)
+                .transition(.pgcSwap)
             }
         } else {
             switch phase {
@@ -196,7 +196,7 @@ struct PGCIndexScreen: View {
             case .loading, .loaded:
                 GridSkeleton(columns: 6, rows: 2, aspect: 1.5)
                     .padding(.horizontal, Theme.Metrics.safeH)
-                    .transition(.opacity)
+                    .transition(.pgcSwap)
             }
         }
     }
