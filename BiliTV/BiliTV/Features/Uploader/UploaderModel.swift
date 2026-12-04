@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import Observation
 import BiliKit
 
@@ -41,11 +41,13 @@ final class UploaderModel {
             }
         }
         guard profile == nil else { return }
-        phase = .loading
+        if case .failed = phase { withAnimation(Theme.Motion.fade) { phase = .loading } }
         do {
-            phase = .loaded(try await service.profile(mid: mid))
+            let profile = try await service.profile(mid: mid)
+            // The profile fades in over its placeholders (SPEC 3.5).
+            withAnimation(Theme.Motion.fade) { phase = .loaded(profile) }
         } catch {
-            if !Task.isCancelled { phase = .failed(searchLoadErrorText(error)) }
+            if !Task.isCancelled { withAnimation(Theme.Motion.fade) { phase = .failed(searchLoadErrorText(error)) } }
         }
     }
 

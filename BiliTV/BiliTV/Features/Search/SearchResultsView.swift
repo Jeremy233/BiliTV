@@ -38,6 +38,8 @@ struct SearchResultsView: View {
                     }), choices: Self.durations, systemImage: "clock")
                 }
             }
+            // The menus fade with the videos they sort.
+            .animation(Theme.Motion.fade, value: segment)
             ZStack(alignment: .topLeading) {
                 content
                     .id(segment)

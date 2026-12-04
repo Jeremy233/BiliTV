@@ -255,6 +255,8 @@ struct UploaderScreen: View {
                                  choices: SpaceVideoOrder.allCases.map { Choice($0, $0.title) })
             }
         }
+        // The sort menu fades with the grid it sorts.
+        .animation(Theme.Motion.fade, value: section)
     }
 
     /// The chosen section; switching fades one into the other (SPEC 3.5).
