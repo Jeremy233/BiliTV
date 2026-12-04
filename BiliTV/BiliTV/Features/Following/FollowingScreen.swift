@@ -77,6 +77,13 @@ struct FollowingScreen: View {
             // (Focus is read here, in an action, which costs nothing; never in a view.)
             if let first, memory.isWaiting, focus.map(Self.isOnTheBar) == true { focus = first }
         }
+        .task {
+            await discoverLeaveTheMenuOnEntry(while: { memory.isWaiting }, onTheMenu: { focus == Self.controlsFocus }) {
+                guard let first = store.flatMap({ firstItem($0) }) else { return false }
+                focus = first
+                return true
+            }
+        }
         .task(id: account.isLoggedIn) {
             guard account.isLoggedIn else { store = nil; memory = DiscoverFocusMemory(); return }
             if store == nil { store = FollowingFeedStore(services) }
@@ -105,16 +112,12 @@ struct FollowingScreen: View {
         memory.last[segment.rawValue] ?? store.flatMap { firstItem($0) }
     }
 
-    /// Where focus went, from the lockups and 关注列表 (the picker does not report: focus on it is
-    /// "nowhere tracked", `nil`).
+    /// Where focus went among the lockups (`nil`: out of them, to the bar or out of the page).
     private func moved(from old: String?, to new: String?) {
-        guard let new, new != Self.controlsFocus else {
-            // Out of the content, up to the bar or out of the page: Down works out where to go again.
-            if let old, old != Self.controlsFocus { memory.leftTheContent() }
+        guard let new else {
+            // Down works out again where to go back in.
+            memory.leftTheContent()
             memory.setBelowTheTop(false)
-            // Into the page on 关注列表, where the system may put focus when the sidebar closes by
-            // itself: on to the first item, as when coming in from the sidebar.
-            if new == Self.controlsFocus, old == nil, memory.isWaiting, let first = store.flatMap({ firstItem($0) }) { focus = first }
             return
         }
         memory.isWaiting = false
@@ -254,11 +257,10 @@ struct FollowingScreen: View {
 
     private var listButton: some View {
         Button { navigator?.push(ListRoute()) } label: {
-            Label("关注列表", systemImage: "person.2").reportsFocus()
+            Label("关注列表", systemImage: "person.2")
         }
         .accessibilityIdentifier("following.list")
         .focused($focus, equals: Self.controlsFocus)
-        .tracksFocus(Self.controlsFocus, in: tracker)
     }
 
     private static let loginMessage = "登录后，关注的 UP 主发布的新视频、正在直播的主播和追番的更新，都会按时间排在这里。"

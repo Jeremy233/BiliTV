@@ -72,6 +72,13 @@ struct PopularScreen: View {
             if let first, memory.isWaiting, focus.map(Self.isOnTheBar) == true { focus = first }
         }
         .task { if store == nil { store = PopularStore(services) } }
+        .task {
+            await discoverLeaveTheMenuOnEntry(while: { memory.isWaiting }, onTheMenu: { focus == Self.controlsFocus }) {
+                guard let first = store.flatMap(firstItem) else { return false }
+                focus = first
+                return true
+            }
+        }
     }
 
     private var entryFocus: String? {
@@ -79,16 +86,12 @@ struct PopularScreen: View {
         return memory.last[listKey(store)] ?? firstItem(store)
     }
 
-    /// Where focus went, from the lockups and the issue menus (the picker does not report: focus on it
-    /// is "nowhere tracked", `nil`).
+    /// Where focus went among the lockups (`nil`: out of them, to the bar or out of the page).
     private func moved(from old: String?, to new: String?) {
-        guard let new, new != Self.controlsFocus else {
-            // Out of the content, up to the bar or out of the page: Down works out where to go again.
-            if let old, old != Self.controlsFocus { memory.leftTheContent() }
+        guard let new else {
+            // Down works out again where to go back in.
+            memory.leftTheContent()
             memory.setBelowTheTop(false)
-            // Into the page on the bar's menu, where the system may put focus when the sidebar
-            // closes by itself: on to the first item, as when coming in from the sidebar.
-            if new == Self.controlsFocus, old == nil, memory.isWaiting, let first = store.flatMap(firstItem) { focus = first }
             return
         }
         memory.isWaiting = false
@@ -120,7 +123,6 @@ struct PopularScreen: View {
                 PopularIssueMenu(issues: store.weekly.issues.items, selected: selected, number: \.number,
                                  detail: \.popularDates, year: \.popularYear) { store.weekly.selected = $0 }
                     .focused($focus, equals: Self.controlsFocus)
-                    .tracksFocus(Self.controlsFocus, in: tracker)
             }
         case .ranking:
             // 分类, not 分区: the list also has 番剧, 电影 and the other season rankings.
@@ -133,7 +135,6 @@ struct PopularScreen: View {
                 PopularIssueMenu(issues: store.music.issues.items, selected: selected, number: \.number,
                                  detail: \.popularDate, year: \.popularYear) { store.music.selected = $0 }
                     .focused($focus, equals: Self.controlsFocus)
-                    .tracksFocus(Self.controlsFocus, in: tracker)
             }
         }
     }
@@ -275,8 +276,7 @@ struct PopularIssueMenu<Issue: Identifiable & Hashable>: View {
                 }
             }
         } label: {
-            // Reports to the page's tracker, from inside the menu where its focus is known.
-            Label("期数：第 \(number(selected)) 期", systemImage: "calendar").reportsFocus()
+            Label("期数：第 \(number(selected)) 期", systemImage: "calendar")
         }
         .accessibilityIdentifier("popular.issues")
     }

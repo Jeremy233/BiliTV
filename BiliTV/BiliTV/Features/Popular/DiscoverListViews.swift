@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import BiliKit
 
 // Shared by 动态, 热门 and 分区: a list's states around its content, a grid of videos, the title of a
@@ -86,6 +87,17 @@ struct DiscoverDefaultFocus: ViewModifier {
     func body(content: Content) -> some View {
         let _ = memory.exits
         content.defaultFocus(focus, entry(), priority: .userInitiated)
+    }
+}
+
+/// Hands focus on to the page's first item if the system puts it on the bar's menu as it comes into
+/// the page (the sidebar closing by itself), as coming in from the sidebar does. Runs in the page's
+/// task and reads focus there, once per focus update, and only until the user first moves.
+/// `handOn` moves focus to the first item and says whether there was one.
+@MainActor func discoverLeaveTheMenuOnEntry(while isWaiting: () -> Bool, onTheMenu: () -> Bool, handOn: () -> Bool) async {
+    for await _ in NotificationCenter.default.notifications(named: UIFocusSystem.didUpdateNotification) {
+        guard isWaiting() else { return }
+        if onTheMenu(), handOn() { return }
     }
 }
 
