@@ -97,7 +97,7 @@ final class LiveHomeTests: BiliTVTestCase {
     func testAFollowedListThatFailsLeavesTheRestWorking() {
         launch(tab: "live", extra: ["-liveScenario", "followedFails"])
         waitFor("screen.live")
-        XCTAssertTrue(liveText(containing: "关注的直播加载失败").waitForExistence(timeout: 10))
+        XCTAssertTrue(liveText(containing: "关注的直播没有加载出来").waitForExistence(timeout: 10))
         waitFor("live.followedRetry")
         enterContent()
         assertFocused("live.7000")
@@ -121,6 +121,26 @@ final class LiveHomeTests: BiliTVTestCase {
         press(.down)
         XCTAssertEqual(focusedElement.label, "扫码登录")
         attachScreenshot("login-for-more")
+    }
+
+    /// Back walks up one level at a time (SPEC 4): from deep in the grid to the first room at the top,
+    /// and only from there to the sidebar.
+    func testBackGoesToTheTopBeforeTheSidebar() {
+        launch(tab: "live")
+        waitFor("shelf.liveFollowed")
+        enterContent()
+        assertFocused("live.7006")
+        press(.down, times: 4)
+        XCTAssertTrue(focusedIdentifier.hasPrefix("live.70"), "focus is on \(focusedIdentifier), not in the grid")
+        XCTAssertNotEqual(focusedIdentifier, "live.7006")
+        attachScreenshot("scrolled")
+        press(.menu)
+        settle(1)
+        assertFocused("live.7006")
+        attachScreenshot("back-at-top")
+        press(.menu)
+        settle(1)
+        assertFocused("tab.live")
     }
 
     func testLoadingShowsSkeletons() {

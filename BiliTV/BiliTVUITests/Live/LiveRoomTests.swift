@@ -63,17 +63,18 @@ final class LiveRoomTests: BiliTVTestCase {
         assertFocused("player.quality")
         XCTAssertEqual(element("player.quality").label, "原画")
         press(.select)
-        waitFor("player.quality.400", timeout: 5)
-        assertFocused("player.quality.10000")
+        let blueRay = menuItem("player.quality.400", label: "蓝光")
+        XCTAssertTrue(blueRay.waitForExistence(timeout: 5), "the quality menu did not open")
         attachScreenshot("quality-menu")
-        // Menu closes the picker and leaves focus on its button.
+        // Menu closes the menu and leaves focus on its item.
         press(.menu)
         waitForDisappearance(of: "player.quality.400", timeout: 3)
         assertFocused("player.quality")
+        XCTAssertTrue(element("player.danmaku").exists, "Menu closed the controls with the menu")
         press(.select)
-        waitFor("player.quality.400", timeout: 5)
-        press(.down)
-        assertFocused("player.quality.400")
+        XCTAssertTrue(blueRay.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !blueRay.hasFocus { press(.down) }
+        XCTAssertTrue(blueRay.hasFocus, "focus did not reach 蓝光")
         press(.select)
         XCTAssertTrue(liveWaitUntil(20) { self.element("player.quality").exists && self.element("player.quality").label == "蓝光" },
                       "the quality did not change to 蓝光")
@@ -91,11 +92,11 @@ final class LiveRoomTests: BiliTVTestCase {
         assertFocused("player.line")
         XCTAssertEqual(element("player.line").label, "线路 1")
         press(.select)
-        waitFor("player.line.2", timeout: 5)
-        assertFocused("player.line.1")
+        let second = menuItem("player.line.2", label: "线路 2")
+        XCTAssertTrue(second.waitForExistence(timeout: 5), "the line menu did not open")
         attachScreenshot("line-menu")
-        press(.down)
-        assertFocused("player.line.2")
+        for _ in 0..<4 where !second.hasFocus { press(.down) }
+        XCTAssertTrue(second.hasFocus, "focus did not reach 线路 2")
         press(.select)
         XCTAssertTrue(liveWaitUntil(20) { self.element("player.line").exists && self.element("player.line").label == "线路 2" },
                       "the line did not change")
@@ -246,8 +247,9 @@ final class LiveRoomTests: BiliTVTestCase {
         press(.right)
         XCTAssertEqual(element("player.quality").label, "超清")
         press(.select)
-        let original = waitFor("player.quality.10000", timeout: 5)
-        XCTAssertTrue(original.label.contains("登录后可用"), "原画 says \(original.label)")
+        let original = menuItem("player.quality.10000", label: "原画")
+        XCTAssertTrue(original.waitForExistence(timeout: 5), "the quality menu did not open")
+        XCTAssertTrue(app.staticTexts["登录后可用"].exists || original.label.contains("登录后可用"), "原画 says \(original.label)")
         XCTAssertFalse(original.isEnabled)
         attachScreenshot("quality-locked")
     }
@@ -264,6 +266,14 @@ final class LiveRoomTests: BiliTVTestCase {
         assertFocused("player.retry")
         XCTAssertTrue(liveText(containing: "-500").exists)
         attachScreenshot("error")
+    }
+
+    /// An item of a system menu of the controls: by its identifier, or by its title when the system
+    /// does not pass identifiers into its menus.
+    private func menuItem(_ identifier: String, label: String) -> XCUIElement {
+        let byIdentifier = element(identifier)
+        if byIdentifier.waitForExistence(timeout: 3) { return byIdentifier }
+        return app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
     }
 
     // MARK: - Recovery
@@ -314,7 +324,7 @@ final class LiveRoomTests: BiliTVTestCase {
         press(.right, times: 2)
         assertFocused("player.line")
         press(.select)
-        waitFor("player.line.3", timeout: 5)
+        XCTAssertTrue(menuItem("player.line.3", label: "线路 3").waitForExistence(timeout: 5), "the renewed addresses have no third line")
         attachScreenshot("renewed-lines")
     }
 
