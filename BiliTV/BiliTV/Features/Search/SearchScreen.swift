@@ -14,7 +14,7 @@ struct SearchScreen: View {
     @State private var segment = Self.launchSegment ?? .all
     @State private var session: SearchSession?
     @State private var history = SearchHistory()
-    @State private var trending: PagedList<TrendingWord, Int>?
+    @State private var trending: SearchPagedList<SearchTrendingWord, Int>?
     @State private var suggestions: [String] = []
     /// The word was picked from a list, not typed: search without waiting for typing to settle.
     @State private var searchAtOnce = Self.launchQuery != nil
@@ -51,7 +51,7 @@ struct SearchScreen: View {
         .screenID("search", fullBleed: false)
         .task {
             if trending == nil {
-                trending = PagedList { [service = services.search] _ in (try await service.trending(), nil) }
+                trending = SearchPagedList { [service = services.search] _ in (try await service.trending(), nil) }
             }
             await trending?.loadIfNeeded()
         }

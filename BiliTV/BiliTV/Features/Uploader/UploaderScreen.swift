@@ -75,7 +75,7 @@ struct UploaderScreen: View {
     /// it needs only the mid.
     private func header(_ profile: UploaderProfile?, model: UploaderModel) -> some View {
         HStack(alignment: .top, spacing: 48) {
-            AvatarImage(url: resized(profile?.face, width: 480, height: 480), size: 160)
+            AvatarImage(url: searchImageURL(profile?.face, width: 480, height: 480), size: 160)
                 .overlay { Circle().strokeBorder(.white.opacity(0.22), lineWidth: 2) }
                 .shadow(color: .black.opacity(0.45), radius: 24, y: 12)
             VStack(alignment: .leading, spacing: 14) {
@@ -101,7 +101,7 @@ struct UploaderScreen: View {
         .padding(.top, 50)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(alignment: .top) {
-            if let profile { BannerBackdrop(url: profile.banner ?? profile.face) { bannerTint = $0 } }
+            if let profile { UploaderBannerBackdrop(url: profile.banner ?? profile.face) { bannerTint = $0 } }
         }
     }
 
@@ -152,7 +152,8 @@ struct UploaderScreen: View {
             } label: {
                 Label(isFollowed ? "已关注" : "关注", systemImage: isFollowed ? "checkmark" : "plus")
             }
-            .tint(isFollowed ? Color(white: 0.3) : nil)
+            // A tint inside `primaryAction()` wins over its accent, so both states name theirs.
+            .tint(isFollowed ? Color(white: 0.3) : Theme.Palette.accent)
             .primaryAction()
             .focused($focusedControl, equals: .follow)
             .accessibilityIdentifier("uploader.follow")
@@ -164,9 +165,9 @@ struct UploaderScreen: View {
 
             if let room = profile?.liveRoom, room.isLive {
                 Button {
-                    player.play(.live(roomID: room.roomID, title: room.title, cover: resized(room.cover, width: 1344, height: 756)))
+                    player.play(.live(roomID: room.roomID, title: room.title, cover: searchImageURL(room.cover, width: 1344, height: 756)))
                 } label: {
-                    Label { Text("直播中") } icon: { LiveDot() }
+                    Label { Text("直播中") } icon: { UploaderLiveDot() }
                 }
                 .buttonStyle(.glass)
                 .accessibilityIdentifier("uploader.live")
@@ -227,7 +228,7 @@ struct UploaderScreen: View {
     }
 
     private func list<Item: Identifiable & Sendable, Cursor: Sendable, Cell: View>(
-        _ list: PagedList<Item, Cursor>, empty: String, other: (title: String, section: Section),
+        _ list: SearchPagedList<Item, Cursor>, empty: String, other: (title: String, section: Section),
         @ViewBuilder cell: @escaping (Item) -> Cell
     ) -> some View {
         Group {
@@ -257,7 +258,7 @@ struct UploaderScreen: View {
         var model = LockupModel(card)
         model.ownerName = nil
         model.ownerFace = nil
-        model.meta = [card.viewsText.map { "\($0) 播放" }, publishedText(card.published)].compactMap { $0 }.joined(separator: " · ")
+        model.meta = [card.viewsText.map { "\($0) 播放" }, uploaderPublishedText(card.published)].compactMap { $0 }.joined(separator: " · ")
         return model
     }
 
@@ -269,20 +270,20 @@ struct UploaderScreen: View {
     }
 
     private static func lockup(_ collection: UploaderCollection) -> LockupModel {
-        LockupModel(id: collection.id, title: collection.title, coverURL: resized(collection.cover, width: 672, height: 378),
+        LockupModel(id: collection.id, title: collection.title, coverURL: searchImageURL(collection.cover, width: 672, height: 378),
                     durationText: "共 \(collection.count) 个", meta: collection.kind == .season ? "合集" : "系列",
                     identifier: "collection.\(collection.id)")
     }
 
     private func openLaunchCollection() {
-        guard let target = LaunchCollection.take() else { return }
+        guard let target = UploaderLaunchCollection.take() else { return }
         openCollection = UploaderCollection(kind: target.isSeries ? .series : .season, collectionID: target.id, ownerMID: mid,
                                             title: "", cover: nil, count: 0, intro: "")
     }
 }
 
 /// `-collection <id>` or `-collection series:<id>`: opened once, by the first uploader page.
-@MainActor private enum LaunchCollection {
+@MainActor private enum UploaderLaunchCollection {
     private static var pending: (id: Int, isSeries: Bool)? = {
         guard let spec = LaunchOptions.value("-collection") else { return nil }
         let isSeries = spec.hasPrefix("series:")
@@ -296,7 +297,7 @@ struct UploaderScreen: View {
 }
 
 /// "刚刚", "12 分钟前", "3 小时前", "5 天前", then the date.
-func publishedText(_ date: Date?, now: Date = .now) -> String? {
+func uploaderPublishedText(_ date: Date?, now: Date = .now) -> String? {
     guard let date else { return nil }
     let seconds = now.timeIntervalSince(date)
     switch seconds {

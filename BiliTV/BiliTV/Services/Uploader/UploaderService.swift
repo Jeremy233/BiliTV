@@ -56,6 +56,6 @@ struct MockUploaderService: UploaderService {
     func collectionVideos(_ collection: UploaderCollection, page: Int) async throws -> SpacePage {
         try await MockState.gate()
         guard !MockState.isEmpty else { return SpacePage(cards: [], nextPage: nil) }
-        return MockCatalog.collectionVideos(collection, page: page)
+        return MockCatalog.uploaderCollectionVideos(collection, page: page)
     }
 }

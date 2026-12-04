@@ -8,7 +8,7 @@ struct SearchResultsView: View {
     let session: SearchSession
     @Binding var segment: SearchSegment
     /// Words to offer when nothing was found.
-    let alternatives: [TrendingWord]
+    let alternatives: [SearchTrendingWord]
     /// A result is being opened; the keyword goes into the history.
     let onOpen: () -> Void
     /// Search for another word.
@@ -30,8 +30,18 @@ struct SearchResultsView: View {
             content
         }
         .defaultFocus($focused, entryPoint, priority: .userInitiated)
-        .onChange(of: focused) { _, id in
-            if let id { session.lastFocused[segment] = id }
+        .onChange(of: focused) { old, new in
+            guard let new else { return }
+            // Down from the segmented control lands on the result below the selected segment, wherever
+            // the user left this kind; send focus on to the result it had last.
+            if old == nil, let remembered = session.lastFocused[segment], remembered != new {
+                Task {
+                    try? await Task.sleep(for: .milliseconds(60))
+                    focused = remembered
+                }
+                return
+            }
+            session.lastFocused[segment] = new
         }
     }
 
@@ -100,7 +110,7 @@ struct SearchResultsView: View {
         .task(id: ObjectIdentifier(list)) { await list.loadIfNeeded() }
     }
 
-    private func grid<Item: Identifiable & Sendable, Cell: View>(_ list: PagedList<Item, Int>, columns: Int, aspect: CGFloat = 9 / 16,
+    private func grid<Item: Identifiable & Sendable, Cell: View>(_ list: SearchPagedList<Item, Int>, columns: Int, aspect: CGFloat = 9 / 16,
                                                                  @ViewBuilder cell: @escaping (Item) -> Cell) -> some View {
         Group {
             switch list.phase {
@@ -154,7 +164,7 @@ struct SearchResultsView: View {
     }
 
     private func poster(_ season: SeasonResult) -> some View {
-        PosterLockup(model: PosterModel(season: season)) {
+        PosterLockup(model: Self.posterModel(season)) {
             onOpen()
             navigator?.push(.season(.season(season.seasonID)))
         }
@@ -162,16 +172,36 @@ struct SearchResultsView: View {
     }
 
     private func liveLockup(_ room: LiveRoomCard) -> some View {
-        VideoLockup(model: LockupModel(room: room)) { play(room) }
+        VideoLockup(model: Self.liveModel(room)) { play(room) }
             .focused($focused, equals: "live.\(room.roomID)")
             .onPlayPauseCommand { play(room) }
     }
 
     private func uploaderCard(_ user: SearchUser) -> some View {
-        UploaderResultCard(user: user, focus: $focused) {
+        SearchUploaderCard(user: user, focus: $focused) {
             onOpen()
             navigator?.push(.uploader(mid: user.mid, name: user.name))
         }
+    }
+
+    /// A season: its score on the poster, area and episodes under the title.
+    private static func posterModel(_ season: SeasonResult) -> PosterModel {
+        let detail = season.episodesText.isEmpty ? season.typeName : season.episodesText
+        let subtitle = [season.areas, detail].filter { !$0.isEmpty }.joined(separator: " · ")
+        return PosterModel(id: "\(season.seasonID)", title: season.title,
+                           posterURL: searchImageURL(season.cover, width: 520, height: 780),
+                           subtitle: subtitle.isEmpty ? nil : subtitle,
+                           badge: season.score.map { String(format: "%.1f", $0) } ?? season.badge)
+    }
+
+    /// A live room: "直播中" in the accent colour, the streamer, audience and area under the title
+    /// (the area goes last: when the line is too long, it is the one cut).
+    private static func liveModel(_ room: LiveRoomCard) -> LockupModel {
+        let meta = [room.viewersText, room.area].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        return LockupModel(id: "\(room.roomID)", title: room.title, coverURL: room.coverURL(width: 672, height: 378),
+                           ownerName: room.streamerName.isEmpty ? nil : room.streamerName,
+                           ownerFace: searchImageURL(room.streamerFace, width: 96, height: 96), meta: meta.isEmpty ? nil : meta,
+                           badge: room.isLive ? "直播中" : "未开播", badgeIsLive: room.isLive, identifier: "live.\(room.roomID)")
     }
 
     // MARK: - Actions

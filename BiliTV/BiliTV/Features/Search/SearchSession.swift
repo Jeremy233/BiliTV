@@ -25,15 +25,15 @@ enum SearchSegment: String, CaseIterable, Hashable {
 final class SearchSession {
     let keyword: String
     /// 综合: the uploaders and seasons that came with its first page of videos.
-    let overviewExtras = OverviewExtras()
-    let overview: PagedList<VideoCard, Int>
-    private(set) var videos: PagedList<VideoCard, Int>
+    let overviewExtras = SearchOverviewExtras()
+    let overview: SearchPagedList<VideoCard, Int>
+    private(set) var videos: SearchPagedList<VideoCard, Int>
     private(set) var order: VideoSearchOrder = .relevance
     private(set) var duration: VideoSearchDuration = .all
-    let bangumi: PagedList<SeasonResult, Int>
-    let films: PagedList<SeasonResult, Int>
-    let live: PagedList<LiveRoomCard, Int>
-    let users: PagedList<SearchUser, Int>
+    let bangumi: SearchPagedList<SeasonResult, Int>
+    let films: SearchPagedList<SeasonResult, Int>
+    let live: SearchPagedList<LiveRoomCard, Int>
+    let users: SearchPagedList<SearchUser, Int>
     /// Accessibility id of the result that last had focus, per segment.
     var lastFocused: [SearchSegment: String] = [:]
 
@@ -43,7 +43,7 @@ final class SearchSession {
         self.keyword = keyword
         self.service = service
         let extras = overviewExtras
-        overview = PagedList { page in
+        overview = SearchPagedList { page in
             guard let page else {
                 let first = try await service.overview(keyword)
                 await MainActor.run { extras.users = first.users; extras.seasons = first.seasons }
@@ -53,19 +53,19 @@ final class SearchSession {
             return (more.items, more.hasMore ? page + 1 : nil)
         }
         videos = Self.videoList(keyword, order: .relevance, duration: .all, service: service)
-        bangumi = PagedList { page in
+        bangumi = SearchPagedList { page in
             let result = try await service.bangumi(keyword, page: page ?? 1)
             return (result.items, result.hasMore ? (page ?? 1) + 1 : nil)
         }
-        films = PagedList { page in
+        films = SearchPagedList { page in
             let result = try await service.films(keyword, page: page ?? 1)
             return (result.items, result.hasMore ? (page ?? 1) + 1 : nil)
         }
-        live = PagedList { page in
+        live = SearchPagedList { page in
             let result = try await service.liveRooms(keyword, page: page ?? 1)
             return (result.items, result.hasMore ? (page ?? 1) + 1 : nil)
         }
-        users = PagedList { page in
+        users = SearchPagedList { page in
             let result = try await service.users(keyword, page: page ?? 1)
             return (result.items, result.hasMore ? (page ?? 1) + 1 : nil)
         }
@@ -105,8 +105,8 @@ final class SearchSession {
     }
 
     private static func videoList(_ keyword: String, order: VideoSearchOrder, duration: VideoSearchDuration,
-                                  service: any SearchService) -> PagedList<VideoCard, Int> {
-        PagedList { page in
+                                  service: any SearchService) -> SearchPagedList<VideoCard, Int> {
+        SearchPagedList { page in
             let result = try await service.videos(keyword, order: order, duration: duration, page: page ?? 1)
             return (result.items, result.hasMore ? (page ?? 1) + 1 : nil)
         }
@@ -115,7 +115,7 @@ final class SearchSession {
 
 /// The uploaders and seasons that arrive with the first page of 综合.
 @MainActor @Observable
-final class OverviewExtras {
+final class SearchOverviewExtras {
     var users: [SearchUser] = []
     var seasons: [SeasonResult] = []
 }

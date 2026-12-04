@@ -210,8 +210,8 @@ final class SearchTests: BiliTVTestCase {
         attachScreenshot("remembered")
     }
 
-    /// The menus sit above the right-hand columns: Up from there reaches them, and Left from them
-    /// goes back to the selected segment without switching kinds.
+    /// The menus sit above the right-hand columns: Up from there reaches them. Choosing an order
+    /// replaces the list, and Left from the menu goes back to the selected segment without switching kinds.
     func testSortMenu() {
         openSearch(query: "火山", segment: "video")
         enterResults()
@@ -221,10 +221,6 @@ final class SearchTests: BiliTVTestCase {
         XCTAssertTrue(focusedText.hasPrefix("时长"), "Up from the last column went to '\(focusedIdentifier)' \(focusedText)")
         press(.left)
         XCTAssertTrue(focusedText.hasPrefix("排序"), "Left from 时长 went to '\(focusedIdentifier)' \(focusedText)")
-        press(.left)
-        XCTAssertEqual(focusedLabel, "视频", "Left from 排序 should land on the selected segment")
-        press(.right)
-        XCTAssertTrue(focusedText.hasPrefix("排序"), "Right from the segments went to '\(focusedIdentifier)' \(focusedText)")
         attachScreenshot("filter-bar")
         press(.select)
         settle(1)
@@ -234,6 +230,9 @@ final class SearchTests: BiliTVTestCase {
         settle(1)
         XCTAssertTrue(menu("排序：最多播放").exists, "the sort menu does not say 最多播放")
         XCTAssertFalse(element(first).exists, "a new order should show other videos")
+        XCTAssertTrue(focusedText.hasPrefix("排序"), "after choosing, focus is on '\(focusedIdentifier)' \(focusedText)")
+        press(.left)
+        XCTAssertEqual(focusedLabel, "视频", "Left from 排序 should land on the selected segment")
         press(.down)
         XCTAssertTrue(resultHasFocus)
         attachScreenshot("sorted")

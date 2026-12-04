@@ -38,7 +38,7 @@ extension MockCatalog {
     }
 
     /// 30 a page, as many as the collection says it holds.
-    static func collectionVideos(_ collection: UploaderCollection, page: Int) -> SpacePage {
+    static func uploaderCollectionVideos(_ collection: UploaderCollection, page: Int) -> SpacePage {
         let total = uploaderCollections(mid: collection.ownerMID).first { $0.id == collection.id }?.count ?? 12
         let start = (page - 1) * 30
         let count = max(0, min(30, total - start))

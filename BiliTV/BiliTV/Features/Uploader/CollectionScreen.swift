@@ -13,7 +13,7 @@ struct CollectionScreen: View {
     @Environment(PlayerCoordinator.self) private var player
     @Environment(AmbientLight.self) private var ambient
     @Environment(\.dismiss) private var dismiss
-    @State private var videos: PagedList<VideoCard, Int>?
+    @State private var videos: SearchPagedList<VideoCard, Int>?
     /// The name and size, looked up when the caller did not know the name (a launch argument).
     @State private var found: UploaderCollection?
     @FocusState private var isPlayAllFocused: Bool
@@ -37,7 +37,7 @@ struct CollectionScreen: View {
         .screenID("collection")
         .task {
             if videos == nil {
-                videos = PagedList { [service = services.uploader, collection] page in
+                videos = SearchPagedList { [service = services.uploader, collection] page in
                     let result = try await service.collectionVideos(collection, page: page ?? 1)
                     return (result.cards, result.nextPage)
                 }
@@ -76,7 +76,7 @@ struct CollectionScreen: View {
         }
     }
 
-    @ViewBuilder private func grid(_ videos: PagedList<VideoCard, Int>) -> some View {
+    @ViewBuilder private func grid(_ videos: SearchPagedList<VideoCard, Int>) -> some View {
         switch videos.phase {
         case .idle, .loading:
             GridSkeleton().padding(.horizontal, Theme.Metrics.safeH)
@@ -105,7 +105,7 @@ struct CollectionScreen: View {
         model.badge = "\(number)"
         model.ownerName = nil
         model.ownerFace = nil
-        model.meta = [card.viewsText.map { "\($0) 播放" }, publishedText(card.published)].compactMap { $0 }.joined(separator: " · ")
+        model.meta = [card.viewsText.map { "\($0) 播放" }, uploaderPublishedText(card.published)].compactMap { $0 }.joined(separator: " · ")
         return model
     }
 

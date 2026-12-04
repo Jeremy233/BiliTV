@@ -3,7 +3,7 @@ import SwiftUI
 /// What search shows before anything is typed: 热搜 on the left, ranked 1 to 10 in two columns,
 /// and 搜索历史 on the right. Selecting a word searches for it.
 struct SearchHome: View {
-    let trending: PagedList<TrendingWord, Int>
+    let trending: SearchPagedList<SearchTrendingWord, Int>
     let history: SearchHistory
     let onPick: (String) -> Void
 
@@ -39,7 +39,7 @@ struct SearchHome: View {
     @ViewBuilder private var trendingList: some View {
         switch trending.phase {
         case .idle, .loading:
-            columns(of: Array(0..<10)) { _ in TrendingRowSkeleton() }
+            columns(of: Array(0..<10)) { _ in SearchTrendingRowSkeleton() }
         case .failed(let message):
             ErrorStateView(message: message) { Task { await trending.reload() } }
                 .frame(maxWidth: .infinity, minHeight: 0)
@@ -47,7 +47,7 @@ struct SearchHome: View {
             Text("暂时没有热搜").font(.callout).foregroundStyle(.tertiary).padding(.vertical, 24)
         case .loaded:
             columns(of: Array(trending.items.prefix(10).enumerated())) { index, word in
-                Button { onPick(word.keyword) } label: { TrendingRow(word: word) }
+                Button { onPick(word.keyword) } label: { SearchTrendingRow(word: word) }
                     .focused($focused, equals: "search.trending.\(index)")
                     .accessibilityIdentifier("search.trending.\(index)")
             }
@@ -76,7 +76,7 @@ struct SearchHome: View {
                 .padding(.vertical, 24)
         } else {
             VStack(alignment: .leading, spacing: 40) {
-                FlowLayout(spacing: 20, lineSpacing: 22) {
+                SearchFlowLayout(spacing: 20, lineSpacing: 22) {
                     ForEach(Array(history.words.enumerated()), id: \.element) { index, word in
                         Button(word) { onPick(word) }
                             .lineLimit(1)
@@ -98,8 +98,8 @@ struct SearchHome: View {
 }
 
 /// One 热搜 entry: rank, word, and the site's badge (热, 新, 首发, 直播).
-private struct TrendingRow: View {
-    let word: TrendingWord
+private struct SearchTrendingRow: View {
+    let word: SearchTrendingWord
 
     var body: some View {
         HStack(spacing: 18) {
@@ -119,7 +119,7 @@ private struct TrendingRow: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let mark = word.mark { MarkChip(mark: mark) }
+            if let mark = word.mark { SearchMarkChip(mark: mark) }
         }
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -127,8 +127,8 @@ private struct TrendingRow: View {
 }
 
 /// The small badge after a trending word. Neutral, except "直播", which is the accent like every live marker.
-private struct MarkChip: View {
-    let mark: TrendingWord.Mark
+private struct SearchMarkChip: View {
+    let mark: SearchTrendingWord.Mark
 
     var body: some View {
         Text(mark.title)
@@ -147,7 +147,7 @@ private struct MarkChip: View {
 }
 
 /// Placeholder for a trending row while the list loads.
-private struct TrendingRowSkeleton: View {
+private struct SearchTrendingRowSkeleton: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -162,7 +162,7 @@ private struct TrendingRowSkeleton: View {
 }
 
 /// Lays views out left to right and wraps them onto new lines, like words in a paragraph.
-struct FlowLayout: Layout {
+private struct SearchFlowLayout: Layout {
     var spacing: CGFloat = 20
     var lineSpacing: CGFloat = 20
 

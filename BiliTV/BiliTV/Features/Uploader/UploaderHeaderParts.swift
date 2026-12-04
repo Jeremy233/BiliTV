@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The uploader's banner behind the header: blurred, darkened toward the text, and faded out at the
 /// bottom into the page's ambient light. It reaches up to the top edge of the screen.
-struct BannerBackdrop: View {
+struct UploaderBannerBackdrop: View {
     let url: URL?
     /// The banner's colour, once it has loaded.
     var onTint: (Color) -> Void = { _ in }
@@ -30,7 +30,7 @@ struct BannerBackdrop: View {
 }
 
 /// The pulsing dot of the "直播中" button. Driven by the clock, never by a repeat-forever animation.
-struct LiveDot: View {
+struct UploaderLiveDot: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {

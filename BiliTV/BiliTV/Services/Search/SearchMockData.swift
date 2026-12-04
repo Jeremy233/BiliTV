@@ -4,12 +4,12 @@ import BiliKit
 /// Fictional search content for `-useMocks`. Seasons reuse the ids, titles and posters of
 /// `MockCatalog.seasons`; live rooms reuse the streamers of `MockCatalog.liveRooms`.
 extension MockCatalog {
-    static let trendingWords: [TrendingWord] = [
+    static let searchTrendingWords: [SearchTrendingWord] = [
         ("火山岛七日", .hot), ("极光延时摄影", .new), ("星海旅人 第二季", .hot), ("家庭影院搭建", nil),
         ("黑胶入门", .new), ("雨巷侦探社", .premiere), ("雪山小屋", nil), ("深夜单机馆", .live),
         ("戈壁摩托", nil), ("长安十二食", nil),
     ].enumerated().map { index, row in
-        TrendingWord(keyword: row.0, title: row.0, rank: index + 1, mark: row.1)
+        SearchTrendingWord(keyword: row.0, title: row.0, rank: index + 1, mark: row.1)
     }
 
     /// What `SearchHistory` starts with under `-useMocks`.
@@ -31,13 +31,13 @@ extension MockCatalog {
         }
     }()
 
-    static let searchBangumi: [SeasonResult] = [0, 1, 4, 7].map { season($0, areas: "日本", styles: "冒险/奇幻", typeName: "番剧") }
+    static let searchBangumi: [SeasonResult] = [0, 1, 4, 7].map { searchSeason($0, areas: "日本", styles: "冒险/奇幻", typeName: "番剧") }
 
     static let searchFilms: [SeasonResult] = [(2, "纪录片"), (3, "电影"), (5, "纪录片"), (6, "电影")].map {
-        season($0.0, areas: "中国大陆", styles: "自然/人文", typeName: $0.1)
+        searchSeason($0.0, areas: "中国大陆", styles: "自然/人文", typeName: $0.1)
     }
 
-    private static func season(_ index: Int, areas: String, styles: String, typeName: String) -> SeasonResult {
+    private static func searchSeason(_ index: Int, areas: String, styles: String, typeName: String) -> SeasonResult {
         let poster = seasons[index]
         let episodes = (poster.subtitle ?? "").replacingOccurrences(of: " ", with: "")
         return SeasonResult(seasonID: Int(poster.id) ?? 9000, mediaID: 19_000 + index, title: poster.title, cover: poster.posterURL,
@@ -46,16 +46,16 @@ extension MockCatalog {
     }
 
     /// 20 videos a page, four pages; the duration filter is applied to the catalog, so short and long lists differ.
-    static func searchVideos(order: VideoSearchOrder, duration: VideoSearchDuration, page: Int) -> ResultPage<VideoCard> {
-        let pool = videos.filter { duration.contains($0.durationSeconds ?? 0) }
-        guard pool.count >= 8 else { return ResultPage(items: page == 1 ? pool : [], hasMore: false) }
+    static func searchVideos(order: VideoSearchOrder, duration: VideoSearchDuration, page: Int) -> SearchResultPage<VideoCard> {
+        let pool = videos.filter { searchDuration(duration, admits: $0.durationSeconds ?? 0) }
+        guard pool.count >= 8 else { return SearchResultPage(items: page == 1 ? pool : [], hasMore: false) }
         let start = (VideoSearchOrder.allCases.firstIndex(of: order) ?? 0) * 5 + (page - 1) * 20
-        let items = (0..<20).map { i in renamed(pool[(start + i) % pool.count], id: "s\(order.rawValue)\(page)-\(i)") }
-        return ResultPage(items: items, hasMore: page < 4)
+        let items = (0..<20).map { i in searchCard(pool[(start + i) % pool.count], id: "s\(order.rawValue)\(page)-\(i)") }
+        return SearchResultPage(items: items, hasMore: page < 4)
     }
 
     /// 12 rooms a page, two pages. The last room of each page is offline.
-    static func searchLiveRooms(page: Int) -> ResultPage<LiveRoomCard> {
+    static func searchLiveRooms(page: Int) -> SearchResultPage<LiveRoomCard> {
         let titles = ["通宵打完这部老游戏", "海边夜谈：今天聊聊旅行", "做一张胡桃木小桌", "山顶等日出", "肖邦夜曲练习", "安静自习三小时"]
         let viewers = ["1.2万人看过", "3486人看过", "8.9万人看过", "612人看过", "2.4万人看过", "1.7万人看过"]
         let rooms = (0..<12).map { i -> LiveRoomCard in
@@ -64,24 +64,22 @@ extension MockCatalog {
                                 streamerName: streamer.name, streamerMID: 500 + n, streamerFace: streamer.avatarURL,
                                 viewersText: viewers[n % viewers.count], area: streamer.subtitle, isLive: i != 11)
         }
-        return ResultPage(items: rooms, hasMore: page < 2)
+        return SearchResultPage(items: rooms, hasMore: page < 2)
     }
 
-    private static func renamed(_ card: VideoCard, id: String) -> VideoCard {
-        VideoCard(bvid: card.bvid + id, title: card.title, cover: card.cover, ownerName: card.ownerName, ownerMID: card.ownerMID,
-                  ownerFace: card.ownerFace, durationText: card.durationText, durationSeconds: card.durationSeconds,
-                  viewsText: card.viewsText, published: card.published)
-    }
-}
-
-private extension VideoSearchDuration {
-    func contains(_ seconds: Int) -> Bool {
-        switch self {
+    private static func searchDuration(_ duration: VideoSearchDuration, admits seconds: Int) -> Bool {
+        switch duration {
         case .all: true
         case .under10: seconds < 600
         case .from10To30: (600..<1800).contains(seconds)
         case .from30To60: (1800..<3600).contains(seconds)
         case .over60: seconds >= 3600
         }
+    }
+
+    private static func searchCard(_ card: VideoCard, id: String) -> VideoCard {
+        VideoCard(bvid: card.bvid + id, title: card.title, cover: card.cover, ownerName: card.ownerName, ownerMID: card.ownerMID,
+                  ownerFace: card.ownerFace, durationText: card.durationText, durationSeconds: card.durationSeconds,
+                  viewsText: card.viewsText, published: card.published)
     }
 }

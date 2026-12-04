@@ -6,7 +6,7 @@ import BiliKit
 /// collections. `FeedModel` does the same for `VideoCard`s keyed by `PageToken`; this one takes any
 /// item and any cursor, because the uploader endpoints page with a cursor `PageToken` cannot hold.
 @MainActor @Observable
-final class PagedList<Item: Identifiable & Sendable, Cursor: Sendable> {
+final class SearchPagedList<Item: Identifiable & Sendable, Cursor: Sendable> {
     typealias Loader = @Sendable (Cursor?) async throws -> (items: [Item], next: Cursor?)
 
     enum Phase: Equatable {
@@ -50,7 +50,7 @@ final class PagedList<Item: Identifiable & Sendable, Cursor: Sendable> {
             phase = .loaded
         } catch {
             // A view that went away cancels its load; it starts again when the view comes back.
-            phase = Task.isCancelled ? .idle : .failed(loadErrorText(error))
+            phase = Task.isCancelled ? .idle : .failed(searchLoadErrorText(error))
         }
     }
 
@@ -74,7 +74,7 @@ final class PagedList<Item: Identifiable & Sendable, Cursor: Sendable> {
 }
 
 /// Why a list failed to load, in words, with the service's code: "风控校验失败（-352）".
-func loadErrorText(_ error: Error) -> String {
+func searchLoadErrorText(_ error: Error) -> String {
     switch error {
     case let bili as BiliError:
         switch bili {

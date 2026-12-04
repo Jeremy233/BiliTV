@@ -16,8 +16,8 @@ final class UploaderModel {
     /// Added to the follower count after following or unfollowing here.
     var followerChange = 0
     private(set) var order: SpaceVideoOrder = .newest
-    private(set) var videos: PagedList<VideoCard, SpaceVideoCursor>
-    let collections: PagedList<UploaderCollection, Int>
+    private(set) var videos: SearchPagedList<VideoCard, SpaceVideoCursor>
+    let collections: SearchPagedList<UploaderCollection, Int>
 
     @ObservationIgnored private let service: any UploaderService
 
@@ -25,7 +25,7 @@ final class UploaderModel {
         self.mid = mid
         self.service = service
         videos = Self.videoList(mid: mid, order: .newest, service: service)
-        collections = PagedList { page in
+        collections = SearchPagedList { page in
             let result = try await service.collections(mid: mid, page: page ?? 1)
             return (result.collections, result.nextPage)
         }
@@ -41,7 +41,7 @@ final class UploaderModel {
         do {
             phase = .loaded(try await service.profile(mid: mid))
         } catch {
-            if !Task.isCancelled { phase = .failed(loadErrorText(error)) }
+            if !Task.isCancelled { phase = .failed(searchLoadErrorText(error)) }
         }
     }
 
@@ -52,8 +52,8 @@ final class UploaderModel {
         videos = Self.videoList(mid: mid, order: order, service: service)
     }
 
-    private static func videoList(mid: Int, order: SpaceVideoOrder, service: any UploaderService) -> PagedList<VideoCard, SpaceVideoCursor> {
-        PagedList { cursor in
+    private static func videoList(mid: Int, order: SpaceVideoOrder, service: any UploaderService) -> SearchPagedList<VideoCard, SpaceVideoCursor> {
+        SearchPagedList { cursor in
             let page = try await service.videos(mid: mid, order: order, after: cursor)
             return (page.cards, page.next)
         }
