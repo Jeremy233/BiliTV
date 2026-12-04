@@ -5,8 +5,6 @@ import BiliKit
 /// the page's own light (`SeasonScreen` fades the page out under it). Back closes it.
 struct PGCSynopsisSheet: View {
     let season: PGCSeason
-    /// False while it closes: it no longer takes focus.
-    let isActive: Bool
     let onClose: () -> Void
 
     var body: some View {
@@ -27,7 +25,7 @@ struct PGCSynopsisSheet: View {
             }
             .frame(width: 1000, alignment: .leading)
             // Something has to hold focus, or the remote has nothing to act on.
-            .focusable(isActive)
+            .focusable()
             .focusEffectDisabled()
             VStack(alignment: .leading, spacing: 56) {
                 credits("制作", season.staff)
