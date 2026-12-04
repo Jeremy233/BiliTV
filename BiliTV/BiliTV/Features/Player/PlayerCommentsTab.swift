@@ -326,11 +326,14 @@ struct PlayerCommentDetail: View {
                 }
                 .padding(60)
             }
-            .frame(width: 1040)
+            .frame(width: 1040, height: PlayerPanelMetrics.listHeight)
             .background(PlayerPanelPalette.sheet, in: .rect(cornerRadius: PlayerPanelMetrics.radius, style: .continuous))
-            .padding(.vertical, Theme.Metrics.safeV)
+            // Level with the card of the tab it opens from, over its right part.
+            .frame(maxHeight: .infinity, alignment: .top)
+            .padding(.top, PlayerPanelMetrics.top)
             .padding(.trailing, Theme.Metrics.safeH)
         }
+        .ignoresSafeArea()
         .background { Color.black.opacity(0.55).ignoresSafeArea() }
         .presentationBackground(.clear)
         .accessibilityElement(children: .contain)

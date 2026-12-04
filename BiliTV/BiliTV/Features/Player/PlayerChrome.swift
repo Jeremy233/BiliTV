@@ -384,7 +384,7 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         let session = self.session
         let current: SponsorSkipSettings.Mode? = s.isOn ? s.mode : nil
         let choices: [(SponsorSkipSettings.Mode?, String)] = [(nil, "关闭")] + SponsorSkipSettings.Mode.allCases.map { ($0, $0.label) }
-        let options = UIMenu(title: s.isOn ? "" : "片段数据来自第三方社区数据库。开启后，会把正在播放的视频编号发送给该服务。",
+        let options = UIMenu(title: s.isOn ? "" : "片段数据来自第三方社区。开启后会把在播视频的编号发送给该服务。",
                              options: .displayInline, children: choices.map { mode, label in
                                  UIAction(title: label, state: mode == current ? .on : .off) { _ in session.setSponsorSkip(mode) }
                              })

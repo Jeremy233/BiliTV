@@ -43,6 +43,10 @@ final class PlayerTests: BiliTVTestCase {
         press(.down)
         press(.down)
         settle(1.5)
+        // When the bar was already up, the second Down went on into the first tab's content (the
+        // system's tab row itself does not report focus).
+        let tabs = ["章节", "简介", "选集", "推荐", "评论"]
+        for _ in 0..<2 where !element(marker).exists && focusedElement.exists && !tabs.contains(focusedElement.label) { press(.up) }
         for _ in 0..<6 where !element(marker).exists {
             press(.right)
             settle(1.2)

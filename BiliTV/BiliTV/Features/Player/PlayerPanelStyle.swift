@@ -26,6 +26,7 @@ enum PlayerPanelMetrics {
     /// would be centred in it, so a tab fills it and draws its card at the top, as the system's own
     /// tabs sit right under the tab row.
     static let areaHeight: CGFloat = 817
+    static let top: CGFloat = 213
     /// The card of a tab that scrolls: 简介 and 评论. A row of videos takes the height it needs.
     static let listHeight: CGFloat = 760
     /// Inset of the content from the card's edges.
