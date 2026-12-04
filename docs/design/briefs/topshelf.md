@@ -1,7 +1,7 @@
 # Brief: topshelf
 
 Build the Top Shelf extension and the links that open the app into playback. SPEC 6.19.
-This runs after the feature screens are merged.
+The feature screens are merged.
 
 ## You own
 - `BiliTV/BiliTVTopShelf/` (the extension target's sources)
@@ -33,3 +33,33 @@ This runs after the feature screens are merged.
 - Do not run signed device builds: the integrator does that with the user's consent, because it
   registers identifiers in the user's Apple account. Describe exactly which identifiers and
   capabilities the signed build will need.
+
+## Rules that changed since this brief was written
+- Read `docs/design/briefs/README.md` as well: its ownership rules, the naming rule (every top-level
+  type, function and file of yours starts with your feature's name, or is private: all features
+  compile into one module), the `MockState` states and the verification list apply to you.
+- Hooks into files you do not own are single calls into your own code, each on its own line, so
+  three briefs can add theirs to the same file and still merge. List every such line in your report.
+- Run `scripts/ui-test.sh -only-testing <Class>` for your own classes, then `-only-testing SmokeTests`
+  and `-only-testing PlayerTests` once before you finish. Never the whole suite.
+- Wait for a test run by running the script itself in the background or in the foreground with a long
+  timeout; never with a `pgrep` loop (it matches itself and never ends).
+
+## What exists
+- The app's entry is `App/BiliTVApp.swift`; `App/RootView.swift` presents the player for
+  `PlayerCoordinator.current` and applies launch routes. One `Navigator` at the root holds the tab
+  and every tab's stack. A link is handled by building a `PlayRequest` and calling
+  `PlayerCoordinator.play(_:)`; cold launches go through the same path once `RootView` is up.
+- 继续观看 comes from `HomeService.continueWatching()` and 关注更新 from `followedVideos()`
+  (`Services/Home/HomeService.swift`); `Features/Home/HomeModel.swift` loads both (`load`, `reload`,
+  `refreshProgress`), which is where the snapshot is written after home data loads.
+- The player closes in `PlaybackSession.close()` (`Features/Player/PlaybackSession.swift`), where
+  the snapshot is refreshed after playback.
+- The static Top Shelf images are in the asset catalogue (`Top Shelf Image`, `Top Shelf Image Wide`),
+  drawn by `scripts/brand/draw-brand.swift`; the system shows them when the extension has nothing.
+- `scripts/brand/home-screen-shot.sh` installs the app and screenshots the Home Screen without
+  launching it; extend or copy it to show the Top Shelf with the app in the top row.
+- `project.yml` already declares `UIBackgroundModes: [audio]`. Simulator builds are unsigned
+  (`CODE_SIGNING_ALLOWED=NO`), and an unsigned app has no App Group container: find out what the
+  simulator gives you, and if the shared container is unavailable there, say so and prove the
+  writer, the reader and the extension separately.
