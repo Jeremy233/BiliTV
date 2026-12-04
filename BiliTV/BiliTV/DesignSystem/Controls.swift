@@ -49,7 +49,8 @@ struct FilterMenuButton<Value: Hashable>: View {
                 }
             }
         } label: {
-            Label("\(title)：\(current)", systemImage: systemImage)
+            // Its focus reaches `.tracksFocus` on the button, like the lockups'.
+            Label("\(title)：\(current)", systemImage: systemImage).reportsFocus()
         }
     }
 }

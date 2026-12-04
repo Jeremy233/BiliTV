@@ -32,20 +32,33 @@ final class FocusTracker<Value: Hashable> {
     private(set) var current: Value?
     /// Called when focus lands on a tracked item, and when it leaves the tracked items (`new` is nil).
     var onMove: ((_ old: Value?, _ new: Value?) -> Void)?
+    /// How many views report `current` as focused. Usually one; two while a long-press menu shows its
+    /// copy of the card, which reports the same value, and whose report can come after the card's.
+    private var holders = 0
 
     fileprivate func gained(_ value: Value) {
+        if value == current {
+            holders += 1
+            return
+        }
         let old = current
         current = value
-        if old != value { onMove?(old, value) }
+        // Only one item has focus: counts for any other value are stale.
+        holders = 1
+        onMove?(old, value)
     }
 
     fileprivate func lost(_ value: Value) {
         guard current == value else { return }
-        // Moving between two tracked items, the one focus lands on may report after this one: only
-        // once this update is over is it clear that focus left the tracked items.
+        holders -= 1
+        guard holders <= 0 else { return }
+        // Moving between two tracked items, the one focus lands on may report after this one, and a
+        // menu's copy of a card may hand back to the card: only once this update is over is it clear
+        // that focus left the tracked items.
         Task { @MainActor [weak self] in
-            guard let self, self.current == value else { return }
+            guard let self, self.current == value, self.holders <= 0 else { return }
             self.current = nil
+            self.holders = 0
             self.onMove?(value, nil)
         }
     }
