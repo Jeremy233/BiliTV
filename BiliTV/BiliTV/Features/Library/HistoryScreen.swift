@@ -1,8 +1,11 @@
 import SwiftUI
 import BiliKit
 
-/// 历史记录 (SPEC 6.7): what the user watched on any device, grouped into 今天, 昨天 and 更早, each
-/// card showing the device and the position. Select resumes where it stopped.
+/// 历史记录 (SPEC 6.7): what the user watched on any device, grouped into 今天, 昨天 and 更早. Each
+/// card says on which device and how far; Select resumes there.
+///
+/// The page's ControlBar carries the first group's title on the left and the type menu and 清空 on
+/// the right; the later groups have their own titles.
 struct HistoryScreen: View {
     enum Focus: Hashable { case entry(String), type, clear }
 
@@ -12,15 +15,27 @@ struct HistoryScreen: View {
     @State private var model = LibraryHistoryModel()
     @State private var isConfirmingClear = false
     @State private var hasAppeared = false
+    @State private var keys = LibraryGridKeys()
     @FocusState private var focus: Focus?
 
     var body: some View {
+        let groups = model.groups
         ScreenScroll {
-            content
+            VStack(alignment: .leading, spacing: 0) {
+                if showsControls { controls(title: groups.first?.title) }
+                content(groups)
+            }
+            .padding(.bottom, Theme.Metrics.safeV)
         }
         .ambientBackground(intensity: 0.35)
+        .defaultFocus($focus, groups.first?.entries.first.map { .entry($0.id) })
         .screenID("history")
-        .task(id: account.isLoggedIn) { await model.load(services.library) }
+        .task(id: account.isLoggedIn) {
+            await model.load(services.library)
+            // While the page loaded, the type menu was the one thing to focus. The page starts on the
+            // most recent video.
+            if focus == .type, let first = model.groups.first?.entries.first { focus = .entry(first.id) }
+        }
         .onAppear {
             // Back from another tab: bring the list up to date (see `refresh`).
             if hasAppeared { Task { await model.refresh(services.library, reorder: focus == nil) } }
@@ -42,11 +57,51 @@ struct HistoryScreen: View {
         }
     }
 
-    @ViewBuilder private var content: some View {
+    /// The type menu and 清空 have nothing to act on without an account, after a failure, or when
+    /// there is no history of any type.
+    private var showsControls: Bool {
+        switch model.phase {
+        case .loading: true
+        case .loaded: !model.entries.isEmpty || model.filter != .all
+        case .needsLogin, .failed: false
+        }
+    }
+
+    // MARK: - Controls
+
+    private func controls(title: String?) -> some View {
+        ControlBar {
+            if model.phase == .loading {
+                LibraryTitleSkeleton(width: 110)
+            } else if let title {
+                SectionHeader(title: title)
+                    .contentTransition(.opacity)
+                    .animation(Theme.Motion.fade, value: title)
+            }
+        } trailing: {
+            FilterMenuButton(title: "类型", selection: Binding(get: { model.filter }, set: { filter in
+                Task { await model.load(services.library, filter: filter) }
+            }), choices: HistoryFilter.menuOrder.map { Choice($0, $0.title) })
+            .focused($focus, equals: .type)
+            .accessibilityIdentifier("history.type")
+            Button("清空", systemImage: "trash") { isConfirmingClear = true }
+                .disabled(model.entries.isEmpty)
+                .focused($focus, equals: .clear)
+                .accessibilityIdentifier("history.clear")
+        }
+        // Up from any card lands on the first control, never by chance on 清空.
+        .defaultFocus($focus, .type, priority: .userInitiated)
+    }
+
+    // MARK: - Content
+
+    @ViewBuilder private func content(_ groups: [LibraryHistoryModel.Group]) -> some View {
         switch model.phase {
         case .loading:
-            HistorySkeleton()
-                .padding(.vertical, Theme.Metrics.safeV)
+            GridSkeleton(columns: 4, rows: 2)
+                .padding(.top, Theme.Metrics.headerSpacing)
+                .padding(.horizontal, Theme.Metrics.safeH)
+                .libraryTestID("history.loading")
         case .needsLogin:
             LoginRequiredView(message: "登录后，这里会显示你在手机、电脑和电视上看过的视频，按一下就能接着看。")
                 .libraryTestID("history.loginRequired")
@@ -56,61 +111,38 @@ struct HistoryScreen: View {
                 .libraryTestID("history.error")
                 .libraryCenteredOnScreen()
         case .loaded where model.entries.isEmpty:
-            VStack(spacing: 0) {
-                // Only a filtered list needs the type menu to get back to everything.
-                if model.filter != .all {
-                    HStack { Spacer(); controls }
-                        .padding(.horizontal, Theme.Metrics.safeH)
-                        .focusSection()
-                }
-                emptyState
-                    .libraryTestID("history.empty")
-                    .frame(maxHeight: .infinity)
-            }
-            .padding(.vertical, Theme.Metrics.safeV)
-            .containerRelativeFrame(.vertical)
+            emptyState
         case .loaded:
-            groups
-                .padding(.vertical, Theme.Metrics.safeV)
+            // A new type cross-fades in over the old list, in place.
+            ZStack(alignment: .topLeading) {
+                list(groups)
+                    .id(model.listFilter)
+                    .transition(.opacity.animation(Theme.Motion.fade))
+            }
         }
     }
 
-    // MARK: - Loaded
-
-    private var groups: some View {
-        LazyVStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
-            ForEach(Array(model.groups.enumerated()), id: \.element.id) { index, group in
+    private func list(_ groups: [LibraryHistoryModel.Group]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(groups) { group in
+                let isFirst = group.id == groups.first?.id
                 VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
-                    if index == 0 {
-                        HStack(alignment: .center) {
-                            SectionHeader(title: group.title)
-                            controls
-                        }
-                        .focusSection()
-                        // Up from the cards lands on the first control, whichever card it starts from.
-                        .defaultFocus($focus, .type, priority: .userInitiated)
-                    } else {
-                        SectionHeader(title: group.title)
+                    // The first group's title is in the ControlBar.
+                    if !isFirst { SectionHeader(title: group.title) }
+                    LockupGrid(items: group.entries.map { keys.cell($0) },
+                               onNearEnd: group.id == groups.last?.id ? loadMore : nil,
+                               prefetch: { $0.item.lockup.coverURL }) { cell in
+                        lockup(cell.item).transition(LibraryMotion.card)
                     }
-                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(Theme.Metrics.columnWidth(4)), spacing: Theme.Metrics.gutter,
-                                                                 alignment: .top), count: 4),
-                              alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
-                        ForEach(group.entries) { entry in
-                            lockup(entry)
-                                .transition(LibraryMotion.removal)
-                                .onAppear { if model.isNearEnd(entry) { Task { await model.loadMore(services.library) } } }
-                        }
-                    }
-                    .focusSection()
                 }
-                .padding(.horizontal, Theme.Metrics.safeH)
+                .padding(.top, isFirst ? Theme.Metrics.headerSpacing : Theme.Metrics.rowSpacing)
                 .transition(.opacity)
             }
             if model.isLoadingMore {
-                ProgressView().frame(maxWidth: .infinity).padding(.top, 20)
+                GridSkeleton(columns: 4, rows: 1).padding(.top, Theme.Metrics.rowSpacing)
             }
         }
-        .defaultFocus($focus, model.entries.first.map { .entry($0.id) })
+        .padding(.horizontal, Theme.Metrics.safeH)
     }
 
     @ViewBuilder private func lockup(_ entry: HistoryEntry) -> some View {
@@ -130,50 +162,43 @@ struct HistoryScreen: View {
         }
     }
 
-    /// 类型 and 清空, at the top right.
-    private var controls: some View {
-        HStack(spacing: 24) {
-            FilterMenuButton(title: "类型", selection: Binding(get: { model.filter }, set: { filter in
-                Task { await model.load(services.library, filter: filter) }
-            }), choices: HistoryFilter.menuOrder.map { Choice($0, $0.title) })
-            .focused($focus, equals: .type)
-            .accessibilityIdentifier("history.type")
-            Button { isConfirmingClear = true } label: { Label("清空", systemImage: "trash") }
-                .focused($focus, equals: .clear)
-                .accessibilityIdentifier("history.clear")
-        }
-        .fixedSize()
-    }
-
     @ViewBuilder private var emptyState: some View {
         if model.filter == .all {
             LibraryEmptyState(title: "还没有观看记录", message: "在手机、电脑或电视上看过的视频，都会出现在这里。",
                               systemImage: "clock", actionTitle: "刷新") {
                 Task { await model.load(services.library) }
             }
+            .libraryTestID("history.empty")
+            .libraryCenteredOnScreen()
         } else {
+            // Under the ControlBar, whose type menu leads back.
             LibraryEmptyState(title: "没有\(model.filter.title)的观看记录", message: "换个类型看看。",
                               systemImage: "clock", actionTitle: "查看全部") {
                 Task { await model.load(services.library, filter: .all) }
             }
+            .libraryTestID("history.empty")
+            .frame(minHeight: 600)
         }
     }
 
     // MARK: - Actions
 
+    private func loadMore() {
+        Task { await model.loadMore(services.library) }
+    }
+
     private func play(_ entry: HistoryEntry) {
-        let resume = entry.resumePosition
         switch entry.target {
         case .video:
             if let card = entry.card { player.play(.video(card)) }
         case .episode(let epid):
             var request = PlayRequest.episode(epID: epid, title: entry.title, cover: entry.cover)
-            request.startPosition = resume
-            request.sourceID = entry.lockup.id
+            request.startPosition = entry.resumePosition
+            request.thumbnail = entry.lockup.coverURL
             player.play(request)
         case .liveRoom(let room):
             var request = PlayRequest.live(roomID: room, title: entry.title, cover: entry.cover)
-            request.sourceID = entry.lockup.id
+            request.thumbnail = entry.lockup.coverURL
             player.play(request)
         case .other:
             break
@@ -189,13 +214,16 @@ struct HistoryScreen: View {
                 report(error)
                 return
             }
+            // Said at once; the card itself leaves once the menu has handed focus back to it.
+            ToastCenter.shared.show("已从历史中移除")
             let cardHasFocus = await LibraryMotion.menuHasClosed(since: started) { focus == .entry(entry.id) }
             let next = model.successor(of: entry)
+            let ids = model.groups.first { $0.entries.contains { $0.id == entry.id } }?.entries.map(\.id) ?? []
             withAnimation(LibraryMotion.fill) {
+                keys.reflow(from: ids, to: ids.filter { $0 != entry.id }, columns: 4, keeping: cardHasFocus ? next?.id : nil)
                 model.remove(entry)
-                if cardHasFocus { focus = next.map { .entry($0.id) } ?? .type }
+                if cardHasFocus, let next { focus = .entry(next.id) }
             }
-            ToastCenter.shared.show("已从历史中移除")
         }
     }
 
@@ -207,7 +235,7 @@ struct HistoryScreen: View {
                 report(error)
                 return
             }
-            withAnimation(Theme.Motion.soft) { model.removeAll() }
+            withAnimation(Theme.Motion.fade) { model.removeAll() }
             ToastCenter.shared.show("已清空历史记录")
         }
     }
@@ -223,7 +251,7 @@ struct HistoryScreen: View {
 
 // MARK: - Model
 
-/// The loaded history, its filter and paging.
+/// The loaded history, its type and paging.
 @MainActor @Observable
 final class LibraryHistoryModel {
     struct Group: Identifiable {
@@ -234,9 +262,14 @@ final class LibraryHistoryModel {
 
     private(set) var entries: [HistoryEntry] = []
     private(set) var phase: LibraryPhase = .loading
+    /// The type picked in the menu.
     private(set) var filter: HistoryFilter = .all
+    /// The type `entries` belong to. It follows `filter` once that type's first page is in.
+    private(set) var listFilter: HistoryFilter = .all
     private(set) var isLoadingMore = false
     private var next: HistoryEntryCursor?
+    /// Counts loads, so only the latest one lands when the type changes quickly.
+    private var loads = 0
 
     /// 今天, 昨天, 更早, leaving out the empty ones.
     var groups: [Group] {
@@ -251,23 +284,26 @@ final class LibraryHistoryModel {
                 Group(id: "earlier", title: "更早", entries: earlier)].filter { !$0.entries.isEmpty }
     }
 
-    /// The first page, for `filter` if given. Shows the skeleton only when nothing is on screen yet.
+    /// The first page, of `filter` if given. The skeleton shows only when nothing is on screen; a new
+    /// type replaces the list once it has arrived.
     func load(_ service: any LibraryService, filter: HistoryFilter? = nil) async {
-        if let filter, filter != self.filter {
-            self.filter = filter
-            entries = []
-        }
-        if entries.isEmpty || phase != .loaded { phase = .loading }
+        if let filter { self.filter = filter }
+        if phase != .loaded { phase = .loading }
+        loads += 1
+        let load = loads
         do {
             let page = try await service.history(self.filter, after: nil)
-            withAnimation(Theme.Motion.quick) {
+            guard load == loads else { return }
+            withAnimation(Theme.Motion.fade) {
                 entries = page.entries
                 next = page.next
+                listFilter = self.filter
                 phase = .loaded
             }
             await fillScreen(service)
         } catch is CancellationError {
         } catch {
+            guard load == loads else { return }
             entries = []
             phase = LibraryPhase(error)
         }
@@ -289,19 +325,17 @@ final class LibraryHistoryModel {
         }
     }
 
-    func isNearEnd(_ entry: HistoryEntry) -> Bool {
-        guard next != nil, let index = entries.firstIndex(where: { $0.id == entry.id }) else { return false }
-        return index >= entries.count - 8
-    }
-
+    /// The next page. Its skeleton row and the cards replacing it cross-fade.
     func loadMore(_ service: any LibraryService) async {
         guard let cursor = next, !isLoadingMore, phase == .loaded else { return }
         isLoadingMore = true
-        defer { isLoadingMore = false }
-        guard let page = try? await service.history(filter, after: cursor) else { return }
+        let page = try? await service.history(filter, after: cursor)
         let known = Set(entries.map(\.id))
-        entries += page.entries.filter { !known.contains($0.id) }
-        next = page.next
+        withAnimation(Theme.Motion.fade) {
+            if let page { entries += page.entries.filter { !known.contains($0.id) } }
+            isLoadingMore = false
+        }
+        if let page { next = page.next }
     }
 
     /// A first page that holds only a few entries (the rest were articles) is topped up, so the
@@ -375,12 +409,11 @@ private extension HistoryEntry {
         if let progress, let duration = durationSeconds, duration > 0 {
             fraction = progress < 0 ? 1 : min(1, Double(progress) / Double(duration))
         }
-        // The info line is what a history card is for, so it takes the lockup's brighter secondary line
-        // (where the uploader usually goes) rather than the dim meta after it (SPEC 3.1, 3.2).
+        // The info line is what a history card is for: where and how far, in place of the uploader.
         var model = LockupModel(id: card?.bvid ?? id, title: subtitle.map { "\(title)\n\($0)" } ?? title,
                                 coverURL: cover.flatMap { URL(string: "\($0.absoluteString)@672w_378h_1c.webp") },
                                 durationText: durationSeconds.flatMap { $0 > 0 ? BiliFormat.duration($0) : nil },
-                                progress: fraction, ownerName: infoLine)
+                                progress: fraction, meta: infoLine)
         switch target {
         case .video:
             break
@@ -397,19 +430,5 @@ private extension HistoryEntry {
             model.badge = badge
         }
         return model
-    }
-}
-
-// MARK: - Loading
-
-/// A group title and two rows, the shape of what is coming.
-private struct HistorySkeleton: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
-            RoundedRectangle(cornerRadius: 10).fill(Theme.Palette.placeholder).frame(width: 110, height: 44)
-            GridSkeleton(columns: 4, rows: 2)
-        }
-        .padding(.horizontal, Theme.Metrics.safeH)
-        .libraryTestID("history.loading")
     }
 }

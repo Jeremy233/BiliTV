@@ -1,7 +1,8 @@
 import XCTest
 
 /// 历史记录 with the mock history (`MockCatalog.libraryHistory`). 今天 holds, in order:
-/// BV1mock0000, episode 980008, BV1mock0002, live 7000 (row 1) and BV1mock0003, BV1mock0013 (row 2).
+/// BV1mock0000, episode 980008, BV1mock0002, live 7000 (row 1) and BV1mock0003, BV1mock0013 (row 2);
+/// 昨天 starts with BV1mock0001. The ControlBar carries 今天 on the left, 类型 and 清空 on the right.
 final class HistoryTests: BiliTVTestCase {
     func testDefaultFocusIsTheMostRecentVideo() {
         launch(tab: "history")
@@ -28,16 +29,15 @@ final class HistoryTests: BiliTVTestCase {
         assertFocused("video.BV1mock0003")
         press(.up)
         assertFocused("video.BV1mock0000")
-        // Up lands on the first control, 类型, whichever card it starts from.
+        // Up from the first row reaches the ControlBar: 类型 is the control nearest the first column.
         press(.up)
         XCTAssertTrue(libraryFocusIsWithin("history.type"), "Up from the first row went to \(focusedIdentifier)")
         attachScreenshot("controls")
         press(.right)
         assertFocused("history.clear")
-        press(.left)
+        // Straight down from 清空, the last column.
         press(.down)
-        XCTAssertTrue(focusedIdentifier.hasPrefix("video.") || focusedIdentifier.hasPrefix("live."),
-                      "Down from the controls went to \(focusedIdentifier)")
+        assertFocused("live.7000")
         // Down from the last row of 今天 reaches 昨天, even where nothing is straight below.
         press(.left, times: 3)
         assertFocused("video.BV1mock0000")
@@ -45,6 +45,24 @@ final class HistoryTests: BiliTVTestCase {
         assertFocused("video.BV1mock0001")
         press(.left)
         XCTAssertTrue(focusedIdentifier.hasPrefix("tab."), "Left from the first column did not open the sidebar")
+    }
+
+    /// SPEC 4: Back from far down the page first goes back to the top, then opens the sidebar.
+    func testBackGoesToTheTopFirst() {
+        launch(tab: "history")
+        waitFor("screen.history")
+        enterContent()
+        press(.down, times: 4)
+        XCTAssertFalse(focusedIdentifier.isEmpty || focusedIdentifier.hasPrefix("tab."))
+        XCTAssertFalse(element("history.type").isHittable, "the page did not scroll down")
+        attachScreenshot("scrolled")
+        press(.menu)
+        settle(1)
+        assertFocused("video.BV1mock0000")
+        XCTAssertTrue(element("history.type").isHittable, "the page is not back at its top")
+        attachScreenshot("back-at-top")
+        press(.menu)
+        XCTAssertTrue(focusedIdentifier.hasPrefix("tab."), "Back at the top did not open the sidebar")
     }
 
     func testSelectResumesAndComesBackToTheSameCard() {
@@ -60,7 +78,7 @@ final class HistoryTests: BiliTVTestCase {
         assertFocused("video.BV1mock0002")
     }
 
-    /// 从历史中移除: the card collapses, the next one moves into its place and takes focus.
+    /// 从历史中移除: the card fades out, the next one moves into its place and takes focus.
     func testRemoveFillsTheGapAndFocusesTheNextCard() {
         launch(tab: "history")
         waitFor("screen.history")
@@ -73,9 +91,9 @@ final class HistoryTests: BiliTVTestCase {
         press(.down, times: 4)
         XCTAssertEqual(libraryFocusedMenuItem, "menu.removeHistory")
         press(.select)
-        // The toast appears as the card starts to collapse: catch the fill mid-way.
+        // The toast confirms at once; the card leaves once the menu has handed focus back to it.
         waitFor("toast", timeout: 5)
-        attachScreenshot("collapsing")
+        attachScreenshot("confirmed")
         libraryWaitForFocus(on: "live.7000")
         attachScreenshot("removed")
         XCTAssertFalse(element("video.BV1mock0002").exists, "the removed card is still there")
@@ -117,10 +135,8 @@ final class HistoryTests: BiliTVTestCase {
         launch(tab: "history")
         waitFor("screen.history")
         enterContent()
-        press(.right, times: 3)
-        assertFocused("live.7000")
         press(.up)
-        XCTAssertTrue(libraryFocusIsWithin("history.type"), "Up from the last column went to \(focusedIdentifier), not to 类型")
+        XCTAssertTrue(libraryFocusIsWithin("history.type"), "Up from the first card went to \(focusedIdentifier), not to 类型")
         press(.select)
         settle(1)
         attachScreenshot("type-menu")
@@ -132,7 +148,41 @@ final class HistoryTests: BiliTVTestCase {
         settle(1)
         XCTAssertFalse(element("video.BV1mock0000").exists, "videos are still listed under 直播")
         XCTAssertTrue(element("live.7003").exists)
+        XCTAssertTrue(libraryFocusIsWithin("history.type"), "focus left the type menu: \(focusedIdentifier)")
         attachScreenshot("type-live")
+    }
+
+    /// A type with nothing left says so under the ControlBar, whose type menu stays, and leads back to 全部.
+    func testEmptyTypeLeadsBackToAll() {
+        launch(tab: "history")
+        waitFor("screen.history")
+        enterContent()
+        press(.up)
+        XCTAssertTrue(libraryFocusIsWithin("history.type"), "Up from the first card went to \(focusedIdentifier)")
+        press(.select)
+        XCTAssertTrue(libraryMenuItem("直播").waitForExistence(timeout: 3), "the type menu did not open")
+        press(.down, times: 3)
+        press(.select)
+        waitFor("live.7000")
+        settle(1)
+        press(.down)
+        // 直播 holds two rooms, one watched today and one earlier: take both out.
+        for room in ["live.7000", "live.7003"] {
+            libraryWaitForFocus(on: room)
+            longPressSelect()
+            waitFor("menu.removeHistory", timeout: 5)
+            press(.select)
+            waitForDisappearance(of: room, timeout: 5)
+        }
+        waitFor("history.empty")
+        XCTAssertTrue(app.staticTexts["没有直播的观看记录"].exists, "the empty state does not name the type")
+        XCTAssertTrue(element("history.type").exists, "the type menu went away with the list")
+        settle(1)
+        attachScreenshot("empty-type")
+        for _ in 0..<3 where focusedElement.label != "查看全部" { press(.down) }
+        XCTAssertEqual(focusedElement.label, "查看全部")
+        press(.select)
+        waitFor("video.BV1mock0000")
     }
 
     func testClearAsksFirstThenEmptiesTheList() {
@@ -143,8 +193,6 @@ final class HistoryTests: BiliTVTestCase {
         if focusedIdentifier != "history.clear" { press(.right) }
         assertFocused("history.clear")
         press(.select)
-        settle(1)
-        attachScreenshot("clear-pressed")
         libraryFocusConfirmation("清空", openedBy: "history.clear")
         attachScreenshot("clear-confirmation")
         // Menu backs out and keeps everything.
@@ -155,6 +203,8 @@ final class HistoryTests: BiliTVTestCase {
         libraryFocusConfirmation("清空", openedBy: "history.clear")
         press(.select)
         waitFor("history.empty")
+        settle(1)
+        XCTAssertEqual(focusedElement.label, "刷新", "focus is not on the empty state's button")
         attachScreenshot("cleared")
     }
 
