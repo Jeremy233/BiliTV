@@ -20,7 +20,8 @@ actor ImagePipeline {
     // NSCache is safe to use from any thread, which lets `cached(for:maxPixel:)` answer at once.
     private nonisolated(unsafe) let cache = NSCache<NSString, Box>()
     private let palettes = NSCache<NSString, Palette>()
-    private let heroes = NSCache<NSString, UIImage>()
+    // NSCache is safe to use from any thread, which lets `cachedHero(for:)` answer at once.
+    private nonisolated(unsafe) let heroes = NSCache<NSString, UIImage>()
     private static let context = CIContext(options: [.cacheIntermediates: false])
     /// The size each address was last decoded at, for `cachedVariant(of:)`.
     private nonisolated(unsafe) var lastSize: [String: Int] = [:]
@@ -166,6 +167,12 @@ actor ImagePipeline {
         let made = await Task.detached(priority: .userInitiated) { Self.fadingEdges(source) }.value
         if let made { heroes.setObject(made, forKey: key) }
         return made
+    }
+
+    /// The hero picture for `url` if it is made already, without waiting, so a warmed hero starts in
+    /// the same frame as its text.
+    nonisolated func cachedHero(for url: URL) -> UIImage? {
+        heroes.object(forKey: url.absoluteString as NSString)
     }
 
     private static func fadingEdges(_ image: CGImage) -> UIImage? {

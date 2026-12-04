@@ -62,6 +62,8 @@ enum Theme {
     enum Typography {
         /// Hero areas and detail pages, two lines at most.
         static let heroTitle = Font.system(.title2, weight: .bold)
+        /// The title of a pushed page, at the leading side of its `ControlBar` (SPEC 3.6).
+        static let pageTitle = Font.system(.title3, weight: .bold)
         /// Above a shelf or a grid.
         static let section = Font.system(.headline, weight: .semibold)
         /// Under a cover, two lines.
