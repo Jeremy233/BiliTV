@@ -68,18 +68,18 @@ struct LiveEntry: Hashable, Identifiable {
 // MARK: - The live card
 
 fileprivate extension LockupModel {
-    /// A live room as a video lockup: "直播中" top left, viewers bottom right, the streamer and the
-    /// area under the title. `section` keeps the zoom source unique when a room shows twice on a screen.
+    /// A live room as a video lockup: viewers bottom right, the streamer and the area under the
+    /// title. No "直播中" tag: on the live pages every card is live, and a page of accent tags says
+    /// nothing. `section` keeps the zoom source unique when a room shows twice on a screen.
     init(live card: LiveRoomCard, section: String, isFollowed: Bool = false) {
         self.init(id: "\(section).\(card.roomID)", title: card.title, coverURL: card.coverURL(width: 672, height: 378),
                   durationText: card.viewersText, ownerName: card.streamerName.isEmpty ? nil : card.streamerName,
                   ownerFace: card.streamerFace.flatMap { URL(string: "\($0.absoluteString)@96w_96h_1c.webp") },
-                  meta: card.areaName, badge: card.isLive ? "直播中" : nil, badgeIsLive: card.isLive,
-                  isFollowed: isFollowed, identifier: "live.\(card.roomID)")
+                  meta: card.areaName, isFollowed: isFollowed, identifier: "live.\(card.roomID)")
     }
 }
 
-/// The live card of SPEC 6.13: 16:9 cover with "直播中", title, streamer avatar and name, area and
+/// The live card of SPEC 6.13: 16:9 cover, title, streamer avatar and name, area and
 /// viewer count. Holding Select offers the streamer's page and the room's area.
 struct LiveRoomLockup: View {
     let card: LiveRoomCard

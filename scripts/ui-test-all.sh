@@ -40,15 +40,28 @@ classes=($(grep -rhoE "class [A-Za-z0-9_]+ *: *BiliTVTestCase" "$root/BiliTV/Bil
 shards=$SIM_POOL_SIZE
 echo "${#classes[@]} test classes over $shards simulators"
 
+# The classes that play video the whole time share one simulator, one after the other: the
+# simulator decodes video in software, and two of them at once starve each other.
+playback=() others=()
+for class in "${classes[@]}"; do
+  case "$class" in PlayerTests|LiveRoomTests) playback+=("$class") ;; *) others+=("$class") ;; esac
+done
+
 for ((shard = 0; shard < shards; shard++)); do
   (
     # A subshell does not inherit the trap that releases locks.
     HELD_LOCKS=()
     trap _release_all_locks EXIT
     only=()
-    for ((i = 0; i < ${#classes[@]}; i++)); do
-      [ $((i % shards)) -eq $shard ] && only+=(-only-testing "BiliTVUITests/${classes[$i]}")
-    done
+    if [ "$shards" -eq 1 ]; then
+      for class in "${classes[@]}"; do only+=(-only-testing "BiliTVUITests/$class"); done
+    elif [ "$shard" -eq 0 ]; then
+      for class in ${playback[@]+"${playback[@]}"}; do only+=(-only-testing "BiliTVUITests/$class"); done
+    else
+      for ((i = 0; i < ${#others[@]}; i++)); do
+        [ $((i % (shards - 1))) -eq $((shard - 1)) ] && only+=(-only-testing "BiliTVUITests/${others[$i]}")
+      done
+    fi
     [ ${#only[@]} -gt 0 ] || exit 0
     sim_take || exit 1
     result="$work/ui-test-all-$shard.xcresult"
