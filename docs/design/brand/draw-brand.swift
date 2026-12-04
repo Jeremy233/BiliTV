@@ -217,6 +217,11 @@ enum Mark {
     }()
 
     static var bounds: CGRect { path().boundingBoxOfPath }
+    /// Height of the middle of the counter's vertical side.
+    static var counterCentreY: CGFloat {
+        let side = shapes.counter.corners
+        return (side[0].point.y + side[1].point.y) / 2
+    }
 
     /// The point placed on a composition's centre: from the middle of the box a third of the way
     /// towards the centre of the ink, which lies left (the stem) and low (the bowl).
@@ -258,7 +263,7 @@ enum Mark {
 
 enum Icon {
     static let size = CGSize(width: 400, height: 240)
-    static let markHeight: CGFloat = 140
+    static let markHeight: CGFloat = 150
     static let centre = CGPoint(x: 200, y: 120)
     static let top: UInt32 = 0xFF8DB3, bottom: UInt32 = 0xF0507E
     static var mark: CGPath { Mark.path(height: markHeight, centre: centre) }
@@ -276,9 +281,11 @@ enum Icon {
 // MARK: - Top Shelf
 //
 // Black. On the left the mark in pink and the name in white over the line under it; on the right
-// the mark again, large, cropped by the edge, a little lighter than the black. Composed once on the
-// wide stage, 2320x720 pt; the 1920x720 image is its middle, so both show the same thing wherever
-// tvOS crops.
+// the mark again, large, cropped by the edges, a little lighter than the black, its counter on the
+// same centre line as the lockup. Composed once on the wide stage, 2320x720 pt; the 1920x720 image is
+// its middle, so both show the same thing wherever tvOS crops. The tvOS 26 Home Screen shows the
+// stage from about x 280 to 2040, scaled to fill the screen down to the top row of apps, and puts
+// the clock over the top right corner (see the tv preview).
 
 enum Shelf {
     static let stage = CGSize(width: 2320, height: 720)
@@ -286,6 +293,7 @@ enum Shelf {
     static let nameSize: CGFloat = 112, lineSize: CGFloat = 40
     static let left: CGFloat = 200 + 240        // the lockup's left edge on the stage
     static let centreY: CGFloat = 338
+    static let bigHeight: CGFloat = 1400, bigLeft: CGFloat = 1500
 
     static func nameLine() -> CTLine {
         let font = NSFont.systemFont(ofSize: nameSize, weight: .bold)
@@ -308,8 +316,10 @@ enum Shelf {
         c.fill(black(1))
         c.ctx.saveGState()
         c.ctx.translateBy(x: (c.size.width - stage.width) / 2, y: 0)
-        // The large mark: its counter in the picture, the nose and the top of the stem cut off.
-        c.fill(Mark.path(height: 1240, origin: CGPoint(x: 1600, y: -300)), white(0.045))
+        // The large mark: the stem's top, the heel and the nose cut off, the counter level with the
+        // lockup.
+        let bigTop = centreY - Mark.counterCentreY * bigHeight / 1000
+        c.fill(Mark.path(height: bigHeight, origin: CGPoint(x: bigLeft, y: bigTop)), white(0.045))
 
         let name = nameLine(), tagline = taglineLine()
         let nameBox = CTLineGetBoundsWithOptions(name, .useGlyphPathBounds)
@@ -466,6 +476,21 @@ func writePreviews(to dir: URL) {
 
     writePNG(shelfImage(width: 1920, scale: 1), to: dir.appendingPathComponent("topshelf.png"))
     writePNG(shelfImage(width: 2320, scale: 1), to: dir.appendingPathComponent("topshelf-wide.png"))
+
+    // Roughly what a 1080p TV shows: the stage scaled into the top 785 px, the top row of apps and
+    // the clock drawn as grey placeholders.
+    let tv = Canvas(1920, 1080, scale: 1, opaque: true)
+    tv.fill(hex(0x0A0A0B))
+    let k: CGFloat = 785 / Shelf.stage.height
+    tv.ctx.saveGState(); tv.ctx.clip(to: CGRect(x: 0, y: 0, width: 1920, height: 785))
+    tv.draw(shelfImage(width: Shelf.stage.width, scale: 1), in: CGRect(x: -280 * k, y: 0, width: Shelf.stage.width * k, height: 785))
+    tv.ctx.restoreGState()
+    tv.fill(CGPath(roundedRect: CGRect(x: 50, y: 785, width: 1820, height: 228), cornerWidth: 60, cornerHeight: 60, transform: nil), hex(0x1E1E20))
+    for i in 0..<5 {
+        tv.fill(CGPath(roundedRect: CGRect(x: 90 + CGFloat(i) * 298, y: 824, width: 250, height: 150), cornerWidth: 16, cornerHeight: 16, transform: nil), hex(0x2C2C30))
+    }
+    tv.fill(CGPath(roundedRect: CGRect(x: 1680, y: 50, width: 190, height: 60), cornerWidth: 30, cornerHeight: 30, transform: nil), hex(0x2A2A2C))
+    writePNG(tv.image, to: dir.appendingPathComponent("topshelf-tv.png"))
 
     let launch = Canvas(1920, 1080, scale: 1, opaque: true)
     launch.fill(black(1))
