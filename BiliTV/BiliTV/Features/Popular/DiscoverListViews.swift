@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 import BiliKit
 
 // Shared by 动态, 热门 and 分区: a list's states around its content, a grid of videos, the title of a
@@ -90,14 +89,20 @@ struct DiscoverDefaultFocus: ViewModifier {
     }
 }
 
-/// Hands focus on to the page's first item if the system puts it on the bar's menu as it comes into
-/// the page (the sidebar closing by itself), as coming in from the sidebar does. Runs in the page's
-/// task and reads focus there, once per focus update, and only until the user first moves.
-/// `handOn` moves focus to the first item and says whether there was one.
-@MainActor func discoverLeaveTheMenuOnEntry(while isWaiting: () -> Bool, onTheMenu: () -> Bool, handOn: () -> Bool) async {
-    for await _ in NotificationCenter.default.notifications(named: UIFocusSystem.didUpdateNotification) {
-        guard isWaiting() else { return }
-        if onTheMenu(), handOn() { return }
+/// Reports the focus of a control that cannot carry `.reportsFocus()` inside it (the system's
+/// segmented picker, the shared `FilterMenuButton`) to `.tracksFocus(_:in:)` put on this view. The
+/// focus state is this small view's own and nothing else reads it, so a change of it redraws this
+/// view and the control in it, never the page.
+struct DiscoverFocusProbe<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    @FocusState private var isFocused: Bool
+    @Environment(\.focusReport) private var report
+
+    var body: some View {
+        content()
+            .focused($isFocused)
+            .onChange(of: isFocused) { _, focused in report?.changed(focused) }
     }
 }
 

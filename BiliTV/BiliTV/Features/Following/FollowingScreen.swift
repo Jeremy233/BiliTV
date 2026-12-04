@@ -48,9 +48,11 @@ struct FollowingScreen: View {
                     ControlBar {
                         // Pushed from 首页 the page has no sidebar pill to name it.
                         if isPushed { DiscoverPageTitle(title: "动态").padding(.trailing, 16) }
-                        GlassSegmented(selection: $segment, choices: Self.segments)
-                            .fixedSize()
-                            .focused($focus, equals: Self.segmentsFocus)
+                        // Focus on the picker is a question the page asks (is focus waiting on the bar?).
+                        DiscoverFocusProbe {
+                            GlassSegmented(selection: $segment, choices: Self.segments).fixedSize()
+                        }
+                        .tracksFocus(Self.segmentsFocus, in: tracker)
                     } trailing: {
                         listButton
                     }
@@ -74,15 +76,7 @@ struct FollowingScreen: View {
         .onChange(of: segment) { memory.isWaiting = false }
         .onChange(of: store.flatMap { firstItem($0) }) { _, first in
             // Focus came in before the content did and waited on the bar: it goes to the first item.
-            // (Focus is read here, in an action, which costs nothing; never in a view.)
-            if let first, memory.isWaiting, focus.map(Self.isOnTheBar) == true { focus = first }
-        }
-        .task {
-            await discoverLeaveTheMenuOnEntry(while: { memory.isWaiting }, onTheMenu: { focus == Self.controlsFocus }) {
-                guard let first = store.flatMap({ firstItem($0) }) else { return false }
-                focus = first
-                return true
-            }
+            if let first, memory.isWaiting, tracker.current.map(Self.isOnTheBar) == true { focus = first }
         }
         .task(id: account.isLoggedIn) {
             guard account.isLoggedIn else { store = nil; memory = DiscoverFocusMemory(); return }
@@ -112,12 +106,15 @@ struct FollowingScreen: View {
         memory.last[segment.rawValue] ?? store.flatMap { firstItem($0) }
     }
 
-    /// Where focus went among the lockups (`nil`: out of them, to the bar or out of the page).
+    /// Where focus went: a lockup, a control of the bar, or `nil` (out of the page).
     private func moved(from old: String?, to new: String?) {
-        guard let new else {
-            // Down works out again where to go back in.
-            memory.leftTheContent()
+        guard let new, !Self.isOnTheBar(new) else {
+            // Out of the content: Down works out again where to go back in.
+            if let old, !Self.isOnTheBar(old) { memory.leftTheContent() }
             memory.setBelowTheTop(false)
+            // Into the page on 关注列表, where the system may put focus when the sidebar closes by
+            // itself: on to the first item, as when coming in from the sidebar.
+            if new == Self.controlsFocus, old == nil, memory.isWaiting, let first = store.flatMap({ firstItem($0) }) { focus = first }
             return
         }
         memory.isWaiting = false
@@ -257,10 +254,11 @@ struct FollowingScreen: View {
 
     private var listButton: some View {
         Button { navigator?.push(ListRoute()) } label: {
-            Label("关注列表", systemImage: "person.2")
+            Label("关注列表", systemImage: "person.2").reportsFocus()
         }
         .accessibilityIdentifier("following.list")
         .focused($focus, equals: Self.controlsFocus)
+        .tracksFocus(Self.controlsFocus, in: tracker)
     }
 
     private static let loginMessage = "登录后，关注的 UP 主发布的新视频、正在直播的主播和追番的更新，都会按时间排在这里。"

@@ -40,9 +40,12 @@ struct PopularScreen: View {
         ScreenScroll {
             VStack(alignment: .leading, spacing: DiscoverLayout.belowControlBar) {
                 ControlBar {
-                    GlassSegmented(selection: $segment, choices: PopularSegment.allCases.map { Choice($0, $0.title) })
-                        .fixedSize()
-                        .focused($focus, equals: Self.segmentsFocus)
+                    // Focus on the picker is a question the page asks (is focus waiting on the bar?).
+                    DiscoverFocusProbe {
+                        GlassSegmented(selection: $segment, choices: PopularSegment.allCases.map { Choice($0, $0.title) })
+                            .fixedSize()
+                    }
+                    .tracksFocus(Self.segmentsFocus, in: tracker)
                 } trailing: {
                     DiscoverCrossFade(key: segment) {
                         if let store { controls(store) }
@@ -68,17 +71,9 @@ struct PopularScreen: View {
         .onChange(of: segment) { memory.isWaiting = false }
         .onChange(of: store.flatMap(firstItem)) { _, first in
             // Focus came in before the list did and waited on the bar: it goes to the first item.
-            // (Focus is read here, in an action, which costs nothing; never in a view.)
-            if let first, memory.isWaiting, focus.map(Self.isOnTheBar) == true { focus = first }
+            if let first, memory.isWaiting, tracker.current.map(Self.isOnTheBar) == true { focus = first }
         }
         .task { if store == nil { store = PopularStore(services) } }
-        .task {
-            await discoverLeaveTheMenuOnEntry(while: { memory.isWaiting }, onTheMenu: { focus == Self.controlsFocus }) {
-                guard let first = store.flatMap(firstItem) else { return false }
-                focus = first
-                return true
-            }
-        }
     }
 
     private var entryFocus: String? {
@@ -86,12 +81,15 @@ struct PopularScreen: View {
         return memory.last[listKey(store)] ?? firstItem(store)
     }
 
-    /// Where focus went among the lockups (`nil`: out of them, to the bar or out of the page).
+    /// Where focus went: a lockup, a control of the bar, or `nil` (out of the page).
     private func moved(from old: String?, to new: String?) {
-        guard let new else {
-            // Down works out again where to go back in.
-            memory.leftTheContent()
+        guard let new, !Self.isOnTheBar(new) else {
+            // Out of the content: Down works out again where to go back in.
+            if let old, !Self.isOnTheBar(old) { memory.leftTheContent() }
             memory.setBelowTheTop(false)
+            // Into the page on the bar's menu, where the system may put focus when the sidebar
+            // closes by itself: on to the first item, as when coming in from the sidebar.
+            if new == Self.controlsFocus, old == nil, memory.isWaiting, let first = store.flatMap(firstItem) { focus = first }
             return
         }
         memory.isWaiting = false
@@ -123,18 +121,23 @@ struct PopularScreen: View {
                 PopularIssueMenu(issues: store.weekly.issues.items, selected: selected, number: \.number,
                                  detail: \.popularDates, year: \.popularYear) { store.weekly.selected = $0 }
                     .focused($focus, equals: Self.controlsFocus)
+                    .tracksFocus(Self.controlsFocus, in: tracker)
             }
         case .ranking:
             // 分类, not 分区: the list also has 番剧, 电影 and the other season rankings.
-            FilterMenuButton(title: "分类", selection: Binding(get: { store.ranking.tab }, set: { store.ranking.tab = $0 }),
-                             choices: PopularRankingModel.choices, systemImage: "square.grid.2x2")
-                .accessibilityIdentifier("popular.ranking")
-                .focused($focus, equals: Self.controlsFocus)
+            // A shared menu, which cannot report from inside.
+            DiscoverFocusProbe {
+                FilterMenuButton(title: "分类", selection: Binding(get: { store.ranking.tab }, set: { store.ranking.tab = $0 }),
+                                 choices: PopularRankingModel.choices, systemImage: "square.grid.2x2")
+                    .accessibilityIdentifier("popular.ranking")
+            }
+            .tracksFocus(Self.controlsFocus, in: tracker)
         case .music:
             if let selected = store.music.selected {
                 PopularIssueMenu(issues: store.music.issues.items, selected: selected, number: \.number,
                                  detail: \.popularDate, year: \.popularYear) { store.music.selected = $0 }
                     .focused($focus, equals: Self.controlsFocus)
+                    .tracksFocus(Self.controlsFocus, in: tracker)
             }
         }
     }
@@ -276,7 +279,8 @@ struct PopularIssueMenu<Issue: Identifiable & Hashable>: View {
                 }
             }
         } label: {
-            Label("期数：第 \(number(selected)) 期", systemImage: "calendar")
+            // Reports to the page's tracker, from inside the menu where its focus is known.
+            Label("期数：第 \(number(selected)) 期", systemImage: "calendar").reportsFocus()
         }
         .accessibilityIdentifier("popular.issues")
     }
