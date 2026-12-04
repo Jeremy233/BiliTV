@@ -97,6 +97,33 @@ final class UploaderTests: BiliTVTestCase {
         assertFocused(card)
     }
 
+    /// Back from the grid returns to the header before it leaves the page (SPEC 4).
+    func testBackFromTheGridReturnsToTheHeader() {
+        openUploader()
+        press(.down, times: 3)
+        XCTAssertTrue(focusedIdentifier.hasPrefix("video."), "focus is on '\(focusedIdentifier)'")
+        attachScreenshot("videos-row-2")
+        press(.menu)
+        assertFocused("uploader.follow")
+        attachScreenshot("back-to-header")
+        press(.menu)
+        waitForDisappearance(of: "screen.uploader")
+    }
+
+    func testCollectionBackFromTheGrid() {
+        launch(route: "uploader:101", extra: ["-collection", "5003"])
+        waitFor("screen.collection")
+        enterContent()
+        press(.down, times: 2)
+        XCTAssertTrue(focusedIdentifier.hasPrefix("video."), "focus is on '\(focusedIdentifier)'")
+        attachScreenshot("collection-row-2")
+        press(.menu)
+        assertFocused("collection.playAll")
+        press(.menu)
+        waitForDisappearance(of: "screen.collection")
+        waitFor("screen.uploader")
+    }
+
     func testCollectionPage() {
         launch(route: "uploader:101", extra: ["-collection", "5003"])
         waitFor("screen.collection")

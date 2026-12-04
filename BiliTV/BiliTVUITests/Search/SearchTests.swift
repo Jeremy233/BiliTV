@@ -266,12 +266,30 @@ final class SearchTests: BiliTVTestCase {
 
     // MARK: - States
 
+    /// Nothing found offers one button, which clears the word and goes back to the keyboard.
     func testNoResults() {
         openSearch(query: "不存在的词", state: "empty")
         waitFor("search.noResults")
         attachScreenshot("no-results")
         press(.down)
         XCTAssertFalse(keyboardHasFocus, "nothing to focus in the no-results state")
+        assertFocused("search.retype")
+        press(.select)
+        waitForDisappearance(of: "search.noResults")
+        settle(1)
+        attachScreenshot("retyped")
+    }
+
+    /// Back from deep in the results goes up to the keyboard, one level at a time (SPEC 4).
+    func testBackFromResultsGoesToTheKeyboard() {
+        openSearch(query: "火山", segment: "video")
+        enterResults()
+        press(.down, times: 2)
+        XCTAssertTrue(focusedIdentifier.hasPrefix("video."))
+        press(.menu)
+        settle(1)
+        XCTAssertTrue(keyboardHasFocus, "Back from the results went to '\(focusedIdentifier)' \(focusedLabel)")
+        attachScreenshot("back-to-keyboard")
     }
 
     func testError() {

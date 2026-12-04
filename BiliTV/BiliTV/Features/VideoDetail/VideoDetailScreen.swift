@@ -7,11 +7,11 @@ import BiliKit
 /// does not rebuild the page.
 enum VideoDetailFocus: Hashable {
     case play, restart, like, coin, favorite, watchLater, uploader, follow
-    case episode(String), related(String), comment(Int)
+    case summary(Int), episode(String), related(String), comment(Int)
 
     var isInHero: Bool {
         switch self {
-        case .episode, .related, .comment: false
+        case .summary, .episode, .related, .comment: false
         default: true
         }
     }
@@ -22,8 +22,8 @@ enum VideoDetailFocus: Hashable {
 /// The top is a hero, as on the home page: the cover sharp at the top right, fading into the light,
 /// and on the left what the player's 简介 shows (the title, the numbers, the description, the
 /// uploader) over a row of actions led by 播放, which has focus when the page opens. Below come the
-/// parts or the 合集, related videos and the comments. Back from anywhere below the hero returns to
-/// 播放 before it leaves the page (SPEC 4).
+/// AI summary, the parts or the 合集, related videos and the comments. Back from anywhere below the
+/// hero returns to 播放 before it leaves the page (SPEC 4).
 struct VideoDetailScreen: View {
     let bvid: String
 
@@ -75,6 +75,9 @@ struct VideoDetailScreen: View {
             VideoDetailHero(detail: detail, kicker: kicker(detail), actions: actions, playTitle: playTitle,
                             canRestart: model.resumeSeconds != nil, focus: $focus,
                             play: { play() }, restart: { play(from: 0) })
+            if let summary = model.summary {
+                VideoDetailSummary(summary: summary, focus: $focus) { play(from: Double($0)) }
+            }
             if let list = VideoDetailEpisodes(detail: detail, showing: bvid) { episodes(list) }
             if !detail.related.isEmpty {
                 Shelf("相关推荐", name: "related", items: Array(detail.related.prefix(20))) { card in
@@ -183,18 +186,22 @@ private final class VideoDetailModel {
     private(set) var detail: VideoDetail?
     private(set) var resumeSeconds: Double?
     private(set) var resumePage: Int?
+    private(set) var summary: AISummary?
 
     var resumeText: String? { resumeSeconds.map { BiliFormat.duration(Int($0)) } }
 
-    /// Shows the page once the detail, the resume point and the account's likes and coins are in, so
-    /// its buttons do not change under the viewer's eyes a moment later.
+    /// Shows the page once the detail, the resume point, the account's likes and coins and the AI
+    /// summary are in, so nothing on it changes under the viewer's eyes a moment later.
     func load(bvid: String, services: AppServices, actions: PlayerVideoActions, loggedIn: Bool) async {
         if case .failed = phase { withAnimation(Theme.Motion.fade) { phase = .loading } }
         do {
             let detail = try await services.browse.videoDetail(bvid: bvid)
             async let resume: Void = loadResume(detail, services: services, loggedIn: loggedIn)
             async let relation: Void = actions.load(bvid: bvid, aid: detail.aid, likes: detail.stats.likes, uploader: detail.owner)
+            async let summary = loggedIn
+                ? try? await services.interact.aiSummary(bvid: bvid, cid: detail.cid, uploaderMID: detail.owner.mid) : nil
             _ = await (resume, relation)
+            self.summary = await summary
             self.detail = detail
             withAnimation(Theme.Motion.fade) { phase = .loaded }
         } catch {

@@ -138,6 +138,8 @@ struct VideoDetailHero: View {
                 .accessibilityIdentifier("videoDetail.watchLater")
         }
         .focusSection()
+        // Coming into the row from above or below, focus lands on 播放.
+        .defaultFocus(focus, .play, priority: .userInitiated)
     }
 }
 
