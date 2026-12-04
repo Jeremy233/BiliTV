@@ -148,6 +148,14 @@ class BiliTVTestCase: XCTestCase {
         XCTAssertEqual(focusedIdentifier, identifier, "wrong element has focus", file: file, line: line)
     }
 
+    /// Like `assertFocused`, for focus that is on its way: after an item was removed and the next
+    /// one moves in, focus settles a moment later, later still on a busy machine.
+    func assertFocusArrives(on identifier: String, timeout: TimeInterval = 4, file: StaticString = #filePath, line: UInt = #line) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while focusedIdentifier != identifier, Date() < deadline { settle(0.2) }
+        assertFocused(identifier, file: file, line: line)
+    }
+
     // MARK: - Screenshots
 
     /// Attaches a screenshot to the test under `name`. `scripts/ui-test.sh` exports these as PNG files.

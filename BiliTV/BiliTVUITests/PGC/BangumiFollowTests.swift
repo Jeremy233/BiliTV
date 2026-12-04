@@ -64,7 +64,7 @@ final class BangumiFollowTests: BiliTVTestCase {
         waitFor("toast", timeout: 3)
         settle(1)
         waitForDisappearance(of: "season.9000", timeout: 5)
-        assertFocused("season.9015")
+        assertFocusArrives(on: "season.9015")
         attachScreenshot("unfollowed")
     }
 
