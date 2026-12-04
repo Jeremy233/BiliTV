@@ -3,7 +3,7 @@ import BiliKit
 
 /// Something on the home stage: an unfinished video or episode from the watch history, or, when there
 /// is nothing to resume, a recommendation.
-struct StageItem: Identifiable, Hashable, Sendable {
+struct HomeStageItem: Identifiable, Hashable, Sendable {
     enum Target: Hashable, Sendable {
         case video(VideoCard)
         case episode(epID: Int)
@@ -51,7 +51,7 @@ struct StageItem: Identifiable, Hashable, Sendable {
     }
 
     /// The same item with the progress of a newer history entry.
-    func updated(from newer: StageItem) -> StageItem {
+    func updated(from newer: HomeStageItem) -> HomeStageItem {
         var item = self
         item.progress = newer.progress
         item.device = newer.device
@@ -62,7 +62,7 @@ struct StageItem: Identifiable, Hashable, Sendable {
 }
 
 /// What the stage shows under a video's title, from its detail page.
-struct StageDetails: Hashable, Sendable {
+struct HomeStageDetails: Hashable, Sendable {
     /// "合集名 · 第 3 集", or "共 3 P" for a multi-part video; nil for a single video.
     var series: String? = nil
     /// "435万 播放".
@@ -74,9 +74,9 @@ struct StageDetails: Hashable, Sendable {
 protocol HomeService: Sendable {
     /// Unfinished videos and episodes from the watch history (watched more than 5 seconds and less than
     /// 95 %), most recent first, at most 8.
-    func continueWatching() async throws -> [StageItem]
+    func continueWatching() async throws -> [HomeStageItem]
     /// The 合集 line and play count of a video on the stage.
-    func details(bvid: String) async throws -> StageDetails
+    func details(bvid: String) async throws -> HomeStageDetails
     /// The latest videos of followed uploaders, newest first, at most 12.
     func followedVideos() async throws -> [VideoCard]
     /// The first 12 videos of 稍后再看 and how many there are in all.
@@ -92,20 +92,20 @@ protocol HomeService: Sendable {
 struct RealHomeService: HomeService {
     let client: BiliClient
 
-    func continueWatching() async throws -> [StageItem] {
-        var items: [StageItem] = []
+    func continueWatching() async throws -> [HomeStageItem] {
+        var items: [HomeStageItem] = []
         var cursor: HistoryEntryCursor?
         // Two pages of history are enough to find eight unfinished items for nearly everyone.
         for _ in 0..<2 {
             let page = try await client.historyEntries(.all, after: cursor)
-            items += page.entries.compactMap(StageItem.init(history:))
+            items += page.entries.compactMap(HomeStageItem.init(history:))
             guard items.count < 8, let next = page.next else { break }
             cursor = next
         }
         return Array(items.prefix(8))
     }
 
-    func details(bvid: String) async throws -> StageDetails {
+    func details(bvid: String) async throws -> HomeStageDetails {
         let detail = try await client.videoDetail(bvid: bvid)
         var series: String?
         if let collection = detail.collection, let index = collection.episodes.firstIndex(where: { $0.bvid == bvid }) {
@@ -113,7 +113,7 @@ struct RealHomeService: HomeService {
         } else if detail.parts.count > 1 {
             series = "共 \(detail.parts.count) P"
         }
-        return StageDetails(series: series, views: "\(BiliFormat.count(detail.stats.views)) 播放", published: detail.published)
+        return HomeStageDetails(series: series, views: "\(BiliFormat.count(detail.stats.views)) 播放", published: detail.published)
     }
 
     func followedVideos() async throws -> [VideoCard] {
@@ -150,12 +150,12 @@ struct RealHomeService: HomeService {
 }
 
 struct MockHomeService: HomeService {
-    func continueWatching() async throws -> [StageItem] {
+    func continueWatching() async throws -> [HomeStageItem] {
         try await MockState.gate()
         return MockState.isEmpty || LaunchOptions.flag("-homeNoResume") ? [] : MockCatalog.homeResume
     }
 
-    func details(bvid: String) async throws -> StageDetails {
+    func details(bvid: String) async throws -> HomeStageDetails {
         try await MockState.gate()
         return MockCatalog.homeDetails(bvid: bvid)
     }
@@ -183,7 +183,7 @@ struct MockHomeService: HomeService {
     func markNotInterested(_ card: VideoCard) async throws {}
 }
 
-private extension StageItem {
+private extension HomeStageItem {
     /// An unfinished video or episode of the history; nil for anything else.
     init?(history entry: HistoryEntry) {
         guard let progress = entry.progress, let duration = entry.durationSeconds, duration > 0,
@@ -204,7 +204,7 @@ private extension StageItem {
     }
 }
 
-extension VideoCard {
+fileprivate extension VideoCard {
     /// The same card with newer watch progress.
     func withProgress(_ seconds: Int) -> VideoCard {
         VideoCard(bvid: bvid, title: title, cover: cover, ownerName: ownerName, ownerMID: ownerMID, ownerFace: ownerFace,

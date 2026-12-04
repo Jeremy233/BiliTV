@@ -30,7 +30,7 @@ struct HomeScreen: View {
                         shelves(model)
                         recommendations(model).id(HomeRow.grid)
                     } else {
-                        StageSkeleton()
+                        HomeStageSkeleton()
                     }
                 }
                 .padding(.bottom, Theme.Metrics.safeV)
@@ -113,7 +113,7 @@ struct HomeScreen: View {
     @ViewBuilder private func stage(_ model: HomeModel) -> some View {
         switch model.stage {
         case .loading:
-            StageSkeleton()
+            HomeStageSkeleton()
         case let .resume(items):
             stage(items, kind: .resume, model: model)
         case let .recommended(items):
@@ -140,14 +140,14 @@ struct HomeScreen: View {
         }
     }
 
-    private func stage(_ items: [StageItem], kind: HomeStage.Kind, model: HomeModel) -> some View {
+    private func stage(_ items: [HomeStageItem], kind: HomeStage.Kind, model: HomeModel) -> some View {
         HomeStage(items: items, kind: kind, details: model.details, front: front, showsLogin: !account.isLoggedIn,
                   isLit: stageLit, focus: $focus, play: { play($0) }, menu: { stageMenu($0, kind: kind, model: model) },
                   login: account.requireLogin)
             .id(deckGeneration)
     }
 
-    private var stageItems: [StageItem] {
+    private var stageItems: [HomeStageItem] {
         switch model?.stage {
         case let .resume(items), let .recommended(items): items
         default: []
@@ -157,7 +157,7 @@ struct HomeScreen: View {
     private var stageIDs: [String] { stageItems.map(\.id) }
 
     /// Resumes a stage item, or plays it from the start.
-    private func play(_ item: StageItem, fromStart: Bool = false) {
+    private func play(_ item: HomeStageItem, fromStart: Bool = false) {
         var request: PlayRequest
         switch item.target {
         case let .video(card):
@@ -171,7 +171,7 @@ struct HomeScreen: View {
         player.play(request)
     }
 
-    private func stageMenu(_ item: StageItem, kind: HomeStage.Kind, model: HomeModel) -> [MenuAction] {
+    private func stageMenu(_ item: HomeStageItem, kind: HomeStage.Kind, model: HomeModel) -> [MenuAction] {
         switch kind {
         case .resume:
             return [MenuAction(id: "restart", title: "从头播放", systemImage: "arrow.counterclockwise") { play(item, fromStart: true) }]
@@ -185,13 +185,13 @@ struct HomeScreen: View {
 
     @ViewBuilder private func shelves(_ model: HomeModel) -> some View {
         if !model.following.isEmpty {
-            Shelf("关注更新", name: "following", items: ShelfSlot.slots(model.following)) { slot in
+            Shelf("关注更新", name: "following", items: HomeShelfSlot.slots(model.following)) { slot in
                 if let card = slot.item {
                     VideoLockup(model: LockupModel(card, meta: HomeFormat.ago(card.published))) { player.play(.video(card)) }
                         .videoContextMenu(card)
                         .focused($focus, equals: .shelf(.following, card.bvid))
                 } else {
-                    ShowAllCard(title: "全部") { navigator?.push(HomeDestination.following) }
+                    HomeShowAllCard(title: "全部") { navigator?.push(HomeDestination.following) }
                         .focused($focus, equals: .shelf(.following, "all"))
                         .accessibilityIdentifier("home.followingAll")
                 }
@@ -199,13 +199,13 @@ struct HomeScreen: View {
             .id(HomeRow.following)
         }
         if !model.watchLater.isEmpty {
-            Shelf("稍后再看", name: "watchLater", items: ShelfSlot.slots(model.watchLater)) { slot in
+            Shelf("稍后再看", name: "watchLater", items: HomeShelfSlot.slots(model.watchLater)) { slot in
                 if let card = slot.item {
                     VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { player.play(.video(card)) }
                         .videoContextMenu(card)
                         .focused($focus, equals: .shelf(.watchLater, card.bvid))
                 } else {
-                    ShowAllCard(title: "全部 \(model.watchLaterTotal) 个") { navigator?.push(HomeDestination.watchLater) }
+                    HomeShowAllCard(title: "全部 \(model.watchLaterTotal) 个") { navigator?.push(HomeDestination.watchLater) }
                         .focused($focus, equals: .shelf(.watchLater, "all"))
                         .accessibilityIdentifier("home.watchLaterAll")
                 }
@@ -213,7 +213,7 @@ struct HomeScreen: View {
             .id(HomeRow.watchLater)
         }
         if !model.live.isEmpty {
-            Shelf("正在直播", name: "live", note: "\(model.live.count) 位关注的主播", items: ShelfSlot.slots(model.live)) { slot in
+            Shelf("正在直播", name: "live", note: "\(model.live.count) 位关注的主播", items: HomeShelfSlot.slots(model.live)) { slot in
                 if let room = slot.item {
                     AvatarLockup(model: AvatarModel(id: "\(room.roomID)", name: room.streamerName,
                                                     avatarURL: room.streamerFace.flatMap(Self.avatar), subtitle: room.areaName,
@@ -222,7 +222,7 @@ struct HomeScreen: View {
                     }
                     .focused($focus, equals: .shelf(.live, "\(room.roomID)"))
                 } else {
-                    ShowAllCard(title: "全部", round: true) { navigator?.push(HomeDestination.live) }
+                    HomeShowAllCard(title: "全部", round: true) { navigator?.push(HomeDestination.live) }
                         .focused($focus, equals: .shelf(.live, "all"))
                         .accessibilityIdentifier("home.liveAll")
                 }
@@ -350,17 +350,17 @@ enum HomeDestination: Hashable {
 }
 
 /// A shelf's items followed by its trailing card.
-struct ShelfSlot<Item: Identifiable>: Identifiable {
+struct HomeShelfSlot<Item: Identifiable>: Identifiable {
     /// Nil for the trailing card.
     let item: Item?
 
     var id: String { item.map { "\($0.id)" } ?? "all" }
 
-    static func slots(_ items: [Item]) -> [ShelfSlot] { items.map { ShelfSlot(item: $0) } + [ShelfSlot(item: nil)] }
+    static func slots(_ items: [Item]) -> [HomeShelfSlot] { items.map { HomeShelfSlot(item: $0) } + [HomeShelfSlot(item: nil)] }
 }
 
 /// The card at the end of a shelf that opens the whole list: "全部 ›", "全部 23 个 ›".
-struct ShowAllCard: View {
+struct HomeShowAllCard: View {
     let title: String
     /// Round, for a row of avatars.
     var round = false

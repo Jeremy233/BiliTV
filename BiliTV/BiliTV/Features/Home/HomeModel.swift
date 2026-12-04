@@ -8,8 +8,8 @@ import BiliKit
 final class HomeModel {
     enum StageContent {
         case loading
-        case resume([StageItem])
-        case recommended([StageItem])
+        case resume([HomeStageItem])
+        case recommended([HomeStageItem])
         case empty
         case failed(String)
     }
@@ -17,13 +17,13 @@ final class HomeModel {
     /// How many recommendations the stage borrows when there is nothing to resume.
     static let stageRecommendations = 5
 
-    private(set) var resume: [StageItem] = []
+    private(set) var resume: [HomeStageItem] = []
     private(set) var resumeLoaded = false
     private(set) var following: [VideoCard] = []
     private(set) var watchLater: [VideoCard] = []
     private(set) var watchLaterTotal = 0
     private(set) var live: [LiveRoomCard] = []
-    private(set) var details: [String: StageDetails] = [:]
+    private(set) var details: [String: HomeStageDetails] = [:]
     private(set) var dismissed: Set<String> = []
     let feed: FeedModel
 
@@ -50,7 +50,7 @@ final class HomeModel {
     var stage: StageContent {
         if !resume.isEmpty { return .resume(resume) }
         if loggedIn && !resumeLoaded { return .loading }
-        let borrowed = recommendations.prefix(Self.stageRecommendations).map(StageItem.init)
+        let borrowed = recommendations.prefix(Self.stageRecommendations).map(HomeStageItem.init)
         if !borrowed.isEmpty { return .recommended(borrowed) }
         switch feed.phase {
         case .idle, .loading: return .loading
@@ -102,7 +102,7 @@ final class HomeModel {
     }
 
     /// The 合集 line and play count of a stage video, fetched once.
-    func loadDetails(for item: StageItem?) async {
+    func loadDetails(for item: HomeStageItem?) async {
         guard let item, case .video = item.target, details[item.id] == nil,
               let loaded = try? await service.details(bvid: item.id) else { return }
         details[item.id] = loaded

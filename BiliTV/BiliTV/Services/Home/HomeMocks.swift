@@ -5,7 +5,7 @@ import BiliKit
 /// any day.
 extension MockCatalog {
     /// The five catalog videos with progress, then one episode.
-    static var homeResume: [StageItem] {
+    static var homeResume: [HomeStageItem] {
         let calendar = Calendar.current
         let lastNight = calendar.date(byAdding: .hour, value: -2, to: calendar.startOfDay(for: .now)) ?? .now
         let watched: [(device: String, at: Date)] = [
@@ -13,21 +13,21 @@ extension MockCatalog {
             ("手机", .now.addingTimeInterval(-10 * 86_400)), ("电视", .now.addingTimeInterval(-16 * 86_400)),
         ]
         let videos = zip(history, watched).map { card, watched in
-            StageItem(id: card.bvid, target: .video(card), title: card.title, cover: card.cover, ownerName: card.ownerName,
+            HomeStageItem(id: card.bvid, target: .video(card), title: card.title, cover: card.cover, ownerName: card.ownerName,
                       ownerFace: card.ownerFace, device: watched.device, viewedAt: watched.at, progress: card.progress,
                       duration: card.durationSeconds)
         }
-        let episode = StageItem(id: "ep9701", target: .episode(epID: 9701), title: "星海旅人 第二季", cover: URL(string: "mock://cover/6"),
+        let episode = HomeStageItem(id: "ep9701", target: .episode(epID: 9701), title: "星海旅人 第二季", cover: URL(string: "mock://cover/6"),
                                 subtitle: "第 7 话 回声之海", badge: "番剧", device: "电视", viewedAt: .now.addingTimeInterval(-20 * 86_400),
                                 progress: 610, duration: 1420)
         return videos + [episode]
     }
 
     /// What the detail pages of the catalog videos would say.
-    static func homeDetails(bvid: String) -> StageDetails {
-        guard let index = videos.firstIndex(where: { bvid.hasPrefix($0.bvid) }) else { return StageDetails() }
+    static func homeDetails(bvid: String) -> HomeStageDetails {
+        guard let index = videos.firstIndex(where: { bvid.hasPrefix($0.bvid) }) else { return HomeStageDetails() }
         let series = ["探索世界 4K HDR · 第 22 集", "徒步日记 · 第 6 集", nil, "厨房里的物理课 · 第 14 集", "极地一年 · 第 3 集"]
-        return StageDetails(series: index < series.count ? series[index] : nil, views: videos[index].viewsText.map { "\($0) 播放" },
+        return HomeStageDetails(series: index < series.count ? series[index] : nil, views: videos[index].viewsText.map { "\($0) 播放" },
                             published: .now.addingTimeInterval(-Double(index + 3) * 86_400))
     }
 
@@ -43,12 +43,12 @@ extension MockCatalog {
 
     /// The first twelve of 23 videos in 稍后再看; two are started.
     static var homeWatchLater: [VideoCard] {
-        videos(12, offset: 13, tag: "later").enumerated().map { index, card in
-            switch index {
-            case 1: card.withProgress(240)
-            case 4: card.withProgress(1100)
-            default: card
-            }
+        let started = [1: 240, 4: 1100]
+        return videos(12, offset: 13, tag: "later").enumerated().map { index, card in
+            guard let seconds = started[index] else { return card }
+            return VideoCard(bvid: card.bvid, title: card.title, cover: card.cover, ownerName: card.ownerName, ownerMID: card.ownerMID,
+                             ownerFace: card.ownerFace, durationText: card.durationText, durationSeconds: card.durationSeconds,
+                             viewsText: card.viewsText, published: card.published, progress: seconds, page: 1)
         }
     }
 

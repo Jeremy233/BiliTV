@@ -32,9 +32,9 @@ struct HomeStage: View {
         case recommended
     }
 
-    let items: [StageItem]
+    let items: [HomeStageItem]
     let kind: Kind
-    let details: [String: StageDetails]
+    let details: [String: HomeStageDetails]
     let front: String?
     /// Signed out: a 扫码登录 button under the text.
     let showsLogin: Bool
@@ -42,8 +42,8 @@ struct HomeStage: View {
     /// the top edge; the deck stays, so focus can come back to it.
     let isLit: Bool
     var focus: FocusState<HomeFocus?>.Binding
-    let play: (StageItem) -> Void
-    let menu: (StageItem) -> [MenuAction]
+    let play: (HomeStageItem) -> Void
+    let menu: (HomeStageItem) -> [MenuAction]
     let login: () -> Void
 
     var body: some View {
@@ -59,24 +59,24 @@ struct HomeStage: View {
                 }
             }
             .padding(.leading, Theme.Metrics.safeH)
-            .padding(.top, StageMetrics.textTop)
+            .padding(.top, HomeStageMetrics.textTop)
             .opacity(isLit ? 1 : 0)
             // Left from the first cover reaches the login button under the text. Only then: an empty
             // section above the shelves would swallow Up.
             .modifier(FocusSectionIf(showsLogin))
 
-            StageDeck(items: items, front: current.id, focus: focus, play: play, menu: menu)
+            HomeStageDeck(items: items, front: current.id, focus: focus, play: play, menu: menu)
                 // Coming into the deck lands on the front cover, not on whatever cover is straight
                 // ahead: the ones already passed sit invisibly to its left.
                 .defaultFocus(focus, .stage(current.id), priority: .userInitiated)
                 .focusSection()
-                .padding(.leading, StageMetrics.deckLeading)
-                .padding(.top, StageMetrics.deckTop)
+                .padding(.leading, HomeStageMetrics.deckLeading)
+                .padding(.top, HomeStageMetrics.deckTop)
 
             if items.count > 1 {
                 PageDots(count: items.count, current: items.firstIndex(of: current) ?? 0)
-                    .padding(.leading, StageMetrics.deckLeading)
-                    .padding(.top, StageMetrics.dotsTop)
+                    .padding(.leading, HomeStageMetrics.deckLeading)
+                    .padding(.top, HomeStageMetrics.dotsTop)
                     .opacity(isLit ? 1 : 0)
             }
         }
@@ -102,9 +102,9 @@ private struct FocusSectionIf: ViewModifier {
 /// The text block of the stage. When the front cover changes, the old text lifts away quickly and the
 /// new lines rise in one after another.
 private struct StageText: View {
-    let item: StageItem
+    let item: HomeStageItem
     let kind: HomeStage.Kind
-    let details: StageDetails?
+    let details: HomeStageDetails?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -115,15 +115,15 @@ private struct StageText: View {
                 .transition(.asymmetric(insertion: .identity,
                                         removal: reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -14))))
         }
-        .frame(width: StageMetrics.textWidth, height: kind == .resume ? 430 : 372, alignment: .topLeading)
+        .frame(width: HomeStageMetrics.textWidth, height: kind == .resume ? 430 : 372, alignment: .topLeading)
         .animation(.easeOut(duration: 0.13), value: item.id)
     }
 }
 
 private struct StageLines: View {
-    let item: StageItem
+    let item: HomeStageItem
     let kind: HomeStage.Kind
-    let details: StageDetails?
+    let details: HomeStageDetails?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
@@ -274,7 +274,7 @@ private struct PageDots: View {
 }
 
 /// The stage while it loads: the text block and the deck as placeholders, pulsing with the clock.
-struct StageSkeleton: View {
+struct HomeStageSkeleton: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -289,22 +289,22 @@ struct StageSkeleton: View {
                     bar(width: 440, height: 8).padding(.top, 36)
                 }
                 .padding(.leading, Theme.Metrics.safeH)
-                .padding(.top, StageMetrics.textTop)
+                .padding(.top, HomeStageMetrics.textTop)
 
                 ZStack {
                     ForEach([2, 1, 0], id: \.self) { place in
-                        let pose = DeckPose(place: CGFloat(place))
-                        RoundedRectangle(cornerRadius: StageMetrics.cardRadius, style: .continuous)
+                        let pose = HomeDeckPose(place: CGFloat(place))
+                        RoundedRectangle(cornerRadius: HomeStageMetrics.cardRadius, style: .continuous)
                             .fill(Color.white.opacity(0.07 * pose.brightness))
-                            .frame(width: StageMetrics.card.width, height: StageMetrics.card.height)
+                            .frame(width: HomeStageMetrics.card.width, height: HomeStageMetrics.card.height)
                             .scaleEffect(pose.scale)
                             .offset(x: pose.x)
                     }
                 }
-                .padding(.leading, StageMetrics.deckLeading)
-                .padding(.top, StageMetrics.deckTop)
+                .padding(.leading, HomeStageMetrics.deckLeading)
+                .padding(.top, HomeStageMetrics.deckTop)
             }
-            .frame(width: Theme.Metrics.screenWidth, height: StageMetrics.dotsTop, alignment: .topLeading)
+            .frame(width: Theme.Metrics.screenWidth, height: HomeStageMetrics.dotsTop, alignment: .topLeading)
             .opacity(reduceMotion ? 1 : 0.725 + 0.275 * cos(timeline.date.timeIntervalSinceReferenceDate * .pi / 0.9))
         }
         .accessibilityElement()

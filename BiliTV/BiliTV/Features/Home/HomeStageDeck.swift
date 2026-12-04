@@ -9,12 +9,12 @@ import BiliKit
 /// front with the stage's spring. The stacked look (the front card full size, the next ones smaller
 /// and darker, peeking out to the right) is a visual effect computed from each card's position in
 /// the scroll view: nothing moves the cards but the scrolling itself.
-struct StageDeck: View {
-    let items: [StageItem]
+struct HomeStageDeck: View {
+    let items: [HomeStageItem]
     let front: String?
     var focus: FocusState<HomeFocus?>.Binding
-    let play: (StageItem) -> Void
-    let menu: (StageItem) -> [MenuAction]
+    let play: (HomeStageItem) -> Void
+    let menu: (HomeStageItem) -> [MenuAction]
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var position: String?
@@ -26,13 +26,13 @@ struct StageDeck: View {
         ScrollView(.horizontal) {
             HStack(spacing: 0) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                    StageCard(item: item, isFront: item.id == front) { play(item) }
+                    HomeStageCard(item: item, isFront: item.id == front) { play(item) }
                         .stageMenu(item, extra: menu(item))
                         .focused(focus, equals: .stage(item.id))
                         .zIndex(zIndex(of: index))
                         .visualEffect { content, proxy in
                             let x = proxy.frame(in: .scrollView(axis: .horizontal)).minX
-                            let pose = DeckPose(place: x / StageMetrics.card.width)
+                            let pose = HomeDeckPose(place: x / HomeStageMetrics.card.width)
                             return content
                                 // Multiplies the colours by `brightness`: contrast pivots on mid grey,
                                 // the brightness shift moves the pivot back to black.
@@ -49,7 +49,7 @@ struct StageDeck: View {
         .scrollClipDisabled()
         .scrollDisabled(true)
         .scrollPosition(id: $position, anchor: .leading)
-        .frame(width: StageMetrics.card.width, height: StageMetrics.card.height)
+        .frame(width: HomeStageMetrics.card.width, height: HomeStageMetrics.card.height)
         // At the end of the deck, Right nudges the covers 14pt and lets them spring back (SPEC 3.5).
         .keyframeAnimator(initialValue: 0.0, trigger: bumps) { content, x in
             content.offset(x: x)
@@ -81,7 +81,7 @@ struct StageDeck: View {
 }
 
 /// Sizes of the stage, from the prototype.
-enum StageMetrics {
+enum HomeStageMetrics {
     static let card = CGSize(width: 800, height: 450)
     static let cardRadius: CGFloat = 30
     /// Left edge of the deck.
@@ -97,7 +97,7 @@ enum StageMetrics {
 
 /// Where a card of the deck is drawn, by its place in the deck: 0 is the front card, 1 the one behind
 /// it, -1 the one just passed. Places in between interpolate, so the scroll animates the deck.
-struct DeckPose {
+struct HomeDeckPose {
     /// Horizontal position of the card's centre relative to the front card's.
     var x: CGFloat
     var scale: CGFloat
@@ -128,22 +128,22 @@ struct DeckPose {
 }
 
 /// One cover of the deck: an 800×450 button that plays its item.
-struct StageCard: View {
-    let item: StageItem
+struct HomeStageCard: View {
+    let item: HomeStageItem
     /// The front card shows its duration and progress; the ones behind are bare artwork.
     let isFront: Bool
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) { StageCardLabel(item: item, isFront: isFront) }
+        Button(action: action) { HomeStageCardLabel(item: item, isFront: isFront) }
             .buttonStyle(.borderless)
-            .buttonBorderShape(.roundedRectangle(radius: StageMetrics.cardRadius))
+            .buttonBorderShape(.roundedRectangle(radius: HomeStageMetrics.cardRadius))
             .accessibilityIdentifier(item.accessibilityID)
     }
 }
 
-private struct StageCardLabel: View {
-    let item: StageItem
+private struct HomeStageCardLabel: View {
+    let item: HomeStageItem
     let isFront: Bool
 
     @Environment(\.isFocused) private var isFocused
@@ -158,7 +158,7 @@ private struct StageCardLabel: View {
             tint = loaded.tint
             if isFocused || (isFront && ambient?.source == nil) { ambient?.focus(imageURL: item.stageCoverURL, tint: loaded.tint) }
         }
-        .frame(width: StageMetrics.card.width, height: StageMetrics.card.height)
+        .frame(width: HomeStageMetrics.card.width, height: HomeStageMetrics.card.height)
         .overlay(alignment: .topLeading) {
             if let badge = item.badge { TagLabel(text: badge).padding(18) }
         }
@@ -170,7 +170,7 @@ private struct StageCardLabel: View {
         }
         .overlay {
             Sheen().keyframeAnimator(initialValue: -1.3, trigger: sweeps) { content, offset in
-                content.offset(x: offset * StageMetrics.card.width)
+                content.offset(x: offset * HomeStageMetrics.card.width)
             } keyframes: { _ in
                 KeyframeTrack {
                     MoveKeyframe(-1.3)
@@ -180,13 +180,13 @@ private struct StageCardLabel: View {
                 }
             }
         }
-        .clipShape(.rect(cornerRadius: StageMetrics.cardRadius, style: .continuous))
+        .clipShape(.rect(cornerRadius: HomeStageMetrics.cardRadius, style: .continuous))
         // Inside the hover effect: a transition source clips to its bounds, which would cut the lift.
         .transitionSource(id: item.id, in: namespace)
         .hoverEffect(.highlight)
         // A stage cover throws its light further than a lockup: lower and softer, as in the prototype.
         .background {
-            FocusGlow(tint: tint, isOn: isFocused, cornerRadius: StageMetrics.cardRadius)
+            FocusGlow(tint: tint, isOn: isFocused, cornerRadius: HomeStageMetrics.cardRadius)
                 .offset(y: 40)
                 .blur(radius: 40)
         }
@@ -213,7 +213,7 @@ private struct Sheen: View {
 private extension View {
     /// The long-press menu of a stage card: the video menu with the stage's extras, or, for an
     /// episode, the extras and the way to its season.
-    @ViewBuilder func stageMenu(_ item: StageItem, extra: [MenuAction]) -> some View {
+    @ViewBuilder func stageMenu(_ item: HomeStageItem, extra: [MenuAction]) -> some View {
         switch item.target {
         case let .video(card):
             videoContextMenu(card, extra: extra)
@@ -241,7 +241,7 @@ private struct EpisodeMenu: ViewModifier {
     }
 }
 
-extension StageItem {
+extension HomeStageItem {
     /// `video.<bvid>` like every video lockup; `episode.<epid>` for an episode.
     var accessibilityID: String {
         switch target {
