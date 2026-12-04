@@ -4,23 +4,29 @@ import BiliKit
 /// Where focus is on the channel page. `previous` and `next` are invisible stops just beyond the
 /// first and last button of the featured area: moving onto one turns the stage to the neighbouring
 /// season and puts focus back on its buttons, so Left and Right page through the featured seasons
-/// with plain focus movement (presses and swipes alike). They only take focus while the buttons have it.
+/// with plain focus movement (presses and swipes alike). They only take focus while the buttons have
+/// it. `entry` is an invisible strip across the top of the area that only takes focus while the
+/// picker has it: Down from any channel lands there and goes on to the primary button, instead of
+/// to whichever button happens to be below that channel.
 enum PGCFocus: Hashable {
     case channels
+    case entry
     case previous, play, follow, info, next
     case shelves
+    /// The button of an empty or failed page (重新加载, 重试).
+    case state
 
     var isInHero: Bool {
         switch self {
         case .previous, .play, .follow, .info, .next: true
-        case .channels, .shelves: false
+        case .channels, .entry, .shelves, .state: false
         }
     }
 }
 
 /// The featured seasons of a channel (SPEC 6.12): title, tagline and tags at the lower left of the
 /// key art, with 播放, 追番 and 详情. It turns to the next season every eight seconds while focus is
-/// elsewhere; the art is the page's `HeroBackdrop`.
+/// on the picker or in the sidebar; the art is the page's `HeroBackdrop`.
 struct PGCFeaturedHero: View {
     let model: PGCChannelModel
     var focus: FocusState<PGCFocus?>.Binding
@@ -36,7 +42,11 @@ struct PGCFeaturedHero: View {
     /// Optional: SwiftUI also builds these views in a pass without the tab's navigator (a page pushed at launch).
     @Environment(Navigator.self) private var navigator: Navigator?
 
-    private var isPaused: Bool { focus.wrappedValue?.isInHero == true || player.current != nil || !isVisible }
+    /// The stage turns by itself only while nobody is using the page below it: focus on its buttons
+    /// holds it, and so does focus on a shelf, where it would move at the edge of the eye.
+    private var isPaused: Bool {
+        focus.wrappedValue?.isInHero == true || focus.wrappedValue == .shelves || player.current != nil || !isVisible
+    }
 
     var body: some View {
         if let banner = model.currentBanner {
@@ -54,10 +64,18 @@ struct PGCFeaturedHero: View {
                 }
             }
             .padding(.horizontal, Theme.Metrics.safeH)
+            .overlay(alignment: .top) {
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 4)
+                    .focusable(focus.wrappedValue == .channels)
+                    .focused(focus, equals: .entry)
+                    .accessibilityHidden(true)
+            }
             .focusSection()
             // Coming down from the picker or up from any shelf: 播放 (追番 when it cannot play).
             .defaultFocus(focus, plan?.refusal == nil ? .play : .follow, priority: .userInitiated)
-            .onChange(of: focus.wrappedValue) { _, stop in turnPage(stop) }
+            .onChange(of: focus.wrappedValue) { _, stop in arrive(at: stop) }
             .onChange(of: plan?.refusal) { _, refusal in
                 // The play button becomes unavailable when details arrive after a turn; focus moves on.
                 if refusal != nil, focus.wrappedValue == .play { focus.wrappedValue = .follow }
@@ -97,18 +115,29 @@ struct PGCFeaturedHero: View {
         Binding(get: { model.follow[banner.id] ?? PGCFollowState() }, set: { model.follow[banner.id] = $0 })
     }
 
-    /// Focus reached an invisible stop: turn the page and land on the neighbouring season's buttons,
-    /// the first one going forward, the last one going back.
-    private func turnPage(_ stop: PGCFocus?) {
-        guard stop == .next || stop == .previous else { return }
-        withAnimation(Theme.Motion.fade) { model.advance(stop == .next ? 1 : -1) }
-        if stop == .previous {
+    /// Focus reached an invisible stop. From the picker: on to the primary button. Beyond the first
+    /// or last button: turn the page and land on the neighbouring season's buttons, the first one
+    /// going forward, the last one going back.
+    private func arrive(at stop: PGCFocus?) {
+        switch stop {
+        case .entry:
+            focus.wrappedValue = primary
+        case .next:
+            withAnimation(Theme.Motion.fade) { model.advance(1) }
+            focus.wrappedValue = primary
+        case .previous:
+            withAnimation(Theme.Motion.fade) { model.advance(-1) }
             focus.wrappedValue = .info
-        } else {
-            let season = model.currentBanner.flatMap { model.details[$0.id] }
-            let playable = season.map { PGCSeasonPlan(season: $0, isLoggedIn: account.isLoggedIn).refusal == nil } ?? true
-            focus.wrappedValue = playable ? .play : .follow
+        default:
+            break
         }
+    }
+
+    /// 播放, or 追番 when the season on stage will not play here.
+    private var primary: PGCFocus {
+        let season = model.currentBanner.flatMap { model.details[$0.id] }
+        let playable = season.map { PGCSeasonPlan(season: $0, isLoggedIn: account.isLoggedIn).refusal == nil } ?? true
+        return playable ? .play : .follow
     }
 
     private struct Cycle: Hashable {

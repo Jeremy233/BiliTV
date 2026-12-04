@@ -105,17 +105,29 @@ private struct SeasonContent: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .focusSection()
                 .defaultFocus(focus, model.plan?.refusal == nil ? .play : .follow, priority: .userInitiated)
+            // A sibling season replacing this one cross-fades the rows that belong to it, each as a
+            // whole, the old over the new; the row of seasons, where focus is, stays.
             VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
-                if !season.episodes.isEmpty { episodes }
-                if season.siblings.count > 1 { siblings }
-                ForEach(season.sections.filter { !$0.episodes.isEmpty }) { section in
-                    Shelf(section.title, name: "section\(section.id)", items: section.episodes) { episode in
-                        lockup(episode, in: section.episodes)
-                    }
+                if !season.episodes.isEmpty {
+                    ZStack(alignment: .topLeading) { episodes.id(season.seasonID).transition(.opacity) }
                 }
-                if !model.related.isEmpty {
-                    Shelf("相关推荐", name: "related", items: model.related) { card in
-                        PosterLockup(model: PosterModel.pgc(card)) { open(card.seasonID) }
+                if season.siblings.count > 1 { siblings }
+                if !season.sections.isEmpty || !model.related.isEmpty {
+                    ZStack(alignment: .topLeading) {
+                        VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+                            ForEach(season.sections.filter { !$0.episodes.isEmpty }) { section in
+                                Shelf(section.title, name: "section\(section.id)", items: section.episodes) { episode in
+                                    lockup(episode, in: section.episodes)
+                                }
+                            }
+                            if !model.related.isEmpty {
+                                Shelf("相关推荐", name: "related", items: model.related) { card in
+                                    PosterLockup(model: PosterModel.pgc(card)) { open(card.seasonID) }
+                                }
+                            }
+                        }
+                        .id(season.seasonID)
+                        .transition(.opacity)
                     }
                 }
             }

@@ -41,12 +41,16 @@ struct PGCIndexScreen: View {
         ScreenScroll {
             VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
                 PGCPageTop(title: "全部\(channel.title)", note: shownQuery == nil ? nil : "共 \(total) 部") {
-                    if let conditions { filters(conditions) }
-                } trailing: {
-                    if let conditions, !conditions.orders.isEmpty {
-                        FilterMenuButton(title: "排序", selection: orderBinding(conditions),
-                                         choices: conditions.orders.map { Choice($0.field, $0.name) }, systemImage: "arrow.up.arrow.down")
-                            .accessibilityIdentifier("index.sort")
+                    if let conditions {
+                        filters(conditions)
+                        if !conditions.orders.isEmpty {
+                            FilterMenuButton(title: "排序", selection: orderBinding(conditions),
+                                             choices: conditions.orders.map { Choice($0.field, $0.name) }, systemImage: "arrow.up.arrow.down")
+                                .accessibilityIdentifier("index.sort")
+                        }
+                    } else if phase == .loading {
+                        ForEach(0..<3, id: \.self) { _ in PGCControlSkeleton(width: 250) }
+                        PGCControlSkeleton(width: 300)
                     }
                 }
                 ZStack(alignment: .topLeading) { content }
@@ -74,32 +78,44 @@ struct PGCIndexScreen: View {
     private static let fieldOrder = ["season_version", "area", "is_finish", "year", "release_date", "season_month", "style_id",
                                      "season_status"]
 
-    /// One row of filter menus. More than fit scroll under the screen's left edge, as shelves do,
-    /// and fade out before the sort menu.
+    /// The filter menus, right of the title and before the sort menu. When they do not all fit, the
+    /// row scrolls as focus moves along it, its ends fading out.
     private func filters(_ conditions: PGCIndexFilters) -> some View {
         let filters = conditions.filters
             .filter { !$0.options.isEmpty && Self.fieldOrder.contains($0.field) }
             .sorted { Self.fieldOrder.firstIndex(of: $0.field)! < Self.fieldOrder.firstIndex(of: $1.field)! }
-        return ScrollView(.horizontal) {
-            HStack(spacing: 20) {
-                ForEach(filters) { filter in
-                    FilterMenuButton(title: filter.name, selection: binding(filter),
-                                     choices: filter.options.map { Choice($0.value, $0.name) }, systemImage: icon(filter.field))
-                        .accessibilityIdentifier("index.filter.\(filter.field)")
+        let row = HStack(spacing: 20) {
+            ForEach(filters) { filter in
+                FilterMenuButton(title: filter.name, selection: binding(filter),
+                                 choices: filter.options.map { Choice($0.value, $0.name) }, systemImage: icon(filter.field))
+                    .accessibilityIdentifier("index.filter.\(filter.field)")
+            }
+        }
+        return ViewThatFits(in: .horizontal) {
+            row
+            ScrollView(.horizontal) {
+                row
+                    .padding(.horizontal, Self.fade)
+                    // Room for the lift of a focused button inside the clipped row.
+                    .padding(.vertical, 24)
+            }
+            .mask {
+                HStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: Self.fade)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: Self.fade)
                 }
             }
-            .padding(.leading, Theme.Metrics.safeH)
-            .padding(.trailing, 40)
-            // Room for the lift of a focused button inside the clipped row.
-            .padding(.vertical, 24)
+            .padding(.vertical, -24)
+            // The fade reaches into the gap after the title, so the first menu starts where it would.
+            .padding(.leading, -Self.fade)
         }
-        .mask {
-            LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.95),
-                                   .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing)
-        }
-        .padding(.vertical, -24)
-        .padding(.leading, -Theme.Metrics.safeH)
+        // All the bar's width up to the sort menu, before the bar's spacer takes any.
+        .layoutPriority(1)
     }
+
+    /// Width of the fade at each end of a scrolling filter row.
+    private static let fade: CGFloat = 36
 
     private func binding(_ filter: PGCIndexFilter) -> Binding<String> {
         let all = filter.options.first?.value ?? "-1"

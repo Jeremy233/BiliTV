@@ -179,19 +179,24 @@ final class PGCChannelTests: BiliTVTestCase {
         XCTAssertFalse(element("pgc.featured").exists)
     }
 
+    /// Nothing to show: focus goes to 重新加载, not to the picker (SPEC 4).
     func testEmptyState() {
         launch(tab: "pgc", extra: ["-state", "empty"])
         waitFor("screen.pgc")
         waitFor("pgc.reload")
         enterContent()
+        assertFocused("pgc.reload")
         attachScreenshot("empty")
     }
 
+    /// A failed channel: focus goes to 重试, not to the picker (SPEC 4).
     func testErrorState() {
         launch(tab: "pgc", extra: ["-state", "error"])
         waitFor("screen.pgc")
-        XCTAssertTrue(app.buttons["重试"].waitForExistence(timeout: 10))
+        let retry = app.buttons["重试"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 10))
         enterContent()
+        XCTAssertTrue(retry.hasFocus, "focus is on \(focusedIdentifier), not on 重试")
         attachScreenshot("error")
     }
 }

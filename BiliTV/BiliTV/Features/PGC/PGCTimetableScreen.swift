@@ -31,9 +31,9 @@ struct PGCTimetableScreen: View {
                         GlassSegmented(selection: $day, choices: week.map { Choice(Optional($0.date), label($0)) })
                             .fixedSize()
                             .accessibilityIdentifier("timetable.days")
+                    } else if phase == .loading {
+                        PGCControlSkeleton(width: 860)
                     }
-                } trailing: {
-                    EmptyView()
                 }
                 ZStack(alignment: .topLeading) { content }
                     // Another day fades in where the last one was; nothing slides.

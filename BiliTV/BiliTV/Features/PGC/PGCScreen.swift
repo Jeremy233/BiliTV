@@ -45,8 +45,8 @@ struct PGCScreen: View {
                             .id(channel)
                             .transition(.opacity)
                     }
+                    .animation(Theme.Motion.fade, value: channel)
                 }
-                .animation(Theme.Motion.fade, value: channel)
                 .padding(.bottom, Theme.Metrics.safeV)
                 // The key art scrolls with the page, from the top edge of the screen.
                 .background(alignment: .topTrailing) {
@@ -91,9 +91,15 @@ struct PGCScreen: View {
         .onChange(of: model.currentArt) { if focus != .shelves { lightRoom() } }
     }
 
-    /// 播放, or 追番 when the featured season will not play here; the picker when there is no stage.
+    /// 播放, or 追番 when the featured season will not play here; the state's button when the channel
+    /// is empty or failed (SPEC 4); the picker while it loads.
     private var heroDefault: PGCFocus {
-        guard let banner = model.currentBanner else { return .channels }
+        guard let banner = model.currentBanner else {
+            switch model.phase {
+            case .loaded, .failed: return model.hasContent ? .channels : .state
+            case .idle, .loading: return .channels
+            }
+        }
         guard let season = model.details[banner.id] else { return .play }
         return PGCSeasonPlan(season: season, isLoggedIn: account.isLoggedIn).refusal == nil ? .play : .follow
     }
@@ -158,6 +164,7 @@ private struct ChannelPage: View {
                     PGCChannelSkeleton().transition(.opacity)
                 case let .failed(message):
                     ErrorStateView(message: message) { Task { await model.reload(services, mid: account.profile?.mid) } }
+                        .focused(focus, equals: .state)
                         .frame(height: PGCMetrics.stateHeight)
                 case .loaded:
                     ContentUnavailableView {
@@ -169,6 +176,7 @@ private struct ChannelPage: View {
                             Task { await model.reload(services, mid: account.profile?.mid) }
                         }
                         .accessibilityIdentifier("pgc.reload")
+                        .focused(focus, equals: .state)
                     }
                     .frame(maxWidth: .infinity)
                     .frame(height: PGCMetrics.stateHeight)

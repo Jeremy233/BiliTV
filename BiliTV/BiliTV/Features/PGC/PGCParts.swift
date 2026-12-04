@@ -49,6 +49,8 @@ enum PGCMetrics {
     /// Height of an empty, failed or signed-out state below a page's control bar: the page then
     /// fits the screen, so it does not scroll when the state's button takes focus.
     static let stateHeight: CGFloat = 600
+    /// Height of a segmented control or a menu button in the control bar.
+    static let controlHeight: CGFloat = 66
 }
 
 // MARK: - Follow
@@ -275,22 +277,28 @@ private struct FollowPosterLabel: View {
 
 // MARK: - Page top
 
-/// The top of a pushed list page (时间表, 索引). A pushed page has no sidebar pill, so its name
-/// stands where the pill would be, and its controls are in the `ControlBar`, at the same height as
-/// on the tabs' own pages.
-struct PGCPageTop<Leading: View, Trailing: View>: View {
+/// The top of a pushed list page (时间表, 索引), SPEC 3.6: a pushed page has no sidebar pill to name
+/// it, so its title stands on the leading side of the `ControlBar` (`.title3` bold), with a quiet
+/// note after it, and its controls stay on the right.
+struct PGCPageTop<Controls: View>: View {
     let title: String
     var note: String? = nil
-    @ViewBuilder let leading: () -> Leading
-    @ViewBuilder let trailing: () -> Trailing
+    @ViewBuilder let controls: () -> Controls
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(title: title, note: note)
-                .padding(.horizontal, Theme.Metrics.safeH)
-                // A tab's page starts 60 pt lower, below the pill; the bar lines up with theirs.
-                .frame(height: 60, alignment: .center)
-            ControlBar(leading: leading, trailing: trailing)
+        ControlBar {
+            HStack(alignment: .firstTextBaseline, spacing: 20) {
+                Text(title)
+                    .font(.system(.title3, weight: .bold))
+                    .foregroundStyle(Theme.Palette.primaryText)
+                if let note {
+                    Text(note).font(Theme.Typography.meta).foregroundStyle(Theme.Palette.tertiaryText).monospacedDigit()
+                }
+            }
+            .lineLimit(1)
+            .fixedSize()
+        } trailing: {
+            controls()
         }
     }
 }
@@ -331,6 +339,16 @@ struct PGCSkeletonBar: View {
             .fill(Theme.Palette.placeholder)
             .frame(width: width, height: height)
             .accessibilityHidden(true)
+    }
+}
+
+/// A control of the control bar that is still loading (the index's filters, the timetable's days),
+/// so the page below does not move when the real one arrives.
+struct PGCControlSkeleton: View {
+    let width: CGFloat
+
+    var body: some View {
+        PGCSkeletonBar(width: width, height: PGCMetrics.controlHeight, radius: PGCMetrics.controlHeight / 2)
     }
 }
 
