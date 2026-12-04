@@ -1,10 +1,11 @@
 import SwiftUI
 import BiliKit
 
-/// One season (an anime, a film, a series). The key art fills the screen; the title, the facts,
-/// the synopsis and the one primary action sit at its lower left. The primary button plays where
-/// the user left off, or the first episode, or, when the service will not play it here, says why.
-/// Below: 选集, 其他季, the extras (PV, 花絮), 相关推荐.
+/// One season (an anime, a film, a series), SPEC 6.12. Its key art fills the top right of the page
+/// and fades into the room; the title, the facts, the synopsis and the one primary action sit at
+/// the lower left of the first screen. The primary button plays where the user left off, or the
+/// first episode, or, when the service will not play it here, says why. Below: 选集, 其他季, the
+/// extras (PV, 花絮), 相关推荐.
 struct SeasonScreen: View {
     let ref: SeasonRef
 
@@ -15,128 +16,70 @@ struct SeasonScreen: View {
     @State private var model = PGCSeasonModel()
     /// A sibling season picked in 其他季 replaces this one in place.
     @State private var sibling: SeasonRef?
-    @State private var scrolled: CGFloat = 0
-    @State private var restingTop: CGFloat?
     @State private var didPlaceFocus = false
+    /// Focus is in the header: the light is at the hero's strength.
+    @State private var headerLit = true
+    /// The safe area above the content, which the key art reaches into.
+    @State private var topInset: CGFloat = 0
     @FocusState private var focus: PGCSeasonFocus?
 
     private var current: SeasonRef { sibling ?? ref }
 
     var body: some View {
         ScreenScroll {
-            Group {
+            ZStack(alignment: .topLeading) {
                 if let season = model.season {
                     SeasonContent(season: season, model: model, focus: $focus) { sibling = .season($0) }
                 } else if case let .failed(message) = model.phase {
                     ErrorStateView(message: message) { Task { await model.load(current, services, isLoggedIn: account.isLoggedIn) } }
                         .containerRelativeFrame(.vertical)
                 } else {
-                    SeasonSkeleton()
+                    SeasonSkeleton().transition(.opacity)
                 }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top in
-                let resting = max(restingTop ?? top, top)
-                restingTop = resting
-                scrolled = max(0, resting - top)
+            // The key art scrolls with the page, from the top edge of the screen.
+            .background(alignment: .topTrailing) {
+                if let art = model.season?.horizontalCover {
+                    HeroBackdrop(url: PGCText.image(art, width: 1600, height: 900))
+                        .offset(y: -topInset)
+                        .transition(.opacity)
+                }
             }
         }
-        .background { SeasonBackdrop(season: model.season, scrolled: scrolled) }
-        .defaultFocus($focus, model.plan?.refusal == nil ? .play : .follow, priority: .userInitiated)
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
+        .ambientBackground(intensity: headerLit ? 0.62 : 0.36)
+        .defaultFocus($focus, primary, priority: .userInitiated)
         .screenID("season")
         .task(id: current) { await model.load(current, services, isLoggedIn: account.isLoggedIn) }
         .onChange(of: account.isLoggedIn) { Task { await model.load(current, services, isLoggedIn: account.isLoggedIn) } }
         .onChange(of: model.season?.seasonID) {
-            // First arrival: the primary button takes focus (or 追番 when there is nothing to play).
+            // First arrival: the primary button takes focus (追番 when there is nothing to play).
             // A sibling season replacing this one leaves focus where the user is.
             if !didPlaceFocus {
                 didPlaceFocus = true
-                focus = model.plan?.refusal == nil ? .play : .follow
+                focus = primary
             }
-            lightRoom()
+            if focus != .below { lightRoom() }
         }
-        .onChange(of: focus) { _, new in if new != nil { lightRoom() } }
+        .onChange(of: focus) { _, new in
+            guard let new else { return }
+            let lit = new != .below
+            if lit != headerLit { withAnimation(.easeInOut(duration: 0.6)) { headerLit = lit } }
+            if lit { lightRoom() }
+        }
     }
 
+    private var primary: PGCSeasonFocus { model.plan?.refusal == nil ? .play : .follow }
+
+    /// The season's art lights the room while the header has focus.
     private func lightRoom() {
         guard let season = model.season else { return }
-        ambient.focus(imageURL: PGCText.image(season.horizontalCover ?? season.cover, width: 64, height: 64), tint: nil)
+        let art = season.horizontalCover.flatMap { PGCText.image($0, width: 1600, height: 900) }
+        ambient.focus(imageURL: art ?? PGCText.image(season.cover, width: 600, height: 900), tint: nil)
     }
 }
 
-enum PGCSeasonFocus: Hashable { case synopsis, play, follow }
-
-// MARK: - Model
-
-@MainActor @Observable
-final class PGCSeasonModel {
-    enum Phase: Equatable { case loading, loaded, failed(String) }
-
-    private(set) var phase: Phase = .loading
-    private(set) var season: PGCSeason?
-    private(set) var related: [PGCSeasonCard] = []
-    /// What the play URL said about the primary episode; nil when it plays or was not asked.
-    private(set) var probed: PGCPlaybackError?
-    private(set) var isLoggedIn = false
-    private(set) var preferred: Int?
-    var follow = PGCFollowState()
-
-    var plan: PGCSeasonPlan? {
-        season.map { PGCSeasonPlan(season: $0, isLoggedIn: isLoggedIn, probed: probed, preferred: preferred) }
-    }
-
-    /// Loads the season, then (when the data alone cannot tell) asks the play URL whether the
-    /// primary episode plays, so the page appears with a button that is already right.
-    func load(_ ref: SeasonRef, _ services: AppServices, isLoggedIn: Bool) async {
-        if season == nil { phase = .loading }
-        let pgc = services.pgc
-        do {
-            let season = try await pgc.season(ref)
-            let preferred: Int? = if case let .episode(id) = ref { id } else { nil }
-            let plan = PGCSeasonPlan(season: season, isLoggedIn: isLoggedIn, preferred: preferred)
-            var probed: PGCPlaybackError?
-            if plan.needsProbe, let id = plan.episode?.id {
-                probed = await Self.ask(pgc, episodeID: id)
-            }
-            guard !Task.isCancelled else { return }
-            self.isLoggedIn = isLoggedIn
-            self.preferred = preferred
-            self.probed = probed
-            self.season = season
-            follow = PGCFollowState(season.user)
-            phase = .loaded
-            related = (try? await pgc.related(seasonID: season.seasonID)) ?? []
-        } catch {
-            guard !Task.isCancelled, season == nil else { return }
-            phase = .failed(actionErrorText(error))
-        }
-    }
-
-    /// The play URL's verdict, or nil when it plays, fails, or takes longer than 2.5 seconds; the
-    /// player then reports whatever happens.
-    private static func ask(_ pgc: any PGCService, episodeID: Int) async -> PGCPlaybackError? {
-        await withTaskGroup(of: PGCPlaybackError?.self) { group in
-            group.addTask { (try? await pgc.refusal(episodeID: episodeID)) ?? nil }
-            group.addTask { try? await Task.sleep(for: .seconds(2.5)); return nil }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first
-        }
-    }
-
-    /// Why this episode will not play here, as far as the page knows: the season data, the play
-    /// URL's answer for the primary episode, and what that answer says about similar episodes.
-    func refusal(for episode: PGCEpisode) -> PGCPlaybackError? {
-        guard let season else { return nil }
-        if let known = PGCSeasonPlan.knownRefusal(season, episode: episode, isLoggedIn: isLoggedIn) { return known }
-        guard let probed, season.episodes.contains(episode) else { return nil }
-        switch probed {
-        case .membershipRequired: return episode.access == .membership ? probed : nil
-        case .paymentRequired: return episode.access == .paid ? probed : nil
-        case .regionLocked, .drmProtected: return probed
-        case .notYetPublished: return episode.id == plan?.episode?.id ? probed : nil
-        }
-    }
-}
+enum PGCSeasonFocus: Hashable { case synopsis, play, follow, below }
 
 // MARK: - Content
 
@@ -154,7 +97,7 @@ private struct SeasonContent: View {
 
     var body: some View {
         @Bindable var model = model
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
             SeasonHeader(season: season, plan: model.plan, follow: $model.follow, focus: focus,
                          onSynopsis: { showsSynopsis = true }, onPlay: playPrimary)
                 .frame(height: SeasonHeader.height, alignment: .bottomLeading)
@@ -176,10 +119,10 @@ private struct SeasonContent: View {
                     }
                 }
             }
-            .padding(.top, 40)
-            .padding(.bottom, Theme.Metrics.safeV)
+            .focused(focus, equals: .below)
         }
-        .fullScreenCover(isPresented: $showsSynopsis) { SynopsisSheet(season: season) }
+        .padding(.bottom, Theme.Metrics.safeV)
+        .fullScreenCover(isPresented: $showsSynopsis) { PGCSynopsisSheet(season: season) }
         .pgcSeasonDestination($opened)
     }
 
@@ -197,6 +140,7 @@ private struct SeasonContent: View {
         }
     }
 
+    /// 其他季: one button per season of the series; the one on screen carries a check.
     private var siblings: some View {
         VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
             SectionHeader(title: "其他季").padding(.horizontal, Theme.Metrics.safeH)
@@ -209,9 +153,10 @@ private struct SeasonContent: View {
                                 if isCurrent { Image(systemName: "checkmark") }
                                 Text(sibling.title)
                                 if let progress = sibling.progressText {
-                                    Text(PGCText.spaced(progress)).foregroundStyle(.secondary)
+                                    Text(PGCText.spaced(progress)).foregroundStyle(Theme.Palette.secondaryText)
                                 }
                             }
+                            .font(Theme.Typography.button)
                         }
                         .accessibilityIdentifier("sibling.\(sibling.seasonID)")
                     }
@@ -245,7 +190,7 @@ private struct SeasonContent: View {
                 ToastCenter.shared.show(refusal.message, systemImage: refusal.pgcSymbol)
             } else {
                 player.play(.pgcEpisode(season, episode: episode, in: list, startAt: isLast ? model.plan?.resume : nil,
-                                    sourceID: card.id))
+                                        sourceID: card.id))
             }
         }
     }
@@ -262,7 +207,8 @@ private struct SeasonContent: View {
 
 // MARK: - Header
 
-/// The text block at the lower left of the art.
+/// The text block at the lower left of the first screen, and the poster on the right when the
+/// season has no 16:9 art.
 private struct SeasonHeader: View {
     let season: PGCSeason
     let plan: PGCSeasonPlan?
@@ -273,51 +219,46 @@ private struct SeasonHeader: View {
     let onPlay: (_ fromStart: Bool) -> Void
 
     /// From the top of the content to the bottom of the buttons: the first screen, less a glimpse of 选集.
-    static let height: CGFloat = 770
+    static let height: CGFloat = 720
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 60) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(season.channel?.title ?? "剧集")
-                    .font(.caption.weight(.semibold))
-                    .tracking(4)
-                    .foregroundStyle(.white.opacity(0.7))
-                Text(PGCText.stageTitle(season.title, lineLength: 13))
-                    .font(.title.weight(.semibold))
-                    .lineLimit(2)
-                    .padding(.top, 10)
-                    .accessibilityIdentifier("season.title")
-                if let original = season.originalTitle {
-                    Text(original).font(.callout).foregroundStyle(.white.opacity(0.55)).lineLimit(1).padding(.top, 6)
+                line(0) {
+                    Text(PGCText.stageTitle(season.title, lineLength: 13))
+                        .font(Theme.Typography.heroTitle)
+                        .foregroundStyle(Theme.Palette.primaryText)
+                        .lineLimit(2)
+                        .accessibilityIdentifier("season.title")
                 }
-                SeasonFacts(season: season).padding(.top, 18)
+                line(1) { PGCSeasonFacts(season: season) }
+                    .padding(.top, 16)
                 if !season.styles.isEmpty {
-                    HStack(spacing: 12) {
-                        ForEach(season.styles.prefix(5), id: \.self) { style in
-                            Text(style)
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(.white.opacity(0.78))
-                                .padding(.horizontal, 16)
-                                .frame(height: 38)
-                                .overlay { Capsule().strokeBorder(.white.opacity(0.3), lineWidth: 1.5) }
-                        }
+                    line(2) {
+                        Text(season.styles.prefix(5).joined(separator: " · "))
+                            .font(Theme.Typography.meta)
+                            .foregroundStyle(Theme.Palette.secondaryText)
+                            .lineLimit(1)
                     }
-                    .padding(.top, 18)
+                    .padding(.top, 6)
                 }
                 if !season.synopsis.isEmpty {
                     Button(action: onSynopsis) {
-                        Text(season.synopsis)
-                            .font(.body)
-                            .foregroundStyle(.white.opacity(0.84))
-                            .lineSpacing(6)
-                            .lineLimit(3)
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        ZStack(alignment: .topLeading) {
+                            Text(season.synopsis)
+                                .font(.body)
+                                .lineSpacing(6)
+                                .lineLimit(3)
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .id(season.seasonID)
+                                .transition(.pgcHeroLine(3))
+                        }
                     }
-                    .buttonStyle(SynopsisButtonStyle())
+                    .buttonStyle(PGCSynopsisButtonStyle())
                     .focused(focus, equals: .synopsis)
                     .accessibilityIdentifier("season.synopsis")
-                    .padding(.top, 26)
+                    .padding(.top, 28)
                 }
                 HStack(spacing: 24) {
                     PGCPlayButton(title: plan?.title ?? "播放", refusal: plan?.refusal, identifier: "season.play") { onPlay(false) }
@@ -333,39 +274,49 @@ private struct SeasonHeader: View {
                     }
                     .focused(focus, equals: .follow)
                 }
-                .padding(.top, 34)
+                .padding(.top, 36)
                 .focusSection()
                 // Coming down from the wide synopsis, the primary button, not whichever is nearer.
                 .defaultFocus(focus, plan?.refusal == nil ? .play : .follow, priority: .userInitiated)
             }
-            .frame(maxWidth: 1040, alignment: .leading)
-            .shadow(color: .black.opacity(0.4), radius: 16, y: 2)
+            .frame(maxWidth: 1000, alignment: .leading)
+            .shadow(color: .black.opacity(0.35), radius: 12, y: 1)
             Spacer(minLength: 0)
             if season.horizontalCover == nil {
-                // Only a poster to show: it stands on the right, over its own blurred light.
+                // Only a poster to show: it stands on the right, in its own light.
                 RemoteImage(url: PGCText.image(season.cover, width: 600, height: 900), maxPixel: 900)
                     .frame(width: 400, height: 600)
                     .clipShape(.rect(cornerRadius: Theme.Metrics.posterRadius, style: .continuous))
-                    .shadow(color: .black.opacity(0.55), radius: 40, y: 24)
+                    .id(season.seasonID)
+                    .transition(.opacity)
                     .accessibilityHidden(true)
             }
         }
         .padding(.horizontal, Theme.Metrics.safeH)
     }
+
+    /// A line of the text block; a sibling season's line fades in after this one's fades out.
+    private func line<Content: View>(_ order: Int, @ViewBuilder _ content: () -> Content) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            content().id(season.seasonID).transition(.pgcHeroLine(order))
+        }
+    }
 }
 
 /// "★ 9.4 · 2019 · 日本 · 已完结 · 26 万追番".
-private struct SeasonFacts: View {
+struct PGCSeasonFacts: View {
     let season: PGCSeason
 
     var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 12) {
             if let rating = season.rating {
-                Label(PGCText.rating(rating), systemImage: "star.fill").foregroundStyle(.white)
+                Label(PGCText.rating(rating), systemImage: "star.fill")
+                    .labelStyle(PGCTightLabelStyle())
+                    .foregroundStyle(Theme.Palette.primaryText)
             }
-            Text(parts.joined(separator: " · ")).foregroundStyle(.white.opacity(0.72))
+            Text(parts.joined(separator: " · ")).foregroundStyle(Theme.Palette.secondaryText)
         }
-        .font(.callout.weight(.medium))
+        .font(Theme.Typography.meta)
         .monospacedDigit()
         .lineLimit(1)
     }
@@ -389,8 +340,9 @@ private struct SeasonFacts: View {
     }
 }
 
-/// The synopsis as a quiet button: on focus a soft platter grows behind it and "更多" appears.
-private struct SynopsisButtonStyle: ButtonStyle {
+/// The synopsis as a quiet button: focus brings up a soft platter behind it and full-strength text.
+/// Nothing moves or grows; the platter reaches past the text, so the layout stays as it is.
+private struct PGCSynopsisButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { SynopsisLabel(configuration: configuration) }
 }
 
@@ -401,66 +353,16 @@ private struct SynopsisLabel: View {
 
     var body: some View {
         configuration.label
-            .padding(.horizontal, 26)
-            .padding(.top, 18)
-            .padding(.bottom, isFocused ? 58 : 18)
+            .foregroundStyle(isFocused ? Theme.Palette.primaryText : Theme.Palette.secondaryText)
             .background {
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(.white.opacity(isFocused ? 0.16 : 0))
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    // A surface lit by focus: brighter than the resting surface of a button.
+                    .fill(Color.white.opacity(configuration.isPressed ? 0.1 : 0.14))
+                    .padding(.horizontal, -24)
+                    .padding(.vertical, -16)
+                    .opacity(isFocused ? 1 : 0)
             }
-            .overlay(alignment: .bottomTrailing) {
-                if isFocused {
-                    Label("更多", systemImage: "chevron.right")
-                        .labelStyle(.titleAndIcon)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.8))
-                        .padding(.trailing, 26)
-                        .padding(.bottom, 16)
-                        .transition(.opacity)
-                }
-            }
-            .scaleEffect(configuration.isPressed ? 0.98 : (isFocused ? 1.015 : 1), anchor: .leading)
-            .padding(.horizontal, -26)
-            .padding(.top, -18)
-            .padding(.bottom, isFocused ? -58 : -18)
-            .animation(Theme.Motion.spring, value: isFocused)
-    }
-}
-
-// MARK: - Backdrop
-
-/// The key art over the whole screen, under the sidebar. Without 16:9 art the poster, blurred,
-/// fills it instead. It darkens as the shelves scroll over it.
-private struct SeasonBackdrop: View {
-    let season: PGCSeason?
-    let scrolled: CGFloat
-
-    var body: some View {
-        ZStack {
-            Theme.Palette.background
-            if let season {
-                if let art = season.horizontalCover {
-                    PGCCrossfadeImage(url: PGCText.image(art, width: 1920, height: 1080), maxPixel: 1920)
-                } else {
-                    PGCCrossfadeImage(url: PGCText.image(season.cover, width: 390, height: 585), maxPixel: 480)
-                        .scaleEffect(1.3)
-                        .blur(radius: 70, opaque: true)
-                        .saturation(1.4)
-                        .opacity(0.8)
-                }
-            }
-            LinearGradient(stops: [.init(color: .black.opacity(0.86), location: 0), .init(color: .black.opacity(0.5), location: 0.42),
-                                   .init(color: .black.opacity(0.05), location: 0.78)],
-                           startPoint: .leading, endPoint: .trailing)
-            LinearGradient(stops: [.init(color: .black.opacity(0.45), location: 0), .init(color: .black.opacity(0), location: 0.18),
-                                   .init(color: .black.opacity(0), location: 0.4), .init(color: .black.opacity(0.92), location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-            Color.black.opacity(min(0.7, scrolled / 900))
-        }
-        .frame(width: Theme.Metrics.screenWidth, height: 1080)
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+            .animation(Theme.Motion.snap, value: isFocused)
     }
 }
 
@@ -468,94 +370,22 @@ private struct SeasonBackdrop: View {
 
 private struct SeasonSkeleton: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 20) {
-                PGCSkeletonBar(width: 120, height: 26)
-                PGCSkeletonBar(width: 680, height: 80)
-                PGCSkeletonBar(width: 520, height: 34)
-                PGCSkeletonBar(width: 980, height: 30)
-                PGCSkeletonBar(width: 940, height: 30)
-                PGCSkeletonBar(width: 600, height: 30)
+        VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+            VStack(alignment: .leading, spacing: 18) {
+                PGCSkeletonBar(width: 640, height: 64)
+                PGCSkeletonBar(width: 520, height: 26)
+                PGCSkeletonBar(width: 960, height: 28).padding(.top, 18)
+                PGCSkeletonBar(width: 920, height: 28)
+                PGCSkeletonBar(width: 600, height: 28)
                 HStack(spacing: 24) {
-                    PGCSkeletonBar(width: 300, height: 78, radius: 39)
-                    PGCSkeletonBar(width: 180, height: 78, radius: 39)
+                    PGCSkeletonBar(width: 300, height: PGCMetrics.buttonHeight, radius: PGCMetrics.buttonHeight / 2)
+                    PGCSkeletonBar(width: 170, height: PGCMetrics.buttonHeight, radius: PGCMetrics.buttonHeight / 2)
                 }
-                .padding(.top, 20)
+                .padding(.top, 24)
             }
             .padding(.horizontal, Theme.Metrics.safeH)
             .frame(height: SeasonHeader.height, alignment: .bottomLeading)
             ShelfSkeleton(title: "选集")
-                .padding(.top, 40)
-        }
-    }
-}
-
-// MARK: - Synopsis sheet
-
-/// The full synopsis with the staff and the cast, over the season's art.
-private struct SynopsisSheet: View {
-    let season: PGCSeason
-
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 90) {
-            VStack(alignment: .leading, spacing: 26) {
-                Text(season.title).font(.title2.weight(.semibold))
-                SeasonFacts(season: season)
-                Text(season.synopsis)
-                    .font(.body)
-                    .foregroundStyle(.white.opacity(0.88))
-                    .lineSpacing(10)
-                    .padding(.top, 10)
-            }
-            .frame(width: 980, alignment: .leading)
-            // Something has to hold focus, or the remote has nothing to act on.
-            .focusable()
-            VStack(alignment: .leading, spacing: 56) {
-                credits("制作", season.staff)
-                credits(season.channel == .anime || season.channel == .guochuang ? "声优" : "演员", season.cast)
-            }
-            .frame(width: 560, alignment: .leading)
-        }
-        .padding(.horizontal, 120)
-        .padding(.vertical, 110)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background {
-            ZStack {
-                Theme.Palette.background
-                PGCCrossfadeImage(url: PGCText.image(season.horizontalCover ?? season.cover, width: 640, height: 360), maxPixel: 640)
-                    .scaleEffect(1.2)
-                    .blur(radius: 80, opaque: true)
-                    .opacity(0.55)
-                Color.black.opacity(0.45)
-            }
-            .ignoresSafeArea()
-        }
-        .onExitCommand { dismiss() }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("season.synopsisSheet")
-    }
-
-    @ViewBuilder private func credits(_ title: String, _ text: String) -> some View {
-        let lines = text.split(separator: "\n").map(String.init).filter { !$0.isEmpty }
-        if !lines.isEmpty {
-            VStack(alignment: .leading, spacing: 14) {
-                Text(title).font(.headline)
-                ForEach(Array(lines.prefix(9).enumerated()), id: \.offset) { _, line in
-                    let parts = line.split(separator: "：", maxSplits: 1).map(String.init)
-                    HStack(alignment: .firstTextBaseline, spacing: 16) {
-                        if parts.count == 2 {
-                            Text(parts[0]).foregroundStyle(.white.opacity(0.55)).frame(width: 170, alignment: .leading)
-                            Text(parts[1])
-                        } else {
-                            Text(line)
-                        }
-                    }
-                    .font(.callout)
-                    .lineLimit(1)
-                }
-            }
         }
     }
 }

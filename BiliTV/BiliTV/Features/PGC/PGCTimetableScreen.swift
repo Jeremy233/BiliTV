@@ -1,9 +1,9 @@
 import SwiftUI
 import BiliKit
 
-/// 时间表: a week of new episodes, today selected in the middle. Each card shows when the episode
-/// comes out (Beijing time) and whether it is out already. A published episode plays; one that is
-/// not out yet opens its season.
+/// 时间表 (SPEC 6.12): a week of new episodes, today selected in the middle of the day picker. Each
+/// card shows when the episode comes out (Beijing time) and whether it is out already. A published
+/// episode plays; one that is not out yet opens its season.
 struct PGCTimetableScreen: View {
     let channel: PGCChannel
 
@@ -25,24 +25,23 @@ struct PGCTimetableScreen: View {
 
     var body: some View {
         ScreenScroll {
-            VStack(alignment: .leading, spacing: 44) {
-                HStack(alignment: .firstTextBaseline, spacing: 20) {
-                    Text(channel == .guochuang ? "国创时间表" : "新番时间表").font(.title2.weight(.semibold))
-                    Text("北京时间").font(.callout).foregroundStyle(.tertiary)
+            VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+                PGCPageTop(title: channel == .guochuang ? "国创时间表" : "新番时间表", note: "北京时间") {
+                    if !week.isEmpty {
+                        GlassSegmented(selection: $day, choices: week.map { Choice(Optional($0.date), label($0)) })
+                            .accessibilityIdentifier("timetable.days")
+                    }
+                } trailing: {
+                    EmptyView()
                 }
-                .padding(.horizontal, Theme.Metrics.safeH)
-                if !week.isEmpty {
-                    GlassSegmented(selection: $day, choices: week.map { Choice(Optional($0.date), label($0)) })
-                        .frame(width: 1180)
-                        .frame(maxWidth: .infinity)
-                        .focusSection()
-                        .accessibilityIdentifier("timetable.days")
-                }
-                content.animation(.easeInOut(duration: 0.3), value: day)
+                ZStack(alignment: .topLeading) { content }
+                    // Another day fades in where the last one was; nothing slides.
+                    .animation(Theme.Motion.fade, value: day)
+                    .animation(Theme.Motion.fade, value: phase)
             }
-            .padding(.vertical, Theme.Metrics.safeV)
+            .padding(.bottom, Theme.Metrics.safeV)
         }
-        .ambientBackground(intensity: 0.34)
+        .ambientBackground(intensity: 0.36)
         .defaultFocus($focused, selected?.episodes.first?.id, priority: .userInitiated)
         .screenID("pgcTimetable")
         .pgcSeasonDestination($opened)
@@ -52,24 +51,27 @@ struct PGCTimetableScreen: View {
     @ViewBuilder private var content: some View {
         switch phase {
         case .loading:
-            GridSkeleton(columns: 4, rows: 2).padding(.horizontal, Theme.Metrics.safeH)
+            GridSkeleton(columns: 4, rows: 2)
+                .padding(.horizontal, Theme.Metrics.safeH)
+                .transition(.opacity)
         case let .failed(message):
             ErrorStateView(message: message) { Task { await load() } }
+                .frame(height: 640)
         case .loaded:
             if let selected {
                 VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
-                    SectionHeader(title: heading(selected), note: selected.episodes.isEmpty ? nil : "\(selected.episodes.count) 部")
+                    SectionHeader(title: heading(selected), note: selected.episodes.isEmpty ? nil : "\(selected.episodes.count) 部更新")
                     if selected.episodes.isEmpty {
                         emptyDay(selected)
                     } else {
-                        LockupGrid(items: selected.episodes) { episode in
+                        LockupGrid(items: selected.episodes, prefetch: { PGCText.image($0.episodeCover ?? $0.cover, width: 672, height: 378) }) { episode in
                             VideoLockup(model: card(episode)) { open(episode) }
                                 .focused($focused, equals: episode.id)
                                 .contextMenu {
                                     Button("查看详情", systemImage: "info.circle") {
                                         PGCMenu.afterClosing(until: { focused == episode.id }) { open(episode.seasonID) }
                                     }
-                                        .accessibilityIdentifier("menu.seasonDetail")
+                                    .accessibilityIdentifier("menu.seasonDetail")
                                 }
                         }
                     }
@@ -78,22 +80,35 @@ struct PGCTimetableScreen: View {
                 .id(selected.date)
                 .transition(.opacity)
             } else {
-                EmptyStateView(title: "暂时没有时间表", message: "过一会儿再来看看。", systemImage: "calendar")
+                ContentUnavailableView {
+                    Label("暂时没有时间表", systemImage: "calendar")
+                } description: {
+                    Text("这一周的更新还没有排出来。")
+                } actions: {
+                    Button("重新加载", systemImage: "arrow.clockwise") { Task { await load() } }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 640)
             }
         }
     }
 
+    /// A day without new episodes: one sentence, and one way to a day that has some.
     private func emptyDay(_ selected: PGCTimelineDay) -> some View {
-        let next = week.first { $0.date > selected.date }
-        return VStack(spacing: 10) {
-            EmptyStateView(title: "这一天没有新剧集", message: selected.isToday ? "今天的番剧都还在路上。" : nil, systemImage: "calendar")
-            if !selected.isToday, let today {
+        let next = week.first { $0.date > selected.date && !$0.episodes.isEmpty }
+        return ContentUnavailableView {
+            Label("这一天没有新剧集", systemImage: "calendar")
+        } description: {
+            Text(selected.isToday ? "今天的番剧都还在路上。" : "换一天看看。")
+        } actions: {
+            if !selected.isToday, let today, !today.episodes.isEmpty {
                 Button("回到今天") { show(today) }
             } else if let next {
                 Button("看看\(label(next))") { show(next) }
             }
         }
         .frame(maxWidth: .infinity)
+        .frame(height: 560)
         .focusSection()
     }
 
@@ -111,10 +126,10 @@ struct PGCTimetableScreen: View {
     /// "周三", or "今天".
     private func label(_ day: PGCTimelineDay) -> String { day.isToday ? "今天" : day.weekdayText }
 
-    /// "12 月 3 日 周三".
+    /// "12 月 3 日 周三", and "· 今天" on today.
     private func heading(_ day: PGCTimelineDay) -> String {
         let parts = day.dateText.split(separator: "-")
-        let date = parts.count == 2 ? "\(parts[0])月\(parts[1])日" : day.dateText
+        let date = parts.count == 2 ? "\(parts[0]) 月 \(parts[1]) 日" : day.dateText
         return "\(date) \(day.weekdayText)\(day.isToday ? " · 今天" : "")"
     }
 

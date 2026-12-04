@@ -1,10 +1,10 @@
 import SwiftUI
 import BiliKit
 
-/// 追番追剧: the seasons the user follows. 追番 or 追剧 at the top, the status (全部, 想看, 在看,
-/// 看过) on the right, then six posters a row with how far the user is, how far the season is, and a
-/// dot when there is a new episode the user has not seen. Holding Select moves a season between
-/// lists or unfollows it.
+/// 追番追剧 (SPEC 6.10): the seasons the user follows. 追番 or 追剧 on the left of the control bar, the
+/// status (全部, 想看, 在看, 看过) on the right, then six posters a row with how far the user is, how far
+/// the season is, and a dot when there is a new episode the user has not seen. Holding Select moves a
+/// season between lists or unfollows it.
 struct BangumiFollowScreen: View {
     @Environment(\.services) private var services
     @Environment(AccountStore.self) private var account
@@ -17,38 +17,50 @@ struct BangumiFollowScreen: View {
     @State private var status = PGCLaunch.bangumiStatus
     @State private var phase = Phase.loading
     @State private var items: [PGCFollowItem] = []
+    /// The list the posters on screen belong to; changes once the new list is in.
+    @State private var shownQuery: Query?
     @State private var nextPage: Int?
     @State private var isLoadingMore = false
     @FocusState private var focused: Int?
 
+    private static let top = "bangumi.top"
+    private static let columns = 6
+
+    private var query: Query { Query(kind: kind, status: status, mid: account.profile?.mid) }
+
     var body: some View {
-        ScreenScroll {
-            if account.isLoggedIn {
-                VStack(alignment: .leading, spacing: 44) {
-                    HStack {
-                        GlassSegmented(selection: $kind, choices: PGCFollowKind.allCases.map { Choice($0, $0.title) })
-                            .frame(width: 440)
-                            .accessibilityIdentifier("bangumi.kind")
-                        Spacer()
-                        FilterMenuButton(title: "状态", selection: $status,
-                                         choices: [Choice(nil, "全部")] + PGCFollowStatus.allCases.map { Choice(Optional($0), $0.title) })
-                            .accessibilityIdentifier("bangumi.status")
+        ScrollViewReader { proxy in
+            ScreenScroll {
+                if account.isLoggedIn {
+                    VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+                        ControlBar {
+                            GlassSegmented(selection: $kind, choices: PGCFollowKind.allCases.map { Choice($0, $0.title) })
+                                .accessibilityIdentifier("bangumi.kind")
+                        } trailing: {
+                            FilterMenuButton(title: "状态", selection: $status,
+                                             choices: [Choice(nil, "全部")] + PGCFollowStatus.allCases.map { Choice(Optional($0), $0.title) })
+                                .accessibilityIdentifier("bangumi.status")
+                        }
+                        .id(Self.top)
+                        ZStack(alignment: .topLeading) { content }
+                            .animation(Theme.Motion.fade, value: shownQuery)
+                            .animation(Theme.Motion.fade, value: phase)
+                            // Back from below the first row (SPEC 4): to the top of the page and its
+                            // first poster. From the first row it opens the sidebar, as the system does.
+                            .onExitCommand(perform: isBelowFirstRow ? { backToTop(proxy) } : nil)
                     }
-                    .padding(.horizontal, Theme.Metrics.safeH)
-                    .focusSection()
-                    content
+                    .padding(.bottom, Theme.Metrics.safeV)
+                } else {
+                    LoginRequiredView(message: "登录后，这里会显示你追的番剧和剧集，以及它们更新到了哪一集。")
+                        .containerRelativeFrame(.vertical)
                 }
-                .padding(.vertical, Theme.Metrics.safeV)
-            } else {
-                LoginRequiredView(message: "登录后，这里会显示你追的番剧和剧集，以及它们更新到了哪一集。")
-                    .containerRelativeFrame(.vertical)
             }
         }
-        .ambientBackground(intensity: 0.34)
+        .ambientBackground(intensity: 0.36)
         .defaultFocus($focused, items.first?.id, priority: .userInitiated)
         .screenID("bangumi")
         .pgcDestinations()
-        .task(id: Query(kind: kind, status: status, mid: account.profile?.mid)) { await reload() }
+        .task(id: query) { await reload() }
     }
 
     private struct Query: Hashable {
@@ -58,28 +70,52 @@ struct BangumiFollowScreen: View {
     }
 
     @ViewBuilder private var content: some View {
-        switch phase {
-        case .loading:
-            GridSkeleton(columns: 6, rows: 2, aspect: 1.5).padding(.horizontal, Theme.Metrics.safeH)
-        case let .failed(message):
-            ErrorStateView(message: message) { Task { await reload() } }
-        case .loaded where items.isEmpty:
-            VStack(spacing: 10) {
-                EmptyStateView(title: status.map { "「\($0.title)」里还没有内容" } ?? "还没有\(kind.title)",
-                               message: "在剧集页按「\(kind.title)」，它就会出现在这里。", systemImage: "heart")
-                Button("去找找看") { navigator?.push(PGCIndexRoute(channel: kind == .anime ? .anime : .tv)) }
-                    .accessibilityIdentifier("bangumi.browse")
+        if shownQuery != nil {
+            if items.isEmpty {
+                ContentUnavailableView {
+                    Label(status.map { "「\($0.title)」里还没有内容" } ?? "还没有\(kind.title)", systemImage: "heart")
+                } description: {
+                    Text("在剧集页按「\(kind.title)」，它就会出现在这里。")
+                } actions: {
+                    Button("去找找看") { navigator?.push(PGCIndexRoute(channel: kind == .anime ? .anime : .tv)) }
+                        .accessibilityIdentifier("bangumi.browse")
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 640)
+                // Down from anywhere in the control bar reaches the button.
+                .focusSection()
+                .id(shownQuery)
+                .transition(.opacity)
+            } else {
+                VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+                    LockupGrid(items: items, columns: Self.columns, onNearEnd: { Task { await loadMore() } },
+                               prefetch: { PGCText.image($0.card.cover, width: 390, height: 585) }, prefetchPixels: 780) { item in
+                        PGCFollowPosterLockup(item: item) { navigator?.push(.season(.season(item.id))) }
+                            .focused($focused, equals: item.id)
+                            .contextMenu { menu(item) }
+                    }
+                    if isLoadingMore {
+                        HStack(alignment: .top, spacing: Theme.Metrics.gutter) {
+                            ForEach(0..<Self.columns, id: \.self) { _ in SkeletonLockup(width: PGCMetrics.posterWidth, aspect: 1.5) }
+                        }
+                    }
+                }
+                .padding(.horizontal, Theme.Metrics.safeH)
+                // The old list stays, quieter, until the new one replaces it.
+                .opacity(phase == .loading ? 0.4 : 1)
+                .id(shownQuery)
+                .transition(.opacity)
             }
-            .frame(maxWidth: .infinity)
-            // Down from anywhere in the header reaches the button.
-            .focusSection()
-        case .loaded:
-            LockupGrid(items: items, columns: 6, onNearEnd: { Task { await loadMore() } }) { item in
-                PGCFollowPosterLockup(item: item) { navigator?.push(.season(.season(item.id))) }
-                    .focused($focused, equals: item.id)
-                    .contextMenu { menu(item) }
+        } else {
+            switch phase {
+            case let .failed(message):
+                ErrorStateView(message: message) { Task { await reload() } }
+                    .frame(height: 640)
+            case .loading, .loaded:
+                GridSkeleton(columns: Self.columns, rows: 2, aspect: 1.5)
+                    .padding(.horizontal, Theme.Metrics.safeH)
+                    .transition(.opacity)
             }
-            .padding(.horizontal, Theme.Metrics.safeH)
         }
     }
 
@@ -94,19 +130,36 @@ struct BangumiFollowScreen: View {
             .accessibilityIdentifier("menu.unfollow")
     }
 
+    private var isBelowFirstRow: Bool {
+        guard let focused, let index = items.firstIndex(where: { $0.id == focused }) else { return false }
+        return index >= Self.columns
+    }
+
+    private func backToTop(_ proxy: ScrollViewProxy) {
+        focused = items.first?.id
+        withAnimation(Theme.Motion.glide) { proxy.scrollTo(Self.top, anchor: .top) }
+    }
+
     private func reload() async {
         guard let mid = account.profile?.mid else { return }
+        let query = query
         phase = .loading
         do {
             let page = try await services.pgc.followList(mid: mid, kind: kind, status: status, page: 1)
             guard !Task.isCancelled else { return }
             items = page.items
             nextPage = page.nextPage
+            shownQuery = query
             phase = .loaded
         } catch {
             guard !Task.isCancelled else { return }
             if let bili = error as? BiliError, bili.isNotLoggedIn { return account.requireLogin() }
-            phase = .failed(actionErrorText(error))
+            if shownQuery == nil {
+                phase = .failed(actionErrorText(error))
+            } else {
+                phase = .loaded
+                ToastCenter.shared.show(actionErrorText(error), systemImage: "exclamationmark.triangle")
+            }
         }
     }
 
@@ -145,10 +198,10 @@ struct BangumiFollowScreen: View {
         }
     }
 
-    /// The poster folds away, the ones after it move up, and focus lands on the one that took its place.
+    /// The poster fades away, the ones after it glide up, and focus lands on the one that took its place.
     private func remove(_ item: PGCFollowItem) {
         guard let index = items.firstIndex(of: item) else { return }
-        withAnimation(Theme.Motion.spring) { _ = items.remove(at: index) }
+        withAnimation(Theme.Motion.glide) { _ = items.remove(at: index) }
         if items.indices.contains(index) {
             focused = items[index].id
         } else {

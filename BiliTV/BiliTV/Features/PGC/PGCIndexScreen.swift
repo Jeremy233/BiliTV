@@ -1,9 +1,9 @@
 import SwiftUI
 import BiliKit
 
-/// The index of a channel: every season, narrowed by the channel's own filters (类型, 地区, 状态,
-/// 年份, 季度, 风格, 付费 …) and sorted by its own orders, six posters a row, loading more as the
-/// user moves down. Changing a filter keeps focus on that filter.
+/// The index of a channel (SPEC 6.12): every season, narrowed by the channel's filters (类型, 地区,
+/// 状态, 年份, 季度, 风格, 付费) and sorted by its orders, six posters a row, loading more as the
+/// user moves down. Changing a filter keeps focus on that filter; the results fade to the new ones.
 struct PGCIndexScreen: View {
     let route: PGCIndexRoute
 
@@ -21,6 +21,8 @@ struct PGCIndexScreen: View {
     @State private var total = 0
     @State private var nextPage: Int?
     @State private var isLoadingMore = false
+    /// The query the cards on screen answer; changes once the new results are in.
+    @State private var shownQuery: Query?
     @State private var opened: SeasonRef?
     @FocusState private var focused: Int?
     /// After 清除筛选 the button is gone; focus goes to the first result.
@@ -33,26 +35,32 @@ struct PGCIndexScreen: View {
     }
 
     private var channel: PGCChannel { route.channel }
+    private var query: Query { Query(filters: chosen, order: order) }
 
     var body: some View {
         ScreenScroll {
-            VStack(alignment: .leading, spacing: 36) {
-                HStack(alignment: .firstTextBaseline, spacing: 20) {
-                    Text("全部\(channel.title)").font(.title2.weight(.semibold))
-                    if phase == .loaded { Text("共 \(total) 部").font(.callout).foregroundStyle(.tertiary).monospacedDigit() }
+            VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+                PGCPageTop(title: "全部\(channel.title)", note: shownQuery == nil ? nil : "共 \(total) 部") {
+                    if let conditions { filters(conditions) }
+                } trailing: {
+                    if let conditions, !conditions.orders.isEmpty {
+                        FilterMenuButton(title: "排序", selection: orderBinding(conditions),
+                                         choices: conditions.orders.map { Choice($0.field, $0.name) }, systemImage: "arrow.up.arrow.down")
+                            .accessibilityIdentifier("index.sort")
+                    }
                 }
-                .padding(.horizontal, Theme.Metrics.safeH)
-                if let conditions { filterBar(conditions) }
-                content
+                ZStack(alignment: .topLeading) { content }
+                    .animation(Theme.Motion.fade, value: shownQuery)
+                    .animation(Theme.Motion.fade, value: phase)
             }
-            .padding(.vertical, Theme.Metrics.safeV)
+            .padding(.bottom, Theme.Metrics.safeV)
         }
-        .ambientBackground(intensity: 0.34)
+        .ambientBackground(intensity: 0.36)
         // The first poster; the filters are one press up.
         .defaultFocus($focused, cards.first?.seasonID, priority: .userInitiated)
         .screenID("pgcIndex")
         .pgcSeasonDestination($opened)
-        .task(id: Query(filters: chosen, order: order)) { await reload() }
+        .task(id: query) { await reload() }
     }
 
     private struct Query: Hashable {
@@ -62,42 +70,35 @@ struct PGCIndexScreen: View {
 
     // MARK: Filters
 
-    /// SPEC order first (类型, 地区, 状态, 年份, 季度, 风格, 付费), then whatever else the channel offers.
+    /// The filters SPEC names, in its order; 年份 is `year` or, for some channels, `release_date`.
     private static let fieldOrder = ["season_version", "area", "is_finish", "year", "release_date", "season_month", "style_id",
-                                     "season_status", "spoken_language_type", "copyright", "producer_id"]
+                                     "season_status"]
 
-    private func filterBar(_ conditions: PGCIndexFilters) -> some View {
-        let filters = conditions.filters.filter { !$0.options.isEmpty }.sorted {
-            (Self.fieldOrder.firstIndex(of: $0.field) ?? 99) < (Self.fieldOrder.firstIndex(of: $1.field) ?? 99)
-        }
-        return HStack(spacing: 0) {
-            ScrollView(.horizontal) {
-                HStack(spacing: 20) {
-                    ForEach(filters) { filter in
-                        FilterMenuButton(title: filter.name, selection: binding(filter),
-                                         choices: filter.options.map { Choice($0.value, $0.name) }, systemImage: icon(filter.field))
-                            .accessibilityIdentifier("index.filter.\(filter.field)")
-                    }
+    /// One row of filter menus. More than fit scroll under the screen's left edge, as shelves do,
+    /// and fade out before the sort menu.
+    private func filters(_ conditions: PGCIndexFilters) -> some View {
+        let filters = conditions.filters
+            .filter { !$0.options.isEmpty && Self.fieldOrder.contains($0.field) }
+            .sorted { Self.fieldOrder.firstIndex(of: $0.field)! < Self.fieldOrder.firstIndex(of: $1.field)! }
+        return ScrollView(.horizontal) {
+            HStack(spacing: 20) {
+                ForEach(filters) { filter in
+                    FilterMenuButton(title: filter.name, selection: binding(filter),
+                                     choices: filter.options.map { Choice($0.value, $0.name) }, systemImage: icon(filter.field))
+                        .accessibilityIdentifier("index.filter.\(filter.field)")
                 }
-                .padding(.leading, Theme.Metrics.safeH)
-                .padding(.trailing, 40)
-                .padding(.vertical, 24)
             }
-            // Clipped at its own edge, so filters scroll out of sight before the sort menu instead
-            // of under it; the vertical padding inside leaves room for the focus lift.
-            .mask {
-                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.95),
-                                       .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing)
-            }
-            if !conditions.orders.isEmpty {
-                FilterMenuButton(title: "排序", selection: orderBinding(conditions),
-                                 choices: conditions.orders.map { Choice($0.field, $0.name) }, systemImage: "arrow.up.arrow.down")
-                    .accessibilityIdentifier("index.sort")
-                    .padding(.trailing, Theme.Metrics.safeH)
-            }
+            .padding(.leading, Theme.Metrics.safeH)
+            .padding(.trailing, 40)
+            // Room for the lift of a focused button inside the clipped row.
+            .padding(.vertical, 24)
+        }
+        .mask {
+            LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.95),
+                                   .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing)
         }
         .padding(.vertical, -24)
-        .focusSection()
+        .padding(.leading, -Theme.Metrics.safeH)
     }
 
     private func binding(_ filter: PGCIndexFilter) -> Binding<String> {
@@ -119,8 +120,6 @@ struct PGCIndexScreen: View {
         case "season_month": "leaf"
         case "style_id": "theatermasks"
         case "season_status": "yensign.circle"
-        case "spoken_language_type": "waveform"
-        case "copyright": "c.circle"
         default: "line.3.horizontal.decrease"
         }
     }
@@ -128,37 +127,63 @@ struct PGCIndexScreen: View {
     // MARK: Results
 
     @ViewBuilder private var content: some View {
-        switch phase {
-        case .loading:
-            GridSkeleton(columns: 6, rows: 2, aspect: 1.5).padding(.horizontal, Theme.Metrics.safeH)
-        case let .failed(message):
-            ErrorStateView(message: message) { Task { await reload() } }
-        case .loaded where cards.isEmpty:
-            VStack(spacing: 10) {
-                EmptyStateView(title: "没有符合条件的内容", message: "换几个筛选条件试试。", systemImage: "line.3.horizontal.decrease.circle")
-                if !chosen.isEmpty {
-                    Button("清除筛选") {
-                        focusFirstResult = true
-                        chosen = [:]
+        if let shownQuery {
+            if cards.isEmpty {
+                ContentUnavailableView {
+                    Label("没有符合条件的内容", systemImage: "line.3.horizontal.decrease.circle")
+                } description: {
+                    Text("换几个筛选条件试试。")
+                } actions: {
+                    if !chosen.isEmpty {
+                        Button("清除筛选") {
+                            focusFirstResult = true
+                            chosen = [:]
+                        }
+                        .accessibilityIdentifier("index.clear")
                     }
-                    .accessibilityIdentifier("index.clear")
                 }
-            }
-            .frame(maxWidth: .infinity)
-            .focusSection()
-        case .loaded:
-            LockupGrid(items: cards, columns: 6, onNearEnd: { Task { await loadMore() } }) { card in
-                PosterLockup(model: PosterModel.pgc(card, subtitle: (card.statText ?? card.progressText).map(PGCText.spaced))) {
-                    if let navigator { navigator.push(.season(.season(card.seasonID))) } else { opened = .season(card.seasonID) }
+                .frame(maxWidth: .infinity)
+                .frame(height: 560)
+                .focusSection()
+                .id(shownQuery)
+                .transition(.opacity)
+            } else {
+                VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+                    LockupGrid(items: cards, columns: 6, onNearEnd: { Task { await loadMore() } },
+                               prefetch: { PGCText.image($0.cover, width: 390, height: 585) }, prefetchPixels: 780) { card in
+                        PosterLockup(model: PosterModel.pgc(card, subtitle: (card.statText ?? card.progressText).map(PGCText.spaced))) {
+                            if let navigator { navigator.push(.season(.season(card.seasonID))) } else { opened = .season(card.seasonID) }
+                        }
+                        .focused($focused, equals: card.seasonID)
+                    }
+                    // The next page on its way: a still row where it will go.
+                    if isLoadingMore {
+                        HStack(alignment: .top, spacing: Theme.Metrics.gutter) {
+                            ForEach(0..<6, id: \.self) { _ in SkeletonLockup(width: PGCMetrics.posterWidth, aspect: 1.5) }
+                        }
+                    }
                 }
-                .focused($focused, equals: card.seasonID)
+                .padding(.horizontal, Theme.Metrics.safeH)
+                // The old results stay, quieter, until the new ones replace them.
+                .opacity(phase == .loading ? 0.4 : 1)
+                .id(shownQuery)
+                .transition(.opacity)
             }
-            .padding(.horizontal, Theme.Metrics.safeH)
-            if isLoadingMore { ProgressView().frame(maxWidth: .infinity) }
+        } else {
+            switch phase {
+            case let .failed(message):
+                ErrorStateView(message: message) { Task { await reload() } }
+                    .frame(height: 560)
+            case .loading, .loaded:
+                GridSkeleton(columns: 6, rows: 2, aspect: 1.5)
+                    .padding(.horizontal, Theme.Metrics.safeH)
+                    .transition(.opacity)
+            }
         }
     }
 
     private func reload() async {
+        let query = query
         phase = .loading
         do {
             let conditions: PGCIndexFilters
@@ -170,14 +195,23 @@ struct PGCIndexScreen: View {
             cards = page.cards
             total = page.total
             nextPage = page.nextPage
+            shownQuery = query
             phase = .loaded
             if focusFirstResult {
                 focusFirstResult = false
+                try? await Task.sleep(for: .milliseconds(100))
                 focused = cards.first?.seasonID
             }
         } catch {
             guard !Task.isCancelled else { return }
-            phase = .failed(actionErrorText(error))
+            // A failed change of filter keeps the results on screen and says so; a failed first
+            // load is the page's error state.
+            if shownQuery == nil {
+                phase = .failed(actionErrorText(error))
+            } else {
+                phase = .loaded
+                ToastCenter.shared.show(actionErrorText(error), systemImage: "exclamationmark.triangle")
+            }
         }
     }
 
