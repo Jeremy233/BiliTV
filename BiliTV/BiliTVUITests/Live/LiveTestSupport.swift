@@ -47,15 +47,9 @@ extension BiliTVTestCase {
     }
 
     /// An item of an open system menu, by the start of its title. Menu items are cells, not buttons;
-    /// any element is matched, so pick a title the menu's own button does not start with.
+    /// any element is matched, so pick a title the menu's own button does not start with. Their focus
+    /// is not reported reliably: a menu opens on its current item, so reach another by counting.
     func liveMenuItem(_ title: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
-    }
-
-    /// Presses Down in an open menu until the item whose title starts with `title` has focus.
-    @discardableResult
-    func liveFocusMenuItem(_ title: String, presses: Int = 8) -> Bool {
-        for _ in 0..<presses where !liveFocusedText.hasPrefix(title) { press(.down) }
-        return liveFocusedText.hasPrefix(title)
     }
 }

@@ -38,8 +38,28 @@ final class LiveRoomTests: BiliTVTestCase {
         XCTAssertTrue(focusedIdentifier == "player.danmaku" || ["原画", "线路 1"].contains(liveFocusedText),
                       "Down from 关注 went to \(liveFocusedText)")
         press(.menu)
-        waitForDisappearance(of: "player.danmaku", timeout: 3)
+        waitForDisappearance(of: "player.danmaku", timeout: 5)
+        XCTAssertTrue(element("player").exists, "Back on 弹幕 closed the room")
         assertFocused("player.surface")
+        press(.menu)
+        waitForDisappearance(of: "player")
+    }
+
+    /// Back on a menu of the controls (UIKit underneath, like the glass buttons) also hides the
+    /// controls first and leaves the room only on the next press (SPEC 5.1).
+    func testBackOnAMenuHidesTheControlsBeforeLeaving() {
+        launchLiveRoom(7000)
+        enterContent()
+        waitForLivePlayback()
+        press(.select)
+        waitFor("player.danmaku")
+        press(.right)
+        XCTAssertEqual(liveFocusedText, "原画")
+        press(.menu)
+        waitForDisappearance(of: "player.danmaku", timeout: 5)
+        XCTAssertTrue(element("player").exists, "Back on 画质 closed the room")
+        assertFocused("player.surface")
+        attachScreenshot("controls-hidden")
         press(.menu)
         waitForDisappearance(of: "player")
     }
@@ -73,7 +93,9 @@ final class LiveRoomTests: BiliTVTestCase {
         XCTAssertTrue(element("player.danmaku").exists, "Menu closed the controls with the menu")
         press(.select)
         XCTAssertTrue(liveMenuItem("蓝光").waitForExistence(timeout: 5))
-        XCTAssertTrue(liveFocusMenuItem("蓝光"), "focus did not reach 蓝光")
+        // The menu opens on the quality playing now, 原画, the first; 蓝光 is the next one down.
+        press(.down)
+        attachScreenshot("quality-menu-blue-ray")
         press(.select)
         XCTAssertTrue(liveWaitUntil(20) { self.liveMenuButton("蓝光").exists }, "the quality did not change to 蓝光")
         XCTAssertTrue(element("player").exists)
@@ -91,7 +113,8 @@ final class LiveRoomTests: BiliTVTestCase {
         press(.select)
         XCTAssertTrue(liveMenuItem("线路 2").waitForExistence(timeout: 5), "the line menu did not open")
         attachScreenshot("line-menu")
-        XCTAssertTrue(liveFocusMenuItem("线路 2"), "focus did not reach 线路 2")
+        // The menu opens on 线路 1, which plays now; 线路 2 is the next one down.
+        press(.down)
         press(.select)
         XCTAssertTrue(liveWaitUntil(20) { self.liveMenuButton("线路 2").exists }, "the line did not change")
         XCTAssertTrue(element("player").exists)
