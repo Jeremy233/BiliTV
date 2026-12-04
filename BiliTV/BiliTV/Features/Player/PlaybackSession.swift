@@ -293,6 +293,7 @@ final class PlaybackSession {
             let resolved = cid > 0 ? cid : try await danmakuService.cid(bvid: bvid ?? "", page: page)
             return try await danmakuService.segment(cid: resolved, index: index)
         }
+        DanmakuMaskView.begin(on: danmaku.view, player: player, aid: aid, cid: self.cid)
         resumedAt = nil
         // Resume only between 5 s and 95 % of the item (SPEC 6.14); later than that starts over.
         if let startAt, startAt > 5, let duration = try? await item.asset.load(.duration).seconds, duration.isFinite,

@@ -39,6 +39,7 @@ struct DanmakuSettings: Equatable {
         static let smartLevel = "danmaku.smartLevel"
         static let syncBlocklist = "danmaku.syncBlocklist"
         static let avoidSubtitles = "danmaku.avoidSubtitles"
+        static let avoidPeople = "danmaku.avoidPeople"
     }
 
     /// (value, label) pairs offered in Settings and in the player menu.
@@ -66,6 +67,8 @@ struct DanmakuSettings: Equatable {
     var syncBlocklist = true
     /// Keep danmaku out of the subtitle band while subtitles show.
     var avoidSubtitles = true
+    /// 人像防挡: danmaku pass behind the people when the video has a person mask (`DanmakuMaskView`).
+    var avoidPeople = true
 
     static func load(_ d: UserDefaults = .standard) -> DanmakuSettings {
         var s = DanmakuSettings()
@@ -84,6 +87,7 @@ struct DanmakuSettings: Equatable {
         int(Keys.smartLevel, &s.smartLevel)
         bool(Keys.syncBlocklist, &s.syncBlocklist)
         bool(Keys.avoidSubtitles, &s.avoidSubtitles)
+        bool(Keys.avoidPeople, &s.avoidPeople)
         // Values an older version stored snap to the nearest choice offered now.
         s.fontScale = nearest(s.fontScale, in: fontScales)
         s.opacity = nearest(s.opacity, in: opacities)
@@ -107,6 +111,7 @@ struct DanmakuSettings: Equatable {
         d.set(smartLevel, forKey: Keys.smartLevel)
         d.set(syncBlocklist, forKey: Keys.syncBlocklist)
         d.set(avoidSubtitles, forKey: Keys.avoidSubtitles)
+        d.set(avoidPeople, forKey: Keys.avoidPeople)
     }
 
     /// Whether the filters let this comment through (the account block list is applied separately).

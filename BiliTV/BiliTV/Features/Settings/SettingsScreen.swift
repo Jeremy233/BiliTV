@@ -50,6 +50,7 @@ struct SettingsScreen: View {
                 SwitchRow(title: "屏蔽彩色弹幕", isOn: $store.danmaku.blockColored)
                 SwitchRow(title: "同步账号屏蔽词", isOn: $store.danmaku.syncBlocklist)
                 SwitchRow(title: "防挡字幕", isOn: $store.danmaku.avoidSubtitles)
+                DanmakuMaskSettingsRow()
             } header: {
                 Text("弹幕")
             } footer: {

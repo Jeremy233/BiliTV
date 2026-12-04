@@ -297,6 +297,7 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         }
         return UIMenu(title: "弹幕", image: UIImage(systemName: d.enabled ? "text.bubble.fill" : "text.bubble"), children: [
             UIMenu(title: "", options: .displayInline, children: [toggle]),
+            DanmakuMaskMenu.section(session),
             group("显示区域", DanmakuSettings.Area.allCases.map { ($0, $0.label) }, current: d.area.label) { $0.area = $1 },
             group("字号", DanmakuSettings.fontScales, current: DanmakuSettings.label(d.fontScale, in: DanmakuSettings.fontScales)) { $0.fontScale = $1 },
             group("不透明度", DanmakuSettings.opacities, current: DanmakuSettings.label(d.opacity, in: DanmakuSettings.opacities)) { $0.opacity = $1 },
