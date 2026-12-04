@@ -23,19 +23,6 @@ final class SearchPagedList<Item: Identifiable & Sendable, Cursor: Sendable> {
 
     init(loader: @escaping Loader) { self.loader = loader }
 
-    var hasMore: Bool { next != nil }
-
-    /// Loaded, with nothing in it.
-    var isEmpty: Bool { phase == .loaded && items.isEmpty }
-
-    /// The first load has finished, whatever its outcome.
-    var isSettled: Bool {
-        switch phase {
-        case .loaded, .failed: true
-        case .idle, .loading: false
-        }
-    }
-
     func loadIfNeeded() async {
         if phase == .idle { await reload() }
     }

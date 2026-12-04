@@ -1,17 +1,16 @@
 import SwiftUI
 import BiliKit
 
-/// The results for one keyword: the segmented control (with the sort and duration menus for 视频)
-/// over the grid of the chosen kind. Each kind keeps its pages and remembers the result that last
-/// had focus, and coming down from the keyboard lands on a result, not on the segmented control.
+/// The results for one keyword (SPEC 6.5): the control bar (the kinds of result on the left; for 视频
+/// the sort and duration menus on the right) over the grid of the chosen kind, which fades into the
+/// next when the kind changes. Each kind keeps its pages and the result that last had focus: coming
+/// down from the keyboard or from the control bar lands there, or on the first result.
 struct SearchResultsView: View {
     let session: SearchSession
     @Binding var segment: SearchSegment
-    /// Words to offer when nothing was found.
-    let alternatives: [SearchTrendingWord]
     /// A result is being opened; the keyword goes into the history.
     let onOpen: () -> Void
-    /// Search for another word.
+    /// Search for another word; empty clears the field.
     let onPick: (String) -> Void
 
     @Environment(PlayerCoordinator.self) private var player
@@ -26,43 +25,37 @@ struct SearchResultsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 44) {
-            filterBar
-            content
-        }
-        .defaultFocus($focused, entryPoint, priority: .userInitiated)
-        .onChange(of: focused) { old, new in
-            guard let new else { return }
-            // Down from the segmented control lands on the result below the selected segment, wherever
-            // the user left this kind; send focus on to the result it had last.
-            if old == nil, let remembered = session.lastFocused[segment], remembered != new {
-                Task {
-                    try? await Task.sleep(for: .milliseconds(60))
-                    focused = remembered
+            SearchControlBar {
+                GlassSegmented(selection: $segment, choices: SearchSegment.allCases.map { Choice($0, $0.title) })
+                    .frame(width: SearchControlBarMetrics.segmentedWidth)
+            } trailing: {
+                if segment == .video {
+                    FilterMenuButton(title: "排序", selection: Binding(get: { session.order }, set: {
+                        session.filterVideos(order: $0, duration: session.duration)
+                    }), choices: VideoSearchOrder.allCases.map { Choice($0, $0.title) })
+                    FilterMenuButton(title: "时长", selection: Binding(get: { session.duration }, set: {
+                        session.filterVideos(order: session.order, duration: $0)
+                    }), choices: Self.durations, systemImage: "clock")
                 }
-                return
             }
-            session.lastFocused[segment] = new
-        }
-    }
-
-    // MARK: - Filters
-
-    private var filterBar: some View {
-        HStack(spacing: 24) {
-            GlassSegmented(selection: $segment, choices: SearchSegment.allCases.map { Choice($0, $0.title) })
-                .frame(width: 960)
-            Spacer(minLength: 0)
-            if segment == .video {
-                FilterMenuButton(title: "排序", selection: Binding(get: { session.order }, set: {
-                    session.filterVideos(order: $0, duration: session.duration)
-                }), choices: VideoSearchOrder.allCases.map { Choice($0, $0.title) })
-                FilterMenuButton(title: "时长", selection: Binding(get: { session.duration }, set: {
-                    session.filterVideos(order: session.order, duration: $0)
-                }), choices: Self.durations, systemImage: "clock")
+            // The menus fade with the videos they sort.
+            .animation(Theme.Motion.fade, value: segment)
+            ZStack(alignment: .topLeading) {
+                content
+                    .id(segment)
+                    .transition(.opacity)
             }
+            .animation(Theme.Motion.fade, value: segment)
+            // Down from the control bar lands where this kind was left.
+            .defaultFocus($focused, entryPoint, priority: .userInitiated)
         }
-        .padding(.horizontal, Theme.Metrics.safeH)
-        .focusSection()
+        // Down from the keyboard skips the control bar and lands on a result.
+        .defaultFocus($focused, entryPoint, priority: .userInitiated)
+        // Remembered as focus leaves the results (for the control bar, a menu, the player), not at
+        // every move between them, which would rebuild the results each time.
+        .modifier(FocusChangeReader(focus: $focused) { old, new in
+            if new == nil, let old { session.lastFocused[segment] = old }
+        })
     }
 
     // MARK: - Content
@@ -70,11 +63,11 @@ struct SearchResultsView: View {
     @ViewBuilder private var content: some View {
         switch segment {
         case .all: overview
-        case .video: grid(session.videos, columns: 4) { videoLockup($0) }
-        case .bangumi: grid(session.bangumi, columns: 6, aspect: 1.5) { poster($0) }
-        case .film: grid(session.films, columns: 6, aspect: 1.5) { poster($0) }
-        case .live: grid(session.live, columns: 4) { liveLockup($0) }
-        case .user: grid(session.users, columns: 6, aspect: 1) { uploaderCard($0) }
+        case .video: grid(session.videos, prefetch: { $0.coverURL(width: 672, height: 378) }) { videoLockup($0) }
+        case .bangumi: grid(session.bangumi, columns: 6, aspect: 1.5, prefetch: Self.posterURL) { poster($0) }
+        case .film: grid(session.films, columns: 6, aspect: 1.5, prefetch: Self.posterURL) { poster($0) }
+        case .live: grid(session.live, prefetch: { $0.coverURL(width: 672, height: 378) }) { liveLockup($0) }
+        case .user: grid(session.users, columns: 6, aspect: 1, prefetch: Self.avatarURL) { uploaderCard($0) }
         }
     }
 
@@ -100,18 +93,22 @@ struct SearchResultsView: View {
                     if !list.items.isEmpty {
                         VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
                             if !extras.users.isEmpty || !extras.seasons.isEmpty { SectionHeader(title: "视频") }
-                            LockupGrid(items: list.items, onNearEnd: { Task { await list.loadMore() } }) { videoLockup($0) }
+                            LockupGrid(items: list.items, onNearEnd: { Task { await list.loadMore() } },
+                                       prefetch: { $0.coverURL(width: 672, height: 378) }) { videoLockup($0) }
                         }
                         .padding(.horizontal, Theme.Metrics.safeH)
                     }
                 }
             }
         }
+        .animation(Theme.Motion.fade, value: list.phase)
         .task(id: ObjectIdentifier(list)) { await list.loadIfNeeded() }
     }
 
-    private func grid<Item: Identifiable & Sendable, Cell: View>(_ list: SearchPagedList<Item, Int>, columns: Int, aspect: CGFloat = 9 / 16,
-                                                                 @ViewBuilder cell: @escaping (Item) -> Cell) -> some View {
+    private func grid<Item: Identifiable & Sendable, Cell: View>(
+        _ list: SearchPagedList<Item, Int>, columns: Int = 4, aspect: CGFloat = 9 / 16, prefetch: @escaping (Item) -> URL?,
+        @ViewBuilder cell: @escaping (Item) -> Cell
+    ) -> some View {
         Group {
             switch list.phase {
             case .idle, .loading:
@@ -121,35 +118,27 @@ struct SearchResultsView: View {
             case .loaded where list.items.isEmpty:
                 noResults
             case .loaded:
-                LockupGrid(items: list.items, columns: columns, onNearEnd: { Task { await list.loadMore() } }, content: cell)
+                LockupGrid(items: list.items, columns: columns, onNearEnd: { Task { await list.loadMore() } }, prefetch: prefetch,
+                           prefetchPixels: columns == 4 ? 840 : 780, content: cell)
                     .padding(.horizontal, Theme.Metrics.safeH)
             }
         }
+        .animation(Theme.Motion.fade, value: list.phase)
         // A new sort order or filter replaces the list, which then loads itself.
         .task(id: ObjectIdentifier(list)) { await list.loadIfNeeded() }
     }
 
-    /// Nothing found: say so, and offer trending words to try instead.
+    /// Nothing found: say so, and offer to start over with another word.
     private var noResults: some View {
-        VStack(spacing: 30) {
-            ContentUnavailableView {
-                Label("没有找到「\(session.keyword)」相关的内容", systemImage: "magnifyingglass")
-            } description: {
-                Text("换个关键词试试")
-            }
-            HStack(spacing: 20) {
-                if alternatives.isEmpty {
-                    Button("清除搜索词") { onPick("") }
-                } else {
-                    ForEach(alternatives.prefix(5)) { word in
-                        Button(word.title) { onPick(word.keyword) }
-                    }
-                }
-            }
-            .focusSection()
+        ContentUnavailableView {
+            Label("没有找到「\(session.keyword)」", systemImage: "magnifyingglass")
+        } description: {
+            Text("换个关键词试试。")
+        } actions: {
+            Button("重新输入") { onPick("") }
+                .accessibilityIdentifier("search.retype")
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 20)
+        .frame(maxWidth: .infinity, minHeight: 420)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("search.noResults")
     }
@@ -158,9 +147,9 @@ struct SearchResultsView: View {
 
     private func videoLockup(_ card: VideoCard) -> some View {
         VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { play(card) }
-            .focused($focused, equals: "video.\(card.bvid)")
             .onPlayPauseCommand { play(card) }
             .videoContextMenu(card)
+            .focused($focused, equals: "video.\(card.bvid)")
     }
 
     private func poster(_ season: SeasonResult) -> some View {
@@ -173,8 +162,8 @@ struct SearchResultsView: View {
 
     private func liveLockup(_ room: LiveRoomCard) -> some View {
         VideoLockup(model: Self.liveModel(room)) { play(room) }
-            .focused($focused, equals: "live.\(room.roomID)")
             .onPlayPauseCommand { play(room) }
+            .focused($focused, equals: "live.\(room.roomID)")
     }
 
     private func uploaderCard(_ user: SearchUser) -> some View {
@@ -184,18 +173,21 @@ struct SearchResultsView: View {
         }
     }
 
-    /// A season: its score on the poster, area and episodes under the title.
+    private static func posterURL(_ season: SeasonResult) -> URL? { searchImageURL(season.cover, width: 520, height: 780) }
+
+    private static func avatarURL(_ user: SearchUser) -> URL? { searchImageURL(user.face, width: 240, height: 240) }
+
+    /// A season: its score on the poster; area and episodes under the title.
     private static func posterModel(_ season: SeasonResult) -> PosterModel {
         let detail = season.episodesText.isEmpty ? season.typeName : season.episodesText
         let subtitle = [season.areas, detail].filter { !$0.isEmpty }.joined(separator: " · ")
-        return PosterModel(id: "\(season.seasonID)", title: season.title,
-                           posterURL: searchImageURL(season.cover, width: 520, height: 780),
+        return PosterModel(id: "\(season.seasonID)", title: season.title, posterURL: posterURL(season),
                            subtitle: subtitle.isEmpty ? nil : subtitle,
                            badge: season.score.map { String(format: "%.1f", $0) } ?? season.badge)
     }
 
-    /// A live room: "直播中" in the accent colour, the streamer, audience and area under the title
-    /// (the area goes last: when the line is too long, it is the one cut).
+    /// A live room: "直播中" in the accent colour (search mixes rooms with videos, SPEC 6.13), the
+    /// streamer, audience and area under the title (the area last: on a long line it is the one cut).
     private static func liveModel(_ room: LiveRoomCard) -> LockupModel {
         let meta = [room.viewersText, room.area].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         return LockupModel(id: "\(room.roomID)", title: room.title, coverURL: room.coverURL(width: 672, height: 378),
@@ -240,4 +232,22 @@ struct SearchResultsView: View {
         case .user: session.users.items.first.map { "user.\($0.mid)" }
         }
     }
+}
+
+/// The shared `ControlBar`, for the results: search has no sidebar pill to clear, so the bar sits
+/// under the keyboard instead of 120 pt from the top, with the same layout and spacing.
+struct SearchControlBar<Leading: View, Trailing: View>: View {
+    @ViewBuilder let leading: () -> Leading
+    @ViewBuilder let trailing: () -> Trailing
+
+    var body: some View {
+        ControlBar(leading: leading, trailing: trailing)
+            // The bar's own top inset clears the sidebar pill; under the keyboard there is none to clear.
+            .padding(.top, -Theme.Metrics.controlBarTop)
+    }
+}
+
+enum SearchControlBarMetrics {
+    /// Six kinds of result, each about as wide as the segments of the other pages.
+    static let segmentedWidth: CGFloat = 960
 }

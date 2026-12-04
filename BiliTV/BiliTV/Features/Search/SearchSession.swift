@@ -34,7 +34,7 @@ final class SearchSession {
     let films: SearchPagedList<SeasonResult, Int>
     let live: SearchPagedList<LiveRoomCard, Int>
     let users: SearchPagedList<SearchUser, Int>
-    /// Accessibility id of the result that last had focus, per segment.
+    /// Accessibility id of the result focus last left, per segment.
     var lastFocused: [SearchSegment: String] = [:]
 
     @ObservationIgnored private let service: any SearchService
@@ -89,18 +89,6 @@ final class SearchSession {
         case .film: await films.loadIfNeeded()
         case .live: await live.loadIfNeeded()
         case .user: await users.loadIfNeeded()
-        }
-    }
-
-    /// True once the segment's first load has finished, whatever its outcome.
-    func hasSettled(_ segment: SearchSegment) -> Bool {
-        switch segment {
-        case .all: overview.isSettled
-        case .video: videos.isSettled
-        case .bangumi: bangumi.isSettled
-        case .film: films.isSettled
-        case .live: live.isSettled
-        case .user: users.isSettled
         }
     }
 
