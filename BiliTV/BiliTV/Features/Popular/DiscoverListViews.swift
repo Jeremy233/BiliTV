@@ -235,26 +235,18 @@ struct DiscoverVideoGrid<Item: Identifiable>: View {
     }
 }
 
-/// The name of a pushed page, which has no sidebar pill to name it, in the control bar's leading
-/// place: the title in the detail-page style (SPEC 3.2), an optional symbol before it and a quiet
-/// note after it.
+/// The name of a pushed page in the control bar's leading place (SPEC 3.6: a pushed page has no
+/// sidebar pill to name it): `.title3` bold, 48 pt, with an optional quiet note after it.
 ///
 ///     ControlBar(leading: { DiscoverPageTitle(title: "关注列表", note: "共 128 位") })
 struct DiscoverPageTitle: View {
     let title: String
-    var systemImage: String? = nil
     var note: String? = nil
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 20) {
-            if let systemImage {
-                Image(systemName: systemImage)
-                    .font(Theme.Typography.section)
-                    .foregroundStyle(Theme.Palette.secondaryText)
-                    .accessibilityHidden(true)
-            }
+        HStack(alignment: .firstTextBaseline, spacing: 24) {
             Text(title)
-                .font(Theme.Typography.heroTitle)
+                .font(.system(.title3, weight: .bold))
                 .foregroundStyle(Theme.Palette.primaryText)
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
@@ -263,9 +255,11 @@ struct DiscoverPageTitle: View {
                     .font(Theme.Typography.meta)
                     .monospacedDigit()
                     .foregroundStyle(Theme.Palette.secondaryText)
-                    .padding(.leading, 4)
+                    .transition(.opacity)
             }
         }
+        // A note that arrives with the content ("共 128 位") fades in with it.
+        .animation(Theme.Motion.fade, value: note)
     }
 }
 

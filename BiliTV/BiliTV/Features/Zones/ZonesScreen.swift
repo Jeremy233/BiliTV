@@ -127,7 +127,7 @@ struct ZoneScreen: View {
         ScreenScroll {
             VStack(alignment: .leading, spacing: DiscoverLayout.belowControlBar) {
                 ControlBar {
-                    DiscoverPageTitle(title: title, systemImage: entry?.systemImage ?? "square.grid.2x2", note: note)
+                    DiscoverPageTitle(title: title, note: note)
                 } trailing: {
                     if special == nil {
                         FilterMenuButton(title: "排序", selection: $order, choices: Self.orders, systemImage: "arrow.up.arrow.down")

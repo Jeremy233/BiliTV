@@ -11,14 +11,6 @@ final class PopularTests: BiliTVTestCase {
         enterContent()
     }
 
-    /// Presses Down until the menu that is open has focus on the item `label`, and picks it. A menu
-    /// item's title is a static text inside the focused cell.
-    private func pickMenuItem(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
-        for _ in 0..<12 where !focusedElement.staticTexts[label].exists { press(.down) }
-        XCTAssertTrue(focusedElement.staticTexts[label].exists, "the menu has no item \(label)", file: file, line: line)
-        press(.select)
-    }
-
     func testFocusStartsOnTheFirstVideo() {
         open()
         assertFocused(firstHot)
@@ -119,7 +111,7 @@ final class PopularTests: BiliTVTestCase {
         let older = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "第 400 期")).firstMatch
         XCTAssertTrue(older.waitForExistence(timeout: 5), "the issue menu did not open")
         attachScreenshot("issue-menu")
-        pickMenuItem(older.label)
+        pickDiscoverMenuItem(older.label)
         settle(1)
         XCTAssertEqual(discoverMenuTitle("popular.issues"), "期数：第 400 期")
         press(.down)
@@ -159,7 +151,7 @@ final class PopularTests: BiliTVTestCase {
         press(.select)
         settle(1)
         attachScreenshot("ranking-menu")
-        pickMenuItem("电影")
+        pickDiscoverMenuItem("电影")
         settle(1)
         XCTAssertEqual(discoverMenuTitle("popular.ranking"), "分类：电影")
         press(.down)

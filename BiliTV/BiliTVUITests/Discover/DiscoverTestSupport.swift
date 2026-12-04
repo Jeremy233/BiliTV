@@ -24,6 +24,22 @@ extension BiliTVTestCase {
                        file: file, line: line)
     }
 
+    /// In a menu that is open, presses Down until the item titled `label` has focus, then picks it.
+    /// The focused element is the item's cell; its title is a static text inside it, so this
+    /// compares frames.
+    func pickDiscoverMenuItem(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
+        let item = app.staticTexts.matching(NSPredicate(format: "label == %@", label)).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "the menu has no item \(label)", file: file, line: line)
+        func isFocused() -> Bool {
+            // One row of the menu, not the menu around it.
+            let row = focusedElement.frame
+            return row.height < 200 && row.contains(CGPoint(x: item.frame.midX, y: item.frame.midY))
+        }
+        for _ in 0..<12 where !isFocused() { press(.down) }
+        XCTAssertTrue(isFocused(), "Down never reached the menu item \(label)", file: file, line: line)
+        press(.select)
+    }
+
     /// The title a menu button shows ("期数：第 401 期"): a static text inside the button.
     func discoverMenuTitle(_ identifier: String) -> String {
         element(identifier).staticTexts.firstMatch.label
