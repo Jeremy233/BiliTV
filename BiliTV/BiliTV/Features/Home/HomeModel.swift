@@ -2,20 +2,40 @@ import Foundation
 import Observation
 import BiliKit
 
-/// Everything the home screen shows, loaded in parallel. The stage shows what there is to resume;
-/// when there is nothing (or nobody is signed in) it shows the first recommendations instead.
+/// Everything the home screen shows, loaded in parallel. The first row holds what there is to resume;
+/// when there is nothing (or nobody is signed in) it holds the first recommendations instead.
 @MainActor @Observable
 final class HomeModel {
-    enum StageContent {
+    enum FirstRow {
         case loading
         case resume([HomeStageItem])
         case recommended([HomeStageItem])
         case empty
         case failed(String)
+
+        enum Phase { case loading, resume, recommended, empty, failed }
+
+        /// Which case this is, so the screen can fade from one to another.
+        var phase: Phase {
+            switch self {
+            case .loading: .loading
+            case .resume: .resume
+            case .recommended: .recommended
+            case .empty: .empty
+            case .failed: .failed
+            }
+        }
+
+        var items: [HomeStageItem] {
+            switch self {
+            case let .resume(items), let .recommended(items): items
+            case .loading, .empty, .failed: []
+            }
+        }
     }
 
-    /// How many recommendations the stage borrows when there is nothing to resume.
-    static let stageRecommendations = 5
+    /// How many recommendations the first row borrows when there is nothing to resume (SPEC 6.1).
+    static let firstRowRecommendations = 8
 
     private(set) var resume: [HomeStageItem] = []
     private(set) var resumeLoaded = false
@@ -25,6 +45,8 @@ final class HomeModel {
     private(set) var live: [LiveRoomCard] = []
     private(set) var details: [String: HomeStageDetails] = [:]
     private(set) var dismissed: Set<String> = []
+    /// Counts 换一批, so a new batch in the first row can fade in over the old one.
+    private(set) var batch = 0
     let feed: FeedModel
 
     private let service: any HomeService
@@ -47,10 +69,10 @@ final class HomeModel {
         }
     }
 
-    var stage: StageContent {
+    var firstRow: FirstRow {
         if !resume.isEmpty { return .resume(resume) }
         if loggedIn && !resumeLoaded { return .loading }
-        let borrowed = recommendations.prefix(Self.stageRecommendations).map(HomeStageItem.init)
+        let borrowed = recommendations.prefix(Self.firstRowRecommendations).map(HomeStageItem.init)
         if !borrowed.isEmpty { return .recommended(borrowed) }
         switch feed.phase {
         case .idle, .loading: return .loading
@@ -59,11 +81,11 @@ final class HomeModel {
         }
     }
 
-    /// The recommendation grid: what the stage has not borrowed. Empty until the stage knows whether
-    /// it borrows, so the grid does not shift once the history arrives.
+    /// The recommendation grid: what the first row has not borrowed. Empty until the first row knows
+    /// whether it borrows, so the grid does not shift once the history arrives.
     var gridCards: [VideoCard] {
         guard !loggedIn || resumeLoaded else { return [] }
-        return Array(recommendations.dropFirst(resume.isEmpty ? Self.stageRecommendations : 0))
+        return Array(recommendations.dropFirst(resume.isEmpty ? Self.firstRowRecommendations : 0))
     }
 
     /// Recommendations without the ones marked 不感兴趣.
@@ -91,24 +113,25 @@ final class HomeModel {
     func shuffle() async {
         dismissed = []
         await feed.reload()
+        batch += 1
     }
 
-    /// After playback: the progress on the stage, from the history the player has just written.
-    /// Items keep their place, so focus and the cover the player shrinks back into stay put.
+    /// After playback: the progress in the first row, from the history the player has just written.
+    /// Items keep their place, so focus stays on the card the player closed into.
     func refreshProgress() async {
         guard loggedIn, !resume.isEmpty, let newer = try? await service.continueWatching() else { return }
         let byID = Dictionary(newer.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         resume = resume.map { item in byID[item.id].map(item.updated(from:)) ?? item }
     }
 
-    /// The 合集 line and play count of a stage video, fetched once.
-    func loadDetails(for item: HomeStageItem?) async {
-        guard let item, case .video = item.target, details[item.id] == nil,
+    /// The 合集 and play count of a video in the first row, fetched once.
+    func loadDetails(for item: HomeStageItem) async {
+        guard case .video = item.target, details[item.id] == nil,
               let loaded = try? await service.details(bvid: item.id) else { return }
         details[item.id] = loaded
     }
 
-    /// 不感兴趣: the card leaves the stage or the grid at once, and the next one takes its place.
+    /// 不感兴趣: the card leaves the first row or the grid at once, and the next one takes its place.
     func dismiss(_ card: VideoCard) {
         dismissed.insert(card.bvid)
     }

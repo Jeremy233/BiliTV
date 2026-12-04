@@ -1,56 +1,63 @@
 import SwiftUI
 import BiliKit
 
-/// 首页 (SPEC 6.1): the 继续观看 stage, the shelves of followed uploaders, 稍后再看 and live streamers,
-/// and the endless 为你推荐 grid.
+/// 首页 (SPEC 6.1): the hero over the first row (继续观看, or 为你推荐 when there is nothing to resume),
+/// the shelves of followed uploaders, 稍后再看 and live streamers, and the endless 为你推荐 grid.
 ///
-/// ⏯ at the top of the page brings a new batch of recommendations; further down it goes back to the top.
+/// ⏯ in the first row brings a new batch of recommendations. Below the first row, ⏯ and Back both
+/// bring focus back to it (SPEC 4); from there Back opens the sidebar.
 struct HomeScreen: View {
     @Environment(\.services) private var services
     @Environment(PlayerCoordinator.self) private var player
     @Environment(FollowStore.self) private var follows
     @Environment(AccountStore.self) private var account
+    @Environment(AmbientLight.self) private var ambient: AmbientLight?
     /// Optional: SwiftUI resolves navigation destinations in a pass where the tab's navigator is missing.
     @Environment(Navigator.self) private var navigator: Navigator?
     @State private var model: HomeModel?
-    /// The cover in front of the deck: the stage's text and the light follow it.
-    @State private var front: String?
-    /// Bumped when the stage gets new items, so the deck starts again from its first cover.
-    @State private var deckGeneration = 0
-    /// Focus is on the stage: the light is at full strength and the page is at the top.
-    @State private var stageLit = true
+    /// The item the hero shows. Only the hero's views read it.
+    @State private var hero = HomeHeroState()
+    /// Focus is in the first row (or on 扫码登录 above it): the light is stronger, ⏯ brings a new batch
+    /// and Back opens the sidebar. Changes only when focus crosses into or out of the row.
+    @State private var inFirstRow = true
     @FocusState private var focus: HomeFocus?
 
     var body: some View {
         ScreenScroll {
             VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
                 if let model {
-                    stage(model)
+                    ZStack(alignment: .topLeading) { top(model) }
+                        // Content arriving fades in over the placeholders (SPEC 3.5).
+                        .animation(Theme.Motion.fade, value: model.firstRow.phase)
                     shelves(model)
                     recommendations(model)
                 } else {
-                    HomeStageSkeleton()
+                    HomeHeroSkeleton()
                 }
             }
             .padding(.bottom, Theme.Metrics.safeV)
         }
         .modifier(FocusChanges(focus: $focus) { old, new in
-            // The stage is where a video is most likely to be played: its play information is
-            // fetched while focus rests on a cover (SPEC 6.18).
-            if case let .stage(id)? = old, let request = stageVideoRequest(id) { player.cancelPrewarm(request) }
-            if case let .stage(id)? = new, let request = stageVideoRequest(id) { player.prewarm(request) }
+            // A video resumed in a later part needs a prewarm of its own: the lockup warms the first part.
+            if case let .first(id)? = old, let request = laterPartRequest(id) { player.cancelPrewarm(request) }
+            if case let .first(id)? = new, let request = laterPartRequest(id) { player.prewarm(request) }
             guard let new else { return }
-            if case let .stage(id) = new { front = id }
-            let onStage = new.row == .stage
-            if onStage != stageLit {
-                withAnimation(.easeInOut(duration: 0.6)) { stageLit = onStage }
+            if case let .first(id) = new, let item = model?.firstRow.items.first(where: { $0.id == id }) {
+                hero.follow(item)
+            } else {
+                hero.stop()
             }
-            // The page scrolls by focus alone. Scrolling it again here, to bring each row to the
-            // top, ran a second animation over the system's and the page lurched at its start.
+            let first = new.row == .first
+            if first != inFirstRow {
+                withAnimation(.easeInOut(duration: 0.6)) { inFirstRow = first }
+            }
+            // The page scrolls by focus alone. Scrolling it again here ran a second animation over
+            // the system's, and the page lurched at its start.
         })
-        .ambientBackground(intensity: stageLit ? 0.62 : 0.34)
-        // When the sidebar closes by itself, focus starts on the front cover.
-        .defaultFocus($focus, front.map(HomeFocus.stage))
+        .ambientBackground(intensity: inFirstRow ? 0.62 : 0.34)
+        // When the sidebar closes by itself, focus starts on the first item of the first row.
+        .defaultFocus($focus, firstRowIDs.first.map(HomeFocus.first))
+        .onExitCommand(perform: inFirstRow ? nil : backToFirstRow)
         .screenID("home")
         .onPlayPauseCommand(perform: playPause)
         .navigationDestination(for: HomeDestination.self) { destination in
@@ -63,27 +70,21 @@ struct HomeScreen: View {
         .task(id: account.isLoggedIn) {
             if model == nil { model = HomeModel(service: services.home) }
             // At launch the account store may not have asked yet; asking here keeps a signed-in
-            // user from seeing the signed-out stage first.
+            // user from seeing the signed-out page first.
             let loggedIn = account.isLoggedIn ? true : await services.auth.currentCredentials() != nil
             guard !Task.isCancelled else { return }
             model?.load(loggedIn: loggedIn)
         }
-        .onChange(of: stageIDs) { _, ids in
-            guard let first = ids.first, !ids.contains(front ?? "") else { return }
-            let wasOnStage = focus?.row == .stage
-            front = first
-            deckGeneration += 1
-            if wasOnStage { focus = .stage(first) }
-        }
-        .task(id: front) {
-            // The 合集 line and play count of the cover in front once focus rests on it, then of the
-            // one behind it. Recommendations carry their play count already.
-            guard let model, case let .resume(items) = model.stage,
-                  let index = items.firstIndex(where: { $0.id == front }) else { return }
-            try? await Task.sleep(for: .milliseconds(600))
-            guard !Task.isCancelled else { return }
-            await model.loadDetails(for: items[index])
-            await model.loadDetails(for: items.dropFirst(index + 1).first)
+        .onChange(of: firstRowIDs, initial: true) { _, ids in
+            guard let first = ids.first, !ids.contains(hero.shown ?? "") else { return }
+            // A new first row (loaded, 换一批): the hero shows its first item, and focus that was in
+            // the old row goes there too.
+            hero.show(first)
+            if case .first? = focus { focus = .first(first) }
+            if ambient?.source == nil, let item = model?.firstRow.items.first {
+                // The room is lit before focus first reaches the row (the sidebar is open at launch).
+                ambient?.focus(imageURL: item.lockup(isFollowed: false).coverURL, tint: nil)
+            }
         }
         .onChange(of: player.current) { previous, current in
             guard previous != nil, current == nil else { return }
@@ -95,16 +96,16 @@ struct HomeScreen: View {
         }
     }
 
-    // MARK: - Stage
+    // MARK: - Hero and first row
 
-    @ViewBuilder private func stage(_ model: HomeModel) -> some View {
-        switch model.stage {
+    @ViewBuilder private func top(_ model: HomeModel) -> some View {
+        switch model.firstRow {
         case .loading:
-            HomeStageSkeleton()
+            HomeHeroSkeleton()
         case let .resume(items):
-            stage(items, kind: .resume, model: model)
+            heroArea(items, kind: .resume, model: model)
         case let .recommended(items):
-            stage(items, kind: .recommended, model: model)
+            heroArea(items, kind: .recommended, model: model)
         case .empty:
             // Nothing else is on the page: the state sits in the middle of the screen. EmptyStateView has
             // no room for the action, so this is the same system view with one.
@@ -127,44 +128,37 @@ struct HomeScreen: View {
         }
     }
 
-    private func stage(_ items: [HomeStageItem], kind: HomeStage.Kind, model: HomeModel) -> some View {
-        HomeStage(items: items, kind: kind, details: model.details, front: front, showsLogin: !account.isLoggedIn,
-                  isLit: stageLit, focus: $focus, play: { play($0) }, menu: { stageMenu($0, kind: kind, model: model) },
-                  login: account.requireLogin)
-            .id(deckGeneration)
+    private func heroArea(_ items: [HomeStageItem], kind: HomeHero.Kind, model: HomeModel) -> some View {
+        HomeHero(items: items, kind: kind, model: model, hero: hero, showsLogin: !account.isLoggedIn, focus: $focus,
+                 play: { play($0) }, menu: { firstRowMenu($0, kind: kind, model: model) }, login: account.requireLogin)
     }
 
-    private var stageItems: [HomeStageItem] {
-        switch model?.stage {
-        case let .resume(items), let .recommended(items): items
-        default: []
-        }
-    }
+    private var firstRowIDs: [String] { model?.firstRow.items.map(\.id) ?? [] }
 
-    private var stageIDs: [String] { stageItems.map(\.id) }
-
-    private func stageVideoRequest(_ id: String) -> PlayRequest? {
-        guard let item = stageItems.first(where: { $0.id == id }), case let .video(card) = item.target else { return nil }
+    /// A video the history left in a later part. The lockup prewarms the first part of every video.
+    private func laterPartRequest(_ id: String) -> PlayRequest? {
+        guard let card = model?.firstRow.items.first(where: { $0.id == id })?.card, (card.page ?? 1) > 1 else { return nil }
         return .video(card)
     }
 
-    /// Resumes a stage item, or plays it from the start.
+    /// Resumes a first-row item, or plays it from the start.
     private func play(_ item: HomeStageItem, fromStart: Bool = false) {
         var request: PlayRequest
         switch item.target {
         case let .video(card):
             request = .video(card)
         case let .episode(epID):
-            request = .episode(epID: epID, title: item.title, cover: item.stageCoverURL)
+            request = .episode(epID: epID, title: item.title, cover: item.coverURL(width: 1344, height: 756))
             request.startPosition = item.progress.map(Double.init)
+            // What the lockup shows, in memory already: the player's curtain draws it at once.
+            request.thumbnail = item.coverURL(width: 672, height: 378)
             request.sourceID = item.id
         }
         if fromStart { request.startPosition = nil }
-        request.thumbnail = item.stageCoverURL
         player.play(request)
     }
 
-    private func stageMenu(_ item: HomeStageItem, kind: HomeStage.Kind, model: HomeModel) -> [MenuAction] {
+    private func firstRowMenu(_ item: HomeStageItem, kind: HomeHero.Kind, model: HomeModel) -> [MenuAction] {
         switch kind {
         case .resume:
             return [MenuAction(id: "restart", title: "从头播放", systemImage: "arrow.counterclockwise") { play(item, fromStart: true) }]
@@ -172,6 +166,12 @@ struct HomeScreen: View {
             guard let card = item.card else { return [] }
             return [notInterested(card, model: model)]
         }
+    }
+
+    /// Back below the first row (SPEC 4), and ⏯ there: focus goes back to the item the hero shows, and
+    /// the page scrolls back up with it.
+    private func backToFirstRow() {
+        focus = (hero.shown ?? firstRowIDs.first).map(HomeFocus.first)
     }
 
     // MARK: - Shelves
@@ -224,11 +224,11 @@ struct HomeScreen: View {
     // MARK: - Recommendations
 
     @ViewBuilder private func recommendations(_ model: HomeModel) -> some View {
-        switch model.stage {
+        switch model.firstRow {
         case .resume, .recommended:
             VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
                 SectionHeader(title: model.resume.isEmpty ? "更多推荐" : "为你推荐",
-                              note: stageLit ? "按播放键换一批" : "按播放键回到顶部")
+                              note: inFirstRow ? "按播放键换一批" : "按播放键回到顶部")
                 HomeGrid(model: model) { card in
                     VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { player.play(.video(card)) }
                         .videoContextMenu(card, extra: [notInterested(card, model: model)])
@@ -252,27 +252,20 @@ struct HomeScreen: View {
     /// 不感兴趣: the card folds away, the next one takes its place and focus.
     private func notInterested(_ card: VideoCard, model: HomeModel) -> MenuAction {
         MenuAction(id: "dislike", title: "不感兴趣", systemImage: "hand.thumbsdown") {
-            let onStage = stageIDs.contains(card.bvid)
-            let next = Self.neighbour(of: card.bvid, in: onStage ? stageIDs : model.gridCards.map(\.bvid))
+            let inRow = firstRowIDs.contains(card.bvid)
+            let next = Self.neighbour(of: card.bvid, in: inRow ? firstRowIDs : model.gridCards.map(\.bvid))
             Task {
                 // First the menu hands focus back to the card.
-                await waitForFocus(onStage ? .stage(card.bvid) : .grid(card.bvid), timeout: .seconds(2))
-                if onStage {
-                    // The next cover slides into the gap and becomes the front one, which is also where
-                    // focus falls back to when the card goes.
-                    withAnimation(Theme.Motion.spring) {
-                        if let next { front = next }
-                        model.dismiss(card)
-                    }
-                    if let next { focus = .stage(next) }
-                } else {
-                    // Focus moves on before the card goes, so it never falls back to the top of the page.
-                    if let next {
-                        focus = .grid(next)
-                        await waitForFocus(.grid(next), timeout: .seconds(1))
-                    }
-                    withAnimation(Theme.Motion.spring) { model.dismiss(card) }
+                await waitForFocus(inRow ? .first(card.bvid) : .grid(card.bvid), timeout: .seconds(2))
+                // Focus moves on before the card goes, so it never falls back to the top of the page;
+                // in the first row the hero shows the next card at once, as its own is gone.
+                if let next {
+                    let target: HomeFocus = inRow ? .first(next) : .grid(next)
+                    if inRow { hero.show(next) }
+                    focus = target
+                    await waitForFocus(target, timeout: .seconds(1))
                 }
+                withAnimation(Theme.Motion.glide) { model.dismiss(card) }
             }
             Task {
                 do {
@@ -305,13 +298,11 @@ struct HomeScreen: View {
 
     private func playPause() {
         guard let model else { return }
-        if (focus?.row ?? .stage) == .stage {
-            Task {
-                await model.shuffle()
-                if !model.resume.isEmpty { ToastCenter.shared.show("已换一批推荐", systemImage: "arrow.clockwise") }
-            }
-        } else {
-            focus = front.map(HomeFocus.stage)
+        guard inFirstRow else { return backToFirstRow() }
+        Task {
+            await model.shuffle()
+            // With 继续观看 in the first row the new batch is further down: say so.
+            if !model.resume.isEmpty { ToastCenter.shared.show("已换一批推荐", systemImage: "arrow.clockwise") }
         }
     }
 

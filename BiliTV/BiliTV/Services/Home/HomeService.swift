@@ -1,8 +1,8 @@
 import Foundation
 import BiliKit
 
-/// Something on the home stage: an unfinished video or episode from the watch history, or, when there
-/// is nothing to resume, a recommendation.
+/// Something in the first row of the home screen, which the hero shows: an unfinished video or episode
+/// from the watch history, or, when there is nothing to resume, a recommendation.
 struct HomeStageItem: Identifiable, Hashable, Sendable {
     enum Target: Hashable, Sendable {
         case video(VideoCard)
@@ -28,7 +28,7 @@ struct HomeStageItem: Identifiable, Hashable, Sendable {
     var progress: Int? = nil
     var duration: Int? = nil
 
-    /// A recommendation shown on the stage.
+    /// A recommendation in the first row.
     init(_ card: VideoCard) {
         self.init(id: card.bvid, target: .video(card), title: card.title, cover: card.cover,
                   ownerName: card.ownerName.isEmpty ? nil : card.ownerName, ownerFace: card.ownerFace, duration: card.durationSeconds)
@@ -61,21 +61,21 @@ struct HomeStageItem: Identifiable, Hashable, Sendable {
     }
 }
 
-/// What the stage shows under a video's title, from its detail page.
+/// What the hero's information line adds for a video, from its detail page.
 struct HomeStageDetails: Hashable, Sendable {
-    /// "合集名 · 第 3 集", or "共 3 P" for a multi-part video; nil for a single video.
-    var series: String? = nil
+    /// The 合集 the video belongs to, and its place there (1-based).
+    var collection: String? = nil
+    var episode: Int? = nil
     /// "435万 播放".
     var views: String? = nil
-    var published: Date? = nil
 }
 
 /// Data for the home screen. Everything except `recommended` and `details` needs an account.
 protocol HomeService: Sendable {
     /// Unfinished videos and episodes from the watch history (watched more than 5 seconds and less than
-    /// 95 %), most recent first, at most 8.
+    /// 95 %), most recent first, at most 12.
     func continueWatching() async throws -> [HomeStageItem]
-    /// The 合集 line and play count of a video on the stage.
+    /// The 合集 and play count of a video in the first row.
     func details(bvid: String) async throws -> HomeStageDetails
     /// The latest videos of followed uploaders, newest first, at most 12.
     func followedVideos() async throws -> [VideoCard]
@@ -95,25 +95,24 @@ struct RealHomeService: HomeService {
     func continueWatching() async throws -> [HomeStageItem] {
         var items: [HomeStageItem] = []
         var cursor: HistoryEntryCursor?
-        // Two pages of history are enough to find eight unfinished items for nearly everyone.
+        // Two pages of history (60 entries) are enough to find twelve unfinished items for nearly everyone.
         for _ in 0..<2 {
             let page = try await client.historyEntries(.all, after: cursor)
             items += page.entries.compactMap(HomeStageItem.init(history:))
-            guard items.count < 8, let next = page.next else { break }
+            guard items.count < 12, let next = page.next else { break }
             cursor = next
         }
-        return Array(items.prefix(8))
+        return Array(items.prefix(12))
     }
 
     func details(bvid: String) async throws -> HomeStageDetails {
         let detail = try await client.videoDetail(bvid: bvid)
-        var series: String?
+        var details = HomeStageDetails(views: "\(BiliFormat.count(detail.stats.views)) 播放")
         if let collection = detail.collection, let index = collection.episodes.firstIndex(where: { $0.bvid == bvid }) {
-            series = "\(collection.title) · 第 \(index + 1) 集"
-        } else if detail.parts.count > 1 {
-            series = "共 \(detail.parts.count) P"
+            details.collection = collection.title
+            details.episode = index + 1
         }
-        return HomeStageDetails(series: series, views: "\(BiliFormat.count(detail.stats.views)) 播放", published: detail.published)
+        return details
     }
 
     func followedVideos() async throws -> [VideoCard] {
