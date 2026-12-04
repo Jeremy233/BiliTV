@@ -60,10 +60,11 @@ final class Canvas {
     func fill(_ path: CGPath, _ color: CGColor) {
         ctx.addPath(path); ctx.setFillColor(color); ctx.fillPath()
     }
-    /// The soft shadow of `path` without the path itself: the path is drawn far off the canvas and
-    /// its shadow is thrown back into place. Offset and blur are in points.
+    /// The soft shadow of `path` without the path itself: the path is drawn just off the canvas and
+    /// its shadow is thrown back into place. Offset and blur are in points. (Thrown from much
+    /// farther, at 3.2x for the App Store icon, CoreGraphics drops the shadow.)
     func shadow(of path: CGPath, dy: CGFloat, blur: CGFloat, _ color: CGColor) {
-        let unit = ctx.ctm.a, far: CGFloat = 100_000
+        let unit = ctx.ctm.a, far = 2 * (size.width + size.height)
         ctx.saveGState()
         ctx.setShadow(offset: CGSize(width: far * unit, height: -dy * unit), blur: blur * unit, color: color)
         ctx.translateBy(x: -far, y: 0)
