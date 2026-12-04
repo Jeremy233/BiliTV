@@ -89,8 +89,8 @@ final class LiveRoomTests: BiliTVTestCase {
         // Menu closes the menu and leaves focus on its button, with the controls still up.
         press(.menu)
         XCTAssertTrue(liveWaitUntil(3) { !self.liveMenuItem("蓝光").exists }, "the menu is still open")
-        XCTAssertEqual(liveFocusedText, "原画")
         XCTAssertTrue(element("player.danmaku").exists, "Menu closed the controls with the menu")
+        XCTAssertTrue(liveWaitUntil(3) { self.liveFocusedText == "原画" }, "focus is on '\(liveFocusedText)', not back on 画质")
         press(.select)
         XCTAssertTrue(liveMenuItem("蓝光").waitForExistence(timeout: 5))
         // The menu opens on the quality playing now, 原画, the first; 蓝光 is the next one down.
