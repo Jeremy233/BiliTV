@@ -31,7 +31,11 @@ enum HomeFocus: Hashable {
 /// modifiers read it, so neither a move of focus nor a change of the hero rebuilds the page.
 @MainActor @Observable
 final class HomeHeroState {
-    private(set) var shown: String?
+    private(set) var shown: String? {
+        didSet { if shown != oldValue { changes += 1 } }
+    }
+    /// Counts changes of the item shown, so the newest cover is always drawn on top.
+    private(set) var changes = 0
     /// Focus is in the first row, or on 扫码登录 above it: the light is stronger, ⏯ brings a new batch
     /// and Back opens the sidebar.
     var inFirstRow = true
@@ -176,14 +180,28 @@ private struct FocusSectionIf: ViewModifier {
 
 // MARK: - Cover
 
-/// The cover of the item the hero shows. A new one fades in over the old in 0.8 s (`HeroBackdrop`).
+/// The cover of the item the hero shows: a new one fades in over the old in 0.8 s, and the old one
+/// then fades out in 0.4 s.
+///
+/// One `HeroBackdrop` per item rather than one whose address changes: `HeroBackdrop` removes the old
+/// picture as soon as the new one is in, but a cover is transparent along its faded edges, so the old
+/// one still showed through there and vanished in a single frame.
 private struct HeroCover: View {
     let items: [HomeStageItem]
     let hero: HomeHeroState
 
     var body: some View {
         let item = items.first { $0.id == hero.shown } ?? items.first
-        HeroBackdrop(url: item?.heroCoverURL, size: HeroMetrics.cover)
+        ZStack {
+            if let item {
+                HeroBackdrop(url: item.heroCoverURL, size: HeroMetrics.cover)
+                    .id(item.id)
+                    .zIndex(Double(hero.changes))
+                    .transition(.asymmetric(insertion: .identity,
+                                            removal: .opacity.animation(.easeInOut(duration: 0.4).delay(0.8))))
+            }
+        }
+        .frame(width: HeroMetrics.cover.width, height: HeroMetrics.cover.height)
     }
 }
 
