@@ -90,7 +90,8 @@ final class PopularTests: BiliTVTestCase {
         // Up reaches the 往期 menu beside the title; its items are the latest issues first.
         press(.up)
         press(.select)
-        let older = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "第 400 期")).firstMatch
+        // Menu items are cells, not buttons, in the accessibility tree.
+        let older = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "第 400 期")).firstMatch
         XCTAssertTrue(older.waitForExistence(timeout: 5), "the issue menu did not open")
         attachScreenshot("issue-menu")
         press(.down)
