@@ -95,7 +95,7 @@ struct SettingsScreen: View {
                 Text("关于")
             }
         }
-        .navigationTitle("设置")
+        // No navigation title: it stays pinned while the form scrolls under it. The sidebar names the screen.
         .confirmationDialog("退出登录？", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("退出登录", role: .destructive) { Task { await account.signOut() } }
             Button("取消", role: .cancel) {}
