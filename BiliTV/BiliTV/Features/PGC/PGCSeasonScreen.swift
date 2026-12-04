@@ -23,6 +23,9 @@ struct SeasonScreen: View {
     @State private var topInset: CGFloat = 0
     /// The whole synopsis is up in place of the page.
     @State private var showsSynopsis = false
+    /// The synopsis holds focus and the page under it is disabled. It lets go before it fades out,
+    /// so focus comes back to the page at once instead of staying on a view that is going away.
+    @State private var synopsisActive = false
     /// Where focus goes when the page takes it back from the synopsis.
     @State private var returning: PGCSeasonFocus?
     @FocusState private var focus: PGCSeasonFocus?
@@ -54,11 +57,11 @@ struct SeasonScreen: View {
         // The synopsis takes the page's place in the same light: the page goes first, then the text
         // comes in, so the two are never on screen together; closing it does the reverse.
         .opacity(showsSynopsis ? 0 : 1)
-        .disabled(showsSynopsis)
+        .disabled(synopsisActive)
         .animation(showsSynopsis ? .easeOut(duration: 0.2) : .easeInOut(duration: 0.35).delay(0.1), value: showsSynopsis)
         .overlay {
             if showsSynopsis, let season = model.season {
-                PGCSynopsisSheet(season: season, onClose: closeSynopsis).transition(.pgcSwap)
+                PGCSynopsisSheet(season: season, isActive: synopsisActive, onClose: closeSynopsis).transition(.pgcSwap)
             }
         }
         .ambientBackground(intensity: headerLit ? 0.62 : 0.36)
@@ -90,14 +93,20 @@ struct SeasonScreen: View {
 
     private func openSynopsis() {
         returning = .synopsis
+        synopsisActive = true
         withAnimation { showsSynopsis = true }
     }
 
-    /// Back on the page, focus where it was: on the synopsis. The page takes focus back by its
-    /// default focus, which points at the synopsis until focus has arrived there.
+    /// Back on the page, focus where it was: on the synopsis. The synopsis lets go of focus first and
+    /// the page takes it by its default focus, which points at the synopsis until focus is there;
+    /// then the synopsis fades out.
     private func closeSynopsis() {
-        withAnimation { showsSynopsis = false }
+        synopsisActive = false
         focus = .synopsis
+        Task { @MainActor in
+            await Task.yield()
+            withAnimation { showsSynopsis = false }
+        }
     }
 
     /// The season's art lights the room while the header has focus.
