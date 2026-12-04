@@ -50,6 +50,9 @@ final class FollowingTests: BiliTVTestCase {
         assertDiscoverFocus(startsWith: "live.")
         press(.up)
         assertDiscoverSegment("全部")
+        // The picker keeps Left to itself; the first column opens the sidebar.
+        press(.down)
+        assertDiscoverFocus(startsWith: "live.")
         openSidebar()
         assertFocused("tab.following")
     }
