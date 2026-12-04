@@ -189,7 +189,8 @@ private struct SeasonContent: View {
                                 if isCurrent { Image(systemName: "checkmark") }
                                 Text(sibling.title)
                                 if let progress = sibling.progressText {
-                                    Text(PGCText.spaced(progress)).foregroundStyle(Theme.Palette.secondaryText)
+                                    // Hierarchical, so it darkens with the label when the button is lit by focus.
+                                    Text(PGCText.spaced(progress)).foregroundStyle(.secondary)
                                 }
                             }
                             .font(Theme.Typography.button)
@@ -209,7 +210,8 @@ private struct SeasonContent: View {
     }
 
     /// An episode: its still, "第 N 话 标题", its length, how far the user got, and a chip when it
-    /// will not play here (or is 会员 / 预告 content).
+    /// will not play here (or is 会员 / 预告 content). No line under the title: every episode's card is
+    /// the same height, so a sibling season with another last-watched episode does not move the rows.
     private func lockup(_ episode: PGCEpisode, in list: [PGCEpisode]) -> some View {
         let refusal = model.refusal(for: episode)
         let isLast = episode.id == season.user.lastEpisodeID
@@ -219,7 +221,6 @@ private struct SeasonContent: View {
             id: "ep\(episode.id)", title: PGCText.spaced(episode.displayTitle),
             coverURL: PGCText.image(episode.cover, width: 672, height: 378),
             durationText: episode.duration > 0 ? BiliFormat.duration(Int(episode.duration)) : nil, progress: progress,
-            meta: isLast ? season.user.lastPosition.map { "上次看到 \(BiliFormat.duration(Int($0)))" } : nil,
             badge: refusal?.pgcBadgeText ?? episode.badge?.text, identifier: "episode.\(episode.id)")
         return VideoLockup(model: card) {
             if let refusal {
