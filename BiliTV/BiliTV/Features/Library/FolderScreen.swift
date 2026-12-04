@@ -23,13 +23,15 @@ struct FolderScreen: View {
     @State private var folder: FavFolderCard?
     @State private var isOwn = false
     @State private var model: LibraryFolderModel?
+    /// Moves focus; never read (see `FocusTracker`): `tracker` says where focus is.
     @FocusState private var focus: LibraryFolderFocus?
+    @State private var tracker = FocusTracker<LibraryFolderFocus>()
 
     var body: some View {
         ScreenScroll {
             Group {
                 if let folder, let model {
-                    LibraryFolderContent(folder: folder, model: model, layout: .page, isOwn: isOwn, focus: $focus) {
+                    LibraryFolderContent(folder: folder, model: model, layout: .page, isOwn: isOwn, focus: $focus, tracker: tracker) {
                         self.folder = LibraryFolderLists.recounted(folder, max(0, folder.folder.mediaCount - 1))
                     }
                 } else {
@@ -39,7 +41,9 @@ struct FolderScreen: View {
             .padding(.bottom, Theme.Metrics.safeV)
         }
         .ambientBackground(intensity: 0.35)
-        .defaultFocus($focus, model?.videos.first.map { .video($0.id) })
+        // The first video; 播放全部 while the videos load, so focus is somewhere the page can tell
+        // and moves on to the first video once it is there.
+        .defaultFocus($focus, model?.videos.first.map { .video($0.id) } ?? .playAll)
         .toolbar(.hidden, for: .tabBar)
         .screenID("favFolder")
         .task(id: account.isLoggedIn) { await resolve() }
@@ -165,7 +169,10 @@ struct LibraryFolderContent: View {
     let layout: Layout
     /// The user's own folder: its videos can be taken out.
     let isOwn: Bool
+    /// Moves focus; never read (see `FocusTracker`).
     var focus: FocusState<LibraryFolderFocus?>.Binding
+    /// Says where focus is, for the page that shows this.
+    let tracker: FocusTracker<LibraryFolderFocus>
     /// A video was taken out of the folder.
     let onRemoved: () -> Void
     /// The height of the ControlBar, for content beside this one to line up with.
@@ -176,6 +183,7 @@ struct LibraryFolderContent: View {
     @Environment(PlayerCoordinator.self) private var player
     @Environment(FollowStore.self) private var follows
     @State private var keys = LibraryGridKeys()
+    @State private var landings = LibraryLandings()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -193,7 +201,7 @@ struct LibraryFolderContent: View {
             await model.loadIfNeeded(services.library)
             // A page starts on its first video. While the videos loaded, its controls were the only
             // thing to focus.
-            if layout == .page, [.sort, .playAll].contains(focus.wrappedValue), let first = model.videos.first {
+            if layout == .page, [.sort, .playAll].contains(tracker.current), let first = model.videos.first {
                 focus.wrappedValue = .video(first.id)
             }
         }
@@ -213,11 +221,14 @@ struct LibraryFolderContent: View {
                 }), choices: [Choice(.recentlyAdded, "最近收藏"), Choice(.mostPlayed, "最多播放"), Choice(.newest, "最新投稿")],
                                  systemImage: "arrow.up.arrow.down")
                 .focused(focus, equals: .sort)
+                // Reports once `FilterMenuButton`'s label carries `.reportsFocus()`.
+                .tracksFocus(.sort, in: tracker)
                 .accessibilityIdentifier("favorites.sort")
             }
             Button(action: playAll) { LibraryPlayAllLabel(cover: model.videos.first?.card.coverURL(width: 672, height: 378)) }
                 .libraryPrimaryAction(isEnabled: folder.folder.mediaCount > 0 || !model.videos.isEmpty)
                 .focused(focus, equals: .playAll)
+                .tracksFocus(.playAll, in: tracker)
                 .accessibilityIdentifier("favorites.playAll")
         }
         // Up from any video lands on the page's primary button.
@@ -285,6 +296,8 @@ struct LibraryFolderContent: View {
             player.play(.video(video.card))
         }
         .focused(focus, equals: .video(video.id))
+        .tracksFocus(.video(video.id), in: tracker)
+        .onFocusReport { if $0 { landings.record(video.id) } }
         if isOwn {
             lockup
                 .videoContextMenu(video.card, extra: [
@@ -316,7 +329,7 @@ struct LibraryFolderContent: View {
             }
             // Said at once; the card itself leaves once the menu has handed focus back to it.
             ToastCenter.shared.show("已取消收藏")
-            let cardHasFocus = await LibraryMotion.menuHasClosed(since: started) { focus.wrappedValue == .video(video.id) }
+            let cardHasFocus = await LibraryMotion.menuHasClosed(on: video.id, since: started, landings: landings)
             let ids = model.videos.map(\.id)
             let next = LibraryMotion.successor(of: video.id, in: ids)
             withAnimation(LibraryMotion.fill) {

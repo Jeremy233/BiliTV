@@ -23,7 +23,10 @@ struct WatchLaterScreen: View {
     @State private var isConfirmingClear = false
     @State private var hasAppeared = false
     @State private var keys = LibraryGridKeys()
+    /// Moves focus; never read (see `FocusTracker`): `tracker` says where focus is.
     @FocusState private var focus: Focus?
+    @State private var tracker = FocusTracker<Focus>()
+    @State private var landings = LibraryLandings()
 
     /// What the filter lets through, in list order.
     private var shown: [LibraryVideo] { visible(videos) }
@@ -50,7 +53,7 @@ struct WatchLaterScreen: View {
         .task(id: account.isLoggedIn) {
             await load()
             // While the list loaded, the filter was the one thing to focus. The page starts on 播放全部.
-            if focus == .filter, !self.shown.isEmpty { focus = .playAll }
+            if tracker.current == .filter, !self.shown.isEmpty { focus = .playAll }
         }
         .onAppear {
             if hasAppeared { Task { await refresh() } }
@@ -101,14 +104,18 @@ struct WatchLaterScreen: View {
                 withAnimation(Theme.Motion.fade) { filter = value }
             }), choices: [Choice(.all, "全部"), Choice(.unwatched, "未看完")])
             .focused($focus, equals: .filter)
+            // Reports once `FilterMenuButton`'s label carries `.reportsFocus()`.
+            .tracksFocus(.filter, in: tracker)
             .accessibilityIdentifier("watchLater.filter")
-            Button("清除已看完", systemImage: "checkmark.circle") { isConfirmingClear = true }
+            Button { isConfirmingClear = true } label: { Label("清除已看完", systemImage: "checkmark.circle").reportsFocus() }
                 .disabled(!videos.contains { $0.card.isWatched })
                 .focused($focus, equals: .clearWatched)
+                .tracksFocus(.clearWatched, in: tracker)
                 .accessibilityIdentifier("watchLater.clearWatched")
             Button(action: playAll) { LibraryPlayAllLabel(cover: shown.first?.card.coverURL(width: 672, height: 378)) }
                 .libraryPrimaryAction(isEnabled: !shown.isEmpty)
                 .focused($focus, equals: .playAll)
+                .tracksFocus(.playAll, in: tracker)
                 .accessibilityIdentifier("watchLater.playAll")
         }
         // Up from any card lands on the page's primary button.
@@ -169,6 +176,8 @@ struct WatchLaterScreen: View {
                 player.play(.video(video.card))
             }
             .focused($focus, equals: .video(video.id))
+            .tracksFocus(.video(video.id), in: tracker)
+            .onFocusReport { if $0 { landings.record(video.id) } }
             .videoContextMenu(video.card, extra: [
                 MenuAction(id: "removeWatchLater", title: "移除", systemImage: "trash", isDestructive: true) { remove(video) },
             ])
@@ -206,7 +215,7 @@ struct WatchLaterScreen: View {
     /// so nothing moves under it.
     private func refresh() async {
         guard phase == .loaded, let fresh = try? await services.library.watchLater() else { return }
-        if case .video = focus {
+        if case .video = tracker.current {
             let cards = Dictionary(fresh.map { ($0.aid, $0) }, uniquingKeysWith: { first, _ in first })
             videos = videos.map { cards[$0.aid] ?? $0 }
         } else {
@@ -232,7 +241,7 @@ struct WatchLaterScreen: View {
             }
             // Said at once; the card itself leaves once the menu has handed focus back to it.
             ToastCenter.shared.show("已从稍后再看移除")
-            let cardHasFocus = await LibraryMotion.menuHasClosed(since: started) { focus == .video(video.id) }
+            let cardHasFocus = await LibraryMotion.menuHasClosed(on: video.id, since: started, landings: landings)
             let ids = shown.map(\.id)
             let next = LibraryMotion.successor(of: video.id, in: ids)
             withAnimation(LibraryMotion.fill) {
@@ -253,7 +262,7 @@ struct WatchLaterScreen: View {
                     keys.reflow(from: shown.map(\.id), to: visible(fresh).map(\.id), columns: 4)
                     videos = fresh
                     // 清除已看完 has nothing left to clear and turns off: focus moves on to 播放全部.
-                    if focus == .clearWatched, !fresh.isEmpty { focus = .playAll }
+                    if tracker.current == .clearWatched, !fresh.isEmpty { focus = .playAll }
                 }
                 ToastCenter.shared.show(removed > 0 ? "已清除 \(removed) 个看完的视频" : "没有看完的视频")
             } catch {
