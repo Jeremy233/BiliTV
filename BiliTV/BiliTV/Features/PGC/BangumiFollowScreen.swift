@@ -21,7 +21,11 @@ struct BangumiFollowScreen: View {
     @State private var shownQuery: Query?
     @State private var nextPage: Int?
     @State private var isLoadingMore = false
+    /// Moves focus; read only in actions (see `FocusTracker`): `tracker` says where focus is.
     @FocusState private var focused: Int?
+    @State private var tracker = FocusTracker<Int>()
+    /// Whether focus is below the first row, for Back; set only when that changes.
+    @State private var place = PGCFollowPlace()
 
     private static let columns = 6
 
@@ -45,7 +49,7 @@ struct BangumiFollowScreen: View {
                         .animation(Theme.Motion.fade, value: phase)
                         // Back from below the first row (SPEC 4): to the top of the page and its
                         // first poster. From the first row it opens the sidebar, as the system does.
-                        .onExitCommand(perform: isBelowFirstRow ? { backToTop() } : nil)
+                        .modifier(PGCBackToTop(place: place) { backToTop() })
                 }
                 .padding(.bottom, Theme.Metrics.safeV)
             } else {
@@ -56,6 +60,7 @@ struct BangumiFollowScreen: View {
         .ambientBackground(intensity: 0.36)
         .defaultFocus($focused, items.first?.id, priority: .userInitiated)
         .screenID("bangumi")
+        .onAppear { tracker.onMove = { _, new in focusMoved(to: new) } }
         .pgcDestinations()
         .task(id: query) { await reload() }
     }
@@ -89,6 +94,7 @@ struct BangumiFollowScreen: View {
                                prefetch: { PGCText.image($0.card.cover, width: 390, height: 585) }, prefetchPixels: 780) { item in
                         PGCFollowPosterLockup(item: item) { navigator?.push(.season(.season(item.id))) }
                             .focused($focused, equals: item.id)
+                            .tracksFocus(item.id, in: tracker)
                             .contextMenu { menu(item) }
                     }
                     if isLoadingMore {
@@ -127,9 +133,12 @@ struct BangumiFollowScreen: View {
             .accessibilityIdentifier("menu.unfollow")
     }
 
-    private var isBelowFirstRow: Bool {
-        guard let focused, let index = items.firstIndex(where: { $0.id == focused }) else { return false }
-        return index >= Self.columns
+    /// Below the first row, Back goes to the top first; on the controls or in the first row it opens
+    /// the sidebar.
+    private func focusMoved(to new: Int?) {
+        let index = new.flatMap { id in items.firstIndex { $0.id == id } }
+        let below = (index ?? 0) >= Self.columns
+        if below != place.belowFirstRow { place.belowFirstRow = below }
     }
 
     /// The focus engine scrolls the page up to the first poster, in one movement.
@@ -216,5 +225,22 @@ struct BangumiFollowScreen: View {
         while focused != id, clock.now < deadline {
             try? await Task.sleep(for: .milliseconds(50))
         }
+    }
+}
+
+/// Whether focus is below the first row of 追番追剧, set only when that changes.
+@MainActor @Observable
+final class PGCFollowPlace {
+    var belowFirstRow = false
+}
+
+/// Back from below the first row goes to the top first (SPEC 4); from the first row it is the system's
+/// (the sidebar). A modifier of its own, so that only it follows where focus is.
+private struct PGCBackToTop: ViewModifier {
+    let place: PGCFollowPlace
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        content.onExitCommand(perform: place.belowFirstRow ? action : nil)
     }
 }

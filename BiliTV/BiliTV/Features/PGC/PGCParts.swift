@@ -20,7 +20,7 @@ struct PGCPlayButton: View {
                 .disabled(true)
                 .accessibilityIdentifier(identifier)
         } else {
-            Button(action: action) { Label(title, systemImage: "play.fill").font(Theme.Typography.button) }
+            Button(action: action) { Label(title, systemImage: "play.fill").font(Theme.Typography.button).reportsFocus() }
                 .primaryAction()
                 .accessibilityIdentifier(identifier)
         }
@@ -98,10 +98,10 @@ struct PGCFollowButton: View {
                     Button("取消\(word)", systemImage: "heart.slash", role: .destructive) { setFollowing(false) }
                         .accessibilityIdentifier("menu.unfollow")
                 } label: {
-                    Label("已\(word)", systemImage: "checkmark").font(Theme.Typography.button)
+                    Label("已\(word)", systemImage: "checkmark").font(Theme.Typography.button).reportsFocus()
                 }
             } else {
-                Button { setFollowing(true) } label: { Label(word, systemImage: "plus").font(Theme.Typography.button) }
+                Button { setFollowing(true) } label: { Label(word, systemImage: "plus").font(Theme.Typography.button).reportsFocus() }
             }
         }
         .buttonStyle(.glass)
@@ -194,7 +194,7 @@ struct PGCFollowPosterLockup: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) { FollowPosterLabel(item: item) }
+        Button(action: action) { FollowPosterLabel(item: item).reportsFocus() }
             .buttonStyle(.borderless)
             .buttonBorderShape(.roundedRectangle(radius: Theme.Metrics.posterRadius))
             .accessibilityIdentifier("season.\(item.id)")
@@ -321,6 +321,7 @@ struct PGCRowEndButton: View {
             }
             .font(.callout)
             .frame(width: 220, height: height)
+            .reportsFocus()
         }
         .accessibilityIdentifier(identifier)
     }
