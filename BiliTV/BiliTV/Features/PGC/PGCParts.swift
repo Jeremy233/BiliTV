@@ -20,7 +20,7 @@ struct PGCPlayButton: View {
                 .disabled(true)
                 .accessibilityIdentifier(identifier)
         } else {
-            Button(action: action) { Label(title, systemImage: "play.fill").font(Theme.Typography.button).reportsFocus() }
+            Button(action: action) { Label(title, systemImage: "play.fill").font(Theme.Typography.button) }
                 .primaryAction()
                 .accessibilityIdentifier(identifier)
         }
@@ -98,10 +98,10 @@ struct PGCFollowButton: View {
                     Button("取消\(word)", systemImage: "heart.slash", role: .destructive) { setFollowing(false) }
                         .accessibilityIdentifier("menu.unfollow")
                 } label: {
-                    Label("已\(word)", systemImage: "checkmark").font(Theme.Typography.button).reportsFocus()
+                    Label("已\(word)", systemImage: "checkmark").font(Theme.Typography.button)
                 }
             } else {
-                Button { setFollowing(true) } label: { Label(word, systemImage: "plus").font(Theme.Typography.button).reportsFocus() }
+                Button { setFollowing(true) } label: { Label(word, systemImage: "plus").font(Theme.Typography.button) }
             }
         }
         .buttonStyle(.glass)
@@ -321,9 +321,31 @@ struct PGCRowEndButton: View {
             }
             .font(.callout)
             .frame(width: 220, height: height)
-            .reportsFocus()
         }
         .accessibilityIdentifier(identifier)
+    }
+}
+
+// MARK: - Focus
+
+/// The one view of a page that follows where focus is, from the focused value the page's parts publish
+/// beside each `.focused(_:equals:)`, and the only one that runs again when it changes. The page's
+/// `@FocusState` only moves focus; reading it would run the page's body on every move (see
+/// `FocusTracker`). A focused value is published by any control, whatever its style: the system's
+/// segmented picker, which cannot report to a `FocusTracker`, too.
+struct PGCFocusObserver<Value: Equatable>: View {
+    @FocusedValue private var value: Value?
+    private let moved: (Value?) -> Void
+
+    init(_ key: KeyPath<FocusedValues, Value?>, moved: @escaping (Value?) -> Void) {
+        _value = FocusedValue(key)
+        self.moved = moved
+    }
+
+    var body: some View {
+        Color.clear
+            .onChange(of: value) { _, new in moved(new) }
+            .accessibilityHidden(true)
     }
 }
 

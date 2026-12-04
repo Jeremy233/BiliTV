@@ -21,7 +21,7 @@ struct BangumiFollowScreen: View {
     @State private var shownQuery: Query?
     @State private var nextPage: Int?
     @State private var isLoadingMore = false
-    /// Moves focus; read only in actions (see `FocusTracker`): `tracker` says where focus is.
+    /// Moves focus; never read (see `FocusTracker`): `tracker` says which poster has it.
     @FocusState private var focused: Int?
     @State private var tracker = FocusTracker<Int>()
     /// Whether focus is below the first row, for Back; set only when that changes.
@@ -61,6 +61,8 @@ struct BangumiFollowScreen: View {
         .defaultFocus($focused, items.first?.id, priority: .userInitiated)
         .screenID("bangumi")
         .onAppear { tracker.onMove = { _, new in focusMoved(to: new) } }
+        // A poster removed before the one with focus can move it up a row without a move of focus.
+        .onChange(of: items) { focusMoved(to: tracker.current) }
         .pgcDestinations()
         .task(id: query) { await reload() }
     }
@@ -222,7 +224,7 @@ struct BangumiFollowScreen: View {
     private func waitForFocus(on id: Int, timeout: Duration) async {
         let clock = ContinuousClock()
         let deadline = clock.now + timeout
-        while focused != id, clock.now < deadline {
+        while tracker.current != id, clock.now < deadline {
             try? await Task.sleep(for: .milliseconds(50))
         }
     }

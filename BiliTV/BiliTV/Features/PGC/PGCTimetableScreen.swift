@@ -18,7 +18,10 @@ struct PGCTimetableScreen: View {
     @State private var week: [PGCTimelineDay] = []
     @State private var day: Date?
     @State private var opened: SeasonRef?
+    /// Moves focus; never read (see `FocusTracker`): `tracker` says which card has it.
     @FocusState private var focused: String?
+    /// The card with focus, whose long-press menu opens the season once focus is back on it.
+    @State private var tracker = FocusTracker<String>()
 
     private var selected: PGCTimelineDay? { week.first { $0.date == day } }
     private var today: PGCTimelineDay? { week.first(where: \.isToday) }
@@ -72,9 +75,10 @@ struct PGCTimetableScreen: View {
                         LockupGrid(items: selected.episodes, prefetch: { PGCText.image($0.episodeCover ?? $0.cover, width: 672, height: 378) }) { episode in
                             VideoLockup(model: card(episode)) { open(episode) }
                                 .focused($focused, equals: episode.id)
+                                .tracksFocus(episode.id, in: tracker)
                                 .contextMenu {
                                     Button("查看详情", systemImage: "info.circle") {
-                                        PGCMenu.afterClosing(until: { focused == episode.id }) { open(episode.seasonID) }
+                                        PGCMenu.afterClosing(until: { tracker.current == episode.id }) { open(episode.seasonID) }
                                     }
                                     .accessibilityIdentifier("menu.seasonDetail")
                                 }

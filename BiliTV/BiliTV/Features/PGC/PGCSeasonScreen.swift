@@ -19,10 +19,9 @@ struct SeasonScreen: View {
     @State private var didPlaceFocus = false
     /// The safe area above the content, which the key art reaches into.
     @State private var topInset: CGFloat = 0
-    /// Moves focus; never read (see `FocusTracker`): `tracker` says where focus is.
+    /// Moves focus; never read (see `FocusTracker`): `place` says where focus is.
     @FocusState private var focus: PGCSeasonFocus?
-    @State private var tracker = FocusTracker<PGCSeasonFocus>()
-    /// Whether focus is in the header, for the light; set only when that changes.
+    /// Where focus is, for the light and for actions.
     @State private var place = PGCSeasonPlace()
 
     private var current: SeasonRef { sibling ?? ref }
@@ -31,7 +30,7 @@ struct SeasonScreen: View {
         ScreenScroll {
             ZStack(alignment: .topLeading) {
                 if let season = model.season {
-                    SeasonContent(season: season, model: model, focus: $focus, tracker: tracker) { sibling = .season($0) }
+                    SeasonContent(season: season, model: model, focus: $focus, place: place) { sibling = .season($0) }
                 } else if case let .failed(message) = model.phase {
                     ErrorStateView(message: message) { Task { await model.load(current, services, isLoggedIn: account.isLoggedIn) } }
                         .containerRelativeFrame(.vertical)
@@ -50,9 +49,9 @@ struct SeasonScreen: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
         .modifier(PGCSeasonLight(place: place))
+        .background { PGCFocusObserver(\.pgcSeasonFocus) { focusMoved(to: $0) } }
         .defaultFocus($focus, primary, priority: .userInitiated)
         .screenID("season")
-        .onAppear { tracker.onMove = { _, new in focusMoved(to: new) } }
         .task(id: current) { await model.load(current, services, isLoggedIn: account.isLoggedIn) }
         .onChange(of: account.isLoggedIn) { Task { await model.load(current, services, isLoggedIn: account.isLoggedIn) } }
         .onChange(of: model.season?.seasonID) {
@@ -62,18 +61,22 @@ struct SeasonScreen: View {
                 didPlaceFocus = true
                 focus = primary
             }
-            if place.inHeader { lightRoom() }
+            if place.current != .below { lightRoom() }
         }
     }
 
     private var primary: PGCSeasonFocus { model.plan?.refusal == nil ? .play : .follow }
 
-    /// The light is at the hero's strength while focus is in the header, quieter below it. Nil (focus
-    /// on something untracked, a menu): the room stays as it is.
-    private func focusMoved(to new: PGCSeasonFocus?) {
+    /// Focus moved: the light is at the hero's strength while focus is in the header, quieter below it.
+    private func focusMoved(to value: PGCSeasonFocusValue?) {
+        // Focus on a season page pushed over this one is nowhere on this one.
+        let new = value?.page == ObjectIdentifier(place) ? value?.focus : nil
+        place.current = new
+        // Nil while focus is elsewhere (the sidebar, a menu, another page): the room stays as it is.
         guard let new else { return }
-        if new.inHeader != place.inHeader { withAnimation(.easeInOut(duration: 0.6)) { place.inHeader = new.inHeader } }
-        if new.inHeader { lightRoom() }
+        let lit = new != .below
+        if lit != place.lit { withAnimation(.easeInOut(duration: 0.6)) { place.lit = lit } }
+        if lit { lightRoom() }
     }
 
     /// The season's art lights the room while the header has focus.
@@ -84,32 +87,48 @@ struct SeasonScreen: View {
     }
 }
 
-/// Where focus is on the season page: the page's `@FocusState` (to move it) and its `FocusTracker` (to
-/// know where it is) both use it.
-enum PGCSeasonFocus: Hashable {
-    case synopsis, play, follow
-    /// An episode, season, extra or related season below the header, by a name unique on the page.
-    /// Reported only.
-    case item(String)
+/// Where focus is on a season page. The page's `@FocusState` only moves focus. Each place that takes
+/// focus also publishes where it is as `pgcSeasonFocus`, which one small view of the page follows
+/// (`PGCFocusObserver`).
+enum PGCSeasonFocus: Hashable { case synopsis, play, follow, below }
 
-    var inHeader: Bool {
-        if case .item = self { false } else { true }
+/// Where focus is on a season page, and on which one: a season page under another in the stack must
+/// not follow the focus of the page on top.
+struct PGCSeasonFocusValue: Equatable {
+    let page: ObjectIdentifier
+    let focus: PGCSeasonFocus
+}
+
+extension FocusedValues {
+    /// Where focus is on a season page (see `PGCSeasonFocus`).
+    @Entry var pgcSeasonFocus: PGCSeasonFocusValue?
+}
+
+private extension View {
+    /// Says that focus on this view, or on one inside it, is at `focus` on the season page of `place`.
+    func publishesFocus(_ focus: PGCSeasonFocus, on place: PGCSeasonPlace) -> some View {
+        focusedValue(\.pgcSeasonFocus, PGCSeasonFocusValue(page: ObjectIdentifier(place), focus: focus))
     }
 }
 
-/// Whether focus is in the season page's header. Set only when that changes, and read only by the
-/// light's modifier, so moves along the rows below rebuild nothing.
+/// Where focus is on a season page, as coarsely as what changes with it needs: set only when focus
+/// crosses between the header and the rows below, and read only by the light's modifier, so moves
+/// along the rows rebuild nothing.
 @MainActor @Observable
 final class PGCSeasonPlace {
-    var inHeader = true
+    /// Focus is in the header: the light is at the hero's strength.
+    var lit = true
+    /// Where focus is now, for actions; not observed.
+    @ObservationIgnored var current: PGCSeasonFocus?
 }
 
-/// The room's light on the season page: at the hero's strength while focus is in the header.
+/// The room's light on the season page: at the hero's strength while focus is in the header. A
+/// modifier of its own, so that only it follows where focus is.
 private struct PGCSeasonLight: ViewModifier {
     let place: PGCSeasonPlace
 
     func body(content: Content) -> some View {
-        content.ambientBackground(intensity: place.inHeader ? 0.62 : 0.36)
+        content.ambientBackground(intensity: place.lit ? 0.62 : 0.36)
     }
 }
 
@@ -119,7 +138,7 @@ private struct SeasonContent: View {
     let season: PGCSeason
     let model: PGCSeasonModel
     var focus: FocusState<PGCSeasonFocus?>.Binding
-    let tracker: FocusTracker<PGCSeasonFocus>
+    let place: PGCSeasonPlace
     let onSibling: (Int) -> Void
 
     @Environment(PlayerCoordinator.self) private var player
@@ -131,7 +150,7 @@ private struct SeasonContent: View {
     var body: some View {
         @Bindable var model = model
         VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
-            SeasonHeader(season: season, plan: model.plan, follow: $model.follow, focus: focus, tracker: tracker,
+            SeasonHeader(season: season, plan: model.plan, follow: $model.follow, focus: focus, place: place,
                          onSynopsis: { showsSynopsis = true }, onPlay: playPrimary)
                 .frame(height: SeasonHeader.height, alignment: .bottomLeading)
                 // One section across the screen: Up from any episode comes back to the primary button.
@@ -156,7 +175,6 @@ private struct SeasonContent: View {
                             if !model.related.isEmpty {
                                 Shelf("相关推荐", name: "related", items: model.related) { card in
                                     PosterLockup(model: PosterModel.pgc(card)) { open(card.seasonID) }
-                                        .tracksFocus(PGCSeasonFocus.item("related\(card.seasonID)"), in: tracker)
                                 }
                             }
                         }
@@ -165,6 +183,8 @@ private struct SeasonContent: View {
                     }
                 }
             }
+            .focused(focus, equals: .below)
+            .publishesFocus(.below, on: place)
         }
         .padding(.bottom, Theme.Metrics.safeV)
         .fullScreenCover(isPresented: $showsSynopsis) { PGCSynopsisSheet(season: season) }
@@ -203,10 +223,8 @@ private struct SeasonContent: View {
                                 }
                             }
                             .font(Theme.Typography.button)
-                            .reportsFocus()
                         }
                         .accessibilityIdentifier("sibling.\(sibling.seasonID)")
-                        .tracksFocus(PGCSeasonFocus.item("sibling\(sibling.seasonID)"), in: tracker)
                     }
                 }
                 .padding(.horizontal, Theme.Metrics.safeH)
@@ -241,7 +259,6 @@ private struct SeasonContent: View {
                                         sourceID: card.id))
             }
         }
-        .tracksFocus(PGCSeasonFocus.item(card.id), in: tracker)
     }
 
     private func open(_ seasonID: Int) {
@@ -263,7 +280,7 @@ private struct SeasonHeader: View {
     let plan: PGCSeasonPlan?
     @Binding var follow: PGCFollowState
     var focus: FocusState<PGCSeasonFocus?>.Binding
-    let tracker: FocusTracker<PGCSeasonFocus>
+    let place: PGCSeasonPlace
     let onSynopsis: () -> Void
     /// Plays the primary episode; `true` from the beginning.
     let onPlay: (_ fromStart: Bool) -> Void
@@ -304,11 +321,10 @@ private struct SeasonHeader: View {
                                 .id(season.seasonID)
                                 .transition(.pgcHeroLine(3))
                         }
-                        .reportsFocus()
                     }
                     .buttonStyle(PGCSynopsisButtonStyle())
                     .focused(focus, equals: .synopsis)
-                    .tracksFocus(PGCSeasonFocus.synopsis, in: tracker)
+                    .publishesFocus(.synopsis, on: place)
                     .accessibilityIdentifier("season.synopsis")
                     .padding(.top, 28)
                 }
@@ -321,12 +337,12 @@ private struct SeasonHeader: View {
                             }
                         }
                         .focused(focus, equals: .play)
-                        .tracksFocus(PGCSeasonFocus.play, in: tracker)
+                        .publishesFocus(.play, on: place)
                     PGCFollowButton(seasonID: season.seasonID, channel: season.channel, state: $follow, identifier: "season.follow") {
                         focus.wrappedValue = .follow
                     }
                     .focused(focus, equals: .follow)
-                    .tracksFocus(PGCSeasonFocus.follow, in: tracker)
+                    .publishesFocus(.follow, on: place)
                 }
                 .padding(.top, 36)
                 .focusSection()
