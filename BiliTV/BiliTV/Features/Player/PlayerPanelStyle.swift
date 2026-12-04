@@ -5,7 +5,7 @@ import BiliKit
 // glass, and glass never sits on glass (SPEC 2), so these use translucent fills. Focus is the
 // prototype's lens: the fill turns white with dark text and the control grows on a spring.
 
-enum PanelPalette {
+enum PlayerPanelPalette {
     /// Text on the focus lens.
     static let lensInk = Color(red: 11 / 255, green: 11 / 255, blue: 14 / 255)
     /// An action that is on (liked, favourited): pink on the dark fill, deeper pink on the lens.
@@ -19,19 +19,19 @@ enum PanelPalette {
 /// the system draws the tab row and leaves the area below it (the content's width, down to the
 /// bottom margin) to the tab, centring smaller content in it. So a tab fills that area and draws
 /// its glass card at the top, right under the tabs, as the system's own tabs do.
-struct PanelCard<Content: View>: View {
+struct PlayerPanelCard<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         content()
-            .frame(width: PanelMetrics.width, height: PanelMetrics.height, alignment: .topLeading)
+            .frame(width: PlayerPanelMetrics.width, height: PlayerPanelMetrics.height, alignment: .topLeading)
             .clipShape(.rect(cornerRadius: 34, style: .continuous))
             .glassEffect(.regular, in: .rect(cornerRadius: 34, style: .continuous))
-            .frame(width: PanelMetrics.width, height: PanelMetrics.areaHeight, alignment: .top)
+            .frame(width: PlayerPanelMetrics.width, height: PlayerPanelMetrics.areaHeight, alignment: .top)
     }
 }
 
-enum PanelMetrics {
+enum PlayerPanelMetrics {
     static let width: CGFloat = 1760
     /// The area the system leaves under its tab row (measured on tvOS 26: y 213 to 1030).
     static let areaHeight: CGFloat = 817
@@ -41,10 +41,10 @@ enum PanelMetrics {
 }
 
 /// A capsule button with a translucent fill: 点赞, 投币, 收藏, 关注 …
-struct PanelButtonStyle: ButtonStyle {
+struct PlayerPanelButtonStyle: ButtonStyle {
     var isOn = false
     var height: CGFloat = 76
-    /// When the 一键三连 ring started: it fills clockwise from the top over `TripleRing.duration`.
+    /// When the 一键三连 ring started: it fills clockwise from the top over `PlayerTripleRing.duration`.
     var ringStart: Date? = nil
     /// Called as the remote's Select goes down and up, for press-and-hold gestures.
     var onPress: ((Bool) -> Void)? = nil
@@ -66,11 +66,11 @@ struct PanelButtonStyle: ButtonStyle {
                 .font(.body.weight(.semibold))
                 .monospacedDigit()
                 .lineLimit(1)
-                .foregroundStyle(isOn ? (focused ? PanelPalette.onLens : PanelPalette.on) : (focused ? PanelPalette.lensInk : .white))
+                .foregroundStyle(isOn ? (focused ? PlayerPanelPalette.onLens : PlayerPanelPalette.on) : (focused ? PlayerPanelPalette.lensInk : .white))
                 .padding(.horizontal, 30)
                 .frame(height: height)
                 .background(Capsule().fill(focused ? Color.white.opacity(0.93) : Color.white.opacity(0.12)))
-                .overlay { if let ringStart { TripleRing(start: ringStart) } }
+                .overlay { if let ringStart { PlayerTripleRing(start: ringStart) } }
                 .scaleEffect(focused ? (configuration.isPressed ? 1.02 : 1.07) : 1)
                 .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 20, y: 16)
                 .animation(Theme.Motion.spring, value: focused)
@@ -82,7 +82,7 @@ struct PanelButtonStyle: ButtonStyle {
 
 /// The ring of 一键三连 around a button: an accent arc filling clockwise from the top, driven by the
 /// clock from `start`.
-struct TripleRing: View {
+struct PlayerTripleRing: View {
     let start: Date
     static let duration = 1.2
 
@@ -102,7 +102,7 @@ struct TripleRing: View {
 }
 
 /// A rounded card that lifts a little when focused: comments, the uploader, summary points.
-struct PanelCardStyle: ButtonStyle {
+struct PlayerPanelCardStyle: ButtonStyle {
     var cornerRadius: CGFloat = 28
     var focusedScale: CGFloat = 1.025
 
@@ -129,14 +129,14 @@ struct PanelCardStyle: ButtonStyle {
 }
 
 /// A position in the video, as the accent-tinted pill comments and summaries show it.
-struct TimeMark: View {
+struct PlayerTimeMark: View {
     let seconds: Int
 
     var body: some View {
-        Text(BiliFormat.durationText(seconds))
+        Text(BiliFormat.playerClockText(seconds))
             .font(.caption.weight(.semibold))
             .monospacedDigit()
-            .foregroundStyle(PanelPalette.timeMark)
+            .foregroundStyle(PlayerPanelPalette.timeMark)
             .padding(.horizontal, 12)
             .frame(height: 36)
             .background(Theme.Palette.accent.opacity(0.24), in: .capsule)
@@ -144,7 +144,7 @@ struct TimeMark: View {
 }
 
 /// The animated equaliser on "正在播放", driven by the clock (never a repeat-forever animation).
-struct NowPlayingBadge: View {
+struct PlayerNowPlayingBadge: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -170,7 +170,7 @@ struct NowPlayingBadge: View {
 
 extension BiliFormat {
     /// 245 → "04:05", as time marks are written.
-    static func durationText(_ seconds: Int) -> String {
+    fileprivate static func playerClockText(_ seconds: Int) -> String {
         let h = seconds / 3600, m = seconds % 3600 / 60, s = seconds % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%02d:%02d", m, s)
     }

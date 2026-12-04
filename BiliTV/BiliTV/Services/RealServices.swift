@@ -106,7 +106,7 @@ struct BiliBrowseService: BrowseService {
     func playerInfo(aid: Int, cid: Int) async throws -> PlayerInfo {
         let x = try await client.playerExtras(aid: aid, cid: cid)
         return PlayerInfo(chapters: x.chapters, highlights: x.highlights,
-                          subtitles: x.subtitles.map { SubtitleOption(lan: $0.lan, name: $0.name, url: $0.url, isAI: $0.isAI) },
+                          subtitles: x.subtitles.map { PlayerSubtitleOption(lan: $0.lan, name: $0.name, url: $0.url, isAI: $0.isAI) },
                           subtitlesNeedLogin: x.subtitlesNeedLogin, resumeCID: x.resumeCID, resumeSeconds: x.resumeSeconds)
     }
 
@@ -173,7 +173,7 @@ actor BiliInteractService: InteractService {
 
     func setSeasonFollow(seasonID: Int, _ on: Bool) async throws { try await client.pgcSetFollow(seasonID: seasonID, on) }
 
-    func reportEpisodeProgress(_ p: EpisodeProgress) async throws {
+    func reportEpisodeProgress(_ p: PlayerEpisodeProgress) async throws {
         try await client.reportPGCProgress(aid: p.aid, cid: p.cid, episodeID: p.episodeID, seasonID: p.seasonID,
                                            seasonType: p.seasonType, seconds: p.seconds)
     }
@@ -181,12 +181,12 @@ actor BiliInteractService: InteractService {
     func danmakuBlocklist() async throws -> DanmakuBlocklist { try await client.danmakuBlocklist() }
 
     /// The track's JSON (`{body:[{from,to,content}]}`) sits on Bilibili's subtitle CDN.
-    func captions(_ track: SubtitleOption) async throws -> [CaptionLine] {
+    func captions(_ track: PlayerSubtitleOption) async throws -> [PlayerCaptionLine] {
         struct Body: Decodable { struct Line: Decodable { let from: Double; let to: Double; let content: String }; let body: [Line]? }
         var request = URLRequest(url: track.url)
         BiliClient.mediaHeaders.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
         let (data, _) = try await URLSession.shared.data(for: request)
-        return (try JSONDecoder().decode(Body.self, from: data).body ?? []).map { CaptionLine(from: $0.from, to: $0.to, text: $0.content) }
+        return (try JSONDecoder().decode(Body.self, from: data).body ?? []).map { PlayerCaptionLine(from: $0.from, to: $0.to, text: $0.content) }
     }
 }
 
@@ -288,7 +288,7 @@ actor BiliPlaybackProxy: PlaybackProxy {
         let audio = AudioMode.current
         selection.includeDolbyAudio = audio == .dolby
         selection.includeHiResAudio = audio == .hiRes
-        if CodecPreference.current == .avc { selection.codecPreference = [.avc, .hevc, .av1] }
+        if SettingsCodecPreference.current == .avc { selection.codecPreference = [.avc, .hevc, .av1] }
         return selection
     }
 

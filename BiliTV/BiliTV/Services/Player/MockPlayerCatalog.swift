@@ -13,11 +13,11 @@ extension MockCatalog {
     /// Parts of the one multi-part video, `BV1mock0002`.
     static let playerParts = ["序：夜班公交", "便利店的灯", "出租车上的人", "天亮之前"]
 
-    static func videoDetail(bvid: String) throws -> VideoDetail {
+    static func playerVideoDetail(bvid: String) throws -> VideoDetail {
         let index = videos.firstIndex { bvid.hasPrefix($0.bvid) } ?? bvid.utf8.reduce(0) { ($0 * 31 + Int($1)) % 9973 } % videos.count
         let card = videos[index]
         let up = uploaders.first { $0.mid == card.ownerMID } ?? uploaders[0]
-        let views = Int(Double(card.viewsText.flatMap(parseCount) ?? 120_000))
+        let views = Int(Double(card.viewsText.flatMap(playerParseCount) ?? 120_000))
         let seconds = card.durationSeconds ?? 900
         let parts: [VideoPart] = index == 2
             ? Self.playerParts.enumerated().map { VideoPart(cid: 800_100 + $0.offset, page: $0.offset + 1, title: $0.element, durationSeconds: seconds / 4) }
@@ -33,7 +33,7 @@ extension MockCatalog {
             tags: ["旅行", "纪录片", "4K", "自然"].enumerated().map { VideoTag(id: $0.offset + 1, name: $0.element, kind: .tag) },
             collection: collection,
             honours: index == 0 ? [VideoHonour(kind: .weekly, text: "每周必看 第 312 期")] : [],
-            related: videos.filter { $0.bvid != card.bvid }.map(\.withoutProgress))
+            related: videos.filter { $0.bvid != card.bvid }.map(\.playerWithoutProgress))
     }
 
     private static var playerCollection: VideoCollection {
@@ -41,7 +41,7 @@ extension MockCatalog {
             let v = videos[index]
             return VideoCollection.Episode(id: 70_000 + position, aid: 900_000 + index, bvid: v.bvid, cid: 800_000 + index,
                                            title: v.title, cover: v.cover, durationSeconds: v.durationSeconds ?? 900,
-                                           views: v.viewsText.flatMap(parseCount), published: v.published)
+                                           views: v.viewsText.flatMap(playerParseCount), published: v.published)
         }
         return VideoCollection(id: 6_100, ownerMID: 101, title: "去地球的尽头", cover: URL(string: "mock://cover/0"),
                                intro: "一个人，一台相机，去那些地图边缘的地方。", episodeCount: episodes.count,
@@ -55,7 +55,7 @@ extension MockCatalog {
         "一碗面里有多少物理和化学？这一期把汤头、碱水和火候一样一样拆开讲。",
     ]
 
-    private static func parseCount(_ text: String) -> Int? {
+    private static func playerParseCount(_ text: String) -> Int? {
         let digits = text.filter { $0.isNumber || $0 == "." }
         guard let value = Double(digits) else { return nil }
         if text.contains("亿") { return Int(value * 100_000_000) }
@@ -68,8 +68,8 @@ extension MockCatalog {
     /// Chapters and highlights for `BV1mock0000`, inside the 98 seconds of the sample stream mock
     /// playback uses; subtitles for every video.
     static func playerInfo(aid: Int) -> PlayerInfo {
-        let subtitles = [SubtitleOption(lan: "ai-zh", name: "中文（自动生成）", url: URL(string: "mock://subtitle/zh")!, isAI: true),
-                         SubtitleOption(lan: "en-US", name: "English", url: URL(string: "mock://subtitle/en")!, isAI: false)]
+        let subtitles = [PlayerSubtitleOption(lan: "ai-zh", name: "中文（自动生成）", url: URL(string: "mock://subtitle/zh")!, isAI: true),
+                         PlayerSubtitleOption(lan: "en-US", name: "English", url: URL(string: "mock://subtitle/en")!, isAI: false)]
         guard aid == 900_000 else { return PlayerInfo(subtitles: subtitles) }
         let chapters = [("出发：飞往世界尽头", 0), ("第一天：登岛", 16), ("火山口的清晨", 34), ("岛上的人", 55), ("离开", 78)]
         return PlayerInfo(
@@ -80,18 +80,18 @@ extension MockCatalog {
             subtitles: subtitles)
     }
 
-    static func captions(_ track: SubtitleOption) -> [CaptionLine] {
+    static func playerCaptions(_ track: PlayerSubtitleOption) -> [PlayerCaptionLine] {
         let lines = track.lan.hasPrefix("en")
             ? ["The first light on the island rises from behind the crater.", "We set off at three in the morning.",
                "Nobody here locks their door.", "The wind changed before the rain came."]
             : ["岛上的第一缕光，是从火山口背后升起来的。", "我们凌晨三点出发，打着头灯往上爬。",
                "这里的人出门从来不锁门。", "台风来之前，风先变了方向。"]
-        return (0..<300).map { i in CaptionLine(from: Double(i * 5), to: Double(i * 5) + 4.2, text: lines[i % lines.count]) }
+        return (0..<300).map { i in PlayerCaptionLine(from: Double(i * 5), to: Double(i * 5) + 4.2, text: lines[i % lines.count]) }
     }
 
     // MARK: Comments
 
-    private static let commentRows: [(String, String, Int, Int)] = [
+    private static let playerCommentRows: [(String, String, Int, Int)] = [
         ("山海纪行", "感谢大家喜欢这一期！下一站去冰岛，想看什么在评论区告诉我。背景音乐是《海上来的风》。", 52_000, 318),
         ("看海的鲸", "0:41 火山口那段日出我暂停看了好久，这就是坐在电视前看 4K 的意义。", 38_200, 96),
         ("夜航船", "跟着镜头走了一趟，像自己也在岛上住了七天。", 21_400, 41),
@@ -106,36 +106,36 @@ extension MockCatalog {
         ("晚风", "第一次在电视上看 B 站，弹幕不挡脸真的舒服。", 2_150, 4),
     ]
 
-    static func comments(aid: Int, sort: CommentSort, loggedIn: Bool) -> CommentFeed {
-        var rows = Array(commentRows.dropFirst().enumerated())
+    static func playerComments(aid: Int, sort: CommentSort, loggedIn: Bool) -> CommentFeed {
+        var rows = Array(playerCommentRows.dropFirst().enumerated())
         if sort == .newest { rows.reverse() }
-        let entries = rows.map { offset, row in entry(id: 5_000 + offset, row: row, mid: 20_000 + offset, hoursAgo: sort == .newest ? offset : offset * 7) }
-        let pinned = entry(id: 4_999, row: commentRows[0], mid: 101, hoursAgo: 30, pinned: true)
+        let entries = rows.map { offset, row in playerCommentEntry(id: 5_000 + offset, row: row, mid: 20_000 + offset, hoursAgo: sort == .newest ? offset : offset * 7) }
+        let pinned = playerCommentEntry(id: 4_999, row: playerCommentRows[0], mid: 101, hoursAgo: 30, pinned: true)
         let shown = loggedIn ? entries : Array(entries.prefix(3))
         return CommentFeed(pinned: [pinned], comments: shown, total: 1_284, next: nil)
     }
 
-    static func replies(root: Int, page: Int) -> CommentReplyPage {
+    static func playerReplies(root: Int, page: Int) -> CommentReplyPage {
         let texts = ["同感！", "我也是在这里暂停的", "UP 回复一下无人机型号吧", "已经看了三遍了", "冰岛篇冲", "这里的配乐是什么呀",
                      "画面太好看了", "下次带上我"]
         let replies = texts.enumerated().map { i, text in
-            entry(id: root * 100 + page * 10 + i, row: ("回复用户\(i + 1)", text, 120 - i * 9, 0), mid: 30_000 + i, hoursAgo: i * 3)
+            playerCommentEntry(id: root * 100 + page * 10 + i, row: ("回复用户\(i + 1)", text, 120 - i * 9, 0), mid: 30_000 + i, hoursAgo: i * 3)
         }
         return CommentReplyPage(root: nil, replies: replies, total: page == 1 ? 16 : 8, nextPage: page == 1 ? 2 : nil)
     }
 
-    private static func entry(id: Int, row: (String, String, Int, Int), mid: Int, hoursAgo: Int, pinned: Bool = false) -> CommentEntry {
+    private static func playerCommentEntry(id: Int, row: (String, String, Int, Int), mid: Int, hoursAgo: Int, pinned: Bool = false) -> CommentEntry {
         let comment = Comment(id: id, userName: row.0, avatar: URL(string: "mock://avatar/\(id % 12 + 30)"), message: row.1,
                               likes: row.2, time: Date(timeIntervalSince1970: 1_796_000_000 - Double(hoursAgo) * 3600),
                               replyCount: row.3, replies: [])
         return CommentEntry(comment: comment, mid: mid, level: 5, isPinned: pinned, upLiked: id == 5_000, isByUploader: mid == 101,
                             timeText: hoursAgo < 24 ? "\(max(1, hoursAgo)) 小时前" : "\(hoursAgo / 24) 天前",
                             replyText: row.3 > 0 ? "共 \(row.3) 条回复" : nil, labels: id == 5_000 ? ["UP主觉得很赞"] : [],
-                            timestamps: findTimestamps(row.1))
+                            timestamps: playerTimestamps(row.1))
     }
 
     /// "4:05" → 245 s. (BiliKit's parser is internal; the mocks only need the simple form.)
-    private static func findTimestamps(_ text: String) -> [CommentTimestamp] {
+    private static func playerTimestamps(_ text: String) -> [CommentTimestamp] {
         guard let regex = try? NSRegularExpression(pattern: #"\b(\d{1,2}):(\d{2})\b"#) else { return [] }
         let ns = text as NSString
         return regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap { m in
@@ -146,7 +146,7 @@ extension MockCatalog {
 
     // MARK: AI summary
 
-    static func aiSummary(bvid: String) -> AISummary? {
+    static func playerAISummary(bvid: String) -> AISummary? {
         guard bvid.hasPrefix("BV1mock0000") else { return nil }
         return AISummary(
             summary: "UP 主在一座火山岛上住了七天，记录了登岛、凌晨攀登火山口看日出、随渔民出海和台风夜的经历，并穿插岛上居民的生活和对“慢”的理解。",
@@ -177,19 +177,19 @@ extension MockCatalog {
             let titles = ["启航", "星图上没有的港口", "旧船长", "第七颗卫星", "回声", "雨季", "灯塔守夜人", "离港", "无风带",
                           "信号", "远方的来信", "归航"]
             // The sample stream is 98 s long: the intro and outro marks fit inside it.
-            return season(id: 9000, title: "星海旅人 第二季", type: 1, poster: 3, cover: 1, titles: titles,
+            return playerSeasonFixture(id: 9000, title: "星海旅人 第二季", type: 1, poster: 3, cover: 1, titles: titles,
                           opening: 0...20, ending: 80...96)
         case 9002:
-            return season(id: 9002, title: "群山回响", type: 3, poster: 5, cover: 5,
+            return playerSeasonFixture(id: 9002, title: "群山回响", type: 3, poster: 5, cover: 5,
                           titles: ["雪线以上", "牧场", "河谷", "山里的学校", "迁徙", "回响"], regionLimited: true)
         case 9003:
-            return season(id: 9003, title: "深海来信", type: 2, poster: 6, cover: 6, titles: ["正片"], status: 8)
+            return playerSeasonFixture(id: 9003, title: "深海来信", type: 2, poster: 6, cover: 6, titles: ["正片"], status: 8)
         default:
-            return season(id: seasonID, title: "示例剧集", type: 1, poster: 4, cover: 7, titles: ["第一集"], firstEpisode: episodeID)
+            return playerSeasonFixture(id: seasonID, title: "示例剧集", type: 1, poster: 4, cover: 7, titles: ["第一集"], firstEpisode: episodeID)
         }
     }
 
-    private static func season(id: Int, title: String, type: Int, poster: Int, cover: Int, titles: [String],
+    private static func playerSeasonFixture(id: Int, title: String, type: Int, poster: Int, cover: Int, titles: [String],
                                opening: ClosedRange<TimeInterval>? = nil, ending: ClosedRange<TimeInterval>? = nil,
                                regionLimited: Bool = false, status: Int = 2, firstEpisode: Int? = nil) -> PGCSeason {
         let isFilm = type == 2
@@ -219,7 +219,7 @@ extension MockCatalog {
 
 private extension VideoCard {
     /// The same video without history progress, as a related list shows it.
-    var withoutProgress: VideoCard {
+    var playerWithoutProgress: VideoCard {
         VideoCard(bvid: bvid, title: title, cover: cover, ownerName: ownerName, ownerMID: ownerMID, ownerFace: ownerFace,
                   durationText: durationText, durationSeconds: durationSeconds, viewsText: viewsText, published: published)
     }

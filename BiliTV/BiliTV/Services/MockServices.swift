@@ -38,7 +38,7 @@ struct MockPlaybackProxy: PlaybackProxy {
 
     func prepare(_ info: PlayInfo, configuration: ProxyConfiguration) async throws -> PreparedPlayback {
         guard let url = info.directHLSURL else { throw NoDirectURL() }
-        let detail = try? MockCatalog.videoDetail(bvid: info.bvid)
+        let detail = try? MockCatalog.playerVideoDetail(bvid: info.bvid)
         let part = detail?.parts.first { $0.page == info.page } ?? detail?.parts.first
         return playback(url, quality: info.quality, aid: detail?.aid ?? 0, cid: part?.cid ?? 0, pageCount: detail?.parts.count ?? 1)
     }

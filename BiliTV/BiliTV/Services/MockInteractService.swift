@@ -34,18 +34,18 @@ actor MockInteractService: InteractService {
     func videoComments(aid: Int, sort: CommentSort, after cursor: CommentCursor?) async throws -> CommentFeed {
         try await MockState.gate()
         return MockState.isEmpty ? CommentFeed(pinned: [], comments: [], total: 0, next: nil)
-            : MockCatalog.comments(aid: aid, sort: sort, loggedIn: isLoggedIn)
+            : MockCatalog.playerComments(aid: aid, sort: sort, loggedIn: isLoggedIn)
     }
 
     func commentReplies(aid: Int, root: Int, page: Int) async throws -> CommentReplyPage {
         try await MockState.gate()
-        return MockCatalog.replies(root: root, page: page)
+        return MockCatalog.playerReplies(root: root, page: page)
     }
 
     func aiSummary(bvid: String, cid: Int, uploaderMID: Int) async throws -> AISummary? {
         guard isLoggedIn else { throw BiliError.api(code: -101, message: "账号未登录") }
         try await MockState.gate()
-        return MockCatalog.aiSummary(bvid: bvid)
+        return MockCatalog.playerAISummary(bvid: bvid)
     }
 
     func triple(bvid: String) async throws {
@@ -55,7 +55,7 @@ actor MockInteractService: InteractService {
     }
 
     func setSeasonFollow(seasonID: Int, _ on: Bool) async throws {}
-    func reportEpisodeProgress(_ progress: EpisodeProgress) async throws {}
-    func captions(_ track: SubtitleOption) async throws -> [CaptionLine] { MockCatalog.captions(track) }
+    func reportEpisodeProgress(_ progress: PlayerEpisodeProgress) async throws {}
+    func captions(_ track: PlayerSubtitleOption) async throws -> [PlayerCaptionLine] { MockCatalog.playerCaptions(track) }
     func danmakuBlocklist() async throws -> DanmakuBlocklist { DanmakuBlocklist(keywords: ["封面骗我"], patterns: ["^哈{4,}$"]) }
 }

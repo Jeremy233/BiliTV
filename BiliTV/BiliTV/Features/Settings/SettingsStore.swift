@@ -55,7 +55,7 @@ enum AudioMode: String, CaseIterable, Identifiable {
 }
 
 /// Which video codec to pick when a quality comes in more than one.
-enum CodecPreference: String, CaseIterable, Identifiable {
+enum SettingsCodecPreference: String, CaseIterable, Identifiable {
     /// Smaller files at the same picture; what Dolby Vision and HDR use anyway.
     case hevc
     /// The most compatible stream, for a TV that stutters on HEVC.
@@ -69,13 +69,13 @@ enum CodecPreference: String, CaseIterable, Identifiable {
         }
     }
 
-    static var current: CodecPreference {
-        UserDefaults.standard.string(forKey: SettingsKeys.codecPreference).flatMap(CodecPreference.init(rawValue:)) ?? .hevc
+    static var current: SettingsCodecPreference {
+        UserDefaults.standard.string(forKey: SettingsKeys.codecPreference).flatMap(SettingsCodecPreference.init(rawValue:)) ?? .hevc
     }
 }
 
 /// The subtitle language to turn on by itself.
-enum SubtitleLanguage: String, CaseIterable, Identifiable {
+enum SettingsSubtitleLanguage: String, CaseIterable, Identifiable {
     case chinese, english, any
 
     var id: String { rawValue }
@@ -110,7 +110,7 @@ final class SettingsStore {
 
     /// Play the best quality the video has that is not above this one.
     var preferredQuality: VideoQuality { didSet { defaults.set(preferredQuality.rawValue, forKey: SettingsKeys.preferredQuality) } }
-    var codecPreference: CodecPreference { didSet { defaults.set(codecPreference.rawValue, forKey: SettingsKeys.codecPreference) } }
+    var codecPreference: SettingsCodecPreference { didSet { defaults.set(codecPreference.rawValue, forKey: SettingsKeys.codecPreference) } }
     var audioMode: AudioMode { didSet { defaults.set(audioMode.rawValue, forKey: SettingsKeys.audioMode) } }
     /// When a video ends, offer the next one and play it after a countdown.
     var autoplayNext: Bool { didSet { defaults.set(autoplayNext, forKey: SettingsKeys.autoplayNextKey) } }
@@ -121,7 +121,7 @@ final class SettingsStore {
 
     var danmaku: DanmakuSettings { didSet { danmaku.save(to: defaults) } }
     var subtitlesOn: Bool { didSet { defaults.set(subtitlesOn, forKey: SettingsKeys.subtitlesOn) } }
-    var subtitleLanguage: SubtitleLanguage { didSet { defaults.set(subtitleLanguage.rawValue, forKey: SettingsKeys.subtitleLanguage) } }
+    var subtitleLanguage: SettingsSubtitleLanguage { didSet { defaults.set(subtitleLanguage.rawValue, forKey: SettingsKeys.subtitleLanguage) } }
 
     // MARK: Network
 
@@ -137,7 +137,7 @@ final class SettingsStore {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         preferredQuality = VideoQuality(rawValue: defaults.integer(forKey: SettingsKeys.preferredQuality)) ?? .dolbyVision
-        codecPreference = defaults.string(forKey: SettingsKeys.codecPreference).flatMap(CodecPreference.init(rawValue:)) ?? .hevc
+        codecPreference = defaults.string(forKey: SettingsKeys.codecPreference).flatMap(SettingsCodecPreference.init(rawValue:)) ?? .hevc
         audioMode = defaults.string(forKey: SettingsKeys.audioMode).flatMap(AudioMode.init(rawValue:)) ?? .dolby
         autoplayNext = defaults.object(forKey: SettingsKeys.autoplayNextKey) as? Bool ?? true
         resumeHint = defaults.object(forKey: SettingsKeys.resumeHint) as? Bool ?? true
@@ -145,7 +145,7 @@ final class SettingsStore {
         subtitlesOn = defaults.object(forKey: SettingsKeys.subtitlesOn) as? Bool ?? false
         // `-subtitles on|off` (tests and screenshots) wins over the stored setting.
         if let value = LaunchOptions.value("-subtitles") { subtitlesOn = value.lowercased() != "off" }
-        subtitleLanguage = defaults.string(forKey: SettingsKeys.subtitleLanguage).flatMap(SubtitleLanguage.init(rawValue:)) ?? .chinese
+        subtitleLanguage = defaults.string(forKey: SettingsKeys.subtitleLanguage).flatMap(SettingsSubtitleLanguage.init(rawValue:)) ?? .chinese
         proxy = SettingsKeys.proxyConfiguration(defaults)
         showStats = defaults.object(forKey: SettingsKeys.showStats) as? Bool ?? false
     }

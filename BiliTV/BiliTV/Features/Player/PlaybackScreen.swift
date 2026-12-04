@@ -184,7 +184,7 @@ private struct PlaybackProblem: View {
 
 /// The picture's format ("杜比视界 · 4K · 60 帧") at the top left while the controls show; it
 /// flashes when the format changes.
-struct FormatTag: View {
+struct PlayerFormatTag: View {
     let session: PlaybackSession
     @State private var flashing = false
     @State private var lit = false

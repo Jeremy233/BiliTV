@@ -74,7 +74,7 @@ struct FavFolderSheet: View {
             .padding(.horizontal, 28)
             .frame(height: 86)
         }
-        .buttonStyle(PanelCardStyle(cornerRadius: 26, focusedScale: 1.02))
+        .buttonStyle(PlayerPanelCardStyle(cornerRadius: 26, focusedScale: 1.02))
         .accessibilityIdentifier("favorite.folder.\(folder.id)")
     }
 

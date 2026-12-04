@@ -2,7 +2,7 @@ import SwiftUI
 import BiliKit
 
 /// One entry of the 选集 row: a part, a 合集 video or an episode.
-struct EpisodeItem: Identifiable, Hashable {
+struct PlayerEpisodeItem: Identifiable, Hashable {
     let id: String
     let target: PlaybackTarget
     /// The big numeral on the card.
@@ -17,12 +17,12 @@ struct EpisodeItem: Identifiable, Hashable {
 
 extension PlaybackSession {
     /// The 选集 row: the season's episodes, the 合集, or the parts; with a title and a note.
-    var episodeList: (title: String, note: String, items: [EpisodeItem])? {
+    var episodeList: (title: String, note: String, items: [PlayerEpisodeItem])? {
         switch target {
         case let .episode(epID):
             guard let season, season.episodes.count > 1 else { return nil }
             let items = season.episodes.enumerated().map { i, e in
-                EpisodeItem(id: "ep\(e.id)", target: .episode(epID: e.id), number: e.title.isEmpty ? "\(i + 1)" : e.title,
+                PlayerEpisodeItem(id: "ep\(e.id)", target: .episode(epID: e.id), number: e.title.isEmpty ? "\(i + 1)" : e.title,
                             title: e.longTitle.isEmpty ? e.displayTitle : e.longTitle, cover: e.cover,
                             duration: e.duration > 0 ? BiliFormat.duration(Int(e.duration)) : nil, badge: e.badge?.text,
                             isCurrent: e.id == epID)
@@ -32,14 +32,14 @@ extension PlaybackSession {
             guard let detail else { return nil }
             if let collection = detail.collection, collection.episodes.count > 1 {
                 let items = collection.episodes.enumerated().map { i, e in
-                    EpisodeItem(id: e.bvid, target: .video(bvid: e.bvid, page: 1), number: "\(i + 1)", title: e.title, cover: e.cover,
+                    PlayerEpisodeItem(id: e.bvid, target: .video(bvid: e.bvid, page: 1), number: "\(i + 1)", title: e.title, cover: e.cover,
                                 duration: e.durationText, badge: nil, isCurrent: e.bvid == bvid)
                 }
                 return (collection.title, "共 \(collection.episodeCount) 集", items)
             }
             guard detail.parts.count > 1 else { return nil }
             let items = detail.parts.map { p in
-                EpisodeItem(id: "\(detail.bvid)#\(p.page)", target: .video(bvid: detail.bvid, page: p.page), number: "P\(p.page)",
+                PlayerEpisodeItem(id: "\(detail.bvid)#\(p.page)", target: .video(bvid: detail.bvid, page: p.page), number: "P\(p.page)",
                             title: p.title, cover: detail.cover, duration: p.durationText, badge: nil, isCurrent: p.page == page)
             }
             return ("分集", "共 \(detail.parts.count) P", items)
@@ -48,13 +48,13 @@ extension PlaybackSession {
 }
 
 /// 选集: the row of parts, 合集 videos or episodes. Focus starts on the one playing; Select plays one.
-struct EpisodesTab: View {
+struct PlayerEpisodesTab: View {
     let session: PlaybackSession
 
     var body: some View {
-        PanelCard {
+        PlayerPanelCard {
             if let list = session.episodeList {
-                EpisodeRow(title: list.title, note: list.note, items: list.items, inset: PanelMetrics.inset) {
+                PlayerEpisodeRow(title: list.title, note: list.note, items: list.items, inset: PlayerPanelMetrics.inset) {
                     session.play($0.target, title: $0.title, cover: $0.cover)
                 }
                 .padding(.top, 40)
@@ -64,16 +64,16 @@ struct EpisodesTab: View {
 }
 
 /// A titled row of episode cards that scrolls to the current one and starts focus there.
-struct EpisodeRow: View {
+struct PlayerEpisodeRow: View {
     let title: String
     let note: String
-    let items: [EpisodeItem]
+    let items: [PlayerEpisodeItem]
     var cardWidth: CGFloat = 402
     /// Side inset of the title and the first card: the safe area on a screen, less inside a panel.
     var inset = Theme.Metrics.safeH
     /// Whether the current item is playing (the player) or only the one on screen (the detail page).
     var isPlaying = true
-    let select: (EpisodeItem) -> Void
+    let select: (PlayerEpisodeItem) -> Void
 
     @FocusState private var focused: String?
 
@@ -110,7 +110,7 @@ struct EpisodeRow: View {
 
 /// A 16:9 card with the episode's numeral, "正在播放" on the current one, and its title below.
 private struct EpisodeCard: View {
-    let item: EpisodeItem
+    let item: PlayerEpisodeItem
     let width: CGFloat
     let isPlaying: Bool
     let action: () -> Void
@@ -124,7 +124,7 @@ private struct EpisodeCard: View {
 }
 
 private struct EpisodeCardLabel: View {
-    let item: EpisodeItem
+    let item: PlayerEpisodeItem
     let width: CGFloat
     let isPlaying: Bool
     @Environment(\.isFocused) private var isFocused
@@ -148,7 +148,7 @@ private struct EpisodeCardLabel: View {
                 }
                 .overlay(alignment: .topTrailing) { if let badge = item.badge { TagLabel(text: badge).padding(12) } }
                 .overlay(alignment: .bottomTrailing) {
-                    if item.isCurrent, isPlaying { NowPlayingBadge().padding(14) }
+                    if item.isCurrent, isPlaying { PlayerNowPlayingBadge().padding(14) }
                     else if item.isCurrent { TagLabel(text: "当前").padding(12) }
                     else if let duration = item.duration { TagLabel(text: duration).padding(12) }
                 }
@@ -167,15 +167,15 @@ private struct EpisodeCardLabel: View {
 }
 
 /// 相关推荐: a row of videos; Select plays one in place of the current video.
-struct RelatedTab: View {
+struct PlayerRelatedTab: View {
     let session: PlaybackSession
 
     var body: some View {
-        PanelCard {
+        PlayerPanelCard {
             if let related = session.detail?.related, !related.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("相关推荐").font(.headline).padding(.horizontal, PanelMetrics.inset)
-                    VideoRow(cards: Array(related.prefix(20)), width: 402, inset: PanelMetrics.inset) {
+                    Text("相关推荐").font(.headline).padding(.horizontal, PlayerPanelMetrics.inset)
+                    PlayerVideoRow(cards: Array(related.prefix(20)), width: 402, inset: PlayerPanelMetrics.inset) {
                         session.play(.video(bvid: $0.bvid, page: 1), title: $0.title, cover: $0.cover)
                     }
                 }
@@ -188,7 +188,7 @@ struct RelatedTab: View {
 }
 
 /// A horizontal row of video lockups inside the player.
-struct VideoRow: View {
+struct PlayerVideoRow: View {
     let cards: [VideoCard]
     var width: CGFloat = 402
     var inset = Theme.Metrics.safeH

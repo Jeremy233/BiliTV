@@ -4,7 +4,7 @@ import BiliKit
 
 /// The comments of one video, 最热 or 最新, paged. Shared by the player and the detail page.
 @MainActor @Observable
-final class CommentsModel {
+final class PlayerCommentsModel {
     enum Phase: Equatable { case idle, loading, loaded, failed(String) }
 
     private(set) var phase = Phase.idle
@@ -54,21 +54,21 @@ final class CommentsModel {
 
 /// 评论: 最热 / 最新 and two columns of comment cards. Select opens a comment with its replies and
 /// its time marks.
-struct CommentsTab: View {
+struct PlayerCommentsTab: View {
     let session: PlaybackSession
-    @State private var model = CommentsModel()
+    @State private var model = PlayerCommentsModel()
     @State private var opened: CommentEntry?
 
     var body: some View {
-        PanelCard {
+        PlayerPanelCard {
             ScrollView {
-                CommentsSection(model: model, columns: 2, requireLogin: { session.showsLogin = true }) { opened = $0 }
-                .padding(.horizontal, PanelMetrics.inset)
+                PlayerCommentsSection(model: model, columns: 2, requireLogin: { session.showsLogin = true }) { opened = $0 }
+                .padding(.horizontal, PlayerPanelMetrics.inset)
                 .padding(.vertical, 40)
             }
         }
         .fullScreenCover(item: $opened) { entry in
-            if let aid = session.aid { CommentDetail(entry: entry, aid: aid) { session.seek(to: Double($0)) } }
+            if let aid = session.aid { PlayerCommentDetail(entry: entry, aid: aid) { session.seek(to: Double($0)) } }
         }
         .task(id: session.aid) {
             if let aid = session.aid { await model.load(aid: aid, services: session.services) }
@@ -78,8 +78,8 @@ struct CommentsTab: View {
 
 /// The header with the sort switch, the comment cards, and what comes after them: a "more" button,
 /// or the note that logged-out viewers only get the first comments.
-struct CommentsSection: View {
-    let model: CommentsModel
+struct PlayerCommentsSection: View {
+    let model: PlayerCommentsModel
     var columns = 2
     /// Opens the QR login (the player and the tabs present it in different places).
     let requireLogin: () -> Void
@@ -100,7 +100,7 @@ struct CommentsSection: View {
                         model.sort = sort
                         Task { await model.reload(services: services) }
                     }
-                    .buttonStyle(PanelButtonStyle(isOn: model.sort == sort, height: 58))
+                    .buttonStyle(PlayerPanelButtonStyle(isOn: model.sort == sort, height: 58))
                     .accessibilityIdentifier("player.comments.\(sort == .hot ? "hot" : "newest")")
                 }
             }
@@ -118,7 +118,7 @@ struct CommentsSection: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 22, alignment: .top), count: columns),
                               alignment: .leading, spacing: 22) {
                         ForEach(model.entries) { entry in
-                            CommentCard(entry: entry) { open(entry) }
+                            PlayerCommentCard(entry: entry) { open(entry) }
                                 .onAppear {
                                     if entry.id == model.comments.last?.id { Task { await model.loadMore(services: services) } }
                                 }
@@ -138,7 +138,7 @@ struct CommentsSection: View {
             HStack(spacing: 24) {
                 Text("扫码登录后查看全部评论").font(.callout).foregroundStyle(.secondary)
                 Button("扫码登录", action: requireLogin)
-                    .buttonStyle(PanelButtonStyle(height: 62))
+                    .buttonStyle(PlayerPanelButtonStyle(height: 62))
             }
             .frame(maxWidth: .infinity)
             .padding(.top, 8)
@@ -147,15 +147,15 @@ struct CommentsSection: View {
 }
 
 /// One comment: avatar, name, likes, and up to four lines with the time marks in the accent.
-struct CommentCard: View {
+struct PlayerCommentCard: View {
     let entry: CommentEntry
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 12) {
-                CommentHeader(entry: entry)
-                Text(CommentText.attributed(entry))
+                PlayerCommentHeader(entry: entry)
+                Text(PlayerCommentText.attributed(entry))
                     .font(.body)
                     .foregroundStyle(.white.opacity(0.9))
                     .lineLimit(4)
@@ -171,12 +171,12 @@ struct CommentCard: View {
             .padding(.vertical, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(PanelCardStyle())
+        .buttonStyle(PlayerPanelCardStyle())
         .accessibilityIdentifier("player.comment.\(entry.id)")
     }
 }
 
-struct CommentHeader: View {
+struct PlayerCommentHeader: View {
     let entry: CommentEntry
 
     var body: some View {
@@ -207,14 +207,14 @@ struct CommentHeader: View {
     }
 }
 
-enum CommentText {
+enum PlayerCommentText {
     /// The comment's text with its time marks in the accent, so they read as places to jump to.
     static func attributed(_ entry: CommentEntry) -> AttributedString {
         var text = AttributedString(entry.comment.message)
         for mark in entry.timestamps {
             var from = text.startIndex
             while let range = text[from...].range(of: mark.text) {
-                text[range].foregroundColor = PanelPalette.timeMark
+                text[range].foregroundColor = PlayerPanelPalette.timeMark
                 text[range].font = .body.weight(.semibold)
                 from = range.upperBound
             }
@@ -237,7 +237,7 @@ private struct CommentSkeleton: View {
 }
 
 /// One comment in full, with buttons for its time marks and the replies under it.
-struct CommentDetail: View {
+struct PlayerCommentDetail: View {
     let entry: CommentEntry
     let aid: Int
     /// Jumps the video there; nil on the detail page, where nothing is playing.
@@ -255,8 +255,8 @@ struct CommentDetail: View {
             Spacer(minLength: 0)
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
-                    CommentHeader(entry: entry)
-                    Text(CommentText.attributed(entry))
+                    PlayerCommentHeader(entry: entry)
+                    Text(PlayerCommentText.attributed(entry))
                         .font(.body)
                         .lineSpacing(6)
                         .focusable()
@@ -267,7 +267,7 @@ struct CommentDetail: View {
                                     seek(mark.seconds)
                                     dismiss()
                                 } label: { Label("跳到 \(mark.text)", systemImage: "play.fill") }
-                                    .buttonStyle(PanelButtonStyle(height: 62))
+                                    .buttonStyle(PlayerPanelButtonStyle(height: 62))
                             }
                         }
                         .focusSection()
@@ -276,8 +276,8 @@ struct CommentDetail: View {
                         Text(total > 0 ? "回复 \(total)" : "回复").font(.headline).padding(.top, 10)
                         ForEach(replies) { reply in
                             VStack(alignment: .leading, spacing: 10) {
-                                CommentHeader(entry: reply)
-                                Text(CommentText.attributed(reply)).font(.callout).foregroundStyle(.white.opacity(0.9))
+                                PlayerCommentHeader(entry: reply)
+                                Text(PlayerCommentText.attributed(reply)).font(.callout).foregroundStyle(.white.opacity(0.9))
                             }
                             .padding(22)
                             .frame(maxWidth: .infinity, alignment: .leading)

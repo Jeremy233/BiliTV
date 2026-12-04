@@ -6,7 +6,7 @@ import BiliKit
 /// for it. Shared by the player's 简介 tab and the detail page. Every action that needs an account
 /// asks for the login instead when nobody is signed in; results are confirmed with a toast.
 @MainActor @Observable
-final class VideoActions {
+final class PlayerVideoActions {
     private(set) var bvid: String
     private(set) var aid: Int?
     private(set) var relation = VideoRelation()

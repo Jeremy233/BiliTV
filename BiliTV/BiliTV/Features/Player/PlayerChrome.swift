@@ -4,7 +4,7 @@ import MediaPlayer
 import BiliKit
 
 /// The tabs of the system info panel (swipe down while playing).
-enum InfoTab: String, CaseIterable {
+enum PlayerInfoTab: String, CaseIterable {
     case intro, episodes, related, comments, summary
 
     var title: String {
@@ -30,8 +30,8 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
     private let dim = UIView()
     /// How many of the app's info tabs are on screen (one while the panel shows one of them).
     private var visibleTabs = 0
-    private var tabs: [InfoTab: UIViewController] = [:]
-    private var tabOrder: [InfoTab] = []
+    private var tabs: [PlayerInfoTab: UIViewController] = [:]
+    private var tabOrder: [PlayerInfoTab] = []
     private var actionKeys: [String] = []
     private var artworkURL: URL?
     private var artwork: UIImage?
@@ -93,7 +93,7 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         ])
 
         // The format tag sits on the title block of the system transport bar, above its subtitle line.
-        let tag = UIHostingController(rootView: FormatTag(session: session))
+        let tag = UIHostingController(rootView: PlayerFormatTag(session: session))
         add(tag, to: overlay) { v in
             [v.leadingAnchor.constraint(equalTo: overlay.leadingAnchor, constant: Self.titleLeading),
              v.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -Self.formatTagBottom)]
@@ -233,13 +233,13 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
     // MARK: - Info panel
 
     func refreshTabs() {
-        var order: [InfoTab] = [.intro]
+        var order: [PlayerInfoTab] = [.intro]
         if session.hasEpisodeList { order.append(.episodes) }
         if !(session.detail?.related.isEmpty ?? true) { order.append(.related) }
         if session.aid != nil { order.append(.comments) }
         if session.summary != nil { order.append(.summary) }
         // `-playerTab <tab>` puts that tab first, so the panel opens on it.
-        if let first = LaunchOptions.value("-playerTab").flatMap(InfoTab.init(rawValue:)), let i = order.firstIndex(of: first) {
+        if let first = LaunchOptions.value("-playerTab").flatMap(PlayerInfoTab.init(rawValue:)), let i = order.firstIndex(of: first) {
             order.insert(order.remove(at: i), at: 0)
         }
         guard order != tabOrder else { return }
@@ -247,20 +247,20 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         controller.customInfoViewControllers = order.map(tab)
     }
 
-    private func tab(_ kind: InfoTab) -> UIViewController {
+    private func tab(_ kind: PlayerInfoTab) -> UIViewController {
         if let existing = tabs[kind] { return existing }
         let session = self.session
         let content: AnyView = switch kind {
-        case .intro: AnyView(IntroTab(session: session))
-        case .episodes: AnyView(EpisodesTab(session: session))
-        case .related: AnyView(RelatedTab(session: session))
-        case .comments: AnyView(CommentsTab(session: session))
-        case .summary: AnyView(SummaryTab(session: session))
+        case .intro: AnyView(PlayerIntroTab(session: session))
+        case .episodes: AnyView(PlayerEpisodesTab(session: session))
+        case .related: AnyView(PlayerRelatedTab(session: session))
+        case .comments: AnyView(PlayerCommentsTab(session: session))
+        case .summary: AnyView(PlayerSummaryTab(session: session))
         }
         let host = PanelTabController(rootView: AnyView(content.playerEnvironment(session)))
         host.onVisibilityChange = { [weak self] visible in self?.tabVisibilityChanged(visible) }
         host.title = kind.title
-        host.preferredContentSize = CGSize(width: PanelMetrics.width, height: PanelMetrics.areaHeight)
+        host.preferredContentSize = CGSize(width: PlayerPanelMetrics.width, height: PlayerPanelMetrics.areaHeight)
         host.view.backgroundColor = .clear
         tabs[kind] = host
         return host
@@ -334,11 +334,11 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
 
     private func moreMenu() -> UIMenu {
         let session = self.session
-        let modes = PlayMode.allCases.map { mode in
+        let modes = PlayerPlayMode.allCases.map { mode in
             UIAction(title: mode.label, state: session.playMode == mode ? .on : .off) { _ in session.playMode = mode }
         }
         let timers = [UIAction(title: "不开启", state: session.sleepTimer == nil ? .on : .off) { _ in session.setSleepTimer(nil) }]
-            + SleepTimer.choices.map { timer in
+            + PlayerSleepTimer.choices.map { timer in
                 UIAction(title: timer.label, state: session.sleepTimer == timer ? .on : .off) { _ in session.setSleepTimer(timer) }
             }
         let stats = UIAction(title: "统计信息", image: UIImage(systemName: "chart.bar.xaxis"),

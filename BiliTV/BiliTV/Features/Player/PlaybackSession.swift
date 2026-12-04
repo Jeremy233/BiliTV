@@ -47,13 +47,13 @@ final class PlaybackSession {
     private(set) var prepared: PreparedPlayback?
     private(set) var quality: VideoQuality
     /// The end card or the finished state. Danmaku stop with the picture, so they step back meanwhile.
-    private(set) var ending: Ending? {
+    private(set) var ending: PlayerEnding? {
         didSet { if (ending == nil) != (oldValue == nil) { UIView.animate(withDuration: 0.3) { [danmaku, ending] in danmaku.view.alpha = ending == nil ? 1 : 0 } } }
     }
     /// The QR login over the player, for an action that needs an account.
     var showsLogin = false
-    var playMode: PlayMode { didSet { chrome?.refreshMenus() } }
-    private(set) var sleepTimer: SleepTimer?
+    var playMode: PlayerPlayMode { didSet { chrome?.refreshMenus() } }
+    private(set) var sleepTimer: PlayerSleepTimer?
     /// The rest of a "播放全部" list.
     private(set) var queue: [PlayRequest]
     private(set) var transportBarVisible = false
@@ -63,7 +63,7 @@ final class PlaybackSession {
     private(set) var seasonFollowed = false
     /// Bumped when the format tag should flash (the picture's format changed).
     private(set) var formatFlash = 0
-    let actions: VideoActions
+    let actions: PlayerVideoActions
 
     @ObservationIgnored let player = AVPlayer()
     @ObservationIgnored let controller = AVPlayerViewController()
@@ -114,7 +114,7 @@ final class PlaybackSession {
         danmaku = DanmakuController(settings: SettingsStore.shared.danmaku) { _ in [] }
         let interact = services.interact
         captions = SubtitleController { try await interact.captions($0) }
-        actions = VideoActions(bvid: target.bvid ?? "", services: services, account: account, follows: follows, requireLogin: {})
+        actions = PlayerVideoActions(bvid: target.bvid ?? "", services: services, account: account, follows: follows, requireLogin: {})
         actions.requireLogin = { [weak self] in self?.showsLogin = true }
         danmaku.attach(to: player)
         captions.attach(to: player)
@@ -466,7 +466,7 @@ final class PlaybackSession {
         lastReported = seconds
         let interact = services.interact
         if let episode = currentEpisode, let season {
-            let progress = EpisodeProgress(aid: aid, cid: cid, episodeID: episode.id, seasonID: season.seasonID,
+            let progress = PlayerEpisodeProgress(aid: aid, cid: cid, episodeID: episode.id, seasonID: season.seasonID,
                                            seasonType: season.seasonType, seconds: max(seconds, Int(t)))
             Task.detached { try? await interact.reportEpisodeProgress(progress) }
         } else {
@@ -534,9 +534,9 @@ final class PlaybackSession {
 
     /// What follows this item: the "播放全部" list, then the 合集's next video, the next part, the
     /// first related video; for an episode, the season's next episode.
-    func nextUp() -> NextUp? {
+    func nextUp() -> PlayerNextUp? {
         if let first = queue.first, let next = PlaybackTarget(first.kind) {
-            return NextUp(target: next, title: first.title.isEmpty ? "下一个视频" : first.title, cover: first.cover,
+            return PlayerNextUp(target: next, title: first.title.isEmpty ? "下一个视频" : first.title, cover: first.cover,
                           startPosition: first.startPosition, queue: Array(queue.dropFirst()))
         }
         switch target {
@@ -544,19 +544,19 @@ final class PlaybackSession {
             guard let detail else { return nil }
             if let episodes = detail.collection?.episodes, let i = episodes.firstIndex(where: { $0.bvid == bvid }), i + 1 < episodes.count {
                 let e = episodes[i + 1]
-                return NextUp(target: .video(bvid: e.bvid, page: 1), title: e.title, cover: e.cover)
+                return PlayerNextUp(target: .video(bvid: e.bvid, page: 1), title: e.title, cover: e.cover)
             }
             if page < detail.parts.count {
                 let part = detail.parts[page]
-                return NextUp(target: .video(bvid: bvid, page: page + 1), title: "P\(part.page) \(part.title)", cover: detail.cover)
+                return PlayerNextUp(target: .video(bvid: bvid, page: page + 1), title: "P\(part.page) \(part.title)", cover: detail.cover)
             }
             if let r = detail.related.first {
-                return NextUp(target: .video(bvid: r.bvid, page: 1), title: r.title, cover: r.cover)
+                return PlayerNextUp(target: .video(bvid: r.bvid, page: 1), title: r.title, cover: r.cover)
             }
         case let .episode(epID):
             guard let episodes = season?.episodes, let i = episodes.firstIndex(where: { $0.id == epID }), i + 1 < episodes.count else { return nil }
             let e = episodes[i + 1]
-            return NextUp(target: .episode(epID: e.id), title: e.displayTitle, cover: e.cover)
+            return PlayerNextUp(target: .episode(epID: e.id), title: e.displayTitle, cover: e.cover)
         }
         return nil
     }
@@ -592,14 +592,14 @@ final class PlaybackSession {
         chrome.refreshMenus()
     }
 
-    func selectCaptions(_ track: SubtitleOption?) {
+    func selectCaptions(_ track: PlayerSubtitleOption?) {
         Task {
             await captions.select(track)
             chrome.refreshMenus()
         }
     }
 
-    func setSleepTimer(_ timer: SleepTimer?) {
+    func setSleepTimer(_ timer: PlayerSleepTimer?) {
         sleepTimer = timer
         if case let .minutes(m)? = timer { sleepDeadline = Date().addingTimeInterval(Double(m) * 60) } else { sleepDeadline = nil }
         chrome.refreshMenus()

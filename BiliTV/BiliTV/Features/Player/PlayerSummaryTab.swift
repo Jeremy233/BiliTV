@@ -3,11 +3,11 @@ import BiliKit
 
 /// AI 总结: the summary on the left, the outline with its time points on the right. Select jumps
 /// there. Shown only when the video has a summary (it needs login).
-struct SummaryTab: View {
+struct PlayerSummaryTab: View {
     let session: PlaybackSession
 
     var body: some View {
-        PanelCard {
+        PlayerPanelCard {
             if let summary = session.summary { content(summary) }
         }
     }
@@ -39,7 +39,7 @@ struct SummaryTab: View {
             }
             .focusSection()
         }
-        .padding(.horizontal, PanelMetrics.inset)
+        .padding(.horizontal, PlayerPanelMetrics.inset)
         .padding(.top, 44)
     }
 }
@@ -53,7 +53,7 @@ private struct OutlineRow: View {
     var body: some View {
         Button(action: action) {
             HStack(alignment: .firstTextBaseline, spacing: 20) {
-                TimeMark(seconds: start)
+                PlayerTimeMark(seconds: start)
                 Text(text)
                     .font(isSection ? .body.weight(.semibold) : .callout)
                     .foregroundStyle(isSection ? .white : .white.opacity(0.82))
@@ -64,7 +64,7 @@ private struct OutlineRow: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 16)
         }
-        .buttonStyle(PanelCardStyle(cornerRadius: 24, focusedScale: 1.015))
+        .buttonStyle(PlayerPanelCardStyle(cornerRadius: 24, focusedScale: 1.015))
         .padding(.leading, isSection ? 0 : 36)
         .accessibilityIdentifier("player.summary.\(start)")
     }

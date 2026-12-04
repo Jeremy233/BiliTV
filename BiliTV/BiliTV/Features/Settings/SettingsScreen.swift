@@ -23,10 +23,10 @@ struct SettingsScreen: View {
             }
 
             Section {
-                ChoiceRow(title: "默认画质", selection: $store.preferredQuality, choices: VideoQuality.allCases.map { ($0, $0.label) })
+                SettingsChoiceRow(title: "默认画质", selection: $store.preferredQuality, choices: VideoQuality.allCases.map { ($0, $0.label) })
                     .accessibilityIdentifier("settings.quality")
-                ChoiceRow(title: "编码偏好", selection: $store.codecPreference, choices: CodecPreference.allCases.map { ($0, $0.label) })
-                ChoiceRow(title: "音轨", selection: $store.audioMode, choices: AudioMode.allCases.map { ($0, $0.label) })
+                SettingsChoiceRow(title: "编码偏好", selection: $store.codecPreference, choices: SettingsCodecPreference.allCases.map { ($0, $0.label) })
+                SettingsChoiceRow(title: "音轨", selection: $store.audioMode, choices: AudioMode.allCases.map { ($0, $0.label) })
                 SwitchRow(title: "自动连播", isOn: $store.autoplayNext)
                     .accessibilityIdentifier("settings.autoplay")
                 SwitchRow(title: "续播提示", isOn: $store.resumeHint)
@@ -39,12 +39,12 @@ struct SettingsScreen: View {
             Section {
                 SwitchRow(title: "显示弹幕", isOn: $store.danmaku.enabled)
                     .accessibilityIdentifier("settings.danmaku")
-                ChoiceRow(title: "显示区域", selection: $store.danmaku.area, choices: DanmakuSettings.Area.allCases.map { ($0, $0.label) })
-                ChoiceRow(title: "字号", selection: $store.danmaku.fontScale, choices: DanmakuSettings.fontScales)
-                ChoiceRow(title: "不透明度", selection: $store.danmaku.opacity, choices: DanmakuSettings.opacities)
-                ChoiceRow(title: "速度", selection: $store.danmaku.scrollDuration, choices: DanmakuSettings.speeds)
-                ChoiceRow(title: "密度", selection: $store.danmaku.maxOnScreen, choices: DanmakuSettings.densities)
-                ChoiceRow(title: "智能屏蔽", selection: $store.danmaku.smartLevel, choices: DanmakuSettings.smartLevels)
+                SettingsChoiceRow(title: "显示区域", selection: $store.danmaku.area, choices: DanmakuSettings.Area.allCases.map { ($0, $0.label) })
+                SettingsChoiceRow(title: "字号", selection: $store.danmaku.fontScale, choices: DanmakuSettings.fontScales)
+                SettingsChoiceRow(title: "不透明度", selection: $store.danmaku.opacity, choices: DanmakuSettings.opacities)
+                SettingsChoiceRow(title: "速度", selection: $store.danmaku.scrollDuration, choices: DanmakuSettings.speeds)
+                SettingsChoiceRow(title: "密度", selection: $store.danmaku.maxOnScreen, choices: DanmakuSettings.densities)
+                SettingsChoiceRow(title: "智能屏蔽", selection: $store.danmaku.smartLevel, choices: DanmakuSettings.smartLevels)
                 SwitchRow(title: "屏蔽滚动弹幕", isOn: $store.danmaku.blockScroll)
                 SwitchRow(title: "屏蔽顶部和底部弹幕", isOn: $store.danmaku.blockFixed)
                 SwitchRow(title: "屏蔽彩色弹幕", isOn: $store.danmaku.blockColored)
@@ -59,7 +59,7 @@ struct SettingsScreen: View {
             Section {
                 SwitchRow(title: "默认开启字幕", isOn: $store.subtitlesOn)
                     .accessibilityIdentifier("settings.subtitles")
-                ChoiceRow(title: "首选语言", selection: $store.subtitleLanguage, choices: SubtitleLanguage.allCases.map { ($0, $0.label) })
+                SettingsChoiceRow(title: "首选语言", selection: $store.subtitleLanguage, choices: SettingsSubtitleLanguage.allCases.map { ($0, $0.label) })
             } header: {
                 Text("字幕")
             } footer: {
@@ -69,14 +69,14 @@ struct SettingsScreen: View {
             Section {
                 SwitchRow(title: "多线程加速", isOn: $store.proxy.btrEnabled)
                     .accessibilityIdentifier("settings.network")
-                ChoiceRow(title: "线路", selection: $store.proxy.cdnMode, choices: CDNMode.allCases.map { ($0, $0.label) })
+                SettingsChoiceRow(title: "线路", selection: $store.proxy.cdnMode, choices: CDNMode.allCases.map { ($0, $0.label) })
                 if store.proxy.cdnMode == .custom {
                     TextField("自定义节点，例如 upos-sz-mirrorali.bilivideo.com", text: $store.proxy.customHost)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
-                ChoiceRow(title: "每路线程数", selection: $store.proxy.threadCount, choices: Self.threadChoices)
-                ChoiceRow(title: "预缓冲时长", selection: $store.proxy.bufferAheadSeconds, choices: Self.bufferChoices)
+                SettingsChoiceRow(title: "每路线程数", selection: $store.proxy.threadCount, choices: Self.threadChoices)
+                SettingsChoiceRow(title: "预缓冲时长", selection: $store.proxy.bufferAheadSeconds, choices: Self.bufferChoices)
                 SwitchRow(title: "音频也加速", isOn: $store.proxy.audioAcceleration)
             } header: {
                 Text("网络加速")
@@ -148,7 +148,7 @@ struct SettingsScreen: View {
 /// A row with its title and current value that pushes the list of choices, as the system Settings
 /// app does. (The menu-style `Picker` shows only the value on tvOS 26, and the navigation-link
 /// `Picker` pushes a list that renders blank inside this TabView and NavigationStack.)
-struct ChoiceRow<Value: Hashable>: View {
+struct SettingsChoiceRow<Value: Hashable>: View {
     let title: String
     @Binding var selection: Value
     let choices: [(Value, String)]
@@ -162,7 +162,7 @@ struct ChoiceRow<Value: Hashable>: View {
     }
 }
 
-/// The choices of a `ChoiceRow`; Select takes one and goes back.
+/// The choices of a `SettingsChoiceRow`; Select takes one and goes back.
 private struct ChoiceList<Value: Hashable>: View {
     let title: String
     @Binding var selection: Value

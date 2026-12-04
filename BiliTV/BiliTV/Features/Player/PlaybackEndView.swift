@@ -23,7 +23,7 @@ struct PlaybackEndView: View {
 /// Bottom right, above where the transport bar sits: thumbnail, title and the five-second ring.
 /// Select plays it now; Back cancels.
 private struct NextUpCard: View {
-    let next: NextUp
+    let next: PlayerNextUp
     let deadline: Date
     let play: () -> Void
 
@@ -141,13 +141,13 @@ private struct FinishedView: View {
                 .padding(.horizontal, Theme.Metrics.safeH)
                 .focusSection()
                 if case .episode = session.target, let list = session.episodeList {
-                    EpisodeRow(title: list.title, note: list.note, items: list.items, cardWidth: 360) {
+                    PlayerEpisodeRow(title: list.title, note: list.note, items: list.items, cardWidth: 360) {
                         session.play($0.target, title: $0.title, cover: $0.cover)
                     }
                 } else if let related = session.detail?.related, !related.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("相关推荐").font(.headline).padding(.horizontal, Theme.Metrics.safeH)
-                        VideoRow(cards: Array(related.prefix(12)), width: 360) {
+                        PlayerVideoRow(cards: Array(related.prefix(12)), width: 360) {
                             session.play(.video(bvid: $0.bvid, page: 1), title: $0.title, cover: $0.cover)
                         }
                     }

@@ -2,25 +2,25 @@ import SwiftUI
 import BiliKit
 
 /// 简介: the title, numbers, description, uploader and the actions, for a video or an episode.
-struct IntroTab: View {
+struct PlayerIntroTab: View {
     let session: PlaybackSession
 
     var body: some View {
-        PanelCard {
+        PlayerPanelCard {
             Group {
                 if let season = session.season, let episode = session.currentEpisode {
                     EpisodeIntro(season: season, episode: episode, actions: session.actions, session: session)
                 } else if let detail = session.detail {
                     VStack(alignment: .leading, spacing: 0) {
-                        VideoIntroHeader(detail: detail, watching: session.watching, actions: session.actions)
+                        PlayerIntroHeader(detail: detail, watching: session.watching, actions: session.actions)
                         Spacer(minLength: 20)
-                        VideoActionRow(actions: session.actions, aid: detail.aid, shareTitle: detail.title, shareURL: shareURL(detail))
+                        PlayerActionRow(actions: session.actions, aid: detail.aid, shareTitle: detail.title, shareURL: shareURL(detail))
                     }
                 } else {
                     IntroPlaceholder()
                 }
             }
-            .padding(.horizontal, PanelMetrics.inset)
+            .padding(.horizontal, PlayerPanelMetrics.inset)
             .padding(.vertical, 44)
         }
     }
@@ -32,10 +32,10 @@ struct IntroTab: View {
 }
 
 /// Title, numbers, three lines of description on the left; the uploader on the right.
-struct VideoIntroHeader: View {
+struct PlayerIntroHeader: View {
     let detail: VideoDetail
     var watching: String? = nil
-    let actions: VideoActions
+    let actions: PlayerVideoActions
     var titleFont: Font = .headline
 
     var body: some View {
@@ -44,7 +44,7 @@ struct VideoIntroHeader: View {
                 Text(detail.title)
                     .font(titleFont)
                     .lineLimit(titleFont == .headline ? 1 : 2)
-                VideoStatLine(detail: detail, watching: watching)
+                PlayerStatLine(detail: detail, watching: watching)
                 if !detail.description.isEmpty, detail.description != "-" {
                     Text(detail.description)
                         .font(.body)
@@ -55,13 +55,13 @@ struct VideoIntroHeader: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            UploaderButton(owner: detail.owner, actions: actions)
+            PlayerUploaderButton(owner: detail.owner, actions: actions)
         }
     }
 }
 
 /// "128 万播放 · 8561 条弹幕 · 2026 年 11 月 21 日 · 1000+ 人在看".
-struct VideoStatLine: View {
+struct PlayerStatLine: View {
     let detail: VideoDetail
     var watching: String? = nil
 
@@ -86,9 +86,9 @@ struct VideoStatLine: View {
 
 /// The uploader: avatar, name, followers and whether the account follows them. Select follows,
 /// or asks before unfollowing.
-struct UploaderButton: View {
+struct PlayerUploaderButton: View {
     let owner: VideoOwner
-    let actions: VideoActions
+    let actions: PlayerVideoActions
     @State private var confirmUnfollow = false
 
     var body: some View {
@@ -115,7 +115,7 @@ struct UploaderButton: View {
             .padding(.vertical, 22)
             .frame(width: 470, alignment: .leading)
         }
-        .buttonStyle(PanelCardStyle(cornerRadius: 30))
+        .buttonStyle(PlayerPanelCardStyle(cornerRadius: 30))
         .accessibilityIdentifier("player.uploader")
         .confirmationDialog("不再关注 \(owner.name)？", isPresented: $confirmUnfollow, titleVisibility: .visible) {
             Button("取消关注", role: .destructive) { actions.toggleFollow() }
@@ -127,8 +127,8 @@ struct UploaderButton: View {
 /// 点赞 · 投币 · 收藏 · 稍后再看 · 分享. Holding Select on 点赞 runs the ring around the first three
 /// buttons; when it closes, all three light up at once (一键三连). The folder picker and the share
 /// code open from here, so focus comes back to the button that opened them.
-struct VideoActionRow: View {
-    let actions: VideoActions
+struct PlayerActionRow: View {
+    let actions: PlayerVideoActions
     let aid: Int
     let shareTitle: String
     let shareURL: String
@@ -145,7 +145,7 @@ struct VideoActionRow: View {
         var id: String { rawValue }
     }
 
-    /// The ring starts after this long (SPEC 3.5) and closes `TripleRing.duration` later.
+    /// The ring starts after this long (SPEC 3.5) and closes `PlayerTripleRing.duration` later.
     static let ringDelay = Duration.milliseconds(240)
 
     var body: some View {
@@ -155,7 +155,7 @@ struct VideoActionRow: View {
             } label: {
                 Label(actions.likes.map(BiliFormat.count) ?? "点赞", systemImage: actions.relation.like ? "hand.thumbsup.fill" : "hand.thumbsup")
             }
-            .buttonStyle(PanelButtonStyle(isOn: actions.relation.like, ringStart: ringStart, onPress: pressChanged))
+            .buttonStyle(PlayerPanelButtonStyle(isOn: actions.relation.like, ringStart: ringStart, onPress: pressChanged))
             .modifier(TripleBurst(burst: actions.tripleBurst, delay: 0))
             .accessibilityIdentifier("player.like")
 
@@ -167,7 +167,7 @@ struct VideoActionRow: View {
                 Label(actions.relation.coin > 0 ? "已投 \(actions.relation.coin)" : "投币",
                       systemImage: actions.relation.coin > 0 ? "bitcoinsign.circle.fill" : "bitcoinsign.circle")
             }
-            .buttonStyle(PanelButtonStyle(isOn: actions.relation.coin > 0, ringStart: ringStart))
+            .buttonStyle(PlayerPanelButtonStyle(isOn: actions.relation.coin > 0, ringStart: ringStart))
             .modifier(TripleBurst(burst: actions.tripleBurst, delay: 0.09))
             .accessibilityIdentifier("player.coin")
             .confirmationDialog("投币", isPresented: $confirmCoins, titleVisibility: .visible) {
@@ -183,16 +183,16 @@ struct VideoActionRow: View {
             } label: {
                 Label(actions.relation.favorite ? "已收藏" : "收藏", systemImage: actions.relation.favorite ? "star.fill" : "star")
             }
-            .buttonStyle(PanelButtonStyle(isOn: actions.relation.favorite, ringStart: ringStart))
+            .buttonStyle(PlayerPanelButtonStyle(isOn: actions.relation.favorite, ringStart: ringStart))
             .modifier(TripleBurst(burst: actions.tripleBurst, delay: 0.18))
             .accessibilityIdentifier("player.favorite")
 
             Button { actions.addToWatchLater() } label: { Label("稍后再看", systemImage: "text.badge.plus") }
-                .buttonStyle(PanelButtonStyle())
+                .buttonStyle(PlayerPanelButtonStyle())
                 .accessibilityIdentifier("player.watchLater")
 
             Button { sheet = .share } label: { Label("分享", systemImage: "qrcode") }
-                .buttonStyle(PanelButtonStyle())
+                .buttonStyle(PlayerPanelButtonStyle())
                 .accessibilityIdentifier("player.share")
         }
         .focusSection()
@@ -213,7 +213,7 @@ struct VideoActionRow: View {
             guard !Task.isCancelled else { return }
             heldLong = true
             ringStart = Date()
-            try? await Task.sleep(for: .seconds(TripleRing.duration + 0.02))
+            try? await Task.sleep(for: .seconds(PlayerTripleRing.duration + 0.02))
             guard !Task.isCancelled else { return }
             ringStart = nil
             actions.triple()
@@ -272,7 +272,7 @@ private struct Sparks: View {
 private struct EpisodeIntro: View {
     let season: PGCSeason
     let episode: PGCEpisode
-    let actions: VideoActions
+    let actions: PlayerVideoActions
     let session: PlaybackSession
     @State private var sharing = false
 
@@ -303,15 +303,15 @@ private struct EpisodeIntro: View {
                 Button { session.toggleSeasonFollow() } label: {
                     Label(session.seasonFollowed ? "已追番" : "追番", systemImage: session.seasonFollowed ? "heart.fill" : "heart")
                 }
-                .buttonStyle(PanelButtonStyle(isOn: session.seasonFollowed))
+                .buttonStyle(PlayerPanelButtonStyle(isOn: session.seasonFollowed))
                 .accessibilityIdentifier("player.follow")
                 Button { actions.toggleLike() } label: {
                     Label(actions.relation.like ? "已点赞" : "点赞", systemImage: actions.relation.like ? "hand.thumbsup.fill" : "hand.thumbsup")
                 }
-                .buttonStyle(PanelButtonStyle(isOn: actions.relation.like))
+                .buttonStyle(PlayerPanelButtonStyle(isOn: actions.relation.like))
                 .accessibilityIdentifier("player.like")
                 Button { sharing = true } label: { Label("分享", systemImage: "qrcode") }
-                    .buttonStyle(PanelButtonStyle())
+                    .buttonStyle(PlayerPanelButtonStyle())
                     .accessibilityIdentifier("player.share")
             }
             .focusSection()

@@ -7,16 +7,16 @@ import AVFoundation
 @MainActor
 final class SubtitleController {
     let label = UILabel()
-    private(set) var tracks: [SubtitleOption] = []
-    private(set) var current: SubtitleOption?
-    private var lines: [CaptionLine] = []
+    private(set) var tracks: [PlayerSubtitleOption] = []
+    private(set) var current: PlayerSubtitleOption?
+    private var lines: [PlayerCaptionLine] = []
     private var observer: Any?
     private weak var player: AVPlayer?
-    private let loadLines: (SubtitleOption) async throws -> [CaptionLine]
+    private let loadLines: (PlayerSubtitleOption) async throws -> [PlayerCaptionLine]
     /// Called when a line appears or goes away, so danmaku can keep clear of it.
     var onVisibilityChange: ((Bool) -> Void)?
 
-    init(loadLines: @escaping (SubtitleOption) async throws -> [CaptionLine]) {
+    init(loadLines: @escaping (PlayerSubtitleOption) async throws -> [PlayerCaptionLine]) {
         self.loadLines = loadLines
         label.numberOfLines = 0
         label.textAlignment = .center
@@ -37,7 +37,7 @@ final class SubtitleController {
     }
 
     /// The tracks of a new part. Turns one on by itself when the settings ask for subtitles.
-    func setTracks(_ tracks: [SubtitleOption], turnOn: Bool, language: SubtitleLanguage) async {
+    func setTracks(_ tracks: [PlayerSubtitleOption], turnOn: Bool, language: SettingsSubtitleLanguage) async {
         self.tracks = tracks
         await select(nil)
         guard turnOn else { return }
@@ -55,7 +55,7 @@ final class SubtitleController {
     }
 
     /// `nil` turns subtitles off.
-    func select(_ track: SubtitleOption?) async {
+    func select(_ track: PlayerSubtitleOption?) async {
         current = track
         lines = []
         setText(nil)

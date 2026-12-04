@@ -99,7 +99,7 @@ protocol PlayURLService: Sendable {
 
 /// A CC or AI subtitle track of one part. (BiliKit's `SubtitleTrack` has no public initialiser, so
 /// the services hand out this one and the mocks can build it.)
-struct SubtitleOption: Hashable, Identifiable, Sendable {
+struct PlayerSubtitleOption: Hashable, Identifiable, Sendable {
     /// "zh-CN", "ai-zh", "en-US".
     let lan: String
     /// "中文（自动生成）".
@@ -110,7 +110,7 @@ struct SubtitleOption: Hashable, Identifiable, Sendable {
 }
 
 /// One subtitle line, in seconds.
-struct CaptionLine: Hashable, Sendable {
+struct PlayerCaptionLine: Hashable, Sendable {
     let from: Double
     let to: Double
     let text: String
@@ -121,7 +121,7 @@ struct CaptionLine: Hashable, Sendable {
 struct PlayerInfo: Sendable {
     var chapters: [VideoChapter] = []
     var highlights: [VideoChapter] = []
-    var subtitles: [SubtitleOption] = []
+    var subtitles: [PlayerSubtitleOption] = []
     /// Subtitles exist but are only listed after login.
     var subtitlesNeedLogin = false
     var resumeCID: Int?
@@ -129,7 +129,7 @@ struct PlayerInfo: Sendable {
 }
 
 /// The playhead of an episode, for the 追番 progress (`reportEpisodeProgress`).
-struct EpisodeProgress: Sendable {
+struct PlayerEpisodeProgress: Sendable {
     let aid: Int
     let cid: Int
     let episodeID: Int
@@ -175,8 +175,8 @@ protocol InteractService: Sendable {
     func triple(bvid: String) async throws
     /// 追番 / 取消追番.
     func setSeasonFollow(seasonID: Int, _ on: Bool) async throws
-    func reportEpisodeProgress(_ progress: EpisodeProgress) async throws
-    func captions(_ track: SubtitleOption) async throws -> [CaptionLine]
+    func reportEpisodeProgress(_ progress: PlayerEpisodeProgress) async throws
+    func captions(_ track: PlayerSubtitleOption) async throws -> [PlayerCaptionLine]
     /// The account's danmaku block list (同步账号屏蔽词). Needs login.
     func danmakuBlocklist() async throws -> DanmakuBlocklist
 }

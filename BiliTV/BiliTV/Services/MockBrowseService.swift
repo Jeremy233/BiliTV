@@ -42,7 +42,7 @@ struct MockBrowseService: BrowseService {
 
     func videoDetail(bvid: String) async throws -> VideoDetail {
         try await MockState.gate()
-        return try MockCatalog.videoDetail(bvid: bvid)
+        return try MockCatalog.playerVideoDetail(bvid: bvid)
     }
 
     func playerInfo(aid: Int, cid: Int) async throws -> PlayerInfo {

@@ -25,7 +25,7 @@ enum PlaybackTarget: Hashable {
 }
 
 /// The item the "接下来播放" card offers, and where it comes from.
-struct NextUp: Equatable {
+struct PlayerNextUp: Equatable {
     let target: PlaybackTarget
     let title: String
     let cover: URL?
@@ -34,19 +34,19 @@ struct NextUp: Equatable {
     /// The rest of a "播放全部" queue after this one.
     var queue: [PlayRequest]? = nil
 
-    static func == (a: NextUp, b: NextUp) -> Bool { a.target == b.target }
+    static func == (a: PlayerNextUp, b: PlayerNextUp) -> Bool { a.target == b.target }
 }
 
 /// What the player shows when the item has ended.
-enum Ending: Equatable {
+enum PlayerEnding: Equatable {
     /// The card with the five-second countdown; `deadline` is when it starts the next item.
-    case nextUp(NextUp, deadline: Date)
+    case nextUp(PlayerNextUp, deadline: Date)
     /// Nothing follows, or autoplay is off: the related row and 重播.
     case finished
 }
 
 /// What happens when an item ends (the 更多 menu's 播放方式).
-enum PlayMode: String, CaseIterable, Identifiable {
+enum PlayerPlayMode: String, CaseIterable, Identifiable {
     case autoNext, pauseAtEnd, loopOne
     var id: String { rawValue }
     var label: String {
@@ -59,7 +59,7 @@ enum PlayMode: String, CaseIterable, Identifiable {
 }
 
 /// 睡眠定时.
-enum SleepTimer: Equatable, Identifiable {
+enum PlayerSleepTimer: Equatable, Identifiable {
     case endOfItem
     case minutes(Int)
     var id: String { label }
@@ -69,7 +69,7 @@ enum SleepTimer: Equatable, Identifiable {
         case let .minutes(m): "\(m) 分钟"
         }
     }
-    static let choices: [SleepTimer] = [.endOfItem, .minutes(15), .minutes(30), .minutes(60)]
+    static let choices: [PlayerSleepTimer] = [.endOfItem, .minutes(15), .minutes(30), .minutes(60)]
 }
 
 extension PreparedPlayback {

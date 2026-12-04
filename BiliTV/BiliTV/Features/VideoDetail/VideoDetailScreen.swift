@@ -14,8 +14,8 @@ struct VideoDetailScreen: View {
     @Environment(PlayerCoordinator.self) private var player
     @Environment(\.playerSourceNamespace) private var namespace
     @State private var model = VideoDetailModel()
-    @State private var actions: VideoActions?
-    @State private var comments = CommentsModel()
+    @State private var actions: PlayerVideoActions?
+    @State private var comments = PlayerCommentsModel()
     @State private var openedComment: CommentEntry?
     @State private var atTop = true
     @FocusState private var playFocused: Bool
@@ -50,11 +50,11 @@ struct VideoDetailScreen: View {
         // ⏯ plays (or resumes) at once.
         .onPlayPauseCommand { play() }
         .fullScreenCover(item: $openedComment) { entry in
-            if let aid = model.detail?.aid { CommentDetail(entry: entry, aid: aid, seek: nil) }
+            if let aid = model.detail?.aid { PlayerCommentDetail(entry: entry, aid: aid, seek: nil) }
         }
         .task {
             if actions == nil {
-                actions = VideoActions(bvid: bvid, services: services, account: account, follows: follows) { [account] in account.requireLogin() }
+                actions = PlayerVideoActions(bvid: bvid, services: services, account: account, follows: follows) { [account] in account.requireLogin() }
             }
             await model.load(bvid: bvid, services: services)
             if let detail = model.detail {
@@ -65,7 +65,7 @@ struct VideoDetailScreen: View {
         .screenID("videoDetail")
     }
 
-    @ViewBuilder private func loaded(_ detail: VideoDetail, actions: VideoActions) -> some View {
+    @ViewBuilder private func loaded(_ detail: VideoDetail, actions: PlayerVideoActions) -> some View {
         VStack(alignment: .leading, spacing: 44) {
             HStack(alignment: .top, spacing: 64) {
                 VStack(alignment: .leading, spacing: 16) {
@@ -73,7 +73,7 @@ struct VideoDetailScreen: View {
                     Text(detail.title)
                         .font(.title2.weight(.semibold))
                         .lineLimit(2)
-                    VideoStatLine(detail: detail)
+                    PlayerStatLine(detail: detail)
                     if !detail.description.isEmpty, detail.description != "-" {
                         Text(detail.description)
                             .font(.body)
@@ -101,21 +101,21 @@ struct VideoDetailScreen: View {
                 .accessibilityIdentifier("videoDetail.play")
                 if model.resumeSeconds != nil {
                     Button { play(from: 0) } label: { Label("从头播放", systemImage: "arrow.counterclockwise") }
-                        .buttonStyle(PanelButtonStyle())
+                        .buttonStyle(PlayerPanelButtonStyle())
                         .accessibilityIdentifier("videoDetail.restart")
                 }
-                VideoActionRow(actions: actions, aid: detail.aid, shareTitle: detail.title,
+                PlayerActionRow(actions: actions, aid: detail.aid, shareTitle: detail.title,
                                shareURL: "https://www.bilibili.com/video/\(detail.bvid)/")
             }
             .focusSection()
-            UploaderButton(owner: detail.owner, actions: actions)
+            PlayerUploaderButton(owner: detail.owner, actions: actions)
         }
         .padding(.horizontal, Theme.Metrics.safeH)
         .padding(.top, 86)
         .defaultFocus($playFocused, true)
 
         if let list = episodeList(detail) {
-            EpisodeRow(title: list.title, note: list.note, items: list.items, cardWidth: Theme.Metrics.columnWidth(4), isPlaying: false) { item in
+            PlayerEpisodeRow(title: list.title, note: list.note, items: list.items, cardWidth: Theme.Metrics.columnWidth(4), isPlaying: false) { item in
                 if case let .video(bvid, page) = item.target { play(bvid: bvid, page: page) }
             }
         }
@@ -125,7 +125,7 @@ struct VideoDetailScreen: View {
                     .videoContextMenu(card)
             }
         }
-        CommentsSection(model: comments, columns: 2, requireLogin: { account.requireLogin() }) { openedComment = $0 }
+        PlayerCommentsSection(model: comments, columns: 2, requireLogin: { account.requireLogin() }) { openedComment = $0 }
         .padding(.horizontal, Theme.Metrics.safeH)
         .task(id: detail.aid) { await comments.load(aid: detail.aid, services: services) }
     }
@@ -140,17 +140,17 @@ struct VideoDetailScreen: View {
     }
 
     /// The parts, or the 合集 with this video marked as the current one.
-    private func episodeList(_ detail: VideoDetail) -> (title: String, note: String, items: [EpisodeItem])? {
+    private func episodeList(_ detail: VideoDetail) -> (title: String, note: String, items: [PlayerEpisodeItem])? {
         if let collection = detail.collection, collection.episodes.count > 1 {
             let items = collection.episodes.enumerated().map { i, e in
-                EpisodeItem(id: e.bvid, target: .video(bvid: e.bvid, page: 1), number: "\(i + 1)", title: e.title, cover: e.cover,
+                PlayerEpisodeItem(id: e.bvid, target: .video(bvid: e.bvid, page: 1), number: "\(i + 1)", title: e.title, cover: e.cover,
                             duration: e.durationText, badge: nil, isCurrent: e.bvid == bvid)
             }
             return (collection.title, "共 \(collection.episodeCount) 集", items)
         }
         guard detail.parts.count > 1 else { return nil }
         let items = detail.parts.map { p in
-            EpisodeItem(id: "\(detail.bvid)#\(p.page)", target: .video(bvid: detail.bvid, page: p.page), number: "P\(p.page)",
+            PlayerEpisodeItem(id: "\(detail.bvid)#\(p.page)", target: .video(bvid: detail.bvid, page: p.page), number: "P\(p.page)",
                         title: p.title, cover: detail.cover, duration: p.durationText, badge: nil)
         }
         return ("分集", "共 \(detail.parts.count) P", items)
