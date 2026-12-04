@@ -52,7 +52,7 @@ struct PopularScreen: View {
                     if let store {
                         content(store)
                     } else {
-                        GridSkeleton().padding(.horizontal, Theme.Metrics.safeH)
+                        GridSkeleton(rows: 1).padding(.horizontal, Theme.Metrics.safeH)
                     }
                 }
                 // Down from the bar: where the user left this list, else its first item.
@@ -136,7 +136,7 @@ struct PopularScreen: View {
     }
 
     private func hot(_ list: DiscoverPagedList<PopularVideo, Int>) -> some View {
-        DiscoverListState(list: list, emptyTitle: "暂时没有热门视频") {
+        DiscoverListState(list: list, emptyTitle: "暂时没有热门视频", emptyMessage: "热门每天都在更新，过一会儿再来看看。") {
             DiscoverVideoGrid(items: list.items, card: \.card, focus: $focus, onNearEnd: { Task { await list.loadMore() } },
                               model: { video in
                                   // The reason ("百万播放") is a tag on the cover (SPEC 6.3).
@@ -155,13 +155,13 @@ struct PopularScreen: View {
                 VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
                     SectionHeader(title: issue.title.discoverNonEmpty ?? "第 \(issue.number) 期", note: issue.popularDates)
                         .padding(.horizontal, Theme.Metrics.safeH)
-                    DiscoverListState(list: videos, emptyTitle: "这一期还没有视频") {
+                    DiscoverListState(list: videos, emptyTitle: "这一期还没有视频", emptyMessage: "在右上角的期数里换一期看看。") {
                         DiscoverVideoGrid(items: videos.items, card: \.card, focus: $focus,
                                           model: { LockupModel($0.card, meta: $0.reason) }, play: play)
                     }
                 }
             } else {
-                DiscoverListState(list: model.issues, emptyTitle: "每周必看暂时是空的") { EmptyView() }
+                DiscoverListState(list: model.issues, emptyTitle: "每周必看暂时是空的", emptyMessage: "过一会儿再来看看。") { EmptyView() }
             }
         }
         .discoverSettledTask(id: model.selected?.number) { await model.load() }
@@ -169,7 +169,7 @@ struct PopularScreen: View {
 
     /// Each video with what it achieved.
     private func mustWatch(_ list: DiscoverPagedList<PopularVideo, Int>) -> some View {
-        DiscoverListState(list: list, emptyTitle: "入站必刷暂时是空的") {
+        DiscoverListState(list: list, emptyTitle: "入站必刷暂时是空的", emptyMessage: "过一会儿再来看看。") {
             DiscoverVideoGrid(items: list.items, card: \.card, focus: $focus,
                               model: { LockupModel($0.card, meta: $0.reason) }, play: play)
         }
@@ -179,7 +179,7 @@ struct PopularScreen: View {
     private func ranking(_ model: PopularRankingModel) -> some View {
         DiscoverCrossFade(key: model.tab.route) {
             let list = model.entries
-            DiscoverListState(list: list, emptyTitle: "这个榜单暂时是空的",
+            DiscoverListState(list: list, emptyTitle: "这个榜单暂时是空的", emptyMessage: "在右上角的分类里换一个榜单看看。",
                               skeleton: model.ranksSeasons ? .rankedPosters : .rankedVideos) {
                 let seasons = list.items.compactMap { if case let .season(s) = $0 { s } else { nil } }
                 if !seasons.isEmpty {
@@ -196,11 +196,11 @@ struct PopularScreen: View {
     private func music(_ model: PopularIssuesModel<MusicChartIssue, PopularRankedVideo>) -> some View {
         DiscoverCrossFade(key: model.selected?.id) {
             if let songs = model.items {
-                DiscoverListState(list: songs, emptyTitle: "这一期音乐榜还没有内容", skeleton: .rankedVideos) {
+                DiscoverListState(list: songs, emptyTitle: "这一期音乐榜还没有内容", emptyMessage: "在右上角的期数里换一期看看。", skeleton: .rankedVideos) {
                     PopularRankedVideoGrid(items: songs.items, focus: $focus) { play($0.card, after: songs.items.map(\.card)) }
                 }
             } else {
-                DiscoverListState(list: model.issues, emptyTitle: "音乐榜暂时是空的", skeleton: .rankedVideos) { EmptyView() }
+                DiscoverListState(list: model.issues, emptyTitle: "音乐榜暂时是空的", emptyMessage: "过一会儿再来看看。", skeleton: .rankedVideos) { EmptyView() }
             }
         }
         .discoverSettledTask(id: model.selected?.id) { await model.load() }

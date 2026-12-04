@@ -148,11 +148,14 @@ struct DiscoverStateFrame<Content: View>: View {
     }
 }
 
-/// The still skeleton of a grid. On a pushed screen whose only content is the grid, it can hold
-/// focus while it loads: with nothing focused, Menu does not leave a pushed screen, and a slow
-/// network would trap the user.
+/// The still skeleton of a grid: one row, so a page that is loading is no taller than the screen.
+/// (A taller page scrolls when focus lands on its control bar, the only thing to focus while it
+/// loads, and the bar would sit 60 pt too high until the user moved.) On a pushed screen whose only
+/// content is the grid, it can hold focus while it loads: with nothing focused, Menu does not leave
+/// a pushed screen, and a slow network would trap the user.
 struct DiscoverLoadingGrid: View {
-    enum Shape { case videos, posters, avatars, rankedVideos, rankedPosters }
+    /// `none` draws nothing: for a list under another skeleton that already fills the screen.
+    enum Shape { case videos, posters, avatars, rankedVideos, rankedPosters, none }
 
     var shape = Shape.videos
     var holdsFocus = false
@@ -171,11 +174,12 @@ struct DiscoverLoadingGrid: View {
 
     @ViewBuilder private var skeleton: some View {
         switch shape {
-        case .videos: GridSkeleton()
-        case .posters: GridSkeleton(columns: 6, aspect: 1.5)
+        case .videos: GridSkeleton(rows: 1)
+        case .posters: GridSkeleton(columns: 6, rows: 1, aspect: 1.5)
         case .avatars: DiscoverAvatarSkeleton(columns: 6, rows: 2, size: FollowingListScreen.avatarSize, cellWidth: Theme.Metrics.columnWidth(6))
         case .rankedVideos: RankedSkeleton(layout: .videos)
         case .rankedPosters: RankedSkeleton(layout: .posters)
+        case .none: EmptyView()
         }
     }
 }

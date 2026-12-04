@@ -117,20 +117,16 @@ struct PopularRankedPosterGrid: View {
     }
 }
 
-/// The still skeleton of a ranking: empty numeral columns beside placeholder artwork.
+/// The still skeleton of a ranking, one row of it: empty numeral columns beside placeholder artwork.
 struct RankedSkeleton: View {
     let layout: PopularRankLayout
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
-            ForEach(0..<2, id: \.self) { _ in
-                HStack(alignment: .top, spacing: Theme.Metrics.gutter) {
-                    ForEach(0..<layout.columns, id: \.self) { _ in
-                        HStack(alignment: .top, spacing: 0) {
-                            Color.clear.frame(width: layout.numeralWidth, height: 1)
-                            SkeletonLockup(width: layout.artworkWidth, aspect: layout == .videos ? 9 / 16 : 1.5)
-                        }
-                    }
+        HStack(alignment: .top, spacing: Theme.Metrics.gutter) {
+            ForEach(0..<layout.columns, id: \.self) { _ in
+                HStack(alignment: .top, spacing: 0) {
+                    Color.clear.frame(width: layout.numeralWidth, height: 1)
+                    SkeletonLockup(width: layout.artworkWidth, aspect: layout == .videos ? 9 / 16 : 1.5)
                 }
             }
         }

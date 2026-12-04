@@ -143,9 +143,11 @@ struct FollowingScreen: View {
             VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
                 rows(store)
                 VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
-                    // Under the rows the feed needs a name; alone under the bar the segment names it.
-                    if store.hasRows { SectionHeader(title: "最新动态").padding(.horizontal, Theme.Metrics.safeH) }
-                    feed(list)
+                    // Under the row the feed needs a name; alone under the bar the segment names it.
+                    if !store.people.isEmpty { SectionHeader(title: "最新动态").padding(.horizontal, Theme.Metrics.safeH) }
+                    // While the row loads, its skeleton is all: a loading page taller than the screen
+                    // would scroll when focus lands on the bar.
+                    feed(list, skeleton: store.isLoadingPortal ? .none : .videos)
                 }
             }
         } else {
@@ -154,10 +156,11 @@ struct FollowingScreen: View {
     }
 
     /// Before the account's store exists: the shape of 全部.
-    private var skeleton: some View {
-        VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
-            if segment == .all { FollowingAvatarRowSkeleton(title: Self.peopleTitle) }
-            GridSkeleton().padding(.horizontal, Theme.Metrics.safeH)
+    @ViewBuilder private var skeleton: some View {
+        if segment == .all {
+            FollowingAvatarRowSkeleton(title: Self.peopleTitle)
+        } else {
+            GridSkeleton(rows: 1).padding(.horizontal, Theme.Metrics.safeH)
         }
     }
 
@@ -199,10 +202,10 @@ struct FollowingScreen: View {
         }
     }
 
-    private func feed(_ list: DiscoverPagedList<DynamicItem, String>) -> some View {
+    private func feed(_ list: DiscoverPagedList<DynamicItem, String>, skeleton: DiscoverLoadingGrid.Shape = .videos) -> some View {
         DiscoverListState(list: list, emptyTitle: segment == .pgc ? "追的番剧和影视还没有更新" : "关注的 UP 主还没有新动态",
                           emptyMessage: segment == .pgc ? "追番追剧之后，新的一集会出现在这里。" : "关注更多 UP 主，他们的新视频会出现在这里。",
-                          loginMessage: Self.loginMessage) {
+                          loginMessage: Self.loginMessage, skeleton: skeleton) {
             LockupGrid(items: list.items, onNearEnd: { Task { await list.loadMore() } }, prefetch: \.followingCoverURL) { item in
                 lockup(item, in: list.items)
             }
@@ -265,9 +268,6 @@ final class FollowingFeedStore {
     @ObservationIgnored private var feeds: [DynamicFeedType: DiscoverPagedList<DynamicItem, String>] = [:]
 
     init(_ services: AppServices) { self.services = services }
-
-    /// Whether 全部 shows the row of people above the feed (or its skeleton).
-    var hasRows: Bool { !people.isEmpty || isLoadingPortal }
 
     /// The row of 全部: the live first, then those with something new, then the rest. Someone who
     /// is live is not listed again as an uploader.

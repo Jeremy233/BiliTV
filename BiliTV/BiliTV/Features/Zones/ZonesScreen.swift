@@ -136,7 +136,7 @@ struct ZoneScreen: View {
                 }
                 DiscoverCrossFade(key: order) {
                     if let list = lists[order] {
-                        DiscoverListState(list: list, emptyTitle: "这里暂时没有视频", holdsFocusWhileLoading: true) {
+                        DiscoverListState(list: list, emptyTitle: "这里暂时没有视频", emptyMessage: "过一会儿再来看看，或者换个分区。", holdsFocusWhileLoading: true) {
                             DiscoverVideoGrid(items: list.items, card: { $0 }, focus: $focus, onNearEnd: { Task { await list.loadMore() } },
                                               model: { LockupModel($0, isFollowed: follows.isFollowed($0.ownerMID)) }, play: play)
                         }
