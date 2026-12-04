@@ -2,7 +2,7 @@ import SwiftUI
 import BiliKit
 
 /// 热门 (SPEC 6.3) on the page skeleton (SPEC 3.6): the control bar holds the five segments on the
-/// left and the segment's own menu on the right (期数 for 每周必看 and 音乐榜, 分区 for 排行榜);
+/// left and the segment's own menu on the right (期数 for 每周必看 and 音乐榜, 分类 for 排行榜);
 /// below it, the segment's grid. Changing segment, issue or ranking cross-fades what is below the
 /// bar. Focus starts on the first video; each list keeps where focus was, so Down from the bar comes
 /// back to it.
@@ -92,9 +92,10 @@ struct PopularScreen: View {
                                  detail: \.popularDates, year: \.popularYear) { store.weekly.selected = $0 }
             }
         case .ranking:
-            FilterMenuButton(title: "分区", selection: Binding(get: { store.ranking.tab }, set: { store.ranking.tab = $0 }),
+            // 分类, not 分区: the list also has 番剧, 电影 and the other season rankings.
+            FilterMenuButton(title: "分类", selection: Binding(get: { store.ranking.tab }, set: { store.ranking.tab = $0 }),
                              choices: PopularRankingModel.choices, systemImage: "square.grid.2x2")
-                .accessibilityIdentifier("popular.rankingZone")
+                .accessibilityIdentifier("popular.ranking")
         case .music:
             if let selected = store.music.selected {
                 PopularIssueMenu(issues: store.music.issues.items, selected: selected, number: \.number,

@@ -3,10 +3,12 @@ import Observation
 import BiliKit
 
 /// 动态 (SPEC 6.2) on the page skeleton (SPEC 3.6): the control bar holds 全部 · 视频 · 追番追剧 on
-/// the left and 关注列表 on the right. 全部 starts with who posted something new (最近更新) and who
-/// is live (正在直播) as avatar rows, then the feed; 视频 and 追番追剧 are the feed alone, so the
-/// segment decides everything under the bar and changing it cross-fades all of it. Focus starts on
-/// the first item under the bar; each segment keeps where focus was.
+/// the left and 关注列表 on the right. 全部 starts with one row of the people the user follows, the
+/// way the Bilibili app shows them: who is live first (正在直播, the ring), then who posted something
+/// new (最近更新, the dot), then the rest; under it the feed. 视频 and 追番追剧 are the feed alone, so
+/// the segment decides everything under the bar and changing it cross-fades all of it. Two avatar
+/// rows pushed the feed off the screen; one keeps its first row in view. Focus starts on the first
+/// item under the bar; each segment keeps where focus was.
 ///
 /// Launch arguments: `-followingSegment <all|video|pgc>`; `-followingList` opens the following list.
 struct FollowingScreen: View {
@@ -92,13 +94,12 @@ struct FollowingScreen: View {
         lastFocus[segment] ?? store.flatMap { firstItem($0) }
     }
 
-    /// The first lockup under the bar: in 全部 the first avatar of the rows, otherwise the newest item.
+    /// The first lockup under the bar: in 全部 the first person of the row, otherwise the newest item.
     private func firstItem(_ store: FollowingFeedStore) -> String? {
-        if segment == .all, let portal = store.portal {
-            if let up = Self.ordered(portal.uploaders).first { return "user.\(up.mid)" }
-            if let room = portal.liveNow.first { return "live.\(room.roomID)" }
+        if segment == .all {
+            if let person = store.people.first { return person.id }
+            if store.isLoadingPortal { return nil }
         }
-        if segment == .all, store.isLoadingPortal { return nil }
         return store.feed(segment).items.first?.followingFocusID
     }
 
@@ -123,51 +124,46 @@ struct FollowingScreen: View {
     /// Before the account's store exists: the shape of 全部.
     private var skeleton: some View {
         VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
-            if segment == .all { FollowingAvatarRowSkeleton(title: "最近更新") }
+            if segment == .all { FollowingAvatarRowSkeleton(title: Self.peopleTitle) }
             GridSkeleton().padding(.horizontal, Theme.Metrics.safeH)
         }
     }
 
-    /// The avatar rows. When they fail to load the page goes on without them; the feed below says
+    /// The row of people. When it fails to load the page goes on without it; the feed below says
     /// why if it fails too.
     @ViewBuilder private func rows(_ store: FollowingFeedStore) -> some View {
-        if let portal = store.portal {
-            if !portal.uploaders.isEmpty { uploaders(portal.uploaders) }
-            if !portal.liveNow.isEmpty { live(portal.liveNow) }
+        if !store.people.isEmpty {
+            people(store.people)
         } else if store.isLoadingPortal {
-            FollowingAvatarRowSkeleton(title: "最近更新")
+            FollowingAvatarRowSkeleton(title: Self.peopleTitle)
         }
     }
 
-    /// Those with something new first.
-    private static func ordered(_ all: [FollowedUploader]) -> [FollowedUploader] {
-        all.filter(\.hasUpdate) + all.filter { !$0.hasUpdate }
-    }
+    private static let peopleTitle = "关注的 UP 主"
 
-    /// Followed uploaders, each with the dot when they posted something new. Select opens the uploader.
-    private func uploaders(_ all: [FollowedUploader]) -> some View {
-        let updated = all.filter(\.hasUpdate).count
-        return Shelf("最近更新", name: "uploaders", note: updated == 0 ? nil : "\(updated) 位有新动态", items: Self.ordered(all)) { up in
-            let id = "user.\(up.mid)"
-            AvatarLockup(model: AvatarModel(id: String(up.mid), name: up.name, avatarURL: discoverSizedImage(up.face, 300, 300))) {
-                navigator?.push(.uploader(mid: up.mid, name: up.name))
+    /// Select opens a live room, or the uploader's page.
+    private func people(_ people: [FollowingPerson]) -> some View {
+        let live = people.filter(\.isLive).count
+        let updated = people.filter(\.hasUpdate).count
+        let note = [live > 0 ? "\(live) 位正在直播" : nil, updated > 0 ? "\(updated) 位有新动态" : nil].compactMap { $0 }
+        return Shelf(Self.peopleTitle, name: "people", note: note.isEmpty ? nil : note.joined(separator: " · "), items: people) { person in
+            switch person {
+            case let .live(room):
+                AvatarLockup(model: AvatarModel(id: String(room.roomID), name: room.streamerName,
+                                                avatarURL: discoverSizedImage(room.streamerFace, 300, 300),
+                                                subtitle: room.title.discoverNonEmpty ?? room.areaName, isLive: true)) {
+                    player.play(.live(roomID: room.roomID, title: room.title, cover: room.cover))
+                }
+                .focused($focus, equals: person.id)
+            case let .uploader(up):
+                AvatarLockup(model: AvatarModel(id: String(up.mid), name: up.name, avatarURL: discoverSizedImage(up.face, 300, 300))) {
+                    navigator?.push(.uploader(mid: up.mid, name: up.name))
+                }
+                .overlay(alignment: .topLeading) {
+                    if up.hasUpdate { FollowingUpdateDot(avatarSize: 150, isLifted: focus == person.id) }
+                }
+                .focused($focus, equals: person.id)
             }
-            .overlay(alignment: .topLeading) {
-                if up.hasUpdate { FollowingUpdateDot(avatarSize: 150, isLifted: focus == id) }
-            }
-            .focused($focus, equals: id)
-        }
-    }
-
-    /// Followed streamers who are live now. Select opens the room.
-    private func live(_ rooms: [LiveRoomCard]) -> some View {
-        Shelf("正在直播", name: "live", note: "\(rooms.count) 位", items: rooms) { room in
-            AvatarLockup(model: AvatarModel(id: String(room.roomID), name: room.streamerName,
-                                            avatarURL: discoverSizedImage(room.streamerFace, 300, 300),
-                                            subtitle: room.title.discoverNonEmpty ?? room.areaName, isLive: true)) {
-                player.play(.live(roomID: room.roomID, title: room.title, cover: room.cover))
-            }
-            .focused($focus, equals: "live.\(room.roomID)")
         }
     }
 
@@ -237,10 +233,17 @@ final class FollowingFeedStore {
 
     init(_ services: AppServices) { self.services = services }
 
-    /// Whether 全部 shows avatar rows above the feed (or their skeleton).
-    var hasRows: Bool {
-        if let portal { return !portal.uploaders.isEmpty || !portal.liveNow.isEmpty }
-        return isLoadingPortal
+    /// Whether 全部 shows the row of people above the feed (or its skeleton).
+    var hasRows: Bool { !people.isEmpty || isLoadingPortal }
+
+    /// The row of 全部: the live first, then those with something new, then the rest. Someone who
+    /// is live is not listed again as an uploader.
+    var people: [FollowingPerson] {
+        guard let portal else { return [] }
+        let live = Set(portal.liveNow.map(\.streamerUID))
+        let uploaders = portal.uploaders.filter { !live.contains($0.mid) }
+        return portal.liveNow.map(FollowingPerson.live)
+            + (uploaders.filter(\.hasUpdate) + uploaders.filter { !$0.hasUpdate }).map(FollowingPerson.uploader)
     }
 
     func loadPortal() async {
@@ -265,4 +268,22 @@ final class FollowingFeedStore {
         feeds[type] = list
         return list
     }
+}
+
+/// Someone in the row of 动态: a streamer who is live, or an uploader.
+enum FollowingPerson: Identifiable {
+    case live(LiveRoomCard)
+    case uploader(FollowedUploader)
+
+    /// The lockup's accessibility identifier, which focus is bound to as well.
+    var id: String {
+        switch self {
+        case let .live(room): "live.\(room.roomID)"
+        case let .uploader(up): "user.\(up.mid)"
+        }
+    }
+
+    var isLive: Bool { if case .live = self { true } else { false } }
+
+    var hasUpdate: Bool { if case let .uploader(up) = self { up.hasUpdate } else { false } }
 }

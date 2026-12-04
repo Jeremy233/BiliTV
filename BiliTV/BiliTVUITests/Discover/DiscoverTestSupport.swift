@@ -34,4 +34,11 @@ extension BiliTVTestCase {
         let found = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", fragment)).firstMatch
         XCTAssertTrue(found.waitForExistence(timeout: timeout), "no text containing \"\(fragment)\" on screen", file: file, line: line)
     }
+
+    /// Waits for any element whose label contains `fragment`: a button's title is its label, not a
+    /// static text of its own.
+    func waitForDiscoverLabel(containing fragment: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
+        let found = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", fragment)).firstMatch
+        XCTAssertTrue(found.waitForExistence(timeout: timeout), "nothing labelled with \"\(fragment)\" on screen", file: file, line: line)
+    }
 }

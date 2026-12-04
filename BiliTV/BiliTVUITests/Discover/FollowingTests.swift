@@ -1,8 +1,10 @@
 import XCTest
 
-/// 动态 (SPEC 6.2) with the mock account: the uploader and live rows, the three segments, the feed
-/// and its states. In the mock feed of 全部 every fifth item from the third is an episode update.
+/// 动态 (SPEC 6.2) with the mock account: the control bar, the row of people (three streamers live,
+/// then four uploaders with something new, then the rest), the three segments, the feed and its
+/// states. In the mock feed of 全部 every fifth item from the third is an episode update.
 final class FollowingTests: BiliTVTestCase {
+    private let firstPerson = "live.7000"
     private let newest = "video.BV1mock0005dynall5"
 
     private func open(_ extra: [String] = []) {
@@ -11,17 +13,29 @@ final class FollowingTests: BiliTVTestCase {
         enterContent()
     }
 
-    /// The newest item has focus: one press plays it.
-    func testFocusStartsOnTheNewestVideo() {
+    /// Down from the row of people: the newest item of the feed.
+    private func enterFeed(file: StaticString = #filePath, line: UInt = #line) {
+        press(.down)
+        assertFocused(newest, file: file, line: line)
+    }
+
+    /// Focus starts on the first person of the row, under the control bar: the page opens at its top.
+    func testFocusStartsOnTheFirstPerson() {
         open()
-        assertFocused(newest)
+        assertFocused(firstPerson)
         attachScreenshot("default")
     }
 
-    /// Right and Down stay in the feed; Up climbs to the picker, the live row, the uploader row and
-    /// the 关注列表 button; Left from the first column opens the sidebar.
+    /// Along the row: the live first, then who posted something new. Down reaches the feed, Up the
+    /// control bar; Left from the first column opens the sidebar.
     func testMovesFromTheFirstItem() {
         open()
+        press(.right, times: 3)
+        assertFocused("user.101")
+        attachScreenshot("uploader-with-update")
+        press(.left, times: 3)
+        assertFocused(firstPerson)
+        enterFeed()
         press(.right)
         assertDiscoverFocus(startsWith: "video.")
         press(.right)
@@ -33,23 +47,16 @@ final class FollowingTests: BiliTVTestCase {
         press(.up)
         assertFocused(newest)
         press(.up)
-        assertDiscoverSegment("全部")
-        press(.up)
         assertDiscoverFocus(startsWith: "live.")
-        attachScreenshot("live-row")
         press(.up)
-        assertDiscoverFocus(startsWith: "user.")
-        attachScreenshot("uploader-row")
-        press(.up)
-        assertFocused("following.list")
-        press(.down)
-        assertDiscoverFocus(startsWith: "user.")
+        assertDiscoverSegment("全部")
         openSidebar()
         assertFocused("tab.following")
     }
 
     func testSelectPlaysAndFocusComesBack() {
         open()
+        enterFeed()
         press(.select)
         waitFor("player")
         closePlayer()
@@ -59,6 +66,7 @@ final class FollowingTests: BiliTVTestCase {
 
     func testPlayPausePlaysTheFocusedVideo() {
         open()
+        enterFeed()
         press(.playPause)
         waitFor("player")
         closePlayer()
@@ -66,7 +74,22 @@ final class FollowingTests: BiliTVTestCase {
         assertFocused(newest)
     }
 
-    /// Moving along the picker switches the feed: 视频 has only videos, 追番追剧 only episodes.
+    /// SPEC 4: further down the page, Back first goes to the first item at the top; from there it
+    /// opens the sidebar.
+    func testBackGoesToTheTopFirst() {
+        open()
+        enterFeed()
+        press(.down, times: 2)
+        assertDiscoverFocus(startsWith: "video.")
+        press(.menu)
+        assertFocused(firstPerson)
+        attachScreenshot("back-to-top")
+        press(.menu)
+        XCTAssertTrue(focusedIdentifier.hasPrefix("tab."), "Back at the top does not open the sidebar")
+    }
+
+    /// Moving along the picker switches everything under the bar: 视频 is the feed of videos alone,
+    /// 追番追剧 the episodes alone.
     func testSegmentsSwitchTheFeed() {
         open()
         press(.up)
@@ -74,6 +97,7 @@ final class FollowingTests: BiliTVTestCase {
         press(.right)
         assertDiscoverSegment("视频")
         settle(1)
+        XCTAssertFalse(element(firstPerson).exists, "the row of people stays under 视频")
         press(.down)
         assertFocused("video.BV1mock0005dynvideo5")
         attachScreenshot("videos")
@@ -95,11 +119,9 @@ final class FollowingTests: BiliTVTestCase {
     /// not on the item nearest the picker.
     func testSegmentKeepsItsPlace() {
         open()
-        press(.down)
         press(.right)
-        press(.up)
         let left = focusedIdentifier
-        XCTAssertEqual(left, "video.BV1mock0006dynall6")
+        XCTAssertEqual(left, "live.7001")
         press(.up)
         assertDiscoverSegment("全部")
         press(.right)
@@ -114,6 +136,7 @@ final class FollowingTests: BiliTVTestCase {
 
     func testLongPressMenuOfAVideo() {
         open()
+        enterFeed()
         longPressSelect()
         waitFor("menu.watchLater", timeout: 5)
         waitFor("menu.uploader")
@@ -126,6 +149,7 @@ final class FollowingTests: BiliTVTestCase {
     /// An episode update plays the episode; its menu opens the season.
     func testEpisodeUpdate() {
         open()
+        enterFeed()
         press(.right, times: 2)
         assertDiscoverFocus(startsWith: "episode.")
         let episode = focusedIdentifier
@@ -140,35 +164,35 @@ final class FollowingTests: BiliTVTestCase {
         assertFocused(episode)
     }
 
-    func testUploaderRowOpensTheUploader() {
+    func testUploaderOpensTheUploader() {
         open()
-        press(.up, times: 3)
-        assertDiscoverFocus(startsWith: "user.")
-        let uploader = focusedIdentifier
+        press(.right, times: 3)
+        assertFocused("user.101")
         press(.select)
         waitFor("screen.uploader")
         press(.menu)
         waitForDisappearance(of: "screen.uploader")
         settle()
-        assertFocused(uploader)
+        assertFocused("user.101")
     }
 
-    func testLiveRowOpensTheRoom() {
+    func testLiveOpensTheRoom() {
         open()
-        press(.up, times: 2)
-        assertDiscoverFocus(startsWith: "live.")
-        let room = focusedIdentifier
+        assertFocused(firstPerson)
         press(.select)
         waitFor("player")
         attachScreenshot("live-room")
         closePlayer()
         waitForFocus()
-        assertFocused(room)
+        assertFocused(firstPerson)
     }
 
+    /// 关注列表 sits at the right of the control bar: Up from the right of the page reaches it.
     func testFollowingListButton() {
         open()
-        press(.up, times: 4)
+        enterFeed()
+        press(.right, times: 3)
+        press(.up, times: 2)
         assertFocused("following.list")
         press(.select)
         waitFor("screen.followingList")
@@ -180,14 +204,14 @@ final class FollowingTests: BiliTVTestCase {
 
     func testSignedOut() {
         open(["-loggedOut"])
-        waitForDiscoverText("登录后查看动态")
+        waitForDiscoverText("需要登录")
         XCTAssertEqual(discoverFocusedLabel, "扫码登录")
         attachScreenshot("signed-out")
         press(.select)
         waitFor("screen.login")
     }
 
-    /// Loading: skeletons, and the picker to hold focus.
+    /// Loading: still skeletons, and the picker to hold focus.
     func testLoadingState() {
         launch(tab: "following", extra: ["-state", "loading"])
         waitFor("screen.following")
