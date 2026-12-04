@@ -87,6 +87,10 @@ final class DanmakuMaskTests: BiliTVTestCase {
         launch(tab: "settings")
         waitFor("screen.settings")
         enterContent()
+        // 人像防挡 is on the 弹幕 page of 设置.
+        for _ in 0..<8 where focusedIdentifier != "settings.danmaku" { press(.down) }
+        press(.select)
+        waitFor("screen.settingsDanmaku")
         let row = element("settings.danmakuMask")
         for _ in 0..<40 where !row.hasFocus && !focusedElement.descendants(matching: .any)["settings.danmakuMask"].exists {
             press(.down)
