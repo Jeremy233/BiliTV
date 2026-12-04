@@ -36,14 +36,16 @@ enum LibraryMotion {
     /// The long-press menu closes before the card leaves.
     static let menuDismissal: Duration = .milliseconds(380)
 
-    /// The long-press menu hands focus back to the card it opened on after the chosen item has run.
-    /// Waits for focus to land on the card again (`menuDismissal` at least, a second at most), so the
-    /// card leaves only once the menu is gone and moving focus off it cannot be undone by the menu.
-    /// True when focus came back to the card; false when it did not, or went to another card, and
-    /// focus should be left alone.
+    /// The long-press menu hands focus back to the card it opened on after the chosen item has run,
+    /// about 0.9 s later in the simulator. Waits for focus to land on the card again (`menuDismissal`
+    /// at least; 1.2 s at most, as the video menu waits before a push), so the card leaves only once
+    /// the menu is gone and moving focus off it cannot be undone by the menu. True when focus came
+    /// back to the card; false when it did not, or went to another card, and focus should be left alone.
     @MainActor static func menuHasClosed(on card: String, since start: ContinuousClock.Instant, landings: LibraryLandings) async -> Bool {
         try? await Task.sleep(until: start + menuDismissal)
-        for _ in 0..<15 where landings.card(since: start) == nil { try? await Task.sleep(for: .milliseconds(40)) }
+        while landings.card(since: start) == nil, ContinuousClock.now < start + .milliseconds(1200) {
+            try? await Task.sleep(for: .milliseconds(40))
+        }
         guard landings.card(since: start) == card else { return false }
         // Let the card settle back from the menu before it leaves.
         try? await Task.sleep(for: .milliseconds(120))
