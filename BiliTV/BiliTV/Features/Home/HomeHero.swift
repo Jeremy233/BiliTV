@@ -111,6 +111,7 @@ struct HomeHero: View {
     /// Signed out: 扫码登录 under the text.
     let showsLogin: Bool
     var focus: FocusState<HomeFocus?>.Binding
+    let tracker: FocusTracker<HomeFocus>
     let play: (HomeStageItem) -> Void
     let menu: (HomeStageItem) -> [MenuAction]
     let login: () -> Void
@@ -126,6 +127,7 @@ struct HomeHero: View {
                         Button("扫码登录", systemImage: "qrcode", action: login)
                             .primaryAction()
                             .focused(focus, equals: .login)
+                            .tracksFocus(.login, in: tracker)
                             .accessibilityIdentifier("home.login")
                         Text("登录后可以续播，看关注更新和稍后再看")
                             .font(Theme.Typography.meta)
@@ -139,7 +141,7 @@ struct HomeHero: View {
             // would swallow Up.
             .modifier(FocusSectionIf(showsLogin))
 
-            FirstRow(items: items, batch: model.batch, hero: hero, focus: focus, play: play, menu: menu)
+            FirstRow(items: items, batch: model.batch, hero: hero, focus: focus, tracker: tracker, play: play, menu: menu)
         }
         .background(alignment: .topTrailing) {
             HeroCover(items: items, hero: hero)
@@ -347,6 +349,7 @@ private struct FirstRow: View {
     let batch: Int
     let hero: HomeHeroState
     var focus: FocusState<HomeFocus?>.Binding
+    let tracker: FocusTracker<HomeFocus>
     let play: (HomeStageItem) -> Void
     let menu: (HomeStageItem) -> [MenuAction]
 
@@ -360,6 +363,7 @@ private struct FirstRow: View {
                     VideoLockup(model: item.lockup(isFollowed: item.card.map { follows.isFollowed($0.ownerMID) } ?? false)) { play(item) }
                         .firstRowMenu(item, extra: menu(item))
                         .focused(focus, equals: .first(item.id))
+                        .tracksFocus(.first(item.id), in: tracker)
                 }
             }
             .padding(.horizontal, Theme.Metrics.safeH)

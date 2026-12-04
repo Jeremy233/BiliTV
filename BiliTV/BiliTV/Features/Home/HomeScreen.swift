@@ -18,7 +18,9 @@ struct HomeScreen: View {
     /// The item the hero shows and whether focus is in the first row. Only small views and modifiers
     /// read it, never this body.
     @State private var hero = HomeHeroState()
+    /// Moves focus; never read (see `FocusTracker`): `tracker` says where focus is.
     @FocusState private var focus: HomeFocus?
+    @State private var tracker = FocusTracker<HomeFocus>()
 
     var body: some View {
         ScreenScroll {
@@ -35,23 +37,7 @@ struct HomeScreen: View {
             }
             .padding(.bottom, Theme.Metrics.safeV)
         }
-        .modifier(FocusChanges(focus: $focus) { old, new in
-            // A video resumed in a later part needs a prewarm of its own: the lockup warms the first part.
-            if case let .first(id)? = old, let request = laterPartRequest(id) { player.cancelPrewarm(request) }
-            if case let .first(id)? = new, let request = laterPartRequest(id) { player.prewarm(request) }
-            guard let new else { return }
-            if case let .first(id) = new, let item = model?.firstRow.items.first(where: { $0.id == id }) {
-                hero.follow(item)
-            } else {
-                hero.stop()
-            }
-            let first = new.row == .first
-            if first != hero.inFirstRow {
-                withAnimation(.easeInOut(duration: 0.6)) { hero.inFirstRow = first }
-            }
-            // The page scrolls by focus alone. Scrolling it again here ran a second animation over
-            // the system's, and the page lurched at its start.
-        })
+        .onAppear { tracker.onMove = { old, new in focusMoved(from: old, to: new) } }
         .modifier(FirstRowEffects(hero: hero, back: backToFirstRow))
         // Focus coming into the page (the sidebar closing) lands on the item the hero shows: at launch
         // the first item of the first row.
@@ -78,7 +64,7 @@ struct HomeScreen: View {
             // A new first row (loaded, 换一批, signed in): the hero shows its first item, and focus that
             // was in the old row, or on 扫码登录, goes there too.
             hero.show(first)
-            if focus?.row == .first { focus = .first(first) }
+            if tracker.current?.row == .first { focus = .first(first) }
             if ambient?.source == nil, let item = model?.firstRow.items.first {
                 // The room is lit before focus first reaches the row (the sidebar is open at launch).
                 ambient?.focus(imageURL: item.lockup(isFollowed: false).coverURL, tint: nil)
@@ -128,7 +114,27 @@ struct HomeScreen: View {
 
     private func heroArea(_ items: [HomeStageItem], kind: HomeHero.Kind, model: HomeModel) -> some View {
         HomeHero(items: items, kind: kind, model: model, hero: hero, showsLogin: !account.isLoggedIn, focus: $focus,
-                 play: { play($0) }, menu: { firstRowMenu($0, kind: kind, model: model) }, login: account.requireLogin)
+                 tracker: tracker, play: { play($0) }, menu: { firstRowMenu($0, kind: kind, model: model) },
+                 login: account.requireLogin)
+    }
+
+    /// Focus moved on the page: the hero follows the first row, and the light and Back change as focus
+    /// crosses into or out of it. The page scrolls by focus alone: scrolling it again here ran a second
+    /// animation over the system's, and the page lurched at its start.
+    private func focusMoved(from old: HomeFocus?, to new: HomeFocus?) {
+        // A video resumed in a later part needs a prewarm of its own: the lockup warms the first part.
+        if case let .first(id)? = old, let request = laterPartRequest(id) { player.cancelPrewarm(request) }
+        if case let .first(id)? = new, let request = laterPartRequest(id) { player.prewarm(request) }
+        guard let new else { return }
+        if case let .first(id) = new, let item = model?.firstRow.items.first(where: { $0.id == id }) {
+            hero.follow(item)
+        } else {
+            hero.stop()
+        }
+        let first = new.row == .first
+        if first != hero.inFirstRow {
+            withAnimation(.easeInOut(duration: 0.6)) { hero.inFirstRow = first }
+        }
     }
 
     private var firstRowIDs: [String] { model?.firstRow.items.map(\.id) ?? [] }
@@ -181,9 +187,11 @@ struct HomeScreen: View {
                     VideoLockup(model: LockupModel(card, meta: HomeFormat.ago(card.published))) { player.play(.video(card)) }
                         .videoContextMenu(card)
                         .focused($focus, equals: .shelf(.following, card.bvid))
+                        .tracksFocus(.shelf(.following, card.bvid), in: tracker)
                 } else {
                     HomeShowAllCard(title: "全部") { navigator?.push(HomeDestination.following) }
                         .focused($focus, equals: .shelf(.following, "all"))
+                        .tracksFocus(.shelf(.following, "all"), in: tracker)
                         .accessibilityIdentifier("home.followingAll")
                 }
             }
@@ -194,9 +202,11 @@ struct HomeScreen: View {
                     VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { player.play(.video(card)) }
                         .videoContextMenu(card)
                         .focused($focus, equals: .shelf(.watchLater, card.bvid))
+                        .tracksFocus(.shelf(.watchLater, card.bvid), in: tracker)
                 } else {
                     HomeShowAllCard(title: "全部 \(model.watchLaterTotal) 个") { navigator?.push(HomeDestination.watchLater) }
                         .focused($focus, equals: .shelf(.watchLater, "all"))
+                        .tracksFocus(.shelf(.watchLater, "all"), in: tracker)
                         .accessibilityIdentifier("home.watchLaterAll")
                 }
             }
@@ -210,9 +220,11 @@ struct HomeScreen: View {
                         player.play(.live(roomID: room.roomID, title: room.title, cover: room.coverURL(width: 1280, height: 720)))
                     }
                     .focused($focus, equals: .shelf(.live, "\(room.roomID)"))
+                    .tracksFocus(.shelf(.live, "\(room.roomID)"), in: tracker)
                 } else {
                     HomeShowAllCard(title: "全部", round: true) { navigator?.push(HomeDestination.live) }
                         .focused($focus, equals: .shelf(.live, "all"))
+                        .tracksFocus(.shelf(.live, "all"), in: tracker)
                         .accessibilityIdentifier("home.liveAll")
                 }
             }
@@ -230,6 +242,7 @@ struct HomeScreen: View {
                     VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { player.play(.video(card)) }
                         .videoContextMenu(card, extra: [notInterested(card, model: model)])
                         .focused($focus, equals: .grid(card.bvid))
+                        .tracksFocus(.grid(card.bvid), in: tracker)
                 }
             }
             .padding(.horizontal, Theme.Metrics.safeH)
@@ -279,7 +292,7 @@ struct HomeScreen: View {
     private func waitForFocus(_ target: HomeFocus, timeout: Duration) async {
         let clock = ContinuousClock()
         let deadline = clock.now + timeout
-        while focus != target, clock.now < deadline {
+        while tracker.current != target, clock.now < deadline {
             try? await Task.sleep(for: .milliseconds(50))
         }
     }
@@ -351,17 +364,6 @@ private struct HomeGridHeader: View {
 
     var body: some View {
         SectionHeader(title: title, note: hero.inFirstRow ? "按播放键换一批" : "按播放键回到顶部")
-    }
-}
-
-/// Calls `action` when focus moves on the home screen. Reading focus here instead of in the screen's
-/// body keeps a move of focus from rebuilding the whole page: only this modifier depends on it.
-private struct FocusChanges: ViewModifier {
-    let focus: FocusState<HomeFocus?>.Binding
-    let action: (HomeFocus?, HomeFocus?) -> Void
-
-    func body(content: Content) -> some View {
-        content.onChange(of: focus.wrappedValue) { old, new in action(old, new) }
     }
 }
 

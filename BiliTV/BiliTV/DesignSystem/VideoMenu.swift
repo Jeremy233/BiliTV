@@ -42,7 +42,9 @@ private struct VideoContextMenu: ViewModifier {
     func body(content: Content) -> some View {
         content
             .focused($cardHasFocus)
-            .onChange(of: cardHasFocus) { _, focused in
+            // Reads the card's focus only while a push waits for it: read always, every move of focus
+            // onto or off a card ran this modifier and rebuilt its menu (see `FocusTracker`).
+            .onChange(of: pendingRoute != nil && cardHasFocus) { _, focused in
                 if focused { pushPending() }
             }
             .contextMenu {
