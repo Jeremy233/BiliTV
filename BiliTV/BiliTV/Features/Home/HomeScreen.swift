@@ -341,7 +341,7 @@ private struct HomeGrid<Cell: View>: View {
     var body: some View {
         let cards = model.gridCards
         if !cards.isEmpty {
-            LockupGrid(items: cards) { card in
+            LockupGrid(items: cards, prefetch: { $0.coverURL(width: 672, height: 378) }) { card in
                 cell(card).onAppear { Task { await model.feed.loadMore(after: card) } }
             }
             if model.feed.isLoadingMore { GridSkeleton(rows: 1) }

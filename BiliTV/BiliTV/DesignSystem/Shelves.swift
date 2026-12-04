@@ -51,20 +51,18 @@ struct Shelf<Data: RandomAccessCollection, Content: View>: View where Data.Eleme
             SectionHeader(title: title, note: note)
                 .padding(.horizontal, Theme.Metrics.safeH)
             ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: Theme.Metrics.gutter) {
-                    ForEach(items) { content($0) }
-                    if let onShowAll {
-                        Button(action: onShowAll) {
-                            Label("全部", systemImage: "chevron.right")
-                                .labelStyle(.titleAndIcon)
-                                .font(.callout)
-                                .frame(width: 220, height: showAllHeight)
-                        }
-                    }
+                // A shelf of a dozen or so is built whole, so every cover is loading before it scrolls
+                // into view; a lazy row showed each new card as a grey box first, which flashed when
+                // focus moved quickly. Only long shelves stay lazy.
+                if items.count <= 24 {
+                    HStack(alignment: .top, spacing: Theme.Metrics.gutter) { cells }
+                        .padding(.horizontal, Theme.Metrics.safeH)
+                        .padding(.vertical, 30)
+                } else {
+                    LazyHStack(alignment: .top, spacing: Theme.Metrics.gutter) { cells }
+                        .padding(.horizontal, Theme.Metrics.safeH)
+                        .padding(.vertical, 30)
                 }
-                .padding(.horizontal, Theme.Metrics.safeH)
-                // Room for the focused lockup to lift and for its glow.
-                .padding(.vertical, 30)
             }
             .scrollClipDisabled()
             .padding(.vertical, -30)
@@ -72,6 +70,18 @@ struct Shelf<Data: RandomAccessCollection, Content: View>: View where Data.Eleme
         .focusSection()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("shelf.\(name)")
+    }
+
+    @ViewBuilder private var cells: some View {
+        ForEach(items) { content($0) }
+        if let onShowAll {
+            Button(action: onShowAll) {
+                Label("全部", systemImage: "chevron.right")
+                    .labelStyle(.titleAndIcon)
+                    .font(.callout)
+                    .frame(width: 220, height: showAllHeight)
+            }
+        }
     }
 }
 
@@ -88,16 +98,29 @@ struct LockupGrid<Data: RandomAccessCollection, Content: View>: View where Data.
     var columns: Int = 4
     /// Called when one of the last two rows appears. Use it to load the next page.
     var onNearEnd: (() -> Void)? = nil
+    /// The cover an item shows, at the size its lockup asks for. When given, the covers of the two
+    /// rows after one that appears load ahead, so rows scroll in with their pictures already there.
+    var prefetch: ((Data.Element) -> URL?)? = nil
+    /// The size `prefetch` decodes to: the lockup's `RemoteImage.maxPixel`.
+    var prefetchPixels = 840
     @ViewBuilder let content: (Data.Element) -> Content
 
     var body: some View {
         let width = Theme.Metrics.columnWidth(columns)
-        let tail = Set(items.suffix(columns * 2).map(\.id))
+        let all = Array(items)
+        let tail = Set(all.suffix(columns * 2).map(\.id))
+        let index = prefetch == nil ? [:] : Dictionary(all.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
         LazyVGrid(columns: Array(repeating: GridItem(.fixed(width), spacing: Theme.Metrics.gutter, alignment: .top), count: columns),
                   alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
             ForEach(items) { item in
                 content(item)
-                    .onAppear { if tail.contains(item.id) { onNearEnd?() } }
+                    .onAppear {
+                        if tail.contains(item.id) { onNearEnd?() }
+                        if let prefetch, let i = index[item.id] {
+                            let ahead = all[min(i + 1, all.count)..<min(i + 1 + columns * 2, all.count)].compactMap(prefetch)
+                            ImagePipeline.shared.prefetch(ahead, maxPixel: prefetchPixels)
+                        }
+                    }
             }
         }
         .focusSection()
