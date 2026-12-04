@@ -18,28 +18,41 @@ struct SettingsScreen: View {
     /// Moves focus; never read (see `FocusTracker`): `tracker` says where focus is.
     @FocusState private var focus: Focus?
     @State private var tracker = FocusTracker<Focus>()
+    /// While the QR login is open over this page, the page keeps showing itself signed out, so that
+    /// signing in plays on it once the login has closed, not unseen behind the login.
+    @State private var holdsSignedOut = false
+
+    /// Signed in, as the page shows it.
+    private var showsSignedIn: Bool { account.isLoggedIn && !holdsSignedOut }
 
     var body: some View {
         let store = SettingsStore.shared
+        let signedIn = showsSignedIn
         SettingsPageLayout(name: "settings") {
-            SettingsAccountIntro(detailsMissing: detailsMissing)
+            SettingsAccountIntro(signedIn: signedIn, detailsMissing: detailsMissing)
+                // The account cross-fades between its two states.
+                .animation(Theme.Motion.fade, value: signedIn)
         } sections: {
             SettingsSection {
                 // One row through signing in and out (关注列表, or 扫码登录), so the row with focus
                 // never goes away under it.
-                SettingsActionRow(title: account.isLoggedIn ? "关注列表" : "扫码登录",
-                                  value: account.isLoggedIn ? account.details.map { "\($0.following)" } : nil,
+                SettingsActionRow(title: signedIn ? "关注列表" : "扫码登录",
+                                  value: signedIn ? account.details.map { "\($0.following)" } : nil,
                                   accessory: .chevron) {
                     if account.isLoggedIn { navigator?.push(.followingList) } else { account.requireLogin() }
                 }
                 .focused($focus, equals: .account)
                 .tracksFocus(.account, in: tracker)
-                .accessibilityIdentifier(account.isLoggedIn ? "settings.following" : "settings.signIn")
-                if account.isLoggedIn {
+                .accessibilityIdentifier(signedIn ? "settings.following" : "settings.signIn")
+                if signedIn {
                     SettingsActionRow(title: "退出登录") { confirmsSignOut = true }
                         .focused($focus, equals: .signOut)
                         .tracksFocus(.signOut, in: tracker)
                         .accessibilityIdentifier("settings.signOut")
+                        // Leaves before the rows below glide up into its place; comes in once they
+                        // have made room.
+                        .transition(.asymmetric(insertion: .opacity.animation(Theme.Motion.fade.delay(0.15)),
+                                                removal: .opacity.animation(.easeOut(duration: 0.2))))
                 }
             }
             SettingsSection {
@@ -58,6 +71,8 @@ struct SettingsScreen: View {
                     .accessibilityIdentifier("settings.about")
             }
         }
+        // Signing in or out: the rows below the account glide to their new places.
+        .animation(Theme.Motion.glide, value: signedIn)
         .navigationDestination(for: SettingsPage.self) { $0.screen }
         .defaultFocus($focus, .account)
         .confirmationDialog("退出登录？", isPresented: $confirmsSignOut, titleVisibility: .visible) {
@@ -73,6 +88,25 @@ struct SettingsScreen: View {
             detailsMissing = account.isLoggedIn && account.details == nil
         }
         .task { openLaunchPage() }
+        .onChange(of: account.isShowingLogin) { _, showing in
+            if showing {
+                if !account.isLoggedIn { holdsSignedOut = true }
+            } else if holdsSignedOut {
+                releaseHold()
+            }
+        }
+    }
+
+    /// The login has closed: once focus is back on the page (it returns to the row that opened the
+    /// login as the login goes), the page shows the account as it is now.
+    private func releaseHold() {
+        Task {
+            let deadline = ContinuousClock.now + .seconds(1)
+            while tracker.current == nil, ContinuousClock.now < deadline {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            holdsSignedOut = false
+        }
     }
 
     /// 退出登录 goes with the account. Once the confirmation has closed and handed focus back to it,
@@ -109,13 +143,15 @@ struct SettingsScreen: View {
 /// Who is signed in: the avatar, the name, level, membership and coins. Signed out, what signing
 /// in brings.
 private struct SettingsAccountIntro: View {
+    /// As the page shows it (see `SettingsScreen.showsSignedIn`).
+    let signedIn: Bool
     let detailsMissing: Bool
 
     @Environment(AccountStore.self) private var account
 
     var body: some View {
         Group {
-            if account.isLoggedIn {
+            if signedIn {
                 LoginAccountBadge(name: account.details?.name ?? account.profile?.displayName ?? "",
                                   details: account.details,
                                   note: account.details == nil ? (detailsMissing ? "暂时读不到等级和硬币" : "正在读取账号信息") : nil,
