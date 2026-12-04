@@ -33,6 +33,9 @@ enum PlayerPanelMetrics {
     static let inset: CGFloat = 60
     /// Width of a video in a row: four fit in the card.
     static let lockupWidth: CGFloat = 380
+    /// Width of text to read (a description, a column of comments): about forty characters a line,
+    /// easy to follow from the sofa.
+    static let readingWidth: CGFloat = 1320
     static let radius: CGFloat = 28
     /// How dark the picture gets while one of the app's tabs is open.
     static let dim: CGFloat = 0.5
@@ -176,5 +179,13 @@ extension BiliFormat {
     fileprivate static func playerClockText(_ seconds: Int) -> String {
         let h = seconds / 3600, m = seconds % 3600 / 60, s = seconds % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%02d:%02d", m, s)
+    }
+}
+
+extension View {
+    /// The QR login over the control that asked for it: when it closes, focus is back on that
+    /// control. A login that succeeds reloads what depends on the account (`PlaybackSession`).
+    func playerLogin(isPresented: Binding<Bool>) -> some View {
+        fullScreenCover(isPresented: isPresented) { LoginSheet() }
     }
 }

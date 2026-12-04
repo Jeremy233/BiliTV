@@ -105,12 +105,6 @@ final class PlayerVideoActions {
         ToastCenter.shared.show(isFavourite ? "已收藏" : "已取消收藏", systemImage: isFavourite ? "star.fill" : "star")
     }
 
-    /// Runs an action that needs an account: asks for the login first, toasts the result.
-    func guarded(_ action: () -> Void) {
-        guard account.isLoggedIn else { requireLogin(); return }
-        action()
-    }
-
     private func run(_ success: String, systemImage: String, _ operation: @escaping () async throws -> Void,
                      then: @escaping () -> Void = {}) {
         guard account.isLoggedIn else { requireLogin(); return }

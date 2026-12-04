@@ -58,15 +58,17 @@ final class PlayerCommentsModel {
 struct PlayerCommentsTab: View {
     let session: PlaybackSession
     @State private var opened: CommentEntry?
+    @State private var showsLogin = false
 
     var body: some View {
         PlayerPanelCard {
             ScrollView {
-                PlayerCommentsSection(model: session.comments, columns: 1, requireLogin: { session.showsLogin = true }) { opened = $0 }
+                PlayerCommentsSection(model: session.comments, columns: 1, requireLogin: { showsLogin = true }) { opened = $0 }
                     .padding(PlayerPanelMetrics.inset)
             }
             .scrollClipDisabled()
         }
+        .playerLogin(isPresented: $showsLogin)
         .fullScreenCover(item: $opened) { entry in
             if let aid = session.aid { PlayerCommentDetail(entry: entry, aid: aid) { session.seek(to: Double($0)) } }
         }
@@ -123,7 +125,7 @@ struct PlayerCommentsSection: View {
             }
         }
         // One column reads best at about forty characters a line; two share the width.
-        .frame(maxWidth: columns == 1 ? PlayerCommentRow.columnWidth : .infinity, alignment: .leading)
+        .frame(maxWidth: columns == 1 ? PlayerPanelMetrics.readingWidth : .infinity, alignment: .leading)
     }
 
     /// 最热 · 最新: moving focus switches, and the list loads again.
@@ -188,9 +190,6 @@ struct PlayerCommentRow: View {
         .padding(.horizontal, -24)
         .accessibilityIdentifier("player.comment.\(entry.id)")
     }
-
-    /// Width of the single column: about forty characters a line, easy to read from the sofa.
-    static let columnWidth: CGFloat = 1320
 }
 
 /// Name, its tags, when, and the likes on the right.

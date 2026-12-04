@@ -14,7 +14,7 @@ struct PlayerSummarySection: View {
                 .font(.body)
                 .lineSpacing(8)
                 .foregroundStyle(Theme.Palette.primaryText)
-                .frame(maxWidth: 1240, alignment: .leading)
+                .frame(maxWidth: PlayerPanelMetrics.readingWidth, alignment: .leading)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("player.summary")
             VStack(alignment: .leading, spacing: 12) {

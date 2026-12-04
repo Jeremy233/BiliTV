@@ -101,7 +101,7 @@ struct PlayerDescription: View {
                 .lineSpacing(8)
                 .lineLimit(expanded ? nil : 3)
                 .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: PlayerPanelMetrics.readingWidth, alignment: .leading)
                 .padding(.horizontal, 24)
                 .padding(.vertical, 18)
         }
@@ -116,7 +116,9 @@ struct PlayerDescription: View {
 struct PlayerUploaderButton: View {
     let owner: VideoOwner
     let actions: PlayerVideoActions
+    @Environment(AccountStore.self) private var account
     @State private var confirmUnfollow = false
+    @State private var showsLogin = false
 
     var body: some View {
         HStack(spacing: 20) {
@@ -135,7 +137,8 @@ struct PlayerUploaderButton: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button {
-                if actions.isFollowingUploader { actions.guarded { confirmUnfollow = true } } else { actions.toggleFollow() }
+                if !account.isLoggedIn { showsLogin = true }
+                else if actions.isFollowingUploader { confirmUnfollow = true } else { actions.toggleFollow() }
             } label: {
                 Label(actions.isFollowingUploader ? "已关注" : "关注",
                       systemImage: actions.isFollowingUploader ? "checkmark" : "plus")
@@ -148,6 +151,7 @@ struct PlayerUploaderButton: View {
             Button("取消关注", role: .destructive) { actions.toggleFollow() }
             Button("再想想", role: .cancel) {}
         }
+        .playerLogin(isPresented: $showsLogin)
     }
 }
 
@@ -161,6 +165,7 @@ struct PlayerActionRow: View {
     let shareURL: String
 
     @Environment(AccountStore.self) private var account
+    @State private var showsLogin = false
     @State private var ringStart: Date?
     @State private var holdTask: Task<Void, Never>?
     /// The press reached the ring: its release must not also toggle the like.
@@ -179,7 +184,7 @@ struct PlayerActionRow: View {
     var body: some View {
         HStack(spacing: 24) {
             Button {
-                if heldLong { heldLong = false } else { actions.toggleLike() }
+                if heldLong { heldLong = false } else { signedIn { actions.toggleLike() } }
             } label: {
                 Label(likeTitle, systemImage: actions.relation.like ? "hand.thumbsup.fill" : "hand.thumbsup")
             }
@@ -187,7 +192,7 @@ struct PlayerActionRow: View {
             .accessibilityIdentifier("player.like")
 
             Button {
-                actions.guarded {
+                signedIn {
                     if actions.coinsLeft == 0 {
                         ToastCenter.shared.show("这个视频已经投过 2 个硬币了", systemImage: "info.circle")
                     } else if let coins = account.details?.coins, coins < 1 {
@@ -211,14 +216,14 @@ struct PlayerActionRow: View {
             }
 
             Button {
-                actions.guarded { sheet = .favourite }
+                signedIn { sheet = .favourite }
             } label: {
                 Label(actions.relation.favorite ? "已收藏" : "收藏", systemImage: actions.relation.favorite ? "star.fill" : "star")
             }
             .buttonStyle(PlayerPanelButtonStyle(ringStart: ringStart))
             .accessibilityIdentifier("player.favorite")
 
-            Button { actions.addToWatchLater() } label: { Label("稍后再看", systemImage: "text.badge.plus") }
+            Button { signedIn { actions.addToWatchLater() } } label: { Label("稍后再看", systemImage: "text.badge.plus") }
                 .buttonStyle(PlayerPanelButtonStyle())
                 .accessibilityIdentifier("player.watchLater")
 
@@ -233,6 +238,13 @@ struct PlayerActionRow: View {
             case .share: ShareSheet(title: shareTitle, url: shareURL)
             }
         }
+        .playerLogin(isPresented: $showsLogin)
+    }
+
+    /// Runs an action that needs an account, or opens the QR login over this row, so focus comes
+    /// back to the button when it closes.
+    private func signedIn(_ action: () -> Void) {
+        if account.isLoggedIn { action() } else { showsLogin = true }
     }
 
     private var likeTitle: String {
@@ -247,7 +259,8 @@ struct PlayerActionRow: View {
 
     private func pressChanged(_ pressed: Bool) {
         holdTask?.cancel()
-        guard pressed else { ringStart = nil; return }
+        // Signed out, the press is a plain 点赞, which asks for the login.
+        guard pressed, account.isLoggedIn else { ringStart = nil; return }
         heldLong = false
         holdTask = Task {
             try? await Task.sleep(for: Self.ringDelay)
@@ -276,7 +289,9 @@ private struct EpisodeIntro: View {
     let episode: PGCEpisode
     let actions: PlayerVideoActions
     let session: PlaybackSession
+    @Environment(AccountStore.self) private var account
     @State private var sharing = false
+    @State private var showsLogin = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 64) {
@@ -293,12 +308,12 @@ private struct EpisodeIntro: View {
                         .lineLimit(1)
                 }
                 HStack(spacing: 24) {
-                    Button { session.toggleSeasonFollow() } label: {
+                    Button { signedIn { session.toggleSeasonFollow() } } label: {
                         Label(session.seasonFollowed ? "已追番" : "追番", systemImage: session.seasonFollowed ? "heart.fill" : "heart")
                     }
                     .buttonStyle(PlayerPanelButtonStyle())
                     .accessibilityIdentifier("player.follow")
-                    Button { actions.toggleLike() } label: {
+                    Button { signedIn { actions.toggleLike() } } label: {
                         Label(actions.relation.like ? "已点赞" : "点赞", systemImage: actions.relation.like ? "hand.thumbsup.fill" : "hand.thumbsup")
                     }
                     .buttonStyle(PlayerPanelButtonStyle())
@@ -311,6 +326,7 @@ private struct EpisodeIntro: View {
                 .fullScreenCover(isPresented: $sharing) {
                     ShareSheet(title: "\(season.title) \(episode.displayTitle)", url: "https://www.bilibili.com/bangumi/play/ep\(episode.id)")
                 }
+                .playerLogin(isPresented: $showsLogin)
                 if !season.synopsis.isEmpty {
                     PlayerDescription(text: season.synopsis)
                 }
@@ -320,6 +336,10 @@ private struct EpisodeIntro: View {
                 .frame(width: 180, height: 240)
                 .clipShape(.rect(cornerRadius: Theme.Metrics.posterRadius, style: .continuous))
         }
+    }
+
+    private func signedIn(_ action: () -> Void) {
+        if account.isLoggedIn { action() } else { showsLogin = true }
     }
 
     private var statLine: String {
