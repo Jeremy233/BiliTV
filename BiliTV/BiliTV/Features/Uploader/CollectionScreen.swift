@@ -23,9 +23,12 @@ struct CollectionScreen: View {
     @Environment(AmbientLight.self) private var ambient
     @Environment(\.dismiss) private var dismiss
     @State private var model = CollectionModel()
-    /// Focus is in the grid: Back goes to 播放全部 before it leaves the page.
-    @State private var inGrid = false
+    /// Whether focus is on 播放全部 rather than in the grid, where Back goes to 播放全部 before it
+    /// leaves the page. Read only by `DetailTopEffects`, never by this body.
+    @State private var top = DetailTopState()
+    /// Moves focus; never read (see `FocusTracker`): `tracker` says where focus is.
     @FocusState private var focus: Focus?
+    @State private var tracker = FocusTracker<Focus>()
 
     private var collection: UploaderCollection {
         UploaderCollection(kind: isSeries ? .series : .season, collectionID: id, ownerMID: mid, title: title, cover: nil,
@@ -42,9 +45,10 @@ struct CollectionScreen: View {
                     titleBlock
                 } trailing: {
                     if canPlay {
-                        Button(action: playAll) { Label("播放全部", systemImage: "play.fill") }
+                        Button(action: playAll) { Label("播放全部", systemImage: "play.fill").reportsFocus() }
                             .primaryAction()
                             .focused($focus, equals: .playAll)
+                            .tracksFocus(.playAll, in: tracker)
                             .accessibilityIdentifier("collection.playAll")
                     }
                 }
@@ -52,16 +56,15 @@ struct CollectionScreen: View {
             }
             .padding(.bottom, Theme.Metrics.safeV)
         }
-        .ambientBackground(intensity: 0.36)
+        // One light for the whole page; Back from the grid goes to 播放全部 first (SPEC 4).
+        .modifier(DetailTopEffects(top: top, light: (0.36, 0.36)) { focus = .playAll })
         .defaultFocus($focus, .playAll)
-        .modifier(FocusChangeReader(focus: $focus, changed: focusChanged))
-        // Back from the grid goes to 播放全部 first (SPEC 4).
-        .onExitCommand(perform: inGrid ? { focus = .playAll } : nil)
+        .onAppear { tracker.onMove = { old, new in focusMoved(from: old, to: new) } }
         .screenID("collection")
         .task {
             await model.load(collection, service: services.uploader)
             // Coming back to the page, focus is where it was, and so is the light.
-            if !inGrid { lightUpFirst() }
+            if top.isAtTop { lightUpFirst() }
         }
         .task {
             // The caller did not know the title or the size (a route, a launch argument): look them up.
@@ -104,11 +107,11 @@ struct CollectionScreen: View {
         ambient.focus(imageURL: first.coverURL(width: 672, height: 378), tint: nil)
     }
 
-    private func focusChanged(from old: Focus?, to new: Focus?) {
+    private func focusMoved(from old: Focus?, to new: Focus?) {
         // Nil while a menu or the player has focus: nothing moved on the page.
-        guard let new, (new != .playAll) != inGrid else { return }
-        inGrid = new != .playAll
-        if !inGrid { lightUpFirst() }
+        guard let new, (new == .playAll) != top.isAtTop else { return }
+        top.isAtTop = new == .playAll
+        if top.isAtTop { lightUpFirst() }
     }
 
     // MARK: - Grid
@@ -135,6 +138,7 @@ struct CollectionScreen: View {
                         .onPlayPauseCommand { play(from: card) }
                         .videoContextMenu(card)
                         .focused($focus, equals: .video(card.bvid))
+                        .tracksFocus(.video(card.bvid), in: tracker)
                 }
                 .padding(.horizontal, Theme.Metrics.safeH)
             }

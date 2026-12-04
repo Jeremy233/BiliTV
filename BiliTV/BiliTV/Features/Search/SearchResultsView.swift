@@ -16,7 +16,9 @@ struct SearchResultsView: View {
     @Environment(PlayerCoordinator.self) private var player
     @Environment(Navigator.self) private var navigator: Navigator?
     @Environment(FollowStore.self) private var follows
+    /// Moves focus; never read (see `FocusTracker`): `tracker` says where focus is.
     @FocusState private var focused: String?
+    @State private var tracker = FocusTracker<String>()
 
     private static let durations: [Choice<VideoSearchDuration>] = [
         Choice(.all, "全部"), Choice(.under10, "10 分钟以下"), Choice(.from10To30, "10 到 30 分钟"),
@@ -52,10 +54,13 @@ struct SearchResultsView: View {
         // Down from the keyboard skips the control bar and lands on a result.
         .defaultFocus($focused, entryPoint, priority: .userInitiated)
         // Remembered as focus leaves the results (for the control bar, a menu, the player), not at
-        // every move between them, which would rebuild the results each time.
-        .modifier(FocusChangeReader(focus: $focused) { old, new in
-            if new == nil, let old { session.lastFocused[segment] = old }
-        })
+        // every move between them, which would rebuild the results each time. Set again for each
+        // keyword: the reaction belongs to the session on screen.
+        .onChange(of: ObjectIdentifier(session), initial: true) {
+            tracker.onMove = { [session] old, new in
+                if new == nil, let old { session.lastFocused[segment] = old }
+            }
+        }
     }
 
     // MARK: - Content
@@ -150,6 +155,7 @@ struct SearchResultsView: View {
             .onPlayPauseCommand { play(card) }
             .videoContextMenu(card)
             .focused($focused, equals: "video.\(card.bvid)")
+            .tracksFocus("video.\(card.bvid)", in: tracker)
     }
 
     private func poster(_ season: SeasonResult) -> some View {
@@ -158,16 +164,18 @@ struct SearchResultsView: View {
             navigator?.push(.season(.season(season.seasonID)))
         }
         .focused($focused, equals: "season.\(season.seasonID)")
+        .tracksFocus("season.\(season.seasonID)", in: tracker)
     }
 
     private func liveLockup(_ room: LiveRoomCard) -> some View {
         VideoLockup(model: Self.liveModel(room)) { play(room) }
             .onPlayPauseCommand { play(room) }
             .focused($focused, equals: "live.\(room.roomID)")
+            .tracksFocus("live.\(room.roomID)", in: tracker)
     }
 
     private func uploaderCard(_ user: SearchUser) -> some View {
-        SearchUploaderCard(user: user, focus: $focused) {
+        SearchUploaderCard(user: user, focus: $focused, tracker: tracker) {
             onOpen()
             navigator?.push(.uploader(mid: user.mid, name: user.name))
         }
