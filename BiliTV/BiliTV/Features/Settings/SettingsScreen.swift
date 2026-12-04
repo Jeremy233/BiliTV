@@ -15,7 +15,9 @@ struct SettingsScreen: View {
     @State private var confirmsSignOut = false
     /// The account's details were asked for and did not come.
     @State private var detailsMissing = false
+    /// Moves focus; never read (see `FocusTracker`): `tracker` says where focus is.
     @FocusState private var focus: Focus?
+    @State private var tracker = FocusTracker<Focus>()
 
     var body: some View {
         let store = SettingsStore.shared
@@ -31,10 +33,12 @@ struct SettingsScreen: View {
                     if account.isLoggedIn { navigator?.push(.followingList) } else { account.requireLogin() }
                 }
                 .focused($focus, equals: .account)
+                .tracksFocus(.account, in: tracker)
                 .accessibilityIdentifier(account.isLoggedIn ? "settings.following" : "settings.signIn")
                 if account.isLoggedIn {
                     SettingsActionRow(title: "退出登录") { confirmsSignOut = true }
                         .focused($focus, equals: .signOut)
+                        .tracksFocus(.signOut, in: tracker)
                         .accessibilityIdentifier("settings.signOut")
                 }
             }
@@ -82,10 +86,11 @@ struct SettingsScreen: View {
         }
     }
 
-    /// Waits, a second at most, until focus is on `target`.
+    /// Waits, a second at most, until focus is on `target`. Asks the tracker: the focus state, read
+    /// here, would say where focus was when the body last ran.
     private func settle(on target: Focus) async {
         let deadline = ContinuousClock.now + .seconds(1)
-        while focus != target, ContinuousClock.now < deadline {
+        while tracker.current != target, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(50))
         }
     }

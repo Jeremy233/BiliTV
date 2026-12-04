@@ -212,7 +212,22 @@ private struct SettingsReadingBlock: View {
     let text: String
     var isLegal = false
 
-    @FocusState private var isFocused: Bool
+    var body: some View {
+        SettingsReadingText(text: text, isLegal: isLegal)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, SettingsMetrics.rowInset)
+            .padding(.vertical, 22)
+            .focusable()
+    }
+}
+
+/// The paragraph's text. It learns from inside the focusable block whether the block has focus,
+/// with no focus state of its own to read (see `FocusTracker`).
+private struct SettingsReadingText: View {
+    let text: String
+    let isLegal: Bool
+
+    @Environment(\.isFocused) private var isFocused
 
     var body: some View {
         Text(text)
@@ -220,11 +235,6 @@ private struct SettingsReadingBlock: View {
             .foregroundStyle(isFocused ? Theme.Palette.primaryText : Theme.Palette.secondaryText)
             .lineSpacing(isLegal ? 5 : 6)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, SettingsMetrics.rowInset)
-            .padding(.vertical, 22)
-            .focusable()
-            .focused($isFocused)
             .animation(Theme.Motion.fade, value: isFocused)
     }
 }

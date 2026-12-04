@@ -221,6 +221,8 @@ struct SettingsRowLabel: View {
                     .accessibilityLabel("已选")
             }
         }
+        // A page that tracks a row (`.tracksFocus`) learns when focus lands on it from here.
+        .reportsFocus()
     }
 }
 
@@ -324,6 +326,7 @@ private struct SettingsChoicePage<Value: Hashable>: View {
     let choices: [(Value, String)]
 
     @Environment(\.dismiss) private var dismiss
+    /// Puts focus on the chosen value; never read (see `FocusTracker`).
     @FocusState private var focused: Int?
 
     var body: some View {
