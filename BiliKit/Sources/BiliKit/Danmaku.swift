@@ -25,7 +25,10 @@ public struct Danmaku: Sendable, Equatable, Hashable {
     /// 0xRRGGBB.
     public var color: UInt32 = 0xFFFFFF
     public var content: String = ""
-    /// Bilibili's "屏蔽等级" weight, 0…10 (higher = better).
+    /// Sender's uid hash (CRC32 of the uid, lower-case hex) — what 用户屏蔽 rules match.
+    public var midHash: String = ""
+    /// Bilibili's 智能云屏蔽 weight (seen 1…11 live; higher = better). The web player hides
+    /// comments whose weight is below the chosen level.
     public var weight: Int32 = 0
     /// 0 normal, 1 subtitle, 2 special.
     public var pool: Int32 = 0
@@ -34,20 +37,23 @@ public struct Danmaku: Sendable, Equatable, Hashable {
     public init() {}
 
     public init(id: Int64 = 0, progressMs: Int32, mode: Int32 = 1, fontSize: Int32 = 25,
-                color: UInt32 = 0xFFFFFF, content: String, weight: Int32 = 0, pool: Int32 = 0) {
+                color: UInt32 = 0xFFFFFF, content: String, midHash: String = "", weight: Int32 = 0, pool: Int32 = 0) {
         self.id = id; self.progressMs = progressMs; self.mode = mode; self.fontSize = fontSize
-        self.color = color; self.content = content; self.weight = weight; self.pool = pool
+        self.color = color; self.content = content; self.midHash = midHash; self.weight = weight; self.pool = pool
     }
 
     public var seconds: Double { Double(progressMs) / 1000 }
 
-    /// The kinds a plain renderer can show: scroll (1/2/3), bottom (4), top (5).
-    /// Reverse (6), advanced (7), code (8) and BAS (9) are skipped.
+    /// The kinds a native renderer can show: scroll (1/2/3), bottom (4), top (5), reverse (6)
+    /// and positioned "advanced" (7, see ``AdvancedDanmaku``). Code (8) and BAS (9) need a script
+    /// engine and are skipped.
     public var displayMode: Mode? {
         switch mode {
         case 1, 2, 3: .scroll
         case 4: .bottom
         case 5: .top
+        case 6: .reverse
+        case 7: .advanced
         default: nil
         }
     }
@@ -139,6 +145,9 @@ public enum DanmakuDecoder {
             case (3, 0): d.mode = Int32(truncatingIfNeeded: try r.varint())
             case (4, 0): d.fontSize = Int32(truncatingIfNeeded: try r.varint())
             case (5, 0): d.color = UInt32(truncatingIfNeeded: try r.varint())
+            case (6, 2):
+                let s = try r.lengthDelimited()
+                d.midHash = String(decoding: bytes[s], as: UTF8.self)
             case (7, 2):
                 let s = try r.lengthDelimited()
                 d.content = String(decoding: bytes[s], as: UTF8.self)

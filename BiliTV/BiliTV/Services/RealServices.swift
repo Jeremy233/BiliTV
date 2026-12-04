@@ -95,6 +95,7 @@ struct BiliDanmakuService: DanmakuService {
     let client: BiliClient
     func cid(bvid: String, page: Int) async throws -> Int { try await client.cid(bvid: bvid, page: page) }
     func segment(cid: Int, index: Int) async throws -> [Danmaku] { try await client.danmakuSegment(cid: cid, segmentIndex: index) }
+    func filterRules() async throws -> [DanmakuFilterRule] { try await client.danmakuFilterRules() }
 }
 
 // MARK: - Interaction

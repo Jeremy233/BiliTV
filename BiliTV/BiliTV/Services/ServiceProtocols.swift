@@ -145,6 +145,8 @@ protocol DanmakuService: Sendable {
     func cid(bvid: String, page: Int) async throws -> Int
     /// 1-based 6-minute segment, sorted by time.
     func segment(cid: Int, index: Int) async throws -> [Danmaku]
+    /// The logged-in account's web danmaku blocklist (read-only).
+    func filterRules() async throws -> [DanmakuFilterRule]
 }
 
 // MARK: - Playback proxy

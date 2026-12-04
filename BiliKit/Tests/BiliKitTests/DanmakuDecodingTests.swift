@@ -35,7 +35,8 @@ final class DanmakuDecodingTests: XCTestCase {
             + field(3, bytes: field(1, bytes: field(1, 7)))
         let list = try DanmakuDecoder.decodeSegment(Data(body))
         XCTAssertEqual(list.count, 3)
-        XCTAssertEqual(list[0], Danmaku(id: 1, progressMs: 1500, mode: 1, fontSize: 25, color: 0xFFFFFF, content: "前方高能", weight: 5))
+        XCTAssertEqual(list[0], Danmaku(id: 1, progressMs: 1500, mode: 1, fontSize: 25, color: 0xFFFFFF, content: "前方高能",
+                                        midHash: "abcd1234", weight: 5))
         XCTAssertEqual(list[0].displayMode, .scroll)
         XCTAssertEqual(list[0].seconds, 1.5)
         XCTAssertEqual(list[1].content, "top")
@@ -51,10 +52,15 @@ final class DanmakuDecodingTests: XCTestCase {
     func testDefaultsAndSkippedModes() throws {
         // Only content set: proto3 defaults apply for the rest.
         let body = field(1, bytes: field(7, "x")) + field(1, bytes: field(3, 7) + field(7, "adv"))
+            + field(1, bytes: field(3, 6)) + field(1, bytes: field(3, 8)) + field(1, bytes: field(3, 9))
         let list = try DanmakuDecoder.decodeSegment(Data(body))
         XCTAssertEqual(list[0].progressMs, 0)
-        XCTAssertNil(list[0].displayMode)
-        XCTAssertNil(list[1].displayMode)
+        XCTAssertEqual(list[0].midHash, "")
+        XCTAssertNil(list[0].displayMode)          // mode absent = 0
+        XCTAssertEqual(list[1].displayMode, .advanced)
+        XCTAssertEqual(list[2].displayMode, .reverse)
+        XCTAssertNil(list[3].displayMode)          // code
+        XCTAssertNil(list[4].displayMode)          // BAS
     }
 
     func testEmptyBody() throws {
@@ -82,5 +88,78 @@ final class PageListDecodingTests: XCTestCase {
         let json = #"{"code":0,"message":"0","data":[{"cid":11,"page":1,"part":"P1","duration":60},{"cid":22,"page":2,"part":"P2","duration":30}]}"#
         let pages = try JSONDecoder().decode(Envelope<[PageInfo]>.self, from: Data(json.utf8)).unwrap()
         XCTAssertEqual(pages.map(\.cid), [11, 22])
+    }
+}
+
+/// Mode-7 content strings, written by hand in the documented shape.
+final class AdvancedDanmakuTests: XCTestCase {
+    func testFullForm() throws {
+        let a = try XCTUnwrap(AdvancedDanmaku.parse(#"[0.1,"0.2","1-0.5","4.5","第一行/n第二行",0,"30",0.5,0.6,500,250,0,"SimHei",1]"#))
+        XCTAssertEqual(a.startX, 0.1)
+        XCTAssertEqual(a.startY, 0.2)
+        XCTAssertEqual(a.alphaFrom, 1)
+        XCTAssertEqual(a.alphaTo, 0.5)
+        XCTAssertEqual(a.duration, 4.5)
+        XCTAssertEqual(a.text, "第一行\n第二行")
+        XCTAssertEqual(a.rotateY, 30)
+        XCTAssertEqual(a.endX, 0.5)
+        XCTAssertEqual(a.endY, 0.6)
+        XCTAssertEqual(a.moveDuration, 0.5)
+        XCTAssertEqual(a.moveDelay, 0.25)
+        XCTAssertFalse(a.stroke)
+        XCTAssertTrue(a.linear)
+        let p = a.points(width: 1920, height: 1080)
+        XCTAssertEqual(p.start.x, 192, accuracy: 0.001)
+        XCTAssertEqual(p.end.y, 648, accuracy: 0.001)
+    }
+
+    func testShortFormAndPixels() throws {
+        // Only the first five fields; pixel coordinates on the 682 × 438 stage; no move.
+        let a = try XCTUnwrap(AdvancedDanmaku.parse(#"["341","219","0.8","3","hi"]"#))
+        XCTAssertEqual(a.alphaFrom, 0.8)
+        XCTAssertEqual(a.alphaTo, 0.8)
+        XCTAssertEqual(a.endX, a.startX)
+        XCTAssertEqual(a.moveDuration, 0)
+        XCTAssertTrue(a.stroke)
+        let p = a.points(width: 1364, height: 876)
+        XCTAssertEqual(p.start.x, 682, accuracy: 0.001)
+        XCTAssertEqual(p.start.y, 438, accuracy: 0.001)
+    }
+
+    func testRejectsNonArray() {
+        XCTAssertNil(AdvancedDanmaku.parse("plain text"))
+        XCTAssertNil(AdvancedDanmaku.parse("[1,2]"))
+        XCTAssertNil(AdvancedDanmaku.parse("[broken"))
+    }
+}
+
+final class DanmakuFilterTests: XCTestCase {
+    func testDecodesRules() throws {
+        let json = #"{"code":0,"message":"OK","ttl":1,"data":{"rule":[{"id":11,"mid":1,"type":0,"filter":"剧透","comment":"","ctime":1,"mtime":1},{"id":12,"mid":1,"type":1,"filter":"^哈+$","comment":"","ctime":1,"mtime":1},{"id":13,"mid":1,"type":2,"filter":"bc614e","comment":"","ctime":1,"mtime":1},{"id":14,"mid":1,"type":9,"filter":"x"},{"id":15,"type":0,"filter":""}],"toast":"已成功同步3条屏蔽词","valid":86400,"ver":1}}"#
+        let rules = try BiliClient.decodeDanmakuFilter(Data(json.utf8))
+        XCTAssertEqual(rules, [
+            DanmakuFilterRule(id: 11, kind: .keyword, filter: "剧透"),
+            DanmakuFilterRule(id: 12, kind: .regex, filter: "^哈+$"),
+            DanmakuFilterRule(id: 13, kind: .user, filter: "bc614e"),
+        ])
+    }
+
+    func testEmptyListIsNull() throws {
+        // What the endpoint returns for an account without rules.
+        let json = #"{"code":0,"message":"OK","ttl":1,"data":{"rule":null,"toast":"已成功同步0条屏蔽词","valid":86400,"ver":1}}"#
+        XCTAssertEqual(try BiliClient.decodeDanmakuFilter(Data(json.utf8)), [])
+    }
+
+    func testNotLoggedIn() {
+        let json = #"{"code":-101,"message":"账号未登录","ttl":1}"#
+        XCTAssertThrowsError(try BiliClient.decodeDanmakuFilter(Data(json.utf8)))
+    }
+
+    func testMidHash() {
+        // CRC32("123456789") is the standard check value 0xCBF43926.
+        XCTAssertEqual(DanmakuHash.crc32(Array("123456789".utf8)), 0xCBF4_3926)
+        XCTAssertEqual(DanmakuHash.midHash(123456789), "cbf43926")
+        // No zero padding (Bilibili's hashes vary in length).
+        XCTAssertEqual(DanmakuHash.midHash(1), String(DanmakuHash.crc32([0x31]), radix: 16))
     }
 }
