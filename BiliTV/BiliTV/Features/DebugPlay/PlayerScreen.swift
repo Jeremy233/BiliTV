@@ -124,7 +124,11 @@ final class PlayerSession: ObservableObject {
                 if ahead >= Self.startBufferSeconds && item.status != .failed {
                     print(String(format: "[Player] buffer %.1f s ≥ %.0f s (item status %d): playImmediately", ahead, Self.startBufferSeconds, item.status.rawValue))
                     // Keep the speed picked in the 倍速 menu (it sets defaultRate).
-                    player.playImmediately(atRate: player.defaultRate > 0 ? player.defaultRate : 1)
+                    // Debug `-rate 8`: start in fast-forward (trick play), to check the I-frame
+                    // thumbnails path without a remote.
+                    let debugRate = ProcessInfo.processInfo.arguments.firstIndex(of: "-rate").flatMap { i in
+                        ProcessInfo.processInfo.arguments.dropFirst(i + 1).first.flatMap(Float.init) }
+                    player.playImmediately(atRate: debugRate ?? (player.defaultRate > 0 ? player.defaultRate : 1))
                 }
             }
         }
