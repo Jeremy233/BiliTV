@@ -39,7 +39,9 @@ final class SmokeTests: BiliTVTestCase {
         assertFocused("tab.following")
         press(.select)
         waitFor("screen.following")
-        XCTAssertTrue(focusedIdentifier.hasPrefix("video."), "focus is on \(focusedIdentifier), not in the new tab")
+        // 动态 starts on its row of people (a live room or an uploader) above the feed.
+        XCTAssertTrue(["live.", "user.", "video."].contains { focusedIdentifier.hasPrefix($0) },
+                      "focus is on \(focusedIdentifier), not in the new tab")
         attachScreenshot("following")
     }
 

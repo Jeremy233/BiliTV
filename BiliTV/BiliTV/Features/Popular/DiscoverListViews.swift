@@ -239,7 +239,7 @@ struct DiscoverVideoGrid<Item: Identifiable>: View {
 /// place: the title in the detail-page style (SPEC 3.2), an optional symbol before it and a quiet
 /// note after it.
 ///
-///     ControlBar { DiscoverPageTitle(title: "关注列表", note: "共 128 位") }
+///     ControlBar(leading: { DiscoverPageTitle(title: "关注列表", note: "共 128 位") })
 struct DiscoverPageTitle: View {
     let title: String
     var systemImage: String? = nil

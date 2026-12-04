@@ -228,7 +228,7 @@ struct FollowingScreen: View {
             }
             .focused($focus, equals: item.followingFocusID)
         case .live:
-            // Filtered out by the store: the 正在直播 row shows who is live.
+            // Filtered out by the store: the row of people shows who is live.
             EmptyView()
         }
     }
@@ -287,7 +287,7 @@ final class FollowingFeedStore {
     }
 
     /// The list of one segment, made the first time it is asked for. Live items are left out:
-    /// the 正在直播 row already shows who is live.
+    /// the row of people already shows who is live.
     func feed(_ type: DynamicFeedType) -> DiscoverPagedList<DynamicItem, String> {
         if let list = feeds[type] { return list }
         let services = services
