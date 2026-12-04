@@ -284,12 +284,14 @@ private struct SeasonHeader: View {
             Spacer(minLength: 0)
             if season.horizontalCover == nil {
                 // Only a poster to show: it stands on the right, in its own light.
-                RemoteImage(url: PGCText.image(season.cover, width: 600, height: 900), maxPixel: 900)
-                    .frame(width: 400, height: 600)
-                    .clipShape(.rect(cornerRadius: Theme.Metrics.posterRadius, style: .continuous))
-                    .id(season.seasonID)
-                    .transition(.opacity)
-                    .accessibilityHidden(true)
+                ZStack {
+                    RemoteImage(url: PGCText.image(season.cover, width: 600, height: 900), maxPixel: 900)
+                        .frame(width: 400, height: 600)
+                        .clipShape(.rect(cornerRadius: Theme.Metrics.posterRadius, style: .continuous))
+                        .id(season.seasonID)
+                        .transition(.opacity)
+                }
+                .accessibilityHidden(true)
             }
         }
         .padding(.horizontal, Theme.Metrics.safeH)

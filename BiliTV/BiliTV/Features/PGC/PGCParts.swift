@@ -46,6 +46,9 @@ enum PGCMetrics {
     static let buttonHeight: CGFloat = 76
     static let posterWidth = Theme.Metrics.columnWidth(6)
     static let posterHeight = (Theme.Metrics.columnWidth(6) * 1.5).rounded()
+    /// Height of an empty, failed or signed-out state below a page's control bar: the page then
+    /// fits the screen, so it does not scroll when the state's button takes focus.
+    static let stateHeight: CGFloat = 600
 }
 
 // MARK: - Follow

@@ -143,7 +143,7 @@ struct PGCIndexScreen: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .frame(height: 560)
+                .frame(height: PGCMetrics.stateHeight)
                 .focusSection()
                 .id(shownQuery)
                 .transition(.opacity)
@@ -173,7 +173,7 @@ struct PGCIndexScreen: View {
             switch phase {
             case let .failed(message):
                 ErrorStateView(message: message) { Task { await reload() } }
-                    .frame(height: 560)
+                    .frame(height: PGCMetrics.stateHeight)
             case .loading, .loaded:
                 GridSkeleton(columns: 6, rows: 2, aspect: 1.5)
                     .padding(.horizontal, Theme.Metrics.safeH)

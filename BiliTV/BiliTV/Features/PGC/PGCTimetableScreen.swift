@@ -57,7 +57,7 @@ struct PGCTimetableScreen: View {
                 .transition(.opacity)
         case let .failed(message):
             ErrorStateView(message: message) { Task { await load() } }
-                .frame(height: 640)
+                .frame(height: PGCMetrics.stateHeight)
         case .loaded:
             if let selected {
                 VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
@@ -89,7 +89,7 @@ struct PGCTimetableScreen: View {
                     Button("重新加载", systemImage: "arrow.clockwise") { Task { await load() } }
                 }
                 .frame(maxWidth: .infinity)
-                .frame(height: 640)
+                .frame(height: PGCMetrics.stateHeight)
             }
         }
     }
@@ -109,7 +109,7 @@ struct PGCTimetableScreen: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 560)
+        .frame(height: PGCMetrics.stateHeight - 80)
         .focusSection()
     }
 

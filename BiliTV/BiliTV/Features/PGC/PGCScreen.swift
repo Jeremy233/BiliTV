@@ -38,10 +38,13 @@ struct PGCScreen: View {
                             .accessibilityIdentifier("pgc.channels")
                     })
                     .id(Self.top)
-                    // Switching channel fades the page below the picker; nothing slides.
-                    ChannelPage(model: model, focus: $focus, isVisible: isVisible) { backToTop(proxy) }
-                        .id(channel)
-                        .transition(.opacity)
+                    // Switching channel fades the page below the picker; nothing slides. The old and
+                    // the new page overlap while they cross.
+                    ZStack(alignment: .topLeading) {
+                        ChannelPage(model: model, focus: $focus, isVisible: isVisible) { backToTop(proxy) }
+                            .id(channel)
+                            .transition(.opacity)
+                    }
                 }
                 .animation(Theme.Motion.fade, value: channel)
                 .padding(.bottom, Theme.Metrics.safeV)
@@ -155,7 +158,7 @@ private struct ChannelPage: View {
                     PGCChannelSkeleton().transition(.opacity)
                 case let .failed(message):
                     ErrorStateView(message: message) { Task { await model.reload(services, mid: account.profile?.mid) } }
-                        .frame(height: 720)
+                        .frame(height: PGCMetrics.stateHeight)
                 case .loaded:
                     ContentUnavailableView {
                         Label("这里还没有内容", systemImage: "sparkles.tv")
@@ -168,7 +171,7 @@ private struct ChannelPage: View {
                         .accessibilityIdentifier("pgc.reload")
                     }
                     .frame(maxWidth: .infinity)
-                    .frame(height: 720)
+                    .frame(height: PGCMetrics.stateHeight)
                 }
             }
         }

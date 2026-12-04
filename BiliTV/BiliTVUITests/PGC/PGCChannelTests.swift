@@ -50,17 +50,50 @@ final class PGCChannelTests: BiliTVTestCase {
         assertFocused("pgc.play")
     }
 
-    /// Up from the featured area reaches the channel picker; moving along it switches channel.
+    /// Up from the featured area reaches the channel picker without switching channel; moving along
+    /// it switches channel.
     func testChannelPickerSwitchesChannel() {
         open()
         let anime = element("pgc.featured").label
         press(.up)
+        settle(1)
+        XCTAssertEqual(element("pgc.featured").label, anime, "moving up to the picker switched the channel")
+        attachScreenshot("picker")
         press(.right)
         settle(1.5)
         XCTAssertNotEqual(element("pgc.featured").label, anime, "the channel did not change")
         attachScreenshot("guochuang")
         press(.down)
         XCTAssertTrue(["pgc.play", "pgc.follow", "pgc.info"].contains { pgcHasFocus(within: $0) }, "focus is on \(focusedIdentifier)")
+    }
+
+    /// The picker keeps the channel on screen when focus comes back to it from a later channel:
+    /// it lands on that channel's segment, not on the nearest one.
+    func testPickerKeepsALaterChannel() {
+        open(["-pgcChannel", "documentary"])
+        let documentary = element("pgc.featured").label
+        press(.up)
+        settle(1.5)
+        XCTAssertEqual(element("pgc.featured").label, documentary, "coming up to the picker switched the channel")
+        press(.down)
+        XCTAssertTrue(["pgc.play", "pgc.follow"].contains { pgcHasFocus(within: $0) }, "focus is on \(focusedIdentifier)")
+    }
+
+    /// SPEC 4: Back from a shelf goes back to the top of the page first (focus on the featured
+    /// season's first button); only Back from there opens the sidebar.
+    func testBackFromAShelfGoesToTheTopFirst() {
+        open()
+        let first = focusedIdentifier
+        press(.down, times: 2)
+        waitFor("shelf.ranking")
+        XCTAssertTrue(focusedIdentifier.hasPrefix("season."), "focus is on \(focusedIdentifier)")
+        press(.menu)
+        settle(1)
+        XCTAssertFalse(focusedIdentifier.hasPrefix("tab."), "Back from a shelf opened the sidebar")
+        XCTAssertEqual(focusedIdentifier, first, "Back from a shelf did not go to the top")
+        attachScreenshot("back-to-top")
+        press(.menu)
+        XCTAssertTrue(focusedIdentifier.hasPrefix("tab."), "Back from the top did not open the sidebar")
     }
 
     func testPlayOpensPlayerAndReturns() {

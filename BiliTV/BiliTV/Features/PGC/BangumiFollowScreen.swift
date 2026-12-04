@@ -82,7 +82,7 @@ struct BangumiFollowScreen: View {
                         .accessibilityIdentifier("bangumi.browse")
                 }
                 .frame(maxWidth: .infinity)
-                .frame(height: 640)
+                .frame(height: PGCMetrics.stateHeight)
                 // Down from anywhere in the control bar reaches the button.
                 .focusSection()
                 .id(shownQuery)
@@ -111,7 +111,7 @@ struct BangumiFollowScreen: View {
             switch phase {
             case let .failed(message):
                 ErrorStateView(message: message) { Task { await reload() } }
-                    .frame(height: 640)
+                    .frame(height: PGCMetrics.stateHeight)
             case .loading, .loaded:
                 GridSkeleton(columns: Self.columns, rows: 2, aspect: 1.5)
                     .padding(.horizontal, Theme.Metrics.safeH)
