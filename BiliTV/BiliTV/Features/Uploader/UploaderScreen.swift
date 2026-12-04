@@ -1,8 +1,8 @@
 import SwiftUI
 import BiliKit
 
-/// Where focus is on the uploader page: the header's buttons, or an item of the grid. Read only in
-/// `FocusChangeReader`, so a move of focus does not rebuild the page.
+/// Where focus is on the uploader page: the header's buttons, or an item of the grid. The page learns
+/// it from its `FocusTracker`, never by reading its focus state, so a move of focus does not rebuild it.
 enum UploaderFocus: Hashable {
     case follow, live
     case item(String)
@@ -30,9 +30,12 @@ struct UploaderScreen: View {
     @State private var isConfirmingUnfollow = false
     /// The collection page on top of this one.
     @State private var openCollection: UploaderCollection?
-    /// Focus is in the header: the banner's light is at full strength, and Back leaves the page.
-    @State private var headerLit = true
+    /// Whether focus is in the header: the banner's light is at full strength, and Back leaves the
+    /// page. Read only by `DetailTopEffects`, never by this body.
+    @State private var top = DetailTopState()
+    /// Moves focus; never read (see `FocusTracker`): `tracker` says where focus is.
     @FocusState private var focus: UploaderFocus?
+    @State private var tracker = FocusTracker<UploaderFocus>()
 
     init(mid: Int, name: String) {
         self.mid = mid
@@ -62,11 +65,10 @@ struct UploaderScreen: View {
             }
             .padding(.bottom, Theme.Metrics.safeV)
         }
-        .ambientBackground(intensity: headerLit ? 0.62 : 0.34)
-        .defaultFocus($focus, .follow)
-        .modifier(FocusChangeReader(focus: $focus, changed: focusChanged))
         // Back from the grid goes to the header first (SPEC 4).
-        .onExitCommand(perform: headerLit ? nil : { focus = .follow })
+        .modifier(DetailTopEffects(top: top) { focus = .follow })
+        .defaultFocus($focus, .follow)
+        .onAppear { tracker.onMove = { old, new in focusMoved(from: old, to: new) } }
         .navigationDestination(item: $openCollection) { collection in
             CollectionScreen(mid: collection.ownerMID, id: collection.collectionID, title: collection.title,
                              isSeries: collection.kind == .series, known: collection.title.isEmpty ? nil : collection)
@@ -85,7 +87,7 @@ struct UploaderScreen: View {
         await model.loadIfNeeded(service: services.uploader)
         guard let profile = model.profile else { return }
         if account.isLoggedIn { follows.set(profile.mid, followed: profile.isFollowing) }
-        if headerLit { lightUpHeader() }
+        if top.isAtTop { lightUpHeader() }
     }
 
     // MARK: - Header
@@ -181,8 +183,10 @@ struct UploaderScreen: View {
                 if isFollowed { isConfirmingUnfollow = true } else { setFollow(true) }
             } label: {
                 Label(isFollowed ? "已关注" : "关注", systemImage: isFollowed ? "checkmark" : "plus")
+                    .reportsFocus()
             }
             .focused($focus, equals: .follow)
+            .tracksFocus(.follow, in: tracker)
             .accessibilityIdentifier("uploader.follow")
             .confirmationDialog("不再关注「\(displayName(profile) ?? "这位 UP 主")」？", isPresented: $isConfirmingUnfollow,
                                 titleVisibility: .visible) {
@@ -200,8 +204,10 @@ struct UploaderScreen: View {
                         // The accent marks what is live (SPEC 3.1). Still: nothing on the page pulses.
                         Circle().fill(Theme.Palette.accent).frame(width: 14, height: 14)
                     }
+                    .reportsFocus()
                 }
                 .focused($focus, equals: .live)
+                .tracksFocus(.live, in: tracker)
                 .accessibilityIdentifier("uploader.live")
             }
         }
@@ -228,12 +234,12 @@ struct UploaderScreen: View {
 
     // MARK: - Focus and light
 
-    private func focusChanged(from old: UploaderFocus?, to new: UploaderFocus?) {
+    private func focusMoved(from old: UploaderFocus?, to new: UploaderFocus?) {
         // Nil while the control bar, a menu or a dialog has focus: the header keeps its state.
         guard let new else { return }
         let inHeader = new == .follow || new == .live
-        guard inHeader != headerLit else { return }
-        withAnimation(.easeInOut(duration: 0.6)) { headerLit = inHeader }
+        guard inHeader != top.isAtTop else { return }
+        withAnimation(.easeInOut(duration: 0.6)) { top.isAtTop = inHeader }
         if inHeader { lightUpHeader() }
     }
 
@@ -271,6 +277,7 @@ struct UploaderScreen: View {
                         .onPlayPauseCommand { player.play(.video(card)) }
                         .videoContextMenu(Self.withoutOwner(card))
                         .focused($focus, equals: .item(card.bvid))
+                        .tracksFocus(.item(card.bvid), in: tracker)
                 }
                 .transition(.opacity)
             case .collections:
@@ -278,6 +285,7 @@ struct UploaderScreen: View {
                      prefetch: { Self.coverURL($0) }) { collection in
                     VideoLockup(model: Self.lockup(collection)) { openCollection = collection }
                         .focused($focus, equals: .item(collection.id))
+                        .tracksFocus(.item(collection.id), in: tracker)
                 }
                 .transition(.opacity)
             }

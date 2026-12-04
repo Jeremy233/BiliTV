@@ -8,6 +8,7 @@ import BiliKit
 struct VideoDetailSummary: View {
     let summary: AISummary
     let focus: FocusState<VideoDetailFocus?>.Binding
+    let tracker: FocusTracker<VideoDetailFocus>
     let play: (_ seconds: Int) -> Void
 
     private static let columns = Array(repeating: GridItem(.flexible(), spacing: Theme.Metrics.gutter, alignment: .top), count: 3)
@@ -23,8 +24,9 @@ struct VideoDetailSummary: View {
                 .frame(maxWidth: 1400, alignment: .leading)
             LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 24) {
                 ForEach(Array(summary.outline.enumerated()), id: \.offset) { index, section in
-                    Button { play(section.start) } label: { VideoDetailOutlineLabel(section: section) }
+                    Button { play(section.start) } label: { VideoDetailOutlineLabel(section: section).reportsFocus() }
                         .focused(focus, equals: .summary(index))
+                        .tracksFocus(.summary(index), in: tracker)
                         .accessibilityIdentifier("videoDetail.summary.\(index)")
                 }
             }

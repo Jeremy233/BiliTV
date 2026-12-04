@@ -303,8 +303,9 @@ final class SearchTests: BiliTVTestCase {
         XCTAssertTrue(focusedIdentifier.hasPrefix("video."))
         press(.menu)
         settle(1)
-        XCTAssertEqual(focusedLabel, "视频", "Back from the results went to '\(focusedIdentifier)' \(focusedLabel)")
         attachScreenshot("back-to-top")
+        XCTAssertEqual(focusedLabel, "视频",
+                       "Back from the results went to '\(focusedIdentifier)' \(focusedLabel) (\(focusedElement.elementType.rawValue))")
         press(.menu)
         settle(1)
         XCTAssertTrue(keyboardHasFocus || focusedIdentifier.hasPrefix("tab."),

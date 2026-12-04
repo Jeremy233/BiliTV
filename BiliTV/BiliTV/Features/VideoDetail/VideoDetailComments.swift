@@ -7,6 +7,7 @@ import BiliKit
 struct VideoDetailComments: View {
     let model: PlayerCommentsModel
     let focus: FocusState<VideoDetailFocus?>.Binding
+    let tracker: FocusTracker<VideoDetailFocus>
     let open: (CommentEntry) -> Void
 
     @Environment(\.services) private var services
@@ -57,6 +58,7 @@ struct VideoDetailComments: View {
                 ForEach(model.entries) { entry in
                     VideoDetailCommentCard(entry: entry) { open(entry) }
                         .focused(focus, equals: .comment(entry.id))
+                        .tracksFocus(.comment(entry.id), in: tracker)
                         .onAppear {
                             if entry.id == model.comments.last?.id { Task { await model.loadMore(services: services) } }
                         }
@@ -118,6 +120,7 @@ private struct VideoDetailCommentCard: View {
             }
             .padding(30)
             .frame(maxWidth: .infinity, minHeight: 230, alignment: .topLeading)
+            .reportsFocus()
         }
         // The system's card: a quiet platter at rest, lifted when focused.
         .buttonStyle(.card)

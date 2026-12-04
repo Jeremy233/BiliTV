@@ -2,9 +2,9 @@ import SwiftUI
 import Observation
 import BiliKit
 
-/// Where focus is on the detail page: the controls of the hero and the items of the rows below.
-/// The page reacts to it in `FocusChangeReader` and never reads it in its body, so a move of focus
-/// does not rebuild the page.
+/// Where focus is on the detail page: the controls of the hero and the items of the rows below. The
+/// page moves focus with it and learns where focus is from its `FocusTracker`, never by reading its
+/// focus state, so a move of focus does not rebuild the page.
 enum VideoDetailFocus: Hashable {
     case play, restart, like, coin, favorite, watchLater, uploader, follow
     case summary(Int), episode(String), related(String), comment(Int)
@@ -38,19 +38,21 @@ struct VideoDetailScreen: View {
     @State private var model = VideoDetailModel()
     @State private var comments = PlayerCommentsModel()
     @State private var openedComment: CommentEntry?
-    /// Focus is in the hero: the light is at its strongest, and Back leaves the page.
-    @State private var heroLit = true
+    /// Whether focus is in the hero: read only by `DetailTopEffects`, never by this body.
+    @State private var top = DetailTopState()
+    /// Moves focus; never read (see `FocusTracker`): `tracker` says where focus is.
     @FocusState private var focus: VideoDetailFocus?
+    @State private var tracker = FocusTracker<VideoDetailFocus>()
 
     var body: some View {
         ScreenScroll {
             content
                 .padding(.bottom, Theme.Metrics.safeV)
         }
-        .ambientBackground(intensity: heroLit ? 0.62 : 0.34)
+        // The light is strongest in the hero; Back from below it returns to 播放 first (SPEC 4).
+        .modifier(DetailTopEffects(top: top) { focus = .play })
         .defaultFocus($focus, .play)
-        .modifier(FocusChangeReader(focus: $focus, changed: focusChanged))
-        .onExitCommand(perform: heroLit ? nil : { focus = .play })
+        .onAppear { tracker.onMove = { old, new in focusMoved(from: old, to: new) } }
         // ⏯ plays (or resumes) at once.
         .onPlayPauseCommand { play() }
         .fullScreenCover(item: $openedComment) { entry in
@@ -83,10 +85,10 @@ struct VideoDetailScreen: View {
     private func loaded(_ detail: VideoDetail, actions: PlayerVideoActions) -> some View {
         VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
             VideoDetailHero(detail: detail, kicker: kicker(detail), actions: actions, playTitle: playTitle,
-                            canRestart: model.resumeSeconds != nil, focus: $focus,
+                            canRestart: model.resumeSeconds != nil, focus: $focus, tracker: tracker,
                             play: { play() }, restart: { play(from: 0) })
             if let summary = model.summary {
-                VideoDetailSummary(summary: summary, focus: $focus) { play(from: Double($0)) }
+                VideoDetailSummary(summary: summary, focus: $focus, tracker: tracker) { play(from: Double($0)) }
             }
             if let list = VideoDetailEpisodes(detail: detail, showing: bvid) { episodes(list) }
             if !detail.related.isEmpty {
@@ -95,9 +97,10 @@ struct VideoDetailScreen: View {
                         .onPlayPauseCommand { player.play(.video(card)) }
                         .videoContextMenu(card)
                         .focused($focus, equals: .related(card.bvid))
+                        .tracksFocus(.related(card.bvid), in: tracker)
                 }
             }
-            VideoDetailComments(model: comments, focus: $focus) { openedComment = $0 }
+            VideoDetailComments(model: comments, focus: $focus, tracker: tracker) { openedComment = $0 }
                 .task(id: detail.aid) { await comments.load(aid: detail.aid, services: services) }
         }
     }
@@ -107,6 +110,7 @@ struct VideoDetailScreen: View {
             VideoLockup(model: item.lockup) { play(item) }
                 .onPlayPauseCommand { play(item) }
                 .focused($focus, equals: .episode(item.id))
+                .tracksFocus(.episode(item.id), in: tracker)
         }
         // Coming down from the hero, focus lands on the video on screen rather than the first of the row.
         .defaultFocus($focus, list.showing.map(VideoDetailFocus.episode), priority: .userInitiated)
@@ -122,13 +126,13 @@ struct VideoDetailScreen: View {
 
     // MARK: - Focus
 
-    private func focusChanged(from old: VideoDetailFocus?, to new: VideoDetailFocus?) {
+    private func focusMoved(from old: VideoDetailFocus?, to new: VideoDetailFocus?) {
         // While focus rests on 播放, the play information is fetched (SPEC 6.18).
         if old == .play, let request = playRequest() { player.cancelPrewarm(request) }
         if new == .play, let request = playRequest() { player.prewarm(request) }
-        // Nil while a menu or a dialog has focus: nothing moved on the page.
-        guard let new, new.isInHero != heroLit else { return }
-        withAnimation(.easeInOut(duration: 0.6)) { heroLit = new.isInHero }
+        // Nil while a menu, a dialog or a control that is not tracked has focus: nothing moved on the page.
+        guard let new, new.isInHero != top.isAtTop else { return }
+        withAnimation(.easeInOut(duration: 0.6)) { top.isAtTop = new.isInHero }
         // Back in the hero, the light is the cover's again.
         if new.isInHero { lightUpHero() }
     }
@@ -170,15 +174,27 @@ struct VideoDetailScreen: View {
     }
 }
 
-/// Calls `changed` when focus moves. A modifier of its own, so the page that owns the focus state
-/// never reads it in its body, and a move of focus does not rebuild the page. Used by search and the
-/// detail pages (a video, an uploader, a collection).
-struct FocusChangeReader<Value: Hashable>: ViewModifier {
-    let focus: FocusState<Value?>.Binding
-    let changed: (Value?, Value?) -> Void
+/// Whether focus is at the top of a detail page (a video's hero, an uploader's header, a collection's
+/// control bar). The page sets it when focus crosses that line, and only then; only
+/// `DetailTopEffects` reads it, so the page's body never runs again for a move of focus.
+@MainActor @Observable
+final class DetailTopState {
+    var isAtTop = true
+}
+
+/// What changes when focus leaves the top of a detail page: the light dims from the hero's strength
+/// to the rows', and Back goes back to the top before it leaves the page (SPEC 4).
+struct DetailTopEffects: ViewModifier {
+    let top: DetailTopState
+    /// The light while focus is at the top, and below it.
+    var light: (top: Double, below: Double) = (0.62, 0.34)
+    /// Moves focus back to the top.
+    let back: () -> Void
 
     func body(content: Content) -> some View {
-        content.onChange(of: focus.wrappedValue) { old, new in changed(old, new) }
+        content
+            .ambientBackground(intensity: top.isAtTop ? light.top : light.below)
+            .onExitCommand(perform: top.isAtTop ? nil : back)
     }
 }
 

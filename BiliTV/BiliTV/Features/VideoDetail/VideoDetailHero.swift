@@ -11,6 +11,7 @@ struct VideoDetailHero: View {
     let playTitle: String
     let canRestart: Bool
     let focus: FocusState<VideoDetailFocus?>.Binding
+    let tracker: FocusTracker<VideoDetailFocus>
     let play: () -> Void
     let restart: () -> Void
 
@@ -51,7 +52,7 @@ struct VideoDetailHero: View {
                     .frame(maxWidth: Self.textWidth, alignment: .leading)
                     .padding(.top, 22)
             }
-            VideoDetailUploaderRow(owner: detail.owner, actions: actions, focus: focus)
+            VideoDetailUploaderRow(owner: detail.owner, actions: actions, focus: focus, tracker: tracker)
                 .padding(.top, 34)
             buttons
                 .padding(.top, 34)
@@ -85,24 +86,28 @@ struct VideoDetailHero: View {
     /// 投币, 收藏 and 稍后再看 as on the player's 简介. Holding Select on 点赞 offers 一键三连.
     private var buttons: some View {
         HStack(spacing: 24) {
-            Button(action: play) { Label(playTitle, systemImage: "play.fill") }
+            Button(action: play) { Label(playTitle, systemImage: "play.fill").reportsFocus() }
                 .primaryAction()
                 .focused(focus, equals: .play)
+                .tracksFocus(.play, in: tracker)
                 .accessibilityIdentifier("videoDetail.play")
             if canRestart {
-                Button(action: restart) { Label("从头播放", systemImage: "arrow.counterclockwise") }
+                Button(action: restart) { Label("从头播放", systemImage: "arrow.counterclockwise").reportsFocus() }
                     .focused(focus, equals: .restart)
+                    .tracksFocus(.restart, in: tracker)
                     .accessibilityIdentifier("videoDetail.restart")
             }
             Button { actions.toggleLike() } label: {
                 Label(actions.likes.map(BiliFormat.count) ?? "点赞", systemImage: actions.relation.like ? "hand.thumbsup.fill" : "hand.thumbsup")
                     .monospacedDigit()
+                    .reportsFocus()
             }
             .contextMenu {
                 Button("一键三连", systemImage: "sparkles") { actions.triple() }
                     .accessibilityIdentifier("videoDetail.triple")
             }
             .focused(focus, equals: .like)
+            .tracksFocus(.like, in: tracker)
             .accessibilityIdentifier("videoDetail.like")
             Button {
                 actions.guarded {
@@ -115,8 +120,10 @@ struct VideoDetailHero: View {
             } label: {
                 Label(actions.relation.coin > 0 ? "已投 \(actions.relation.coin)" : "投币",
                       systemImage: actions.relation.coin > 0 ? "bitcoinsign.circle.fill" : "bitcoinsign.circle")
+                    .reportsFocus()
             }
             .focused(focus, equals: .coin)
+            .tracksFocus(.coin, in: tracker)
             .accessibilityIdentifier("videoDetail.coin")
             .confirmationDialog("投币", isPresented: $isChoosingCoins, titleVisibility: .visible) {
                 Button("投 1 个硬币") { actions.coin(1) }
@@ -127,14 +134,17 @@ struct VideoDetailHero: View {
             }
             Button { actions.guarded { isPickingFolders = true } } label: {
                 Label(actions.relation.favorite ? "已收藏" : "收藏", systemImage: actions.relation.favorite ? "star.fill" : "star")
+                    .reportsFocus()
             }
             .focused(focus, equals: .favorite)
+            .tracksFocus(.favorite, in: tracker)
             .accessibilityIdentifier("videoDetail.favorite")
             .fullScreenCover(isPresented: $isPickingFolders) {
                 FavFolderSheet(aid: detail.aid) { actions.favouriteChanged($0) }
             }
-            Button { actions.addToWatchLater() } label: { Label("稍后再看", systemImage: "text.badge.plus") }
+            Button { actions.addToWatchLater() } label: { Label("稍后再看", systemImage: "text.badge.plus").reportsFocus() }
                 .focused(focus, equals: .watchLater)
+                .tracksFocus(.watchLater, in: tracker)
                 .accessibilityIdentifier("videoDetail.watchLater")
         }
         .focusSection()
@@ -148,6 +158,7 @@ private struct VideoDetailUploaderRow: View {
     let owner: VideoOwner
     let actions: PlayerVideoActions
     let focus: FocusState<VideoDetailFocus?>.Binding
+    let tracker: FocusTracker<VideoDetailFocus>
 
     @Environment(Navigator.self) private var navigator: Navigator?
     @State private var isConfirmingUnfollow = false
@@ -160,13 +171,16 @@ private struct VideoDetailUploaderRow: View {
             .buttonStyle(.borderless)
             .buttonBorderShape(.circle)
             .focused(focus, equals: .uploader)
+            .tracksFocus(.uploader, in: tracker)
             .accessibilityIdentifier("videoDetail.uploader")
             Button {
                 if actions.isFollowingUploader { actions.guarded { isConfirmingUnfollow = true } } else { actions.toggleFollow() }
             } label: {
                 Label(actions.isFollowingUploader ? "已关注" : "关注", systemImage: actions.isFollowingUploader ? "checkmark" : "plus")
+                    .reportsFocus()
             }
             .focused(focus, equals: .follow)
+            .tracksFocus(.follow, in: tracker)
             .accessibilityIdentifier("videoDetail.follow")
             .confirmationDialog("不再关注「\(owner.name)」？", isPresented: $isConfirmingUnfollow, titleVisibility: .visible) {
                 Button("取消关注", role: .destructive) { actions.toggleFollow() }
@@ -204,6 +218,7 @@ private struct VideoDetailUploaderLabel: View {
             .offset(x: isFocused ? Theme.Metrics.liftOffset(Self.size * 3) : 0)
             .animation(Theme.Motion.focus, value: isFocused)
         }
+        .reportsFocus()
     }
 }
 
