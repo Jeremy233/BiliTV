@@ -114,16 +114,17 @@ final class LibraryFolderModel {
         await load(service)
     }
 
+    /// The next page. Its skeleton row and the cards replacing it cross-fade.
     func loadMore(_ service: any LibraryService) async {
         guard let page = nextPage, !isLoadingMore, phase == .loaded else { return }
         isLoadingMore = true
-        defer { isLoadingMore = false }
-        guard let result = try? await service.videos(in: folder, order: order, page: page) else { return }
+        let result = try? await service.videos(in: folder, order: order, page: page)
         let known = Set(videos.map(\.id))
         withAnimation(Theme.Motion.fade) {
-            videos += result.videos.filter { !known.contains($0.id) }
+            if let result { videos += result.videos.filter { !known.contains($0.id) } }
+            isLoadingMore = false
         }
-        nextPage = result.nextPage
+        if let result { nextPage = result.nextPage }
     }
 
     func remove(_ video: LibraryVideo) { videos.removeAll { $0.id == video.id } }
@@ -201,6 +202,8 @@ struct LibraryFolderContent: View {
                 .focused(focus, equals: .playAll)
                 .accessibilityIdentifier("favorites.playAll")
         }
+        // Up from any video lands on the page's primary button.
+        .defaultFocus(focus, .playAll, priority: .userInitiated)
         // The ControlBar brings the screen's side margin; this content has its own.
         .padding(.leading, leading - Theme.Metrics.safeH)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onControlsHeight($0) }

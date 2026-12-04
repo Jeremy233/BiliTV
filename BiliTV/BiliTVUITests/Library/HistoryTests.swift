@@ -152,6 +152,39 @@ final class HistoryTests: BiliTVTestCase {
         attachScreenshot("type-live")
     }
 
+    /// A type with nothing left says so under the ControlBar, whose type menu stays, and leads back to 全部.
+    func testEmptyTypeLeadsBackToAll() {
+        launch(tab: "history")
+        waitFor("screen.history")
+        enterContent()
+        press(.up)
+        XCTAssertTrue(libraryFocusIsWithin("history.type"), "Up from the first card went to \(focusedIdentifier)")
+        press(.select)
+        XCTAssertTrue(libraryMenuItem("直播").waitForExistence(timeout: 3), "the type menu did not open")
+        press(.down, times: 3)
+        press(.select)
+        waitFor("live.7000")
+        settle(1)
+        press(.down)
+        // 直播 holds two rooms, one watched today and one earlier: take both out.
+        for room in ["live.7000", "live.7003"] {
+            libraryWaitForFocus(on: room)
+            longPressSelect()
+            waitFor("menu.removeHistory", timeout: 5)
+            press(.select)
+            waitForDisappearance(of: room, timeout: 5)
+        }
+        waitFor("history.empty")
+        XCTAssertTrue(app.staticTexts["没有直播的观看记录"].exists, "the empty state does not name the type")
+        XCTAssertTrue(element("history.type").exists, "the type menu went away with the list")
+        settle(1)
+        attachScreenshot("empty-type")
+        for _ in 0..<3 where focusedElement.label != "查看全部" { press(.down) }
+        XCTAssertEqual(focusedElement.label, "查看全部")
+        press(.select)
+        waitFor("video.BV1mock0000")
+    }
+
     func testClearAsksFirstThenEmptiesTheList() {
         launch(tab: "history")
         waitFor("screen.history")

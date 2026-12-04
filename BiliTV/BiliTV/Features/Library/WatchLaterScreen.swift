@@ -80,7 +80,7 @@ struct WatchLaterScreen: View {
     private func controls(_ shown: [LibraryVideo]) -> some View {
         ControlBar {
             if phase == .loading {
-                LibraryTitleSkeleton(width: isPushed ? 420 : 300)
+                LibraryTitleSkeleton(width: isPushed ? 420 : 300, height: isPushed ? 44 : 30)
             } else if isPushed {
                 SectionHeader(title: "稍后再看", note: summary(shown))
             } else {
@@ -107,6 +107,8 @@ struct WatchLaterScreen: View {
                 .focused($focus, equals: .playAll)
                 .accessibilityIdentifier("watchLater.playAll")
         }
+        // Up from any card lands on the page's primary button.
+        .defaultFocus($focus, .playAll, priority: .userInitiated)
     }
 
     /// "14 个视频 · 共 5 小时 12 分".

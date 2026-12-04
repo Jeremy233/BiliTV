@@ -36,11 +36,12 @@ final class WatchLaterTests: BiliTVTestCase {
         assertFocused("video.BV1mock0014")
         press(.up)
         assertFocused("video.BV1mock0012")
-        // Up from the first column reaches the ControlBar at its nearest control.
+        // Up from any card reaches the ControlBar at its primary button.
         press(.up)
-        XCTAssertTrue(libraryFocusIsWithin("watchLater.filter"), "Up from the first row went to \(focusedIdentifier)")
+        assertFocused("watchLater.playAll")
         press(.down)
-        press(.left)
+        assertFocused("video.BV1mock0019")
+        press(.left, times: 4)
         XCTAssertTrue(focusedIdentifier.hasPrefix("tab."), "Left from the first column did not open the sidebar")
     }
 

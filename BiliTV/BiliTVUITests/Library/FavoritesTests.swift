@@ -59,9 +59,9 @@ final class FavoritesTests: BiliTVTestCase {
         attachScreenshot("selected-folder")
         press(.right)
         assertFocused("video.BV1mock0003")
+        // Up from any video reaches the ControlBar at its primary button.
         press(.up)
-        XCTAssertTrue(focusedIdentifier == "favorites.playAll" || libraryFocusIsWithin("favorites.sort"),
-                      "Up from the first video went to \(focusedIdentifier)")
+        assertFocused("favorites.playAll")
         attachScreenshot("header")
         leaveToTheFolders()
         assertFocused("favorites.folder.1003")

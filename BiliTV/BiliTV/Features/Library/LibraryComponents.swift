@@ -100,14 +100,16 @@ struct LibraryPlayAllLabel: View {
     }
 }
 
-/// A static bar in the place of a title that is still loading.
+/// A static bar in the place of a title that is still loading: 44 pt tall for a section title, 30
+/// for an information line.
 struct LibraryTitleSkeleton: View {
     var width: CGFloat = 150
+    var height: CGFloat = 44
 
     var body: some View {
         RoundedRectangle(cornerRadius: 10, style: .continuous)
             .fill(Theme.Palette.placeholder)
-            .frame(width: width, height: 44)
+            .frame(width: width, height: height)
             .accessibilityHidden(true)
     }
 }

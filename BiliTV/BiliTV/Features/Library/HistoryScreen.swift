@@ -88,6 +88,8 @@ struct HistoryScreen: View {
                 .focused($focus, equals: .clear)
                 .accessibilityIdentifier("history.clear")
         }
+        // Up from any card lands on the first control, never by chance on 清空.
+        .defaultFocus($focus, .type, priority: .userInitiated)
     }
 
     // MARK: - Content
@@ -318,16 +320,17 @@ final class LibraryHistoryModel {
         }
     }
 
+    /// The next page. Its skeleton row and the cards replacing it cross-fade.
     func loadMore(_ service: any LibraryService) async {
         guard let cursor = next, !isLoadingMore, phase == .loaded else { return }
         isLoadingMore = true
-        defer { isLoadingMore = false }
-        guard let page = try? await service.history(filter, after: cursor) else { return }
+        let page = try? await service.history(filter, after: cursor)
         let known = Set(entries.map(\.id))
         withAnimation(Theme.Motion.fade) {
-            entries += page.entries.filter { !known.contains($0.id) }
+            if let page { entries += page.entries.filter { !known.contains($0.id) } }
+            isLoadingMore = false
         }
-        next = page.next
+        if let page { next = page.next }
     }
 
     /// A first page that holds only a few entries (the rest were articles) is topped up, so the
