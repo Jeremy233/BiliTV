@@ -25,13 +25,16 @@ enum HomeFocus: Hashable {
     }
 }
 
-/// Which item of the first row the hero shows. Like the ambient light, it follows focus along the row
-/// once focus has rested on an item for 0.6 s (SPEC 6.1), so skimming the row leaves the hero as it is.
-/// It lives outside the screen's state and only the hero's views read it, so neither a move of focus
-/// nor a change of the hero rebuilds the page.
+/// Which item of the first row the hero shows, and whether focus is in that row. Like the ambient light,
+/// the hero follows focus along the row once focus has rested on an item for 0.6 s (SPEC 6.1), so
+/// skimming the row leaves it as it is. This lives outside the screen's state and only small views and
+/// modifiers read it, so neither a move of focus nor a change of the hero rebuilds the page.
 @MainActor @Observable
 final class HomeHeroState {
     private(set) var shown: String?
+    /// Focus is in the first row, or on 扫码登录 above it: the light is stronger, ⏯ brings a new batch
+    /// and Back opens the sidebar.
+    var inFirstRow = true
     @ObservationIgnored private var pending: Task<Void, Never>?
     /// Covers that are ready to fade in at once.
     @ObservationIgnored private var ready: Set<URL> = []
@@ -263,6 +266,9 @@ private struct HeroLines: View {
             .monospacedDigit()
             .modifier(HeroFade(shown: shown, delay: HeroFade.title + 0.04))
         }
+        // Back from the player, the history moves on: where it left off, the bar and what is left
+        // change in place.
+        .animation(Theme.Motion.fade, value: item.progress)
         .onAppear { shown = true }
     }
 

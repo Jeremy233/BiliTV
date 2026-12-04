@@ -15,11 +15,9 @@ struct HomeScreen: View {
     /// Optional: SwiftUI resolves navigation destinations in a pass where the tab's navigator is missing.
     @Environment(Navigator.self) private var navigator: Navigator?
     @State private var model: HomeModel?
-    /// The item the hero shows. Only the hero's views read it.
+    /// The item the hero shows and whether focus is in the first row. Only small views and modifiers
+    /// read it, never this body.
     @State private var hero = HomeHeroState()
-    /// Focus is in the first row (or on 扫码登录 above it): the light is stronger, ⏯ brings a new batch
-    /// and Back opens the sidebar. Changes only when focus crosses into or out of the row.
-    @State private var inFirstRow = true
     @FocusState private var focus: HomeFocus?
 
     var body: some View {
@@ -48,17 +46,16 @@ struct HomeScreen: View {
                 hero.stop()
             }
             let first = new.row == .first
-            if first != inFirstRow {
-                withAnimation(.easeInOut(duration: 0.6)) { inFirstRow = first }
+            if first != hero.inFirstRow {
+                withAnimation(.easeInOut(duration: 0.6)) { hero.inFirstRow = first }
             }
             // The page scrolls by focus alone. Scrolling it again here ran a second animation over
             // the system's, and the page lurched at its start.
         })
-        .ambientBackground(intensity: inFirstRow ? 0.62 : 0.34)
+        .modifier(FirstRowEffects(hero: hero, back: backToFirstRow))
         // Focus coming into the page (the sidebar closing) lands on the item the hero shows: at launch
         // the first item of the first row.
         .modifier(HeroDefaultFocus(hero: hero, focus: $focus))
-        .onExitCommand(perform: inFirstRow ? nil : backToFirstRow)
         .screenID("home")
         .onPlayPauseCommand(perform: playPause)
         .navigationDestination(for: HomeDestination.self) { destination in
@@ -78,10 +75,10 @@ struct HomeScreen: View {
         }
         .onChange(of: firstRowIDs, initial: true) { _, ids in
             guard let first = ids.first, !ids.contains(hero.shown ?? "") else { return }
-            // A new first row (loaded, 换一批): the hero shows its first item, and focus that was in
-            // the old row goes there too.
+            // A new first row (loaded, 换一批, signed in): the hero shows its first item, and focus that
+            // was in the old row, or on 扫码登录, goes there too.
             hero.show(first)
-            if case .first? = focus { focus = .first(first) }
+            if focus?.row == .first { focus = .first(first) }
             if ambient?.source == nil, let item = model?.firstRow.items.first {
                 // The room is lit before focus first reaches the row (the sidebar is open at launch).
                 ambient?.focus(imageURL: item.lockup(isFollowed: false).coverURL, tint: nil)
@@ -228,8 +225,7 @@ struct HomeScreen: View {
         switch model.firstRow {
         case .resume, .recommended:
             VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
-                SectionHeader(title: model.resume.isEmpty ? "更多推荐" : "为你推荐",
-                              note: inFirstRow ? "按播放键换一批" : "按播放键回到顶部")
+                HomeGridHeader(title: model.resume.isEmpty ? "更多推荐" : "为你推荐", hero: hero)
                 HomeGrid(model: model) { card in
                     VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { player.play(.video(card)) }
                         .videoContextMenu(card, extra: [notInterested(card, model: model)])
@@ -299,7 +295,7 @@ struct HomeScreen: View {
 
     private func playPause() {
         guard let model else { return }
-        guard inFirstRow else { return backToFirstRow() }
+        guard hero.inFirstRow else { return backToFirstRow() }
         Task {
             await model.shuffle()
             // With 继续观看 in the first row the new batch is further down: say so.
@@ -331,6 +327,30 @@ private struct HomeGrid<Cell: View>: View {
         } else if model.feed.phase == .loading || !model.resumeLoaded {
             GridSkeleton()
         }
+    }
+}
+
+/// What follows focus crossing into or out of the first row: the light is stronger while focus is in
+/// it (SPEC 3.4), and below it Back brings focus back up (SPEC 4) instead of opening the sidebar. Read
+/// here, crossing the row rebuilds this modifier and not the page.
+private struct FirstRowEffects: ViewModifier {
+    let hero: HomeHeroState
+    let back: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .ambientBackground(intensity: hero.inFirstRow ? 0.62 : 0.34)
+            .onExitCommand(perform: hero.inFirstRow ? nil : back)
+    }
+}
+
+/// The title over the recommendation grid, with what ⏯ does from where focus is.
+private struct HomeGridHeader: View {
+    let title: String
+    let hero: HomeHeroState
+
+    var body: some View {
+        SectionHeader(title: title, note: hero.inFirstRow ? "按播放键换一批" : "按播放键回到顶部")
     }
 }
 
