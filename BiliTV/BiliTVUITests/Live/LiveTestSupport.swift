@@ -31,20 +31,31 @@ extension BiliTVTestCase {
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
-    /// The button of a system menu, by the start of its title: tvOS gives menus no identifier.
+    /// The button of a system menu, by the start of its title. A `Menu`'s button carries neither a
+    /// label nor an identifier: its title is a text inside it.
     func liveMenuButton(_ title: String) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
     }
 
-    /// An item of an open system menu, by the start of its title. Menu items are cells, not buttons.
+    /// The text of what has focus: its label, or the first text inside it (a menu's button).
+    var liveFocusedText: String {
+        let focused = focusedElement
+        guard focused.exists else { return "" }
+        if !focused.label.isEmpty { return focused.label }
+        let text = focused.staticTexts.firstMatch
+        return text.exists ? text.label : ""
+    }
+
+    /// An item of an open system menu, by the start of its title. Menu items are cells, not buttons;
+    /// any element is matched, so pick a title the menu's own button does not start with.
     func liveMenuItem(_ title: String) -> XCUIElement {
-        app.cells.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
     }
 
     /// Presses Down in an open menu until the item whose title starts with `title` has focus.
     @discardableResult
     func liveFocusMenuItem(_ title: String, presses: Int = 8) -> Bool {
-        for _ in 0..<presses where !focusedElement.label.hasPrefix(title) { press(.down) }
-        return focusedElement.label.hasPrefix(title)
+        for _ in 0..<presses where !liveFocusedText.hasPrefix(title) { press(.down) }
+        return liveFocusedText.hasPrefix(title)
     }
 }

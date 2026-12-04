@@ -92,7 +92,8 @@ private struct LiveRoomView: View {
             if showsSurface { surface }
         }
         .animation(Theme.Motion.fade, value: model.content)
-        .animation(Theme.Motion.fade, value: model.isPaused)
+        // A recovery or a change of quality comes and goes by a fade, as pausing does.
+        .animation(Theme.Motion.fade, value: status)
         .onMoveCommand(perform: move)
         .onPlayPauseCommand { model.togglePause() }
         .onExitCommand(perform: exit)
@@ -612,6 +613,8 @@ private struct LiveRoomView: View {
                 recommendations
                     .padding(.bottom, Theme.Metrics.safeV + 30)
             }
+            // The whole screen, so the rooms to watch instead sit along the bottom.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .task(id: model.cover) { light.focus(imageURL: model.cover, tint: nil) }
     }

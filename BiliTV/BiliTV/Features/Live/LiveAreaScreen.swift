@@ -44,10 +44,10 @@ struct LiveAreaScreen: View {
                         .lineLimit(1)
                         .accessibilityAddTraits(.isHeader)
                 } trailing: {
-                    if area?.subAreas.isEmpty == false {
-                        // A system menu carries no identifier on tvOS: tests find it by its title.
-                        FilterMenuButton(title: "子分区", selection: $subArea, choices: choices, systemImage: "square.grid.2x2")
-                    }
+                    // There from the start, with 全部 until the sub-areas are known: while the rooms
+                    // load it holds focus, which would otherwise fall into the sidebar (SPEC 4).
+                    // A system menu carries no identifier on tvOS: tests find it by its title.
+                    FilterMenuButton(title: "子分区", selection: $subArea, choices: choices, systemImage: "square.grid.2x2")
                 }
                 content
                     .padding(.horizontal, Theme.Metrics.safeH)

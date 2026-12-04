@@ -18,7 +18,7 @@ final class LiveAreaTests: BiliTVTestCase {
         XCTAssertTrue(app.staticTexts["生活"].exists, "the area's name is missing")
         attachScreenshot("area")
         press(.up)
-        XCTAssertTrue(focusedElement.label.hasPrefix("子分区"), "Up from the grid went to \(focusedElement.label)")
+        XCTAssertTrue(liveFocusedText.hasPrefix("子分区"), "Up from the grid went to \(liveFocusedText)")
         press(.down)
         let card = focusedIdentifier
         XCTAssertTrue(card.hasPrefix("live.70"), "focus is on \(card), not in the grid")
@@ -49,7 +49,7 @@ final class LiveAreaTests: BiliTVTestCase {
         press(.right)
         XCTAssertTrue(focusedIdentifier.hasPrefix("live.70"))
         press(.up)
-        XCTAssertTrue(focusedElement.label.hasPrefix("子分区"), "Up from the grid went to \(focusedElement.label)")
+        XCTAssertTrue(liveFocusedText.hasPrefix("子分区"), "Up from the grid went to \(liveFocusedText)")
     }
 
     func testTheRefusedListIsExplainedWithItsCode() {
@@ -80,6 +80,9 @@ final class LiveAreaTests: BiliTVTestCase {
     func testLoadingAndError() {
         launch(tab: "live", extra: ["-liveArea", "10", "-state", "loading"])
         waitFor("screen.liveArea")
+        // While the rooms load, focus waits on the filter, not in the sidebar (SPEC 4).
+        enterContent()
+        XCTAssertTrue(liveFocusedText.hasPrefix("子分区"), "focus is on \(liveFocusedText) while loading")
         settle(2)
         XCTAssertFalse(element("live.7002").exists)
         attachScreenshot("loading")
@@ -92,8 +95,8 @@ final class LiveAreaTests: BiliTVTestCase {
 
     /// Opens the sub-area filter and picks `name` in its menu.
     private func pickSubArea(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
-        for _ in 0..<3 where !focusedElement.label.hasPrefix("子分区") { press(.up) }
-        XCTAssertTrue(focusedElement.label.hasPrefix("子分区"), "focus did not reach the filter", file: file, line: line)
+        for _ in 0..<3 where !liveFocusedText.hasPrefix("子分区") { press(.up) }
+        XCTAssertTrue(liveFocusedText.hasPrefix("子分区"), "focus did not reach the filter", file: file, line: line)
         press(.select)
         XCTAssertTrue(liveMenuItem(name).waitForExistence(timeout: 5), "the menu has no \(name)", file: file, line: line)
         attachScreenshot("sub-area-menu")
