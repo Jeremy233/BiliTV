@@ -2,10 +2,13 @@ import SwiftUI
 import Observation
 import BiliKit
 
-/// 动态 (SPEC 6.2), for a signed-in user: who posted something new (最近更新) and who is live
-/// (正在直播) as avatar rows, then 全部 · 视频 · 追番追剧 over the endless feed. Focus starts on the
-/// newest item, so it is one press from playing; the rows are a few presses up. Each segment keeps
-/// its items and where focus was. The 关注列表 button sits at the top right.
+/// 动态 (SPEC 6.2) on the page skeleton (SPEC 3.6): the control bar holds 全部 · 视频 · 追番追剧 on
+/// the left and 关注列表 on the right. 全部 starts with one row of the people the user follows, the
+/// way the Bilibili app shows them: who is live first (正在直播, the ring), then who posted something
+/// new (最近更新, the dot), then the rest; under it the feed. 视频 and 追番追剧 are the feed alone, so
+/// the segment decides everything under the bar and changing it cross-fades all of it. Two avatar
+/// rows pushed the feed off the screen; one keeps its first row in view. Focus starts on the first
+/// item under the bar; each segment keeps where focus was.
 ///
 /// Launch arguments: `-followingSegment <all|video|pgc>`; `-followingList` opens the following list.
 struct FollowingScreen: View {
@@ -13,65 +16,71 @@ struct FollowingScreen: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlayerCoordinator.self) private var player
     @Environment(Navigator.self) private var navigator: Navigator?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var store: FollowingFeedStore?
     @State private var segment = Self.launchSegment
-    /// The segment on screen; follows `segment` with the animation.
-    @State private var shown = Self.launchSegment
-    @State private var direction: CGFloat = 1
-    @State private var lastFocus: [DynamicFeedType: String] = [:]
-    /// True from the moment focus enters the screen until the user moves: if the feed was not
-    /// there yet, focus waits on the picker and goes to the newest item when it arrives.
-    @State private var awaitingFeed = true
     @FocusState private var focus: String?
+    @State private var memory = DiscoverFocusMemory()
+    /// Counts the times focus came up to the bar, so the page reads `memory` again for Down.
+    @State private var barVisits = 0
 
     private static let launchSegment = LaunchOptions.value("-followingSegment").flatMap(DynamicFeedType.init) ?? .all
     @MainActor private static var openedLaunchList = false
     private static let segments = [Choice(DynamicFeedType.all, "全部"), Choice(.video, "视频"), Choice(.pgc, "追番追剧")]
-    private static let pickerFocus = "following.picker"
+    static let segmentsFocus = "following.segments"
+    /// 关注列表 at the right of the bar.
+    static let controlsFocus = "following.controls"
+
+    private static func isOnTheBar(_ id: String) -> Bool { id == segmentsFocus || id == controlsFocus }
 
     var body: some View {
-        ScreenScroll {
-            Group {
-                if !account.isLoggedIn {
-                    signedOut
-                } else if let store {
-                    content(store)
-                } else {
-                    VStack(alignment: .leading, spacing: 48) {
-                        FollowingAvatarRowSkeleton(title: "最近更新")
-                        GridSkeleton().padding(.horizontal, Theme.Metrics.safeH)
-                    }
-                }
-            }
-            .padding(.vertical, Theme.Metrics.safeV)
+        ScrollViewReader { proxy in
+            page.modifier(DiscoverFocusHandling(focus: $focus, moved: moved, isBelowTheTop: isBelowTheTop) {
+                discoverScrollToTop(proxy) { focus = store.flatMap { firstItem($0) } }
+            })
         }
-        // Into the screen (launch, the sidebar): the newest item, or where the user left.
-        .defaultFocus($focus, lastFocus[shown] ?? store?.feed(shown).items.first?.followingFocusID, priority: .userInitiated)
+    }
+
+    private var page: some View {
+        ScreenScroll {
+            if account.isLoggedIn {
+                VStack(alignment: .leading, spacing: DiscoverLayout.belowControlBar) {
+                    ControlBar {
+                        // Pushed from 首页 the page has no sidebar pill to name it.
+                        if isPushed { DiscoverPageTitle(title: "动态").padding(.trailing, 16) }
+                        GlassSegmented(selection: $segment, choices: Self.segments)
+                            .fixedSize()
+                            .focused($focus, equals: Self.segmentsFocus)
+                    } trailing: {
+                        listButton
+                    }
+                    .id(DiscoverLayout.topID)
+                    DiscoverCrossFade(key: segment) {
+                        if let store { content(store) } else { skeleton }
+                    }
+                    // Down from the bar: where the user left this segment, else its first item.
+                    .defaultFocus($focus, entryFocus, priority: .userInitiated)
+                }
+                .padding(.bottom, Theme.Metrics.safeV)
+            } else {
+                LoginRequiredView(message: Self.loginMessage)
+                    .containerRelativeFrame(.vertical)
+            }
+        }
+        // Into the page (launch, the sidebar): the first item under the bar.
+        .defaultFocus($focus, entryFocus, priority: .userInitiated)
         .ambientBackground(intensity: 0.4)
         .screenID("following")
-        .onChange(of: segment) { old, new in
-            let order = Self.segments.map(\.value)
-            direction = (order.firstIndex(of: new) ?? 0) >= (order.firstIndex(of: old) ?? 0) ? 1 : -1
-            withAnimation(.timingCurve(0.16, 1, 0.3, 1, duration: 0.6)) { shown = new }
-            awaitingFeed = false
-        }
-        .onChange(of: focus) { _, id in
-            if let id, store?.feed(shown).items.contains(where: { $0.followingFocusID == id }) == true { lastFocus[shown] = id }
-            if id != nil && id != Self.pickerFocus { awaitingFeed = false }
-        }
-        .onChange(of: store?.feed(shown).items.first?.followingFocusID) { _, newest in
-            if awaitingFeed, focus == Self.pickerFocus, let newest {
-                focus = newest
-                awaitingFeed = false
-            }
+        .onChange(of: segment) { memory.isWaiting = false }
+        .onChange(of: store.flatMap { firstItem($0) }) { _, first in
+            // Focus came in before the content did and waited on the bar: it goes to the first item.
+            if let first, memory.isWaiting, focus.map(Self.isOnTheBar) == true { focus = first }
         }
         .task(id: account.isLoggedIn) {
-            guard account.isLoggedIn else { store = nil; lastFocus = [:]; return }
+            guard account.isLoggedIn else { store = nil; memory = DiscoverFocusMemory(); return }
             if store == nil { store = FollowingFeedStore(services) }
             guard let store else { return }
-            // The feed loads at once, beside the rows, not after the settle delay: focus waits for it.
-            let feed = store.feed(shown)
+            // The feed loads at once, beside the rows, not after the settle delay.
+            let feed = store.feed(segment)
             await withTaskGroup(of: Void.self) { group in
                 group.addTask { await feed.loadIfNeeded() }
                 group.addTask { await store.loadPortal() }
@@ -87,68 +96,151 @@ struct FollowingScreen: View {
         .navigationDestination(for: ListRoute.self) { _ in FollowingListScreen().environment(navigator) }
     }
 
-    // MARK: - Signed in
+    /// On the stack of another tab: 首页's 关注更新 opens this page with "全部".
+    private var isPushed: Bool { navigator.map { $0.tab != .following } ?? false }
 
-    private func content(_ store: FollowingFeedStore) -> some View {
-        let uploaderRow = store.portal.map { !$0.uploaders.isEmpty } ?? false
-        return VStack(alignment: .leading, spacing: 48) {
-            rows(store)
-            HStack {
-                GlassSegmented(selection: $segment, choices: Self.segments)
-                    .fixedSize()
-                    .focused($focus, equals: Self.pickerFocus)
-                Spacer()
-                // Without the uploader row the button joins the picker's row, still at the right.
-                if !uploaderRow && !store.isLoadingPortal { listButton }
+    private var entryFocus: String? {
+        _ = barVisits
+        return memory.last[segment.rawValue] ?? store.flatMap { firstItem($0) }
+    }
+
+    private func moved(from old: String?, to new: String?) {
+        guard let new, !Self.isOnTheBar(new) else {
+            // Up to the bar: the page reads `memory` again, for Down.
+            if let old, !Self.isOnTheBar(old) { barVisits += 1 }
+            // Into the page on 关注列表, where the system may put focus when the sidebar closes by
+            // itself: on to the first item, as when coming in from the sidebar.
+            if new == Self.controlsFocus, old == nil, memory.isWaiting, let first = store.flatMap({ firstItem($0) }) { focus = first }
+            return
+        }
+        memory.isWaiting = false
+        memory.last[segment.rawValue] = new
+    }
+
+    /// Focus on a lockup past the first row under the bar: the page has scrolled. Pushed from 首页,
+    /// Back goes back there instead.
+    private func isBelowTheTop(_ id: String) -> Bool {
+        guard !isPushed, !Self.isOnTheBar(id), let store else { return false }
+        let firstRow = segment == .all && !store.people.isEmpty ? store.people.map(\.id)
+            : store.feed(segment).items.prefix(4).map(\.followingFocusID)
+        return !firstRow.contains(id)
+    }
+
+    /// The first lockup under the bar: in 全部 the first person of the row, otherwise the newest item.
+    private func firstItem(_ store: FollowingFeedStore) -> String? {
+        if segment == .all {
+            if let person = store.people.first { return person.id }
+            if store.isLoadingPortal { return nil }
+        }
+        return store.feed(segment).items.first?.followingFocusID
+    }
+
+    // MARK: - Content
+
+    @ViewBuilder private func content(_ store: FollowingFeedStore) -> some View {
+        let list = store.feed(segment)
+        if segment == .all {
+            VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+                rows(store)
+                VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
+                    // Under the row the feed needs a name; alone under the bar the segment names it.
+                    if !store.people.isEmpty { SectionHeader(title: "最新动态").padding(.horizontal, Theme.Metrics.safeH) }
+                    // While the row loads, its skeleton is all: a loading page taller than the screen
+                    // would scroll when focus lands on the bar.
+                    feed(list, skeleton: store.isLoadingPortal ? .none : .videos)
+                }
+            }
+        } else {
+            feed(list)
+        }
+    }
+
+    /// Before the account's store exists: the shape of 全部.
+    @ViewBuilder private var skeleton: some View {
+        if segment == .all {
+            FollowingAvatarRowSkeleton(title: Self.peopleTitle)
+        } else {
+            GridSkeleton(rows: 1).padding(.horizontal, Theme.Metrics.safeH)
+        }
+    }
+
+    /// The row of people. When it fails to load the page goes on without it; the feed below says
+    /// why if it fails too.
+    @ViewBuilder private func rows(_ store: FollowingFeedStore) -> some View {
+        if !store.people.isEmpty {
+            people(store.people)
+        } else if store.isLoadingPortal {
+            FollowingAvatarRowSkeleton(title: Self.peopleTitle)
+        }
+    }
+
+    private static let peopleTitle = "关注的 UP 主"
+
+    /// Select opens a live room, or the uploader's page.
+    private func people(_ people: [FollowingPerson]) -> some View {
+        let live = people.filter(\.isLive).count
+        let updated = people.filter(\.hasUpdate).count
+        let note = [live > 0 ? "\(live) 位正在直播" : nil, updated > 0 ? "\(updated) 位有新动态" : nil].compactMap { $0 }
+        return Shelf(Self.peopleTitle, name: "people", note: note.isEmpty ? nil : note.joined(separator: " · "), items: people) { person in
+            switch person {
+            case let .live(room):
+                AvatarLockup(model: AvatarModel(id: String(room.roomID), name: room.streamerName,
+                                                avatarURL: discoverSizedImage(room.streamerFace, 300, 300),
+                                                subtitle: room.title.discoverNonEmpty ?? room.areaName, isLive: true)) {
+                    player.play(.live(roomID: room.roomID, title: room.title, cover: room.cover))
+                }
+                .focused($focus, equals: person.id)
+            case let .uploader(up):
+                AvatarLockup(model: AvatarModel(id: String(up.mid), name: up.name, avatarURL: discoverSizedImage(up.face, 300, 300))) {
+                    navigator?.push(.uploader(mid: up.mid, name: up.name))
+                }
+                .overlay(alignment: .topLeading) {
+                    if up.hasUpdate { FollowingUpdateDot(avatarSize: 150, id: person.id, focus: $focus) }
+                }
+                .focused($focus, equals: person.id)
+            }
+        }
+    }
+
+    private func feed(_ list: DiscoverPagedList<DynamicItem, String>, skeleton: DiscoverLoadingGrid.Shape = .videos) -> some View {
+        DiscoverListState(list: list, emptyTitle: segment == .pgc ? "追的番剧和影视还没有更新" : "关注的 UP 主还没有新动态",
+                          emptyMessage: segment == .pgc ? "追番追剧之后，新的一集会出现在这里。" : "关注更多 UP 主，他们的新视频会出现在这里。",
+                          loginMessage: Self.loginMessage, skeleton: skeleton) {
+            LockupGrid(items: list.items, onNearEnd: { Task { await list.loadMore() } }, prefetch: \.followingCoverURL) { item in
+                lockup(item, in: list.items)
             }
             .padding(.horizontal, Theme.Metrics.safeH)
-            .focusSection()
-            ZStack(alignment: .topLeading) {
-                feed(store.feed(shown))
-                    .id(shown)
-                    .transition(reduceMotion ? .opacity : .asymmetric(
-                        insertion: .offset(x: 46 * direction).combined(with: .opacity), removal: .opacity))
+        }
+        .discoverSettledTask(id: segment) { await list.loadIfNeeded() }
+    }
+
+    @ViewBuilder private func lockup(_ item: DynamicItem, in items: [DynamicItem]) -> some View {
+        switch item.content {
+        case let .video(card):
+            // The uploader, then when it was posted (SPEC 6.2).
+            VideoLockup(model: LockupModel(card, meta: item.publishedText.discoverNonEmpty?.discoverSpacedNumbers)) { play(card, in: items) }
+                .videoContextMenu(card)
+                .onPlayPauseCommand { play(card, in: items) }
+                .focused($focus, equals: item.followingFocusID)
+        case let .episode(episode):
+            FollowingEpisodeLockup(item: item, episode: episode) {
+                player.play(.episode(epID: episode.episodeID, seasonID: episode.seasonID, title: item.authorName, cover: episode.cover))
             }
-            // Down from the picker: where the user left this segment, else its newest item.
-            .defaultFocus($focus, lastFocus[shown] ?? store.feed(shown).items.first?.followingFocusID, priority: .userInitiated)
+            .focused($focus, equals: item.followingFocusID)
+        case .live:
+            // Filtered out by the store: the row of people shows who is live.
+            EmptyView()
         }
     }
 
-    /// The avatar rows. When they fail to load the screen goes on without them; the feed below
-    /// says why if it fails too.
-    @ViewBuilder private func rows(_ store: FollowingFeedStore) -> some View {
-        if let portal = store.portal {
-            if !portal.uploaders.isEmpty { uploaders(portal.uploaders) }
-            if !portal.liveNow.isEmpty { live(portal.liveNow) }
-        } else if store.isLoadingPortal {
-            FollowingAvatarRowSkeleton(title: "最近更新")
-        }
+    /// Plays `card`; the videos after it in the feed follow.
+    private func play(_ card: VideoCard, in items: [DynamicItem]) {
+        let videos = items.compactMap { if case let .video(c) = $0.content { c } else { nil } }
+        let next = videos.firstIndex(of: card).map { Array(videos[(videos.index(after: $0))...].prefix(20)) } ?? []
+        player.play(.video(card, queue: next))
     }
 
-    /// Followed uploaders, those with something new first, each with the dot when it has.
-    private func uploaders(_ all: [FollowedUploader]) -> some View {
-        let updated = all.filter(\.hasUpdate)
-        let ordered = updated + all.filter { !$0.hasUpdate }
-        return Shelf("最近更新", name: "uploaders", note: updated.isEmpty ? nil : "\(updated.count) 位有新动态", items: ordered) { up in
-            let id = "user.\(up.mid)"
-            AvatarLockup(model: AvatarModel(id: String(up.mid), name: up.name, avatarURL: discoverSizedImage(up.face, 300, 300))) {
-                navigator?.push(.uploader(mid: up.mid, name: up.name))
-            }
-            .overlay(alignment: .topLeading) {
-                if up.hasUpdate { FollowingUpdateDot(avatarSize: 150, isLifted: focus == id) }
-            }
-            .focused($focus, equals: id)
-        }
-        // The button shares the shelf's title line, at the right. Its row is as wide as the
-        // screen, so Up reaches it from anywhere in the row below.
-        .overlay(alignment: .topTrailing) {
-            listButton
-                .padding(.horizontal, Theme.Metrics.safeH)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .focusSection()
-                .offset(y: -14)
-        }
-    }
+    // MARK: - The following list
 
     /// 关注列表, pushed with this tab's navigator handed over. A view pushed for a shared `Route`
     /// does not see the navigator the shell sets on the stack, so from the list nothing could be
@@ -161,65 +253,10 @@ struct FollowingScreen: View {
             Label("关注列表", systemImage: "person.2")
         }
         .accessibilityIdentifier("following.list")
+        .focused($focus, equals: Self.controlsFocus)
     }
 
-    /// Followed streamers who are live now, with the turning ring. Select opens the room.
-    private func live(_ rooms: [LiveRoomCard]) -> some View {
-        Shelf("正在直播", name: "live", note: "\(rooms.count) 位", items: rooms) { room in
-            AvatarLockup(model: AvatarModel(id: String(room.roomID), name: room.streamerName,
-                                            avatarURL: discoverSizedImage(room.streamerFace, 300, 300),
-                                            subtitle: room.title.discoverNonEmpty ?? room.area, isLive: true)) {
-                player.play(.live(roomID: room.roomID, title: room.title, cover: room.cover))
-            }
-            .focused($focus, equals: "live.\(room.roomID)")
-        }
-    }
-
-    private func feed(_ list: DiscoverPagedList<DynamicItem, String>) -> some View {
-        DiscoverListState(list: list, emptyTitle: shown == .pgc ? "追的番剧和影视还没有更新" : "关注的 UP 主还没有新动态",
-                      emptyMessage: shown == .pgc ? "追番追剧之后，新的一集会出现在这里。" : "关注更多 UP 主，他们的新视频会出现在这里。",
-                      loginMessage: Self.loginMessage) {
-            LockupGrid(items: list.items, onNearEnd: { Task { await list.loadMore() } }) { item in
-                lockup(item, in: list.items)
-            }
-            .padding(.horizontal, Theme.Metrics.safeH)
-        }
-        .discoverSettledTask { await list.loadIfNeeded() }
-    }
-
-    @ViewBuilder private func lockup(_ item: DynamicItem, in items: [DynamicItem]) -> some View {
-        switch item.content {
-        case let .video(card):
-            VideoLockup(model: LockupModel(card, meta: item.publishedText.discoverNonEmpty?.discoverSpacedNumbers)) { play(card, in: items) }
-                .videoContextMenu(card)
-                .onPlayPauseCommand { play(card, in: items) }
-                .focused($focus, equals: item.followingFocusID)
-        case let .episode(episode):
-            FollowingEpisodeLockup(item: item, episode: episode) {
-                player.play(.episode(epID: episode.episodeID, seasonID: episode.seasonID, title: item.authorName, cover: episode.cover))
-            }
-            .focused($focus, equals: item.followingFocusID)
-        case .live:
-            // Filtered out by the store: the 正在直播 row shows who is live.
-            EmptyView()
-        }
-    }
-
-    /// Plays `card`; the videos after it in the feed follow.
-    private func play(_ card: VideoCard, in items: [DynamicItem]) {
-        let videos = items.compactMap { if case let .video(c) = $0.content { c } else { nil } }
-        let next = videos.firstIndex(of: card).map { Array(videos[(videos.index(after: $0))...].prefix(20)) } ?? []
-        player.play(.video(card, queue: next))
-    }
-
-    // MARK: - Signed out
-
-    private static let loginMessage = "关注的 UP 主发布的新视频、正在直播的主播和追番的更新，都会按时间排在这里。"
-
-    private var signedOut: some View {
-        FollowingSignedOutView(message: Self.loginMessage)
-            .containerRelativeFrame(.vertical)
-    }
+    private static let loginMessage = "登录后，关注的 UP 主发布的新视频、正在直播的主播和追番的更新，都会按时间排在这里。"
 }
 
 /// The feed's lists and rows for one signed-in session.
@@ -232,15 +269,25 @@ final class FollowingFeedStore {
 
     init(_ services: AppServices) { self.services = services }
 
+    /// The row of 全部: the live first, then those with something new, then the rest. Someone who
+    /// is live is not listed again as an uploader.
+    var people: [FollowingPerson] {
+        guard let portal else { return [] }
+        let live = Set(portal.liveNow.map(\.streamerUID))
+        let uploaders = portal.uploaders.filter { !live.contains($0.mid) }
+        return portal.liveNow.map(FollowingPerson.live)
+            + (uploaders.filter(\.hasUpdate) + uploaders.filter { !$0.hasUpdate }).map(FollowingPerson.uploader)
+    }
+
     func loadPortal() async {
         isLoadingPortal = true
-        // Without the rows the screen still works; the feed reports problems on its own.
+        // Without the rows the page still works; the feed reports problems on its own.
         if let loaded = try? await services.following.portal() { portal = loaded }
         isLoadingPortal = false
     }
 
     /// The list of one segment, made the first time it is asked for. Live items are left out:
-    /// the 正在直播 row already shows who is live.
+    /// the row of people already shows who is live.
     func feed(_ type: DynamicFeedType) -> DiscoverPagedList<DynamicItem, String> {
         if let list = feeds[type] { return list }
         let services = services
@@ -256,3 +303,20 @@ final class FollowingFeedStore {
     }
 }
 
+/// Someone in the row of 动态: a streamer who is live, or an uploader.
+enum FollowingPerson: Identifiable {
+    case live(LiveRoomCard)
+    case uploader(FollowedUploader)
+
+    /// The lockup's accessibility identifier, which focus is bound to as well.
+    var id: String {
+        switch self {
+        case let .live(room): "live.\(room.roomID)"
+        case let .uploader(up): "user.\(up.mid)"
+        }
+    }
+
+    var isLive: Bool { if case .live = self { true } else { false } }
+
+    var hasUpdate: Bool { if case let .uploader(up) = self { up.hasUpdate } else { false } }
+}

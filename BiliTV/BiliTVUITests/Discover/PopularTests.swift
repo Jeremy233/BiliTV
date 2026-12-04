@@ -1,7 +1,7 @@
 import XCTest
 
-/// 热门 (SPEC 6.3): the five segments, the issue menu of 每周必看, the ranking tabs with their
-/// posters, and the states.
+/// 热门 (SPEC 6.3): the five segments in the control bar, the 期数 menus of 每周必看 and 音乐榜, the
+/// 分类 menu of 排行榜 with its posters, and the states.
 final class PopularTests: BiliTVTestCase {
     private let firstHot = "video.BV1mock0000hot0"
 
@@ -57,6 +57,20 @@ final class PopularTests: BiliTVTestCase {
         assertFocused(firstHot)
     }
 
+    /// SPEC 4: further down the page, Back first goes to the top of the page; from there it opens
+    /// the sidebar.
+    func testBackGoesToTheTopFirst() {
+        open()
+        press(.down, times: 3)
+        assertDiscoverFocus(startsWith: "video.")
+        XCTAssertNotEqual(focusedIdentifier, firstHot)
+        press(.menu)
+        assertFocused(firstHot)
+        attachScreenshot("back-to-top")
+        press(.menu)
+        XCTAssertTrue(focusedIdentifier.hasPrefix("tab."), "Back at the top does not open the sidebar")
+    }
+
     /// A segment keeps its place: after looking at two others, Down lands on the item focus left
     /// from, not on the item nearest the picker.
     func testSegmentKeepsItsPlace() {
@@ -71,6 +85,7 @@ final class PopularTests: BiliTVTestCase {
         press(.right)
         assertDiscoverSegment("每周必看")
         settle(1)
+        attachScreenshot("weekly-from-picker")
         press(.right)
         assertDiscoverSegment("入站必刷")
         settle(1)
@@ -81,51 +96,64 @@ final class PopularTests: BiliTVTestCase {
         assertFocused(left)
     }
 
-    /// 每周必看: the issue title with its menu; picking an older issue loads it.
+    /// 每周必看: the issue's title and week over its videos, and the 期数 menu at the right of the
+    /// control bar, reached from the last column; picking an older issue loads it.
     func testWeeklyIssueMenu() {
         open("weekly")
         assertDiscoverFocus(startsWith: "video.")
-        waitForDiscoverText("第 401 期")
+        waitForDiscoverLabel(containing: "第 401 期")
         attachScreenshot("weekly")
-        // Up reaches the 往期 menu beside the title; its items are the latest issues first.
+        press(.right, times: 3)
         press(.up)
+        assertDiscoverMenuFocused("popular.issues")
         press(.select)
         // Menu items are cells, not buttons, in the accessibility tree.
         let older = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "第 400 期")).firstMatch
         XCTAssertTrue(older.waitForExistence(timeout: 5), "the issue menu did not open")
         attachScreenshot("issue-menu")
+        pickDiscoverMenuItem(older.label)
+        settle(1)
+        XCTAssertEqual(discoverMenuTitle("popular.issues"), "期数：第 400 期")
         press(.down)
-        press(.select)
-        waitForDiscoverText("第 400 期")
+        assertDiscoverFocus(startsWith: "video.BV1mock")
+        XCTAssertTrue(focusedIdentifier.contains("w400-"), "Down did not land in issue 400: \(focusedIdentifier)")
         attachScreenshot("issue-400")
     }
 
+    /// 入站必刷: each video says what it achieved.
     func testMustWatch() {
         open("mustWatch")
         assertDiscoverFocus(startsWith: "video.")
-        waitForDiscoverText("这些视频在站内被一遍遍翻出来，每一个都值得一看。")
+        waitForDiscoverText(containing: "弹幕数突破百万")
         attachScreenshot("must-watch")
     }
 
+    /// 音乐榜: the songs ranked with their numerals, the issue in the control bar.
     func testMusicChart() {
         open("music")
         assertDiscoverFocus(startsWith: "video.")
-        waitForDiscoverText("全站音乐榜")
+        XCTAssertEqual(focusedElement.value as? String, "第 1 名")
+        waitForDiscoverText("海边的信")
+        XCTAssertEqual(discoverMenuTitle("popular.issues"), "期数：第 233 期")
         attachScreenshot("music")
     }
 
-    /// 排行榜: the podium and the grid; the tab row switches rankings, and the film ranking shows
-    /// posters that open the season.
+    /// 排行榜: three to a row with the rank beside each; the 分类 menu switches rankings, and the
+    /// film ranking shows posters that open the season.
     func testRankingTabsAndPosters() {
         open("ranking")
         assertDiscoverFocus(startsWith: "video.")
+        XCTAssertEqual(focusedElement.value as? String, "第 1 名")
         attachScreenshot("ranking")
+        press(.right, times: 2)
         press(.up)
-        assertFocused("rankingTab.all")
-        press(.right, times: 4)
-        assertFocused("rankingTab.movie")
+        assertDiscoverMenuFocused("popular.ranking")
         press(.select)
         settle(1)
+        attachScreenshot("ranking-menu")
+        pickDiscoverMenuItem("电影")
+        settle(1)
+        XCTAssertEqual(discoverMenuTitle("popular.ranking"), "分类：电影")
         press(.down)
         assertDiscoverFocus(startsWith: "season.")
         let poster = focusedIdentifier
