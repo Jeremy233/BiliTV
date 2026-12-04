@@ -15,8 +15,8 @@ final class SponsorSkipPlayerTests: BiliTVTestCase {
         player.staticTexts.matching(NSPredicate(format: "label MATCHES %@", #"^\d{2}:\d{2}$"#)).firstMatch
     }
 
-    private func play(_ mode: String) {
-        launch(route: "play:BV1mock0002", extra: ["-sponsorSkip", mode])
+    private func play(_ mode: String, extra: [String] = []) {
+        launch(route: "play:BV1mock0002", extra: ["-sponsorSkip", mode] + extra)
         waitFor("player")
         waitForDisappearance(of: "player.loading", timeout: 30)
     }
@@ -51,8 +51,7 @@ final class SponsorSkipPlayerTests: BiliTVTestCase {
     /// 只显示“跳过”按钮: inside the segment the 跳过赞助片段 button shows; Select jumps past the segment.
     func testButtonSkipsOnSelect() {
         play("button")
-        settle(13)
-        XCTAssertFalse(element("toast").exists, "the button mode skipped by itself")
+        XCTAssertFalse(element("toast").waitForExistence(timeout: 13), "the button mode skipped by itself")
         attachScreenshot("skip-button")
         press(.select)
         settle(1.5)
@@ -64,10 +63,18 @@ final class SponsorSkipPlayerTests: BiliTVTestCase {
     /// Off (the default), playback runs through the segment.
     func testOffChangesNothing() {
         play("off")
-        settle(15)
-        XCTAssertFalse(element("toast").exists, "something was skipped while 空降助手 is off")
+        XCTAssertFalse(element("toast").waitForExistence(timeout: 15), "something was skipped while 空降助手 is off")
         let elapsed = elapsedSeconds()
         XCTAssertTrue((12..<26).contains(elapsed), "at \(elapsed) s: playback did not run through the segment")
         attachScreenshot("off-in-segment")
+    }
+
+    /// A lookup that fails (every mock load fails with `-state error`) changes nothing and says nothing.
+    func testAFailedLookupIsSilent() {
+        play("auto", extra: ["-state", "error"])
+        XCTAssertFalse(element("toast").waitForExistence(timeout: 15), "a failed lookup showed something")
+        let elapsed = elapsedSeconds()
+        XCTAssertTrue((12..<26).contains(elapsed), "at \(elapsed) s: playback did not run through the segment")
+        attachScreenshot("failed-lookup")
     }
 }
