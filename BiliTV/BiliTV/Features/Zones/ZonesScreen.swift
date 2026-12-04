@@ -10,17 +10,24 @@ import BiliKit
 struct ZonesScreen: View {
     @Environment(Navigator.self) private var navigator: Navigator?
     @Environment(AmbientLight.self) private var ambient: AmbientLight?
+    /// Moves focus; never read in a view (see `FocusTracker`): `tracker` says where focus is.
     @FocusState private var focus: String?
+    @State private var tracker = FocusTracker<String>()
+    @State private var memory = DiscoverFocusMemory()
 
     private static let columns = 5
 
     var body: some View {
         ScrollViewReader { proxy in
-            page.modifier(DiscoverFocusHandling(focus: $focus, isBelowTheTop: { id in
-                !ZonesEntry.all.prefix(Self.columns).contains { $0.id == id }
-            }) {
+            page.modifier(DiscoverBackToTop(memory: memory) {
                 discoverScrollToTop(proxy) { focus = ZonesEntry.all.first?.id }
             })
+        }
+        .onAppear {
+            // Below the first row of tiles, Back goes to the first tile first.
+            tracker.onMove = { [memory] _, new in
+                memory.setBelowTheTop(new.map { id in !ZonesEntry.all.prefix(Self.columns).contains { $0.id == id } } ?? false)
+            }
         }
     }
 
@@ -33,6 +40,7 @@ struct ZonesScreen: View {
                 ForEach(ZonesEntry.all) { entry in
                     ZonesTile(entry: entry) { navigator?.push(ZoneRoute(entry: entry)) }
                         .focused($focus, equals: entry.id)
+                        .tracksFocus(entry.id, in: tracker)
                 }
             }
             .focusSection()

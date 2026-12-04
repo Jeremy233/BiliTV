@@ -110,5 +110,7 @@ private struct ZonesTileLabel: View {
         .clipShape(.rect(cornerRadius: Theme.Metrics.coverRadius, style: .continuous))
         .hoverEffect(.highlight)
         .animation(Theme.Motion.focus, value: isFocused)
+        // Tells the page's tracker, from inside the button where its focus is known.
+        .reportsFocus()
     }
 }

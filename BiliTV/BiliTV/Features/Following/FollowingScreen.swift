@@ -18,10 +18,10 @@ struct FollowingScreen: View {
     @Environment(Navigator.self) private var navigator: Navigator?
     @State private var store: FollowingFeedStore?
     @State private var segment = Self.launchSegment
+    /// Moves focus; never read in a view (see `FocusTracker`): `tracker` says where focus is.
     @FocusState private var focus: String?
+    @State private var tracker = FocusTracker<String>()
     @State private var memory = DiscoverFocusMemory()
-    /// Counts the times focus came up to the bar, so the page reads `memory` again for Down.
-    @State private var barVisits = 0
 
     private static let launchSegment = LaunchOptions.value("-followingSegment").flatMap(DynamicFeedType.init) ?? .all
     @MainActor private static var openedLaunchList = false
@@ -34,10 +34,11 @@ struct FollowingScreen: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            page.modifier(DiscoverFocusHandling(focus: $focus, moved: moved, isBelowTheTop: isBelowTheTop) {
+            page.modifier(DiscoverBackToTop(memory: memory) {
                 discoverScrollToTop(proxy) { focus = store.flatMap { firstItem($0) } }
             })
         }
+        .onAppear { tracker.onMove = { old, new in moved(from: old, to: new) } }
     }
 
     private var page: some View {
@@ -47,9 +48,11 @@ struct FollowingScreen: View {
                     ControlBar {
                         // Pushed from 首页 the page has no sidebar pill to name it.
                         if isPushed { DiscoverPageTitle(title: "动态").padding(.trailing, 16) }
-                        GlassSegmented(selection: $segment, choices: Self.segments)
-                            .fixedSize()
-                            .focused($focus, equals: Self.segmentsFocus)
+                        // Focus on the picker is a question the page asks (is focus waiting on the bar?).
+                        DiscoverFocusProbe {
+                            GlassSegmented(selection: $segment, choices: Self.segments).fixedSize()
+                        }
+                        .tracksFocus(Self.segmentsFocus, in: tracker)
                     } trailing: {
                         listButton
                     }
@@ -58,7 +61,7 @@ struct FollowingScreen: View {
                         if let store { content(store) } else { skeleton }
                     }
                     // Down from the bar: where the user left this segment, else its first item.
-                    .defaultFocus($focus, entryFocus, priority: .userInitiated)
+                    .modifier(DiscoverDefaultFocus(memory: memory, focus: $focus, entry: { entryFocus }))
                 }
                 .padding(.bottom, Theme.Metrics.safeV)
             } else {
@@ -67,13 +70,13 @@ struct FollowingScreen: View {
             }
         }
         // Into the page (launch, the sidebar): the first item under the bar.
-        .defaultFocus($focus, entryFocus, priority: .userInitiated)
+        .modifier(DiscoverDefaultFocus(memory: memory, focus: $focus, entry: { entryFocus }))
         .ambientBackground(intensity: 0.4)
         .screenID("following")
         .onChange(of: segment) { memory.isWaiting = false }
         .onChange(of: store.flatMap { firstItem($0) }) { _, first in
             // Focus came in before the content did and waited on the bar: it goes to the first item.
-            if let first, memory.isWaiting, focus.map(Self.isOnTheBar) == true { focus = first }
+            if let first, memory.isWaiting, tracker.current.map(Self.isOnTheBar) == true { focus = first }
         }
         .task(id: account.isLoggedIn) {
             guard account.isLoggedIn else { store = nil; memory = DiscoverFocusMemory(); return }
@@ -100,14 +103,15 @@ struct FollowingScreen: View {
     private var isPushed: Bool { navigator.map { $0.tab != .following } ?? false }
 
     private var entryFocus: String? {
-        _ = barVisits
-        return memory.last[segment.rawValue] ?? store.flatMap { firstItem($0) }
+        memory.last[segment.rawValue] ?? store.flatMap { firstItem($0) }
     }
 
+    /// Where focus went: a lockup, a control of the bar, or `nil` (out of the page).
     private func moved(from old: String?, to new: String?) {
         guard let new, !Self.isOnTheBar(new) else {
-            // Up to the bar: the page reads `memory` again, for Down.
-            if let old, !Self.isOnTheBar(old) { barVisits += 1 }
+            // Out of the content: Down works out again where to go back in.
+            if let old, !Self.isOnTheBar(old) { memory.leftTheContent() }
+            memory.setBelowTheTop(false)
             // Into the page on 关注列表, where the system may put focus when the sidebar closes by
             // itself: on to the first item, as when coming in from the sidebar.
             if new == Self.controlsFocus, old == nil, memory.isWaiting, let first = store.flatMap({ firstItem($0) }) { focus = first }
@@ -115,12 +119,13 @@ struct FollowingScreen: View {
         }
         memory.isWaiting = false
         memory.last[segment.rawValue] = new
+        memory.setBelowTheTop(isBelowTheTop(new))
     }
 
     /// Focus on a lockup past the first row under the bar: the page has scrolled. Pushed from 首页,
     /// Back goes back there instead.
     private func isBelowTheTop(_ id: String) -> Bool {
-        guard !isPushed, !Self.isOnTheBar(id), let store else { return false }
+        guard !isPushed, let store else { return false }
         let firstRow = segment == .all && !store.people.isEmpty ? store.people.map(\.id)
             : store.feed(segment).items.prefix(4).map(\.followingFocusID)
         return !firstRow.contains(id)
@@ -190,14 +195,11 @@ struct FollowingScreen: View {
                     player.play(.live(roomID: room.roomID, title: room.title, cover: room.cover))
                 }
                 .focused($focus, equals: person.id)
+                .tracksFocus(person.id, in: tracker)
             case let .uploader(up):
-                AvatarLockup(model: AvatarModel(id: String(up.mid), name: up.name, avatarURL: discoverSizedImage(up.face, 300, 300))) {
-                    navigator?.push(.uploader(mid: up.mid, name: up.name))
-                }
-                .overlay(alignment: .topLeading) {
-                    if up.hasUpdate { FollowingUpdateDot(avatarSize: 150, id: person.id, focus: $focus) }
-                }
-                .focused($focus, equals: person.id)
+                FollowingUploaderLockup(uploader: up) { navigator?.push(.uploader(mid: up.mid, name: up.name)) }
+                    .focused($focus, equals: person.id)
+                    .tracksFocus(person.id, in: tracker)
             }
         }
     }
@@ -222,11 +224,13 @@ struct FollowingScreen: View {
                 .videoContextMenu(card)
                 .onPlayPauseCommand { play(card, in: items) }
                 .focused($focus, equals: item.followingFocusID)
+                .tracksFocus(item.followingFocusID, in: tracker)
         case let .episode(episode):
             FollowingEpisodeLockup(item: item, episode: episode) {
                 player.play(.episode(epID: episode.episodeID, seasonID: episode.seasonID, title: item.authorName, cover: episode.cover))
             }
             .focused($focus, equals: item.followingFocusID)
+            .tracksFocus(item.followingFocusID, in: tracker)
         case .live:
             // Filtered out by the store: the row of people shows who is live.
             EmptyView()
@@ -250,10 +254,11 @@ struct FollowingScreen: View {
 
     private var listButton: some View {
         Button { navigator?.push(ListRoute()) } label: {
-            Label("关注列表", systemImage: "person.2")
+            Label("关注列表", systemImage: "person.2").reportsFocus()
         }
         .accessibilityIdentifier("following.list")
         .focused($focus, equals: Self.controlsFocus)
+        .tracksFocus(Self.controlsFocus, in: tracker)
     }
 
     private static let loginMessage = "登录后，关注的 UP 主发布的新视频、正在直播的主播和追番的更新，都会按时间排在这里。"
