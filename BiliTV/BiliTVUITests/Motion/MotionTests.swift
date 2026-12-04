@@ -35,11 +35,17 @@ final class MotionTests: BiliTVTestCase {
             walk([.down, .right, .right, .right], pace: browsing)                // first shelf
             walk([.right, .right, .right, .right, .left, .left, .left, .left], pace: skimming)
             walk([.down, .right, .right, .down, .down, .right, .down], pace: browsing)  // into the grid
-            walk([.up, .up, .up, .up, .up, .up], pace: browsing)                 // back to the first row
+            // Back to the first row. One Up more would leave the page for the sidebar.
+            walk([.up, .up, .up, .up, .up], pace: browsing)
             settle(1.5)
             walk([.down, .down, .down, .down, .down], pace: browsing)            // down into the grid again
             walk([.menu], pace: browsing)                                        // Back: to the first row, the page to its top
             settle(1.5)
+            // The walk ends where it started, so the next one walks the same page, not the sidebar
+            // or the system's Home Screen.
+            XCTAssertEqual(app.state, .runningForeground, "the walk left the app")
+            let focused = focusedIdentifier
+            XCTAssertFalse(focused.isEmpty || focused.hasPrefix("tab."), "the walk ended on \(focused), not on the page")
         }
     }
 
