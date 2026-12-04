@@ -84,7 +84,9 @@ final class PlaybackSession {
     @ObservationIgnored private var timeObserver: Any?
     /// Where the item started when it resumed from history, for "从头播放".
     @ObservationIgnored private var resumedAt: Double?
-    @ObservationIgnored private var playingSince: Date?
+    /// When "从头播放" could first be seen: the system shows contextual actions only while its
+    /// transport bar is hidden, and it shows the bar for a few seconds when playback starts.
+    @ObservationIgnored private var restartShownSince: Date?
     @ObservationIgnored private var sleepDeadline: Date?
     @ObservationIgnored private var lastReported: Int?
     @ObservationIgnored private(set) var isClosed = false
@@ -108,7 +110,7 @@ final class PlaybackSession {
         self.coordinator = coordinator
         quality = SettingsStore.shared.startQuality
         playMode = SettingsStore.shared.autoplayNext ? .autoNext : .pauseAtEnd
-        queue = request.queue
+        queue = request.queue.isEmpty ? PlaybackSession.launchQueue() : request.queue
         loading = (request.title, request.cover)
         // The real segment loader is set for each item (`reload`), once its cid is known.
         danmaku = DanmakuController(settings: SettingsStore.shared.danmaku) { _ in [] }
@@ -297,7 +299,7 @@ final class PlaybackSession {
         guard !Task.isCancelled else { return }
         phase = .playing
         ending = nil
-        playingSince = nil
+        restartShownSince = nil
         player.play()
         startKicker()
         startProgressReporting()
@@ -344,7 +346,7 @@ final class PlaybackSession {
               Double(seconds) > 5, Double(seconds) < duration * 0.95 else { return }
         player.seek(to: CMTime(seconds: Double(seconds), preferredTimescale: 600))
         resumedAt = Double(seconds)
-        playingSince = Date()
+        restartShownSince = nil
         ToastCenter.shared.show("从上次看到的 \(BiliFormat.duration(seconds)) 继续", systemImage: "clock.arrow.circlepath")
     }
 
@@ -363,7 +365,6 @@ final class PlaybackSession {
             DispatchQueue.main.async {
                 guard let self, player.timeControlStatus == .playing else { return }
                 if !self.showsPicture { withAnimation(.easeOut(duration: 0.45)) { self.showsPicture = true } }
-                if self.playingSince == nil { self.playingSince = Date() }
                 self.chrome.publishArtwork()
             }
         }
@@ -373,6 +374,7 @@ final class PlaybackSession {
                 guard let self else { return }
                 let rate = Double(self.player.rate)
                 Task { await proxy.updatePlayback(position: time.seconds, rate: rate) }
+                if self.restartShownSince == nil, rate > 0, !self.transportBarVisible { self.restartShownSince = Date() }
                 self.chrome.refreshContextualActions(at: time.seconds)
                 if let deadline = self.sleepDeadline, Date() >= deadline { self.sleepTimerFired() }
             }
@@ -624,10 +626,10 @@ final class PlaybackSession {
         player.play()
     }
 
-    /// "从头播放" is offered for the first seconds after a resume.
+    /// "从头播放" is offered for its first seconds on screen after a resume.
     var offersRestart: Bool {
         guard settings.resumeHint, resumedAt != nil else { return false }
-        guard let since = playingSince else { return true }
+        guard let since = restartShownSince else { return true }
         return Date().timeIntervalSince(since) < Self.resumeHintSeconds
     }
 
@@ -711,6 +713,14 @@ final class PlaybackSession {
     // MARK: - Launch options (screenshots and tests)
 
     @ObservationIgnored private var appliedLaunchOptions = false
+
+    /// `-playerQueue BV…,BV…` hands in a "播放全部" list of mock videos, as another screen would.
+    private static func launchQueue() -> [PlayRequest] {
+        guard let list = LaunchOptions.value("-playerQueue") else { return [] }
+        return list.split(separator: ",").compactMap { bvid in
+            MockCatalog.videos.first { $0.bvid == bvid }.map { PlayRequest.video($0) }
+        }
+    }
 
     /// `-playerSeek end` jumps close to the end; `-playerSeek <s>` to a position.
     private func applyLaunchOptions() {

@@ -14,6 +14,23 @@ final class PlayerTests: BiliTVTestCase {
         return app
     }
 
+    /// The player's own elements: the home screen behind it has lockups with the same titles, and
+    /// durations that look like the transport bar's clock.
+    private var player: XCUIElement { element("player") }
+
+    /// The transport bar's elapsed time ("00:24"). It is in the element tree only while the bar shows.
+    private var barClock: XCUIElement {
+        player.staticTexts.matching(NSPredicate(format: "label MATCHES %@", #"^\d{2}:\d{2}$"#)).firstMatch
+    }
+
+    /// The system shows the transport bar when playback starts and hides it a few seconds later;
+    /// contextual actions (从头播放, 跳过片头) show only once it is gone.
+    private func waitForTheBarToHide(file: StaticString = #filePath, line: UInt = #line) {
+        let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: barClock)
+        XCTAssertEqual(XCTWaiter().wait(for: [hidden], timeout: 15), .completed, "the transport bar did not hide", file: file, line: line)
+        settle(1)
+    }
+
     /// Shows the transport bar, goes down to the info tabs, and moves right until the tab showing
     /// `marker` is open. The system's 章节 tab comes before the app's own.
     private func openInfoTab(showing marker: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -32,9 +49,9 @@ final class PlayerTests: BiliTVTestCase {
         play()
         press(.up)
         settle(1)
-        XCTAssertTrue(app.staticTexts["杜比视界 · 4K · 60 帧"].exists, "the format tag is missing")
-        XCTAssertTrue(app.staticTexts["在世界尽头的火山岛住七天"].exists, "the title is missing from the transport bar")
-        XCTAssertTrue(app.staticTexts["去地球的尽头 · 第 1 集"].exists, "the 合集 subtitle is missing")
+        XCTAssertTrue(player.staticTexts["杜比视界 · 4K · 60 帧"].exists, "the format tag is missing")
+        XCTAssertTrue(player.staticTexts["在世界尽头的火山岛住七天"].exists, "the title is missing from the transport bar")
+        XCTAssertTrue(player.staticTexts["去地球的尽头 · 第 1 集"].exists, "the 合集 subtitle is missing")
         attachScreenshot("control-bar")
     }
 
@@ -155,9 +172,15 @@ final class PlayerTests: BiliTVTestCase {
         waitForDisappearance(of: "comment.detail")
     }
 
+    /// The AI 总结 tab's title in the info panel's tab row.
+    private var summaryTabs: XCUIElementQuery {
+        player.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "AI 总结"))
+    }
+
     func testSummaryTab() {
         play()
         openInfoTab(showing: "player.summary")
+        XCTAssertGreaterThan(summaryTabs.count, 0, "the tab row has no AI 总结")
         attachScreenshot("summary")
     }
 
@@ -187,11 +210,26 @@ final class PlayerTests: BiliTVTestCase {
         attachScreenshot("next-playing")
     }
 
+    /// A "播放全部" list handed in with the request comes before the 合集's next video.
+    func testQueueComesBeforeTheCollection() {
+        play(extra: ["-playerSeek", "end", "-playerQueue", "BV1mock0003"])
+        let card = waitFor("player.nextUp", timeout: 25)
+        XCTAssertTrue(card.label.contains("把一碗面拆开讲"), "the card offers \(card.label)")
+        attachScreenshot("next-up-queue")
+        press(.select)
+        waitForDisappearance(of: "player.nextUp")
+        waitForDisappearance(of: "player.loading", timeout: 30)
+        press(.up)
+        settle(1)
+        XCTAssertTrue(player.staticTexts["把一碗面拆开讲：汤头、碱水和火候"].exists, "the list's first video did not start")
+    }
+
     /// The elapsed time the transport bar shows ("00:24"), in seconds.
     private func elapsedSeconds() -> Int? {
-        let labels = app.staticTexts.allElementsBoundByIndex.map(\.label)
-        guard let clock = labels.first(where: { $0.range(of: #"^\d{2}:\d{2}$"#, options: .regularExpression) != nil }) else { return nil }
-        let parts = clock.split(separator: ":").compactMap { Int($0) }
+        let clock = barClock
+        guard clock.exists else { return nil }
+        let parts = clock.label.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2 else { return nil }
         return parts[0] * 60 + parts[1]
     }
 
@@ -200,6 +238,7 @@ final class PlayerTests: BiliTVTestCase {
 
     func testResumeOffersRestart() {
         play(extra: ["-playerStart", "40"])
+        waitForTheBarToHide()
         attachScreenshot("resume-restart")
         press(.select)              // the action has focus while it shows
         settle(1.5)
@@ -213,13 +252,14 @@ final class PlayerTests: BiliTVTestCase {
 
     func testEpisodeSkipsIntro() {
         play("play:ep90001")
+        waitForTheBarToHide()
         attachScreenshot("episode-skip-intro")
         press(.select)
         settle(1.5)
         press(.up)
         settle(1)
-        XCTAssertTrue(app.staticTexts["星海旅人 第二季"].exists, "the season title is missing from the transport bar")
-        XCTAssertTrue(app.staticTexts["第1话 启航"].exists, "the episode is missing from the transport bar")
+        XCTAssertTrue(player.staticTexts["星海旅人 第二季"].exists, "the season title is missing from the transport bar")
+        XCTAssertTrue(player.staticTexts["第1话 启航"].exists, "the episode is missing from the transport bar")
         let elapsed = elapsedSeconds()
         XCTAssertNotNil(elapsed, "no elapsed time on the transport bar")
         XCTAssertGreaterThanOrEqual(elapsed ?? 0, 20, "跳过片头 did not skip to the end of the intro")
@@ -244,10 +284,7 @@ final class PlayerTests: BiliTVTestCase {
         settle(1)
         XCTAssertTrue(app.staticTexts["扫码登录后查看全部评论"].exists, "the login note is missing under the comments")
         attachScreenshot("comments-logged-out")
-        // 评论 is the last tab: Right finds no AI 总结.
-        press(.right)
-        settle(1.5)
-        XCTAssertFalse(element("player.summary").exists, "AI 总结 shows while logged out")
+        XCTAssertEqual(summaryTabs.count, 0, "AI 总结 shows while logged out")
         for _ in 0..<5 where !element("player.like").exists { press(.left); settle(1.2) }
         press(.down)
         assertFocused("player.like")
