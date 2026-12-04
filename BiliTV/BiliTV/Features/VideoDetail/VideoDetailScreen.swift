@@ -205,9 +205,10 @@ private final class VideoDetailModel {
             account.requireLogin()
         }
         self.actions = actions
-        let loggedIn = account.isLoggedIn
         do {
             let detail = try await services.browse.videoDetail(bvid: bvid)
+            // Read once the detail is in: opened at launch, the page loads before the account is read.
+            let loggedIn = account.isLoggedIn
             async let resume: Void = loadResume(detail, services: services, loggedIn: loggedIn)
             async let relation: Void = actions.load(bvid: bvid, aid: detail.aid, likes: detail.stats.likes, uploader: detail.owner)
             async let summary = loggedIn
@@ -216,6 +217,8 @@ private final class VideoDetailModel {
             self.summary = await summary
             self.detail = detail
             withAnimation(Theme.Motion.fade) { phase = .loaded }
+            // Signed in while the rest loaded: catch up.
+            if account.isLoggedIn, !loggedIn { await refreshForAccount(bvid: bvid, services: services) }
         } catch {
             // A page that went away cancels its load; it starts again when the page comes back.
             guard !Task.isCancelled else { return }
