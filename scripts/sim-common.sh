@@ -88,3 +88,27 @@ _sim_udid() {
   xcrun simctl list devices available | grep -F "$1 (" | head -1 \
     | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}' | head -1 || true
 }
+
+# Exports the screenshots a test run attached, as <dir>/<Class>.<test>/<name>.png.
+export_screenshots() {  # <result bundle> <directory>
+  local result="$1" shots="$2"
+  mkdir -p "$shots"
+  xcrun xcresulttool export attachments --path "$result" --output-path "$shots" >/dev/null 2>&1 || return 0
+  /usr/bin/python3 - "$shots" <<'PY2'
+import json, os, re, sys
+shots = sys.argv[1]
+manifest = os.path.join(shots, "manifest.json")
+if os.path.exists(manifest):
+    for test in json.load(open(manifest)):
+        # "SmokeTests/testGalleryRoute()" -> "SmokeTests.testGalleryRoute"
+        name = re.sub(r"\(\)$", "", test.get("testIdentifier", "test")).replace("/", ".")
+        folder = os.path.join(shots, name)
+        for item in test.get("attachments", []):
+            source = os.path.join(shots, item.get("exportedFileName", ""))
+            if not os.path.isfile(source):
+                continue
+            label = re.sub(r"_\d+_[0-9A-F-]{36}(\.\w+)$", r"\1", item.get("suggestedHumanReadableName", item["exportedFileName"]))
+            os.makedirs(folder, exist_ok=True)
+            os.replace(source, os.path.join(folder, label))
+PY2
+}

@@ -268,11 +268,12 @@ struct PreparedPlayback: Sendable {
 
 protocol PlaybackProxy: Sendable {
     /// Starts the local proxy (idempotent) and returns a `http://127.0.0.1:<port>/…m3u8`
-    /// master playlist that AVPlayer can open.
-    func prepare(_ info: PlayInfo, configuration: ProxyConfiguration) async throws -> PreparedPlayback
+    /// master playlist that AVPlayer can open. `startPosition` is where playback will begin (0 for
+    /// the beginning): the engine starts fetching that part before the player asks for it.
+    func prepare(_ info: PlayInfo, startPosition: Double, configuration: ProxyConfiguration) async throws -> PreparedPlayback
     /// The same for an episode of a season. Throws `PGCPlaybackError` when the episode cannot be
     /// played here (region, membership, purchase, DRM); pass the season when it is already loaded.
-    func prepareEpisode(epID: Int, season: PGCSeason?, quality: VideoQuality,
+    func prepareEpisode(epID: Int, season: PGCSeason?, quality: VideoQuality, startPosition: Double,
                         configuration: ProxyConfiguration) async throws -> PreparedPlayback
     /// Fetches new addresses for the streams that are playing and swaps them in without a break,
     /// before the old ones expire. Returns the new expiry.
@@ -280,13 +281,18 @@ protocol PlaybackProxy: Sendable {
     /// Fetches a video's play URL ahead of time (focus resting on its lockup); `prepare` uses it
     /// while it is fresh. Downloads no media.
     func prewarm(bvid: String, page: Int) async
-    /// Playhead feed so the proxy can prefetch `bufferAheadSeconds` past it.
-    func updatePlayback(position: Double, rate: Double) async
+    /// Playhead feed, twice a second: where playback is, how fast, and how many seconds are
+    /// buffered ahead of it. The proxy prefetches past the playhead and sizes its connections by
+    /// how full the buffer is.
+    func updatePlayback(position: Double, rate: Double, bufferedAhead: Double) async
+    /// The player ran dry and is waiting for data.
+    func reportStall() async
     func stop() async
 }
 
 extension PlaybackProxy {
-    func updatePlayback(position: Double, rate: Double) async {}
+    func updatePlayback(position: Double, rate: Double, bufferedAhead: Double) async {}
+    func reportStall() async {}
     func renew() async throws -> Date? { nil }
     func prewarm(bvid: String, page: Int) async {}
 }

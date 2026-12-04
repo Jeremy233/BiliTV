@@ -292,7 +292,7 @@ actor BiliPlaybackProxy: PlaybackProxy {
         return selection
     }
 
-    func prepare(_ info: PlayInfo, configuration: ProxyConfiguration) async throws -> PreparedPlayback {
+    func prepare(_ info: PlayInfo, startPosition: Double, configuration: ProxyConfiguration) async throws -> PreparedPlayback {
         await player.apply(Self.settings(configuration))
         print("[Player] BTR acceleration \(configuration.btrEnabled ? "on" : "off")")
         let selection = Self.selection(quality: info.quality)
@@ -300,7 +300,7 @@ actor BiliPlaybackProxy: PlaybackProxy {
             // The same steps as `BiliPlayer.prepare(bvid:page:selection:)`, from the prewarmed answers.
             guard let dash = warm.play.dash else { throw StreamSelection.SelectionError.noDash }
             let picked = try selection.pick(from: dash)
-            let url = try await player.session.prepare(tracks: StreamSelection.tracks(picked))
+            let url = try await player.session.prepare(tracks: StreamSelection.tracks(picked), startPosition: startPosition)
             let pages = warm.view.pages ?? []
             let cid = pages.first { $0.page == info.page }?.cid ?? warm.view.cid
             current = Current(source: .video(bvid: info.bvid, cid: cid), selection: selection, video: picked.video, audio: picked.audio)
@@ -310,20 +310,20 @@ actor BiliPlaybackProxy: PlaybackProxy {
                                     expires: picked.video.deadline, videoHeight: picked.video.height,
                                     frameRate: picked.video.frameRateValue)
         }
-        let prepared = try await player.prepare(bvid: info.bvid, page: info.page, selection: selection)
+        let prepared = try await player.prepare(bvid: info.bvid, page: info.page, selection: selection, startPosition: startPosition)
         current = Current(source: .video(bvid: info.bvid, cid: prepared.cid), selection: selection, video: prepared.video, audio: prepared.audio)
         await debugPatch(prepared.masterURL)
         return Self.playback(prepared)
     }
 
-    func prepareEpisode(epID: Int, season: PGCSeason?, quality: VideoQuality,
+    func prepareEpisode(epID: Int, season: PGCSeason?, quality: VideoQuality, startPosition: Double,
                         configuration: ProxyConfiguration) async throws -> PreparedPlayback {
         await player.apply(Self.settings(configuration))
         let selection = Self.selection(quality: quality)
         let prepared = if let season {
-            try await player.prepare(epID: epID, season: season, selection: selection)
+            try await player.prepare(epID: epID, season: season, selection: selection, startPosition: startPosition)
         } else {
-            try await player.prepare(epID: epID, selection: selection)
+            try await player.prepare(epID: epID, selection: selection, startPosition: startPosition)
         }
         current = Current(source: .episode(epID), selection: selection, video: prepared.video, audio: prepared.audio)
         await debugPatch(prepared.masterURL)
@@ -389,9 +389,12 @@ actor BiliPlaybackProxy: PlaybackProxy {
         #endif
     }
 
-    func updatePlayback(position: Double, rate: Double) async {
+    func updatePlayback(position: Double, rate: Double, bufferedAhead: Double) async {
         await player.updatePlayback(position: position, rate: rate)
+        await player.session.downloader.reportBuffer(ahead: bufferedAhead, playing: rate > 0)
     }
+
+    func reportStall() async { await player.session.downloader.reportStall() }
 
     func stop() async {
         statsTask?.cancel()

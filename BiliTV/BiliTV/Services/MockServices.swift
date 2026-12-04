@@ -36,14 +36,14 @@ struct MockPlaybackProxy: PlaybackProxy {
     /// Qualities the mock videos offer; the two best stream the Dolby Vision sample.
     static let qualities: [VideoQuality] = [.dolbyVision, .hdr, .uhd4K, .p1080_60, .p1080, .p720]
 
-    func prepare(_ info: PlayInfo, configuration: ProxyConfiguration) async throws -> PreparedPlayback {
+    func prepare(_ info: PlayInfo, startPosition: Double, configuration: ProxyConfiguration) async throws -> PreparedPlayback {
         guard let url = info.directHLSURL else { throw NoDirectURL() }
         let detail = try? MockCatalog.playerVideoDetail(bvid: info.bvid)
         let part = detail?.parts.first { $0.page == info.page } ?? detail?.parts.first
         return playback(url, quality: info.quality, aid: detail?.aid ?? 0, cid: part?.cid ?? 0, pageCount: detail?.parts.count ?? 1)
     }
 
-    func prepareEpisode(epID: Int, season: PGCSeason?, quality: VideoQuality,
+    func prepareEpisode(epID: Int, season: PGCSeason?, quality: VideoQuality, startPosition: Double,
                         configuration: ProxyConfiguration) async throws -> PreparedPlayback {
         let season = season ?? MockCatalog.playbackSeason(episodeID: epID)
         guard let episode = season.episode(id: epID) else { throw BiliError.api(code: -404, message: "啥都木有") }

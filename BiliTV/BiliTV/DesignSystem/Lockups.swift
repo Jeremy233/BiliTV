@@ -102,6 +102,7 @@ private struct VideoLockupLabel: View {
 
     @Environment(\.isFocused) private var isFocused
     @Environment(AmbientLight.self) private var ambient: AmbientLight?
+    @Environment(PlayerCoordinator.self) private var player: PlayerCoordinator?
     @Environment(\.playerSourceNamespace) private var namespace
     @State private var tint: Color?
 
@@ -149,7 +150,16 @@ private struct VideoLockupLabel: View {
         .animation(Theme.Motion.quick, value: isFocused)
         .onChange(of: isFocused) { _, focused in
             if focused { ambient?.focus(imageURL: model.coverURL, tint: tint) }
+            prewarm(focused)
         }
+    }
+
+    /// While focus rests on a video its play information is fetched, so Select starts it sooner
+    /// (SPEC 6.18). A lockup with an identifier of its own is a live room or an episode, not a video.
+    private func prewarm(_ focused: Bool) {
+        guard model.identifier == nil else { return }
+        let request = PlayRequest(kind: .video(bvid: model.id, page: nil))
+        if focused { player?.prewarm(request) } else { player?.cancelPrewarm(request) }
     }
 }
 

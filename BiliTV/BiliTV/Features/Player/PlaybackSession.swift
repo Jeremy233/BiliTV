@@ -228,6 +228,9 @@ final class PlaybackSession {
         target = next
         phase = .preparing
         if !inPlace { showsPicture = false }
+        // Where `begin` will put the playhead, as far as is known before the duration is: the engine
+        // fetches that part first.
+        let startPosition = startAt.map { $0 > 5 ? $0 : 0 } ?? 0
         do {
             let p: PreparedPlayback
             switch next {
@@ -236,7 +239,7 @@ final class PlaybackSession {
                 var playInfo = try await services.playURL.playInfo(bvid: bvid, quality: quality)
                 playInfo.page = page
                 try Task.checkCancellation()
-                p = try await services.proxy.prepare(playInfo, configuration: settings.proxy)
+                p = try await services.proxy.prepare(playInfo, startPosition: startPosition, configuration: settings.proxy)
             case let .episode(epID):
                 if season?.episode(id: epID) == nil {
                     let loaded = try await services.browse.season(episodeID: epID)
@@ -249,7 +252,8 @@ final class PlaybackSession {
                     Task { await actions.load(bvid: episode.bvid, aid: episode.aid, likes: nil, uploader: nil) }
                 }
                 try Task.checkCancellation()
-                p = try await services.proxy.prepareEpisode(epID: epID, season: season, quality: quality, configuration: settings.proxy)
+                p = try await services.proxy.prepareEpisode(epID: epID, season: season, quality: quality,
+                                                            startPosition: startPosition, configuration: settings.proxy)
             }
             try Task.checkCancellation()
             await begin(p, startAt: startAt, flash: isNewItem || inPlace)
@@ -364,6 +368,12 @@ final class PlaybackSession {
                                                                     object: item, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.itemEnded() }
         })
+        // The engine opens more connections after a stall.
+        let stallProxy = services.proxy
+        itemObservers.append(NotificationCenter.default.addObserver(forName: AVPlayerItem.playbackStalledNotification,
+                                                                    object: item, queue: .main) { _ in
+            Task { await stallProxy.reportStall() }
+        })
         timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
             DispatchQueue.main.async {
                 guard let self, player.timeControlStatus == .playing else { return }
@@ -376,7 +386,8 @@ final class PlaybackSession {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 let rate = Double(self.player.rate)
-                Task { await proxy.updatePlayback(position: time.seconds, rate: rate) }
+                let ahead = self.player.currentItem.map(Self.bufferedAhead) ?? 0
+                Task { await proxy.updatePlayback(position: time.seconds, rate: rate, bufferedAhead: ahead) }
                 if self.restartShownSince == nil, rate > 0, !self.transportBarVisible { self.restartShownSince = Date() }
                 self.chrome.refreshContextualActions(at: time.seconds)
                 if let deadline = self.sleepDeadline, Date() >= deadline { self.sleepTimerFired() }
@@ -442,10 +453,7 @@ final class PlaybackSession {
                 guard let player, let item = player.currentItem,
                       player.timeControlStatus == .waitingToPlayAtSpecifiedRate,
                       player.reasonForWaitingToPlay == .toMinimizeStalls else { continue }
-                let now = CMTimeGetSeconds(item.currentTime())
-                let ahead = item.loadedTimeRanges.map(\.timeRangeValue)
-                    .map { CMTimeGetSeconds(CMTimeRangeGetEnd($0)) - max(now, CMTimeGetSeconds($0.start)) }
-                    .max() ?? 0
+                let ahead = Self.bufferedAhead(item)
                 // (The item stays `.unknown` during this initial wait, so don't gate on readyToPlay.)
                 if ahead >= Self.startBufferSeconds && item.status != .failed {
                     // Keep the speed picked in the 倍速 menu (it sets defaultRate).
@@ -453,6 +461,14 @@ final class PlaybackSession {
                 }
             }
         }
+    }
+
+    /// Seconds loaded ahead of the playhead.
+    private static func bufferedAhead(_ item: AVPlayerItem) -> Double {
+        let now = CMTimeGetSeconds(item.currentTime())
+        return item.loadedTimeRanges.map(\.timeRangeValue)
+            .map { CMTimeGetSeconds(CMTimeRangeGetEnd($0)) - max(now, CMTimeGetSeconds($0.start)) }
+            .max() ?? 0
     }
 
     // MARK: - Progress → watch history

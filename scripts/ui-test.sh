@@ -55,26 +55,7 @@ status=$?
 grep -E "^Test Case .* (passed|failed)|error:|\*\* TEST" "$log" | sed -E "s|^Test Case '-\[BiliTVUITests\.([A-Za-z0-9_]+) ([A-Za-z0-9_]+)\]'|\1.\2|" | sort -u | head -80
 
 if [ -d "$result" ]; then
-  mkdir -p "$shots"
-  if xcrun xcresulttool export attachments --path "$result" --output-path "$shots" >/dev/null 2>&1; then
-    /usr/bin/python3 - "$shots" <<'PY'
-import json, os, re, sys
-shots = sys.argv[1]
-manifest = os.path.join(shots, "manifest.json")
-if os.path.exists(manifest):
-    for test in json.load(open(manifest)):
-        # "SmokeTests/testGalleryRoute()" -> "SmokeTests.testGalleryRoute"
-        name = re.sub(r"\(\)$", "", test.get("testIdentifier", "test")).replace("/", ".")
-        folder = os.path.join(shots, name)
-        for item in test.get("attachments", []):
-            source = os.path.join(shots, item.get("exportedFileName", ""))
-            if not os.path.isfile(source):
-                continue
-            label = re.sub(r"_\d+_[0-9A-F-]{36}(\.\w+)$", r"\1", item.get("suggestedHumanReadableName", item["exportedFileName"]))
-            os.makedirs(folder, exist_ok=True)
-            os.replace(source, os.path.join(folder, label))
-PY
-  fi
+  export_screenshots "$result" "$shots"
   echo "screenshots: $shots"
 fi
 echo "log: $log"

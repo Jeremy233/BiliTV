@@ -52,6 +52,8 @@ targets:
           UIColorName: LaunchBackground
           UIImageName: LaunchLogo
         UIRequiredDeviceCapabilities: [arm64]
+        # Picture in picture, and playback that continues while it shows.
+        UIBackgroundModes: [audio]
         # Local BTR proxy is plain http://127.0.0.1; Bilibili CDNs sometimes hand out http URLs too.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true

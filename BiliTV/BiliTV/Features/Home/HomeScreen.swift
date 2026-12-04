@@ -36,6 +36,10 @@ struct HomeScreen: View {
                 .padding(.bottom, Theme.Metrics.safeV)
             }
             .onChange(of: focus) { old, new in
+                // The stage is where a video is most likely to be played: its play information is
+                // fetched while focus rests on a cover (SPEC 6.18).
+                if case let .stage(id)? = old, let request = stageVideoRequest(id) { player.cancelPrewarm(request) }
+                if case let .stage(id)? = new, let request = stageVideoRequest(id) { player.prewarm(request) }
                 guard let new else { return }
                 if case let .stage(id) = new { front = id }
                 let onStage = new.row == .stage
@@ -155,6 +159,11 @@ struct HomeScreen: View {
     }
 
     private var stageIDs: [String] { stageItems.map(\.id) }
+
+    private func stageVideoRequest(_ id: String) -> PlayRequest? {
+        guard let item = stageItems.first(where: { $0.id == id }), case let .video(card) = item.target else { return nil }
+        return .video(card)
+    }
 
     /// Resumes a stage item, or plays it from the start.
     private func play(_ item: HomeStageItem, fromStart: Bool = false) {
