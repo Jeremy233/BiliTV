@@ -466,8 +466,10 @@ any root.
   `focus.wrappedValue == id`, a computed property a body uses). Wherever the read is, the view that
   declares the focus state then runs its body on every move of focus, and with it every child that
   holds a closure: on the home screen that was 45 lockups and 21 menus a move, about 11 ms of each
-  move on the Apple TV. Keep the focus state only to move focus (`.focused(_:equals:)`,
-  `.defaultFocus`, setting it); read it in closures if you must. To react to focus, use a
+  move on the Apple TV. Do not read it in closures either (a Task, an action, a timer): once no
+  body reads it, a closure gets the value from the owner's last body run, not where focus is now,
+  and the live room hid its controls under an open menu that way. Keep the focus state only to
+  move focus (`.focused(_:equals:)`, `.defaultFocus`, setting it). To know or react to focus, use a
   `FocusTracker` (`DesignSystem/FocusTracker.swift`): items carry `.tracksFocus(value, in: tracker)`,
   the page reacts in `tracker.onMove`, and `tracker.current` says where focus is. The lockups report
   by themselves; a button of a page's own reports with `.reportsFocus()` on its label. A decoration

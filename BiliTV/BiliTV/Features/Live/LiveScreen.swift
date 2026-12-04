@@ -23,7 +23,9 @@ struct LiveScreen: View {
     @State private var openedLaunchArea = false
     /// The top of the page is on screen.
     @State private var isAtTop = true
+    /// Moves focus; never read (see `FocusTracker`): `tracker` says where focus is.
     @FocusState private var focus: String?
+    @State private var tracker = FocusTracker<String>()
 
     private enum Followed: Equatable {
         case hidden, loading
@@ -86,7 +88,7 @@ struct LiveScreen: View {
     /// the page up to it. When the first room has focus already but sits too low for the top to show,
     /// the page itself goes up, so the next Back reaches the sidebar.
     private func backToTop(_ proxy: ScrollViewProxy) {
-        if let first = defaultCard, focus != first {
+        if let first = defaultCard, tracker.current != first {
             focus = first
         } else {
             withAnimation(Theme.Motion.glide) { proxy.scrollTo(Self.top, anchor: .top) }
@@ -106,6 +108,7 @@ struct LiveScreen: View {
                 Shelf("我关注的", name: "liveFollowed", note: "\(rooms.count) 位主播正在直播", items: rooms) { card in
                     LiveRoomLockup(card: card, section: "followed") { open(card, in: rooms, section: "followed") }
                         .focused($focus, equals: "followed.\(card.roomID)")
+                        .tracksFocus("followed.\(card.roomID)", in: tracker)
                 }
             }
         case let .failed(message):
@@ -208,6 +211,7 @@ struct LiveScreen: View {
                                prefetch: { $0.lockupCover }) { card in
                         LiveRoomLockup(card: card, section: "recommended") { open(card, in: feed.rooms, section: "recommended") }
                             .focused($focus, equals: "recommended.\(card.roomID)")
+                            .tracksFocus("recommended.\(card.roomID)", in: tracker)
                     }
                     if feed.isLoadingMore { GridSkeleton(rows: 1) }
                     if feed.needsLoginForMore { loginInvitation }

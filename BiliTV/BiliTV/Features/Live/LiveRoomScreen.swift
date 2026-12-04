@@ -61,7 +61,9 @@ private struct LiveRoomView: View {
     @State private var showingLogin = false
     /// The room's line has been shown once, as the first picture came in.
     @State private var hasGreeted = false
+    /// Moves focus; never read (see `FocusTracker`): `tracker` says where focus is.
     @FocusState private var focus: Control?
+    @State private var tracker = FocusTracker<Control>()
     @FocusState private var recommendation: Int?
 
     /// Hidden; the room's line alone, shown as the first picture comes in; or the controls, with focus.
@@ -200,9 +202,10 @@ private struct LiveRoomView: View {
     }
 
     private var surface: some View {
-        Button { showControls() } label: { Color.clear }
+        Button { showControls() } label: { Color.clear.reportsFocus() }
             .buttonStyle(SurfaceStyle())
             .focused($focus, equals: .surface)
+            .tracksFocus(.surface, in: tracker)
             .accessibilityLabel(model.title)
             .accessibilityValue(playbackDescription)
             .accessibilityIdentifier("player.surface")
@@ -274,7 +277,7 @@ private struct LiveRoomView: View {
             guard !Task.isCancelled else { return }
             switch hud {
             // Focus is in the system menu of 画质 or 线路.
-            case .controls where focus == nil: scheduleHide()
+            case .controls where tracker.current == nil: scheduleHide()
             case .controls: hideControls()
             case .info: withAnimation(Theme.Motion.fade) { hud = .hidden }
             case .hidden: break
@@ -342,9 +345,11 @@ private struct LiveRoomView: View {
         return Button { toggleFollow(uid) } label: {
             Label(followed ? "已关注" : "关注", systemImage: followed ? "checkmark" : "plus")
                 .font(Theme.Typography.button)
+                .reportsFocus()
         }
         .buttonStyle(.glass)
         .focused($focus, equals: .follow)
+        .tracksFocus(.follow, in: tracker)
         .accessibilityIdentifier("player.follow")
     }
 
@@ -386,8 +391,10 @@ private struct LiveRoomView: View {
         HStack(spacing: 24) {
             Button { model.toggleDanmaku(); scheduleHide() } label: {
                 Label("弹幕", systemImage: model.isDanmakuOn ? "text.bubble.fill" : "text.bubble")
+                    .reportsFocus()
             }
             .focused($focus, equals: .danmaku)
+            .tracksFocus(.danmaku, in: tracker)
             .accessibilityIdentifier("player.danmaku")
             .accessibilityValue(model.isDanmakuOn ? "开" : "关")
 
@@ -396,16 +403,20 @@ private struct LiveRoomView: View {
                     Section("画质") { qualityItems(info) }
                 } label: {
                     Label(info.current?.label ?? "画质", systemImage: "sparkles.tv")
+                        .reportsFocus()
                 }
                 .focused($focus, equals: .quality)
+                .tracksFocus(.quality, in: tracker)
 
                 if model.lineCount > 0 {
                     Menu {
                         Section("线路") { lineItems }
                     } label: {
                         Label(lineLabel, systemImage: "point.3.connected.trianglepath.dotted")
+                            .reportsFocus()
                     }
                     .focused($focus, equals: .line)
+                    .tracksFocus(.line, in: tracker)
                 }
             }
         }
