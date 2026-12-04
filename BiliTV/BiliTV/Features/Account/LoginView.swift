@@ -347,7 +347,8 @@ struct LoginAccountBadge: View {
             Text(name)
                 .font(Theme.Typography.heroTitle)
                 .foregroundStyle(Theme.Palette.primaryText)
-                .lineLimit(1)
+                .multilineTextAlignment(alignment == .center ? .center : .leading)
+                .lineLimit(2)
                 .padding(.top, 40)
             if let line = detailLine {
                 Text(line)

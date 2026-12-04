@@ -3,7 +3,7 @@ import BiliKit
 
 /// The pages of 设置, pushed onto the tab's stack by `SettingsLinkRow`.
 enum SettingsPage: String, Hashable {
-    case playback, sponsorSkip, danmaku, subtitles, network, about, licenses
+    case playback, sponsorSkip, danmaku, subtitles, network, about, licenses, debugPlay
 
     @MainActor @ViewBuilder var screen: some View {
         switch self {
@@ -14,11 +14,12 @@ enum SettingsPage: String, Hashable {
         case .network: SettingsNetworkPage()
         case .about: SettingsAboutPage()
         case .licenses: SettingsLicensesPage()
+        case .debugPlay: SettingsDebugPlayPage()
         }
     }
 
     /// The page that opens this one, when it is not 设置 itself.
-    var parent: SettingsPage? { self == .licenses ? .about : nil }
+    var parent: SettingsPage? { self == .licenses || self == .debugPlay ? .about : nil }
 }
 
 // MARK: - 播放
@@ -190,13 +191,8 @@ struct SettingsAboutPage: View {
             SettingsSection(header: "调试", footer: "统计叠层在播放时显示分辨率、编码、码率、缓冲和丢帧，用来查卡顿。") {
                 SwitchRow(title: "播放统计叠层", isOn: $store.showStats)
                     .accessibilityIdentifier("settings.stats")
-                NavigationLink {
-                    DebugPlayView()
-                } label: {
-                    SettingsRowLabel(title: "调试播放", accessory: .chevron)
-                }
-                .settingsRow()
-                .accessibilityIdentifier("settings.debugPlay")
+                SettingsLinkRow(title: "调试播放", page: .debugPlay)
+                    .accessibilityIdentifier("settings.debugPlay")
             }
         }
     }
@@ -251,5 +247,55 @@ private struct SettingsReadingBlock: View {
             .focusable()
             .focused($isFocused)
             .animation(Theme.Motion.fade, value: isFocused)
+    }
+}
+
+// MARK: - 调试播放
+
+/// 关于 › 调试播放: play any BV id, with the recent ones kept. Quality comes from the player's own
+/// 画质 menu. The launch arguments `-autoplay BVxxxx [-qn 126] [-page 2]` and `-probe BVxxxx` are
+/// handled by `RootView`.
+struct SettingsDebugPlayPage: View {
+    @AppStorage("debug.bvid") private var bvid = "BV19u8BzREBk"
+    @AppStorage("debug.recent") private var recentRaw = "BV19u8BzREBk"
+    @Environment(PlayerCoordinator.self) private var player
+
+    private var recent: [String] {
+        recentRaw.split(separator: ",").map(String.init).filter { !$0.isEmpty }
+    }
+
+    var body: some View {
+        SettingsPageLayout(name: "settingsDebugPlay") {
+            SettingsIntro(title: "调试播放", summary: "按 BV 号播放任意视频，检查画质和加速。\n画质在播放器的「画质」菜单里切换。")
+        } sections: {
+            SettingsSection {
+                TextField("BV 号", text: $bvid)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .accessibilityIdentifier("settings.debugPlay.bvid")
+                SettingsActionRow(title: "播放", value: bvid.trimmingCharacters(in: .whitespaces)) { play(bvid) }
+                    .disabled(bvid.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .accessibilityIdentifier("settings.debugPlay.play")
+            }
+            if !recent.isEmpty {
+                SettingsSection(header: "最近") {
+                    ForEach(recent, id: \.self) { id in
+                        SettingsActionRow(title: id) {
+                            bvid = id
+                            play(id)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func play(_ raw: String) {
+        let id = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty else { return }
+        recentRaw = ([id] + recent.filter { $0 != id }).prefix(10).joined(separator: ",")
+        player.play(PlayRequest(kind: .video(bvid: id, page: nil)))
     }
 }

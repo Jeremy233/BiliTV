@@ -5,8 +5,8 @@ import BiliKit
 /// per page (播放, 空降助手, 弹幕, 字幕, 网络加速, 关于), each showing where it stands. Every value
 /// lives in `SettingsStore` and applies at once.
 ///
-/// `-settingsPage <playback|sponsorSkip|danmaku|subtitles|network|about|licenses>` opens a page at
-/// launch, for screenshots.
+/// `-settingsPage <playback|sponsorSkip|danmaku|subtitles|network|about|licenses|debugPlay>` opens a
+/// page at launch, for screenshots.
 struct SettingsScreen: View {
     private enum Focus: Hashable { case account }
 
@@ -23,19 +23,18 @@ struct SettingsScreen: View {
             SettingsAccountIntro(detailsMissing: detailsMissing)
         } sections: {
             SettingsSection {
+                // One row through signing in and out (关注列表, or 扫码登录), so the row with focus
+                // never goes away under it.
+                SettingsActionRow(title: account.isLoggedIn ? "关注列表" : "扫码登录",
+                                  value: account.isLoggedIn ? account.details.map { "\($0.following)" } : nil,
+                                  accessory: .chevron) {
+                    if account.isLoggedIn { navigator?.push(.followingList) } else { account.requireLogin() }
+                }
+                .focused($focus, equals: .account)
+                .accessibilityIdentifier(account.isLoggedIn ? "settings.following" : "settings.signIn")
                 if account.isLoggedIn {
-                    NavigationLink(value: Route.followingList) {
-                        SettingsRowLabel(title: "关注列表", value: account.details.map { "\($0.following)" }, accessory: .chevron)
-                    }
-                    .settingsRow()
-                    .focused($focus, equals: .account)
-                    .accessibilityIdentifier("settings.following")
                     SettingsActionRow(title: "退出登录") { confirmsSignOut = true }
                         .accessibilityIdentifier("settings.signOut")
-                } else {
-                    SettingsActionRow(title: "扫码登录", accessory: .chevron) { account.requireLogin() }
-                        .focused($focus, equals: .account)
-                        .accessibilityIdentifier("settings.signIn")
                 }
             }
             SettingsSection {
@@ -56,15 +55,8 @@ struct SettingsScreen: View {
         }
         .navigationDestination(for: SettingsPage.self) { $0.screen }
         .defaultFocus($focus, .account)
-        // The row that had focus goes away when the account changes: focus stays in the account rows.
-        .onChange(of: account.isLoggedIn) { focus = .account }
         .confirmationDialog("退出登录？", isPresented: $confirmsSignOut, titleVisibility: .visible) {
-            Button("退出登录", role: .destructive) {
-                Task {
-                    await account.signOut()
-                    focus = .account
-                }
-            }
+            Button("退出登录", role: .destructive) { signOut() }
             Button("取消", role: .cancel) {}
         } message: {
             Text("退出后，历史记录、稍后再看和收藏要重新扫码登录才能看到。")
@@ -76,6 +68,17 @@ struct SettingsScreen: View {
             detailsMissing = account.isLoggedIn && account.details == nil
         }
         .task { openLaunchPage() }
+    }
+
+    /// 退出登录 goes with the account. Once the confirmation has closed and handed focus back to it,
+    /// focus moves up to the account's first row, which stays; then the account goes.
+    private func signOut() {
+        Task {
+            try? await Task.sleep(for: .milliseconds(450))
+            focus = .account
+            try? await Task.sleep(for: .milliseconds(150))
+            await account.signOut()
+        }
     }
 
     @MainActor private static var openedLaunchPage = false
@@ -105,7 +108,7 @@ private struct SettingsAccountIntro: View {
                                   alignment: .leading)
             } else {
                 LoginAccountBadge(name: "未登录", details: nil,
-                                  note: "扫码登录后，历史记录、稍后再看、收藏和追番会与手机同步。",
+                                  note: "扫码登录后，历史记录、稍后再看、\n收藏和追番会与手机同步。",
                                   isSignedOut: true, alignment: .leading)
             }
         }
