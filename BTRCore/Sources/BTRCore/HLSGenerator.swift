@@ -202,10 +202,35 @@ public enum HLSGenerator {
         return lines.joined(separator: "\n") + "\n"
     }
 
-    /// I-frame playlist: one entry per (low-res) fragment. Each byte range is the whole fragment;
-    /// its first sample is the keyframe the thumbnail is decoded from.
+    /// I-frame playlist: one entry per (low-res) fragment, each pointing at `keyframeURI`, which
+    /// the proxy answers with just the fragment's keyframe (see `KeyframeTrimmer`). The sizes
+    /// aren't known until the fragment is read, so these are whole resources, not byte ranges.
     public static func iFramePlaylist(_ v: HLSVideoRendition) -> String {
-        mediaPlaylist(v).replacingOccurrences(of: "#EXT-X-PLAYLIST-TYPE:VOD\n", with: "#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-I-FRAMES-ONLY\n")
+        let target = Int((v.segments.map(\.duration).max() ?? 1).rounded(.up))
+        var lines = [
+            "#EXTM3U", "#EXT-X-VERSION:\(version)", "#EXT-X-TARGETDURATION:\(max(1, target))",
+            "#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-PLAYLIST-TYPE:VOD", "#EXT-X-I-FRAMES-ONLY", "#EXT-X-INDEPENDENT-SEGMENTS",
+            "#EXT-X-MAP:URI=\(quote(v.mediaURI)),BYTERANGE=\(quote(v.initRange.hlsByteRange))",
+        ]
+        for (i, s) in v.segments.enumerated() {
+            lines.append("#EXTINF:\(String(format: "%.5f", s.duration)),")
+            lines.append(keyframeURI(mediaURI: v.mediaURI, index: i))
+        }
+        lines.append("#EXT-X-ENDLIST")
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    static let keyframePrefix = "/keyframe"
+
+    /// `/keyframe/media/<id>.m4s/<n>`: the keyframe of fragment `n` of the resource at `mediaURI`.
+    public static func keyframeURI(mediaURI: String, index: Int) -> String { "\(keyframePrefix)\(mediaURI)/\(index)" }
+
+    /// Inverse of `keyframeURI`.
+    static func parseKeyframeURI(_ path: String) -> (mediaURI: String, index: Int)? {
+        guard path.hasPrefix(keyframePrefix + "/"), let slash = path.lastIndex(of: "/"),
+              let index = Int(path[path.index(after: slash)...]) else { return nil }
+        let media = String(path[path.index(path.startIndex, offsetBy: keyframePrefix.count)..<slash])
+        return media.isEmpty ? nil : (media, index)
     }
 
     /// VOD media playlist with one EXT-X-MAP (init range) and one byte-range segment per sidx reference.

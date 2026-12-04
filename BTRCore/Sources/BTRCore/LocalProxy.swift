@@ -277,11 +277,68 @@ public final class LocalProxy: @unchecked Sendable {
                 return req.keepAlive
             } catch { return false }
         }
+        if let kf = HLSGenerator.parseKeyframeURI(req.path), let resource = await state.resource(kf.mediaURI) {
+            return await serveKeyframe(req, mediaURI: kf.mediaURI, index: kf.index, resource: resource, conn)
+        }
         guard let resource = await state.resource(req.path) else {
             BTRLog.log("proxy 404 \(req.path)")
             return await simple(conn, 404, "Not Found", keepAlive: req.keepAlive)
         }
         return await serveMedia(req, path: req.path, resource: resource, conn)
+    }
+
+    /// Bytes read first for a keyframe (enough for the moof and most keyframes of a 360p stream).
+    static let keyframeProbeBytes = 48 * 1024
+
+    /// An I-frame playlist entry: fragment `index` of `mediaURI`, cut after its first sample.
+    private func serveKeyframe(_ req: HTTPRequest, mediaURI: String, index: Int, resource: ProxyResource, _ conn: NWConnection) async -> Bool {
+        guard resource.segments.indices.contains(index) else { return await simple(conn, 404, "Not Found", keepAlive: req.keepAlive) }
+        let key = "\(mediaURI)#\(index)"
+        let body: Data
+        if let cached = await state.keyframe(key) {
+            body = cached
+        } else {
+            let fragment = resource.segments[index].range
+            final class Acc: @unchecked Sendable { var d = Data() }
+            let acc = Acc()
+            do {
+                // The keyframe is usually the first 10–30 KB of a 100–250 KB fragment: read a
+                // prefix, then only as much more as the moof says the first sample needs.
+                let head = ByteRange(start: fragment.start, length: min(fragment.length, Self.keyframeProbeBytes))
+                try await resource.source.read(head, priority: .urgent, deadline: nil) { d, _ in acc.d.append(d) }
+                // Unreadable from the prefix (e.g. a moof bigger than the probe): read it all.
+                let want = min(KeyframeTrimmer.keyframeLength(in: acc.d, fragmentOffset: fragment.start) ?? fragment.length, fragment.length)
+                if want > acc.d.count {
+                    try await resource.source.read(ByteRange(start: fragment.start + acc.d.count, end: fragment.start + want - 1),
+                                                   priority: .urgent, deadline: nil) { d, _ in acc.d.append(d) }
+                }
+                let cut = want == fragment.length ? (KeyframeTrimmer.keyframeLength(in: acc.d, fragmentOffset: fragment.start) ?? want) : want
+                body = acc.d.prefix(min(cut, acc.d.count))
+            } catch {
+                BTRLog.log("keyframe error \(key): \(error)")
+                return await simple(conn, 502, "Bad Gateway", keepAlive: req.keepAlive)
+            }
+            await state.setKeyframe(key, body)
+        }
+        var slice = body
+        var h = [("Content-Type", resource.contentType), ("Accept-Ranges", "bytes")]
+        var status = (200, "OK")
+        if let header = req.headers["range"], let r = RangeCore.parseRequestRange(header) {
+            guard r.start < body.count else {
+                _ = try? await conn.sendAsync(head(416, "Range Not Satisfiable", [("Content-Range", "bytes */\(body.count)"), ("Content-Length", "0")], keepAlive: req.keepAlive))
+                return req.keepAlive
+            }
+            let end = min(r.end ?? body.count - 1, body.count - 1)
+            slice = body.subdata(in: (body.startIndex + r.start)..<(body.startIndex + end + 1))
+            h.append(("Content-Range", "bytes \(r.start)-\(end)/\(body.count)"))
+            status = (206, "Partial Content")
+        }
+        h.append(("Content-Length", "\(slice.count)"))
+        do {
+            try await conn.sendAsync(head(status.0, status.1, h, keepAlive: req.keepAlive) + (req.method == "HEAD" ? Data() : slice))
+            await state.served(slice.count)
+            return req.keepAlive
+        } catch { return false }
     }
 
     private func serveMedia(_ req: HTTPRequest, path: String, resource: ProxyResource, _ conn: NWConnection) async -> Bool {
@@ -453,6 +510,15 @@ actor ProxyState {
     func clear() { playlists.removeAll(); resources.removeAll(); patchedInits.removeAll(); lastSegment.removeAll(); sessionServed = 0 }
     func playlist(_ p: String) -> String? { playlists[p] }
     func resource(_ p: String) -> ProxyResource? { resources[p] }
+
+    /// Trimmed I-frame fragments, so scrubbing back over the same spot is instant.
+    private var keyframes: [String: Data] = [:]
+    private var keyframeBytes = 0
+    func keyframe(_ k: String) -> Data? { keyframes[k] }
+    func setKeyframe(_ k: String, _ d: Data) {
+        if keyframeBytes + d.count > 24 * 1_048_576 { keyframes.removeAll(); keyframeBytes = 0 }
+        keyframes[k] = d; keyframeBytes += d.count
+    }
     func opened(_ c: NWConnection) { connections[ObjectIdentifier(c)] = c }
     func closed(_ c: NWConnection) { connections[ObjectIdentifier(c)] = nil }
     func closeAll() { connections.values.forEach { $0.cancel() }; connections.removeAll() }
