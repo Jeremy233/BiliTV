@@ -70,6 +70,7 @@ final class PlaybackSession {
     @ObservationIgnored let danmaku: DanmakuController
     @ObservationIgnored let captions: SubtitleController
     @ObservationIgnored let monitor = PlaybackStatsMonitor()
+    @ObservationIgnored let sponsorSkip = SponsorSkipPlayback()
     @ObservationIgnored private(set) var chrome: PlayerChrome!
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
@@ -279,6 +280,7 @@ final class PlaybackSession {
 
     private func begin(_ p: PreparedPlayback, startAt: Double?, flash: Bool) async {
         prepared = p
+        sponsorSkip.itemStarted(in: self)
         captions.reset()
         let item = AVPlayerItem(url: p.url)
         observe(item)
@@ -389,6 +391,7 @@ final class PlaybackSession {
                 let ahead = self.player.currentItem.map(Self.bufferedAhead) ?? 0
                 Task { await proxy.updatePlayback(position: time.seconds, rate: rate, bufferedAhead: ahead) }
                 if self.restartShownSince == nil, rate > 0, !self.transportBarVisible { self.restartShownSince = Date() }
+                self.sponsorSkip.observe(time.seconds, in: self)
                 self.chrome.refreshContextualActions(at: time.seconds)
                 if let deadline = self.sleepDeadline, Date() >= deadline { self.sleepTimerFired() }
             }
