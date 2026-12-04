@@ -63,7 +63,7 @@ public final class BiliClient: Sendable {
         if let c = await jar.header(for: url) { req.setValue(c, forHTTPHeaderField: "Cookie") }
         let (data, resp) = try await session.data(for: req)
         guard let http = resp as? HTTPURLResponse else { throw BiliError.invalidResponse }
-        try await jar.ingest(response: http, url: url)
+        await jar.ingest(response: http, url: url)
         guard (200..<300).contains(http.statusCode) else { throw BiliError.http(status: http.statusCode) }
         return data
     }
@@ -119,7 +119,7 @@ public final class BiliClient: Sendable {
         if let c = await cookies.header(for: url) { req.setValue(c, forHTTPHeaderField: "Cookie") }
         let (data, resp) = try await session.data(for: req)
         guard let http = resp as? HTTPURLResponse else { throw BiliError.invalidResponse }
-        try await cookies.ingest(response: http, url: url)
+        await cookies.ingest(response: http, url: url)
         guard (200..<300).contains(http.statusCode) else { throw BiliError.http(status: http.statusCode) }
         return data
     }

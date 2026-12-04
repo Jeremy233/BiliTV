@@ -300,7 +300,7 @@ extension BiliClient {
         guard await cookies.value(named: "buvid3") == nil else { return }
         struct SPI: Decodable { let b_3: String? }
         guard let b3 = try? await get(SPI.self, "https://api.bilibili.com/x/frontend/finger/spi").b_3, !b3.isEmpty else { return }
-        try await cookies.merge([StoredCookie(name: "buvid3", value: b3, domain: ".bilibili.com", path: "/",
+        await cookies.merge([StoredCookie(name: "buvid3", value: b3, domain: ".bilibili.com", path: "/",
                                               expires: Date().addingTimeInterval(365 * 86400), secure: false, httpOnly: false)])
     }
 }

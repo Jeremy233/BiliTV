@@ -21,7 +21,7 @@ extension BiliClient {
 
     func storeRefreshToken(_ token: String) async throws {
         guard !token.isEmpty else { return }
-        try await cookies.merge([StoredCookie(name: Self.refreshTokenCookie.name, value: token,
+        await cookies.merge([StoredCookie(name: Self.refreshTokenCookie.name, value: token,
                                               domain: Self.refreshTokenCookie.domain, path: "/",
                                               expires: Date().addingTimeInterval(400 * 86400), secure: true, httpOnly: true)])
     }
