@@ -38,31 +38,36 @@ struct LiveScreen: View {
     }
 
     var body: some View {
-        ScreenScroll {
-            VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
-                if case let .failed(message) = feed?.phase {
-                    ErrorStateView(message: message) { Task { await reloadAll() } }
-                        .containerRelativeFrame(.vertical) { height, _ in height * 0.7 }
-                } else {
-                    followedShelf
-                    areaRow
-                    recommended
+        ScrollViewReader { proxy in
+            ScreenScroll {
+                VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+                    if case let .failed(message) = feed?.phase {
+                        ErrorStateView(message: message) { Task { await reloadAll() } }
+                            .containerRelativeFrame(.vertical) { height, _ in height * 0.7 }
+                    } else {
+                        followedShelf
+                        areaRow
+                        recommended
+                    }
                 }
+                // The first row starts where a page's control bar sits (SPEC 3.6): this page has none.
+                .padding(.top, Theme.Metrics.controlBarTop)
+                .padding(.bottom, Theme.Metrics.safeV)
+                .background(alignment: .top) {
+                    Color.clear.frame(height: 1).id(Self.top)
+                        .onScrollVisibilityChange(threshold: 0.5) { isAtTop = $0 }
+                }
+                // Watching first: focus starts on a room, not on the areas.
+                .defaultFocus($focus, defaultCard)
             }
-            // The first row starts where a page's control bar sits (SPEC 3.6): this page has none.
-            .padding(.top, Theme.Metrics.controlBarTop)
-            .padding(.bottom, Theme.Metrics.safeV)
-            .background(alignment: .top) {
-                Color.clear.frame(height: 1).onScrollVisibilityChange(threshold: 0.5) { isAtTop = $0 }
+            // Focus is read when a key is pressed, never while the page is drawn: a move of focus
+            // does not rebuild the page.
+            .onExitCommand(perform: isAtTop ? nil : { backToTop(proxy) })
+            .onPlayPauseCommand {
+                if isAtTop { Task { await refresh() } } else { backToTop(proxy) }
             }
-            // Watching first: focus starts on a room, not on the areas.
-            .defaultFocus($focus, defaultCard)
         }
         .ambientBackground(intensity: 0.38)
-        .onExitCommand(perform: isScrolledDown ? { focus = defaultCard } : nil)
-        .onPlayPauseCommand {
-            if isScrolledDown { focus = defaultCard } else { Task { await refresh() } }
-        }
         .task {
             openLaunchArea()
             let feed = self.feed ?? LiveRoomFeed { [live = services.live] page in try await live.recommended(page: page) }
@@ -75,9 +80,18 @@ struct LiveScreen: View {
         .screenID("live")
     }
 
-    /// Back and ⏯ first bring focus to the top. Focus on the first room counts as the top even when
-    /// the focus engine left the page a few points short of it, so the next Back reaches the sidebar.
-    private var isScrolledDown: Bool { !isAtTop && defaultCard != nil && focus != defaultCard }
+    private static let top = "live.top"
+
+    /// Scrolled down, Back and ⏯ first bring focus to the first room, and the focus engine scrolls
+    /// the page up to it. When the first room has focus already but sits too low for the top to show,
+    /// the page itself goes up, so the next Back reaches the sidebar.
+    private func backToTop(_ proxy: ScrollViewProxy) {
+        if let first = defaultCard, focus != first {
+            focus = first
+        } else {
+            withAnimation(Theme.Motion.glide) { proxy.scrollTo(Self.top, anchor: .top) }
+        }
+    }
 
     // MARK: - Followed
 
@@ -108,7 +122,7 @@ struct LiveScreen: View {
         do {
             let page = try await services.live.followed(page: 1)
             LiveDirectory.remember(page.rooms)
-            followed = .loaded(page.rooms)
+            withAnimation(Theme.Motion.fade) { followed = .loaded(page.rooms) }
         } catch is CancellationError {
         } catch LiveError.loginRequired {
             followed = .hidden
@@ -168,14 +182,15 @@ struct LiveScreen: View {
     }
 
     private static let areaSpacing: CGFloat = 24
-    private static let areaHeight: CGFloat = 86
+    /// The height of a system button, so the placeholders are the shape of what is coming.
+    private static let areaHeight: CGFloat = 68
 
     private func loadAreasIfNeeded() async {
         guard areas == .loading else { return }
         do {
             let list = try await services.live.areas()
             LiveDirectory.areas = list
-            areas = .loaded(list)
+            withAnimation(Theme.Motion.fade) { areas = .loaded(list) }
         } catch is CancellationError {
         } catch {
             areas = .failed(liveErrorText(error))
@@ -206,6 +221,8 @@ struct LiveScreen: View {
             }
         }
         .padding(.horizontal, Theme.Metrics.safeH)
+        // The rooms fade in over the placeholders when they arrive (SPEC 3.5).
+        .animation(Theme.Motion.fade, value: feed?.rooms.isEmpty)
     }
 
     /// A logged-out viewer sees two pages; the service keeps the rest for signed-in viewers.

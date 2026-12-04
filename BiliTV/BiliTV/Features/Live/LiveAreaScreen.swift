@@ -45,8 +45,8 @@ struct LiveAreaScreen: View {
                         .accessibilityAddTraits(.isHeader)
                 } trailing: {
                     if area?.subAreas.isEmpty == false {
+                        // A system menu carries no identifier on tvOS: tests find it by its title.
                         FilterMenuButton(title: "子分区", selection: $subArea, choices: choices, systemImage: "square.grid.2x2")
-                            .accessibilityIdentifier("liveArea.subArea")
                     }
                 }
                 content

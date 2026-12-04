@@ -366,7 +366,8 @@ private struct LiveRoomView: View {
         return parts.joined(separator: " · ")
     }
 
-    /// The three transport items, each with its name (SPEC 6.14).
+    /// The three transport items, each with its name (SPEC 6.14). 画质 and 线路 are system menus,
+    /// which carry no identifier on tvOS: tests find them by their titles.
     private var controlRow: some View {
         HStack(spacing: 24) {
             Button { model.toggleDanmaku(); scheduleHide() } label: {
@@ -383,7 +384,6 @@ private struct LiveRoomView: View {
                     Label(info.current?.label ?? "画质", systemImage: "sparkles.tv")
                 }
                 .focused($focus, equals: .quality)
-                .accessibilityIdentifier("player.quality")
 
                 if model.lineCount > 0 {
                     Menu {
@@ -392,7 +392,6 @@ private struct LiveRoomView: View {
                         Label(lineLabel, systemImage: "point.3.connected.trianglepath.dotted")
                     }
                     .focused($focus, equals: .line)
-                    .accessibilityIdentifier("player.line")
                 }
             }
         }
@@ -414,7 +413,6 @@ private struct LiveRoomView: View {
                 if locked { Text("登录后可用") }
             }
             .disabled(locked)
-            .accessibilityIdentifier("player.quality.\(quality.qn)")
         }
     }
 
@@ -427,7 +425,6 @@ private struct LiveRoomView: View {
                     Text("线路 \(line + 1)")
                 }
             }
-            .accessibilityIdentifier("player.line.\(line + 1)")
         }
     }
 

@@ -30,4 +30,21 @@ extension BiliTVTestCase {
     func liveText(containing text: String) -> XCUIElement {
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
+
+    /// The button of a system menu, by the start of its title: tvOS gives menus no identifier.
+    func liveMenuButton(_ title: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+    }
+
+    /// An item of an open system menu, by the start of its title. Menu items are cells, not buttons.
+    func liveMenuItem(_ title: String) -> XCUIElement {
+        app.cells.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+    }
+
+    /// Presses Down in an open menu until the item whose title starts with `title` has focus.
+    @discardableResult
+    func liveFocusMenuItem(_ title: String, presses: Int = 8) -> Bool {
+        for _ in 0..<presses where !focusedElement.label.hasPrefix(title) { press(.down) }
+        return focusedElement.label.hasPrefix(title)
+    }
 }
