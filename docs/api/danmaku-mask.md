@@ -131,7 +131,8 @@ The player (`Features/Player/DanmakuMask/`):
   starts. A seek fetches the segment it lands in.
 - Each display refresh takes the item's time, adds the time until the refresh is on screen
   (`targetTimestamp`) times the timebase's rate, and shows the frame covering that moment. The web
-  player's extra one-to-three-frame lead makes up for its own CSS pipeline and is not copied.
+  player's extra lead of one to three frames is not copied, on the assumption that it makes up for
+  the delay of its own CSS pipeline (not checked against a real video, see below).
 - A frame is shown from its time until 1.5 frame durations later at most (frame times jitter by a
   millisecond or two); past that, before the first frame, and while a segment loads, nothing is
   masked.
@@ -149,6 +150,10 @@ frames, 336 389 path elements):
 |---|---|---|
 | inflate and parse one 10 s segment (300 frames) | worker | 12–40 ms |
 | draw one frame, 320×180 / 480×270 / 640×360 | worker | 0.19 / 0.27 / 0.37 ms |
+
+A debug build parses about seven times slower (87–252 ms a segment); drawing, which is
+CoreGraphics, costs the same. The 25 fps file (`177974677_25_2`) decodes the same way: 250 frames
+in 17 ms, 0.24 ms a frame to draw.
 
 In the tvOS simulator (debug build, the synthetic mask of the mock videos, 25 fps), from the debug
 build's own timing during `DanmakuMaskTests`: the display link's work on the main thread (clock,
