@@ -41,11 +41,12 @@ shards=$SIM_POOL_SIZE
 echo "${#classes[@]} test classes over $shards simulators"
 
 # The classes that play video the whole time share one simulator, one after the other: the
-# simulator decodes video in software, and two of them at once starve each other.
+# simulator decodes video in software, and two of them at once starve each other. MotionTests
+# opens the player too, and its walks are timed.
 playback=() others=()
 for class in "${classes[@]}"; do
   case "$class" in
-    PlayerTests|LiveRoomTests|SponsorSkipPlayerTests|DanmakuMaskTests) playback+=("$class") ;;
+    PlayerTests|LiveRoomTests|SponsorSkipPlayerTests|DanmakuMaskTests|MotionTests) playback+=("$class") ;;
     *) others+=("$class") ;;
   esac
 done
