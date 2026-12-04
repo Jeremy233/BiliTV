@@ -110,6 +110,9 @@ final class PlaybackSession {
     static let resumeHintSeconds = 8.0
     /// How long before the end "接下来播放" appears, and how long its ring takes (SPEC 6.14).
     static let upNextLead = 5.0
+    /// The card shows before the end only with at least this long to go: later than that (after a
+    /// jump to the last seconds) it comes as the item ends, with its whole countdown.
+    static let upNextLeast = 3.0
     /// How long before the end "下一集" is offered.
     static let nextEpisodeLead = 15.0
 
@@ -605,7 +608,7 @@ final class PlaybackSession {
     /// plays on; the next one starts as it ends.
     private func offerUpNext(at time: Double) {
         guard ending == nil, playMode == .autoNext, !upNextDeclined, sleepTimer != .endOfItem, showsPicture, !showsLogin,
-              player.rate > 0, let left = remaining(at: time), left <= Self.upNextLead, left > 0.5, time > Self.upNextLead,
+              player.rate > 0, let left = remaining(at: time), left <= Self.upNextLead, left >= Self.upNextLeast, time > Self.upNextLead,
               let next = nextUp() else { return }
         ending = .nextUp(next, countdown: left)
     }
@@ -872,19 +875,21 @@ final class PlaybackSession {
         }
     }
 
-    /// `-playerSeek end` jumps close to the end; `-playerSeek <s>` to a position.
+    /// `-playerSeek end` jumps to eight seconds before the end, so "接下来播放" comes in its time;
+    /// `-playerSeek <s>` to a position. As soon as the stream knows its duration, which a busy
+    /// simulator can take most of a minute to learn.
     private func applyLaunchOptions() {
         guard !appliedLaunchOptions, let value = LaunchOptions.value("-playerSeek") else { return }
         appliedLaunchOptions = true
         Task {
             guard let item = player.currentItem else { return }
             var duration = item.duration.seconds
-            for _ in 0..<40 where !duration.isFinite {
+            for _ in 0..<240 where !duration.isFinite {
                 try? await Task.sleep(for: .milliseconds(250))
                 duration = item.duration.seconds
             }
             guard duration.isFinite else { return }
-            let position = value == "end" ? duration - 4 : min(Double(value) ?? 0, duration - 1)
+            let position = value == "end" ? duration - 8 : min(Double(value) ?? 0, duration - 1)
             await player.seek(to: CMTime(seconds: position, preferredTimescale: 600))
             player.play()
         }
