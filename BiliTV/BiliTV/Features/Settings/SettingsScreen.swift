@@ -30,6 +30,7 @@ struct SettingsScreen: View {
                 SwitchRow(title: "自动连播", isOn: $store.autoplayNext)
                     .accessibilityIdentifier("settings.autoplay")
                 SwitchRow(title: "续播提示", isOn: $store.resumeHint)
+                SponsorSkipSettingsRow()
             } header: {
                 Text("播放")
             } footer: {

@@ -208,6 +208,7 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
             if let opening = episode.opening, opening.contains(time), opening.upperBound - time > 2 { keys.append("opening") }
             if let ending = episode.ending, ending.contains(time), ending.upperBound - time > 2 { keys.append("ending") }
         }
+        keys += session.sponsorSkip.actionKeys(at: time)
         guard keys != actionKeys else { return }
         actionKeys = keys
         controller.contextualActions = keys.map { key in
@@ -221,6 +222,8 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
                     guard let end = self?.session.currentEpisode?.opening?.upperBound else { return }
                     self?.session.seek(to: end)
                 }
+            case _ where SponsorSkipPlayback.owns(key):
+                session.sponsorSkip.action(for: key, in: session)
             default:
                 UIAction(title: "跳过片尾", image: UIImage(systemName: "forward.end")) { [weak self] _ in
                     guard let end = self?.session.currentEpisode?.ending?.upperBound else { return }
