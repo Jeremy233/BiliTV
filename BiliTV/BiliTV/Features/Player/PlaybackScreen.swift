@@ -64,11 +64,12 @@ private struct PlaybackStage: View {
                     }
             }
             // One poster from the way in to the first frame, and on through a failure, so the
-            // title stays where it is.
-            if !session.showsPicture || !session.phase.isUnderWay {
-                PlaybackPoster(session: session)
-                    .transition(.opacity)
-            }
+            // title stays where it is. It stays in place and only fades: removed with a transition,
+            // it vanished in one frame when the picture came (the hard cut of 0.1).
+            PlaybackPoster(session: session, shown: posterShown)
+                .opacity(posterShown ? 1 : 0)
+                .animation(Theme.Motion.fade, value: posterShown)
+                .allowsHitTesting(posterShown)
         }
         .fullScreenCover(isPresented: $session.showsLogin) {
             LoginSheet().playerEnvironment(session)
@@ -79,6 +80,9 @@ private struct PlaybackStage: View {
         // glass button that has focus.
         .background(PlayerBackCatcher(isActive: !session.phase.isUnderWay && !session.showsLogin) { session.coordinator.stop() })
     }
+
+    /// Until the first frame plays, and in place of the player when the item cannot play.
+    private var posterShown: Bool { !session.showsPicture || !session.phase.isUnderWay }
 
     /// The end of an item shows over the picture once no sheet is open.
     private var endingShown: Binding<Bool> {
@@ -167,6 +171,8 @@ final class PlayerContainerController: UIViewController {
 /// item cannot play it stays, and says why under the title.
 private struct PlaybackPoster: View {
     let session: PlaybackSession
+    /// Faded out over the playing picture, it is not there for accessibility either.
+    let shown: Bool
     /// "正在加载" shows only when loading takes a while.
     @State private var waiting = false
 
@@ -212,10 +218,14 @@ private struct PlaybackPoster: View {
             .animation(Theme.Motion.fade, value: session.subtitle)
         }
         .ignoresSafeArea()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(problem == nil ? "player.loading" : "player.poster")
-        .task {
+        .accessibilityElement(children: shown ? .contain : .ignore)
+        .accessibilityIdentifier(shown ? (problem == nil ? "player.loading" : "player.poster") : "")
+        .accessibilityHidden(!shown)
+        // Each item that loads says so only once it takes a while.
+        .task(id: session.target) {
+            waiting = false
             try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
             withAnimation(Theme.Motion.fade) { waiting = true }
         }
     }
