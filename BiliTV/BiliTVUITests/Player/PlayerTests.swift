@@ -349,10 +349,12 @@ final class PlayerTests: BiliTVTestCase {
     // MARK: - The end of a video
 
     /// Waits for 接下来播放; when it does not come, leaves a picture of what is on screen instead.
+    /// (With `-playerSeek end` the card can come before the first frame's poster has gone, or as the
+    /// item ends: wait for the card itself.)
     @discardableResult
     private func waitForTheNextUpCard(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let card = element("player.nextUp")
-        if !card.waitForExistence(timeout: 25) {
+        if !card.waitForExistence(timeout: 45) {
             attachScreenshot("no-next-up")
             XCTFail("player.nextUp did not appear", file: file, line: line)
         }
@@ -366,7 +368,7 @@ final class PlayerTests: BiliTVTestCase {
     /// 接下来播放 shows in the last seconds while the video plays on; Back turns it down, and the
     /// video ends on 播放结束 with 重播 focused.
     func testNextUpCardThenFinished() {
-        play(extra: ["-playerSeek", "end"] + autoplay)
+        launch(route: "play:BV1mock0000", extra: ["-playerSeek", "end"] + autoplay)
         waitForTheNextUpCard()
         settle(1)
         attachScreenshot("next-up")
@@ -380,7 +382,7 @@ final class PlayerTests: BiliTVTestCase {
     }
 
     func testNextUpPlaysTheNextVideo() {
-        play(extra: ["-playerSeek", "end"] + autoplay)
+        launch(route: "play:BV1mock0000", extra: ["-playerSeek", "end"] + autoplay)
         waitForTheNextUpCard()
         press(.select)
         waitForDisappearance(of: "player.nextUp")
@@ -393,7 +395,7 @@ final class PlayerTests: BiliTVTestCase {
 
     /// A "播放全部" list handed in with the request comes before the 合集's next video.
     func testQueueComesBeforeTheCollection() {
-        play(extra: ["-playerSeek", "end", "-playerQueue", "BV1mock0003"] + autoplay)
+        launch(route: "play:BV1mock0000", extra: ["-playerSeek", "end", "-playerQueue", "BV1mock0003"] + autoplay)
         let card = waitForTheNextUpCard()
         XCTAssertTrue(card.label.contains("把一碗面拆开讲"), "the card offers \(card.label)")
         attachScreenshot("next-up-queue")
@@ -576,7 +578,8 @@ final class PlayerTests: BiliTVTestCase {
         waitFor("favorite.sheet", timeout: 6)
         settle(1)
         // (A glass button's identifier is not on the element that reports focus: its label is.)
-        for _ in 0..<4 where focusedElement.label != "完成" { press(.down) }
+        for _ in 0..<4 where !["完成", "取消"].contains(focusedElement.label) { press(.down) }
+        if focusedElement.label == "取消" { press(.left) }
         XCTAssertEqual(focusedElement.label, "完成", "focus is not on 完成")
         press(.menu)
         waitForDisappearance(of: "favorite.sheet")

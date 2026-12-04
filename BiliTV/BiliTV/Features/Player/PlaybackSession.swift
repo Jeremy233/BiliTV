@@ -872,15 +872,14 @@ final class PlaybackSession {
         }
     }
 
-    /// `-playerSeek end` jumps close to the end; `-playerSeek <s>` to a position. Once the first
-    /// frame is on screen, as a viewer would.
+    /// `-playerSeek end` jumps close to the end; `-playerSeek <s>` to a position.
     private func applyLaunchOptions() {
         guard !appliedLaunchOptions, let value = LaunchOptions.value("-playerSeek") else { return }
         appliedLaunchOptions = true
         Task {
             guard let item = player.currentItem else { return }
             var duration = item.duration.seconds
-            for _ in 0..<80 where !duration.isFinite || !showsPicture {
+            for _ in 0..<40 where !duration.isFinite {
                 try? await Task.sleep(for: .milliseconds(250))
                 duration = item.duration.seconds
             }
