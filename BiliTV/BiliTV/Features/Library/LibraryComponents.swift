@@ -58,18 +58,32 @@ enum LibraryMotion {
     }
 }
 
-/// An item of a grid, tied to the row it is in. When a card is removed, the cards after it in the
-/// same row glide one place back; a card that moves up to the end of the row above becomes a new
-/// item there, so it fades out where it was and fades in where it goes instead of flying diagonally
-/// over the cards around it (SPEC 3.5: opacity before geometry).
-struct LibraryGridItem<Item: Identifiable>: Identifiable {
-    let item: Item
-    let row: Int
-    var id: String { "\(item.id)@\(row)" }
+/// The identities of the cards of a grid that cards leave (SPEC 3.5: opacity before geometry). When
+/// cards go, the ones after them move back; a card that changes rows on the way gets a new identity,
+/// so it fades out where it was and in where it goes instead of flying diagonally over the cards
+/// around it. Cards that stay in their row glide, and so does the card that takes focus: it keeps its
+/// identity, as focus cannot land on a card that is only arriving.
+struct LibraryGridKeys {
+    private var generations: [String: Int] = [:]
 
-    static func rows(_ items: [Item], columns: Int) -> [LibraryGridItem] {
-        items.enumerated().map { LibraryGridItem(item: $1, row: $0 / columns) }
+    /// The cell of `item` in a grid keyed by this.
+    func cell<Item: Identifiable>(_ item: Item) -> LibraryGridCell<Item> where Item.ID == String {
+        LibraryGridCell(item: item, id: generations[item.id].map { "\(item.id)#\($0)" } ?? item.id)
     }
+
+    /// Call as the grid's cards go from `old` to `new` (ids in grid order, `columns` to a row).
+    mutating func reflow(from old: [String], to new: [String], columns: Int, keeping kept: String? = nil) {
+        let oldRows = Dictionary(old.enumerated().map { ($1, $0 / columns) }, uniquingKeysWith: { first, _ in first })
+        for (position, id) in new.enumerated() where id != kept {
+            if let row = oldRows[id], row != position / columns { generations[id, default: 0] += 1 }
+        }
+    }
+}
+
+/// A card of a grid keyed by ``LibraryGridKeys``.
+struct LibraryGridCell<Item>: Identifiable {
+    let item: Item
+    let id: String
 }
 
 /// Nothing here yet, with the one thing the user can do about it (SPEC 5.3: a sentence and a button).

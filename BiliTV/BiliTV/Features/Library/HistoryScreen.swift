@@ -15,6 +15,7 @@ struct HistoryScreen: View {
     @State private var model = LibraryHistoryModel()
     @State private var isConfirmingClear = false
     @State private var hasAppeared = false
+    @State private var keys = LibraryGridKeys()
     @FocusState private var focus: Focus?
 
     var body: some View {
@@ -128,7 +129,7 @@ struct HistoryScreen: View {
                 VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
                     // The first group's title is in the ControlBar.
                     if !isFirst { SectionHeader(title: group.title) }
-                    LockupGrid(items: LibraryGridItem.rows(group.entries, columns: 4),
+                    LockupGrid(items: group.entries.map { keys.cell($0) },
                                onNearEnd: group.id == groups.last?.id ? loadMore : nil,
                                prefetch: { $0.item.lockup.coverURL }) { cell in
                         lockup(cell.item).transition(LibraryMotion.card)
@@ -215,7 +216,9 @@ struct HistoryScreen: View {
             }
             let cardHasFocus = await LibraryMotion.menuHasClosed(since: started) { focus == .entry(entry.id) }
             let next = model.successor(of: entry)
+            let ids = model.groups.first { $0.entries.contains { $0.id == entry.id } }?.entries.map(\.id) ?? []
             withAnimation(LibraryMotion.fill) {
+                keys.reflow(from: ids, to: ids.filter { $0 != entry.id }, columns: 4, keeping: cardHasFocus ? next?.id : nil)
                 model.remove(entry)
                 if cardHasFocus, let next { focus = .entry(next.id) }
             }

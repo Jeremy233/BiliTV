@@ -125,8 +125,8 @@ final class WatchLaterTests: BiliTVTestCase {
         attachScreenshot("removed")
     }
 
-    /// The last card of a row: the first card of the next row moves up into its place, fading out
-    /// and in rather than flying across the grid, and takes focus.
+    /// The last card of a row: the first card of the next row moves up into its place and takes focus
+    /// (the other cards that change rows fade out and in instead of flying across the grid).
     func testRemovingTheLastCardOfARowFocusesTheOneThatMovesUp() {
         launch(tab: "watchLater")
         waitFor("screen.watchLater")

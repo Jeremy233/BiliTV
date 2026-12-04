@@ -175,6 +175,7 @@ struct LibraryFolderContent: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlayerCoordinator.self) private var player
     @Environment(FollowStore.self) private var follows
+    @State private var keys = LibraryGridKeys()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -264,8 +265,8 @@ struct LibraryFolderContent: View {
     }
 
     private var grid: some View {
-        let cells = LibraryGridItem.rows(model.videos, columns: layout.columns)
-        let cover: (LibraryGridItem<LibraryVideo>) -> URL? = { $0.item.card.coverURL(width: 672, height: 378) }
+        let cells = model.videos.map { keys.cell($0) }
+        let cover: (LibraryGridCell<LibraryVideo>) -> URL? = { $0.item.card.coverURL(width: 672, height: 378) }
         return VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
             switch layout {
             case .page: LockupGrid(items: cells, onNearEnd: loadMore, prefetch: cover) { lockup($0.item) }
@@ -314,8 +315,10 @@ struct LibraryFolderContent: View {
                 return
             }
             let cardHasFocus = await LibraryMotion.menuHasClosed(since: started) { focus.wrappedValue == .video(video.id) }
-            let next = LibraryMotion.successor(of: video.id, in: model.videos.map(\.id))
+            let ids = model.videos.map(\.id)
+            let next = LibraryMotion.successor(of: video.id, in: ids)
             withAnimation(LibraryMotion.fill) {
+                keys.reflow(from: ids, to: ids.filter { $0 != video.id }, columns: layout.columns, keeping: cardHasFocus ? next : nil)
                 model.remove(video)
                 if cardHasFocus, let next { focus.wrappedValue = .video(next) }
             }

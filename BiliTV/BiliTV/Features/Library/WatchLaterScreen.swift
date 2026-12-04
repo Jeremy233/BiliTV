@@ -22,10 +22,15 @@ struct WatchLaterScreen: View {
     @State private var filter: Filter = .all
     @State private var isConfirmingClear = false
     @State private var hasAppeared = false
+    @State private var keys = LibraryGridKeys()
     @FocusState private var focus: Focus?
 
     /// What the filter lets through, in list order.
-    private var shown: [LibraryVideo] { filter == .all ? videos : videos.filter { !$0.card.isWatched } }
+    private var shown: [LibraryVideo] { visible(videos) }
+
+    private func visible(_ list: [LibraryVideo]) -> [LibraryVideo] {
+        filter == .all ? list : list.filter { !$0.card.isWatched }
+    }
 
     /// Opened from another tab's page rather than from the sidebar.
     private var isPushed: Bool { navigator.map { $0.tab != .watchLater } ?? false }
@@ -158,7 +163,7 @@ struct WatchLaterScreen: View {
     }
 
     private func grid(_ shown: [LibraryVideo]) -> some View {
-        LockupGrid(items: LibraryGridItem.rows(shown, columns: 4), prefetch: { $0.item.card.coverURL(width: 672, height: 378) }) { cell in
+        LockupGrid(items: shown.map { keys.cell($0) }, prefetch: { $0.item.card.coverURL(width: 672, height: 378) }) { cell in
             let video = cell.item
             VideoLockup(model: LockupModel(video.card, meta: Self.meta(video.card), isFollowed: follows.isFollowed(video.card.ownerMID))) {
                 player.play(.video(video.card))
@@ -226,8 +231,10 @@ struct WatchLaterScreen: View {
                 return
             }
             let cardHasFocus = await LibraryMotion.menuHasClosed(since: started) { focus == .video(video.id) }
-            let next = LibraryMotion.successor(of: video.id, in: shown.map(\.id))
+            let ids = shown.map(\.id)
+            let next = LibraryMotion.successor(of: video.id, in: ids)
             withAnimation(LibraryMotion.fill) {
+                keys.reflow(from: ids, to: ids.filter { $0 != video.id }, columns: 4, keeping: cardHasFocus ? next : nil)
                 videos.removeAll { $0.aid == video.aid }
                 if cardHasFocus { focus = next.map { .video($0) } ?? .playAll }
             }
@@ -242,6 +249,7 @@ struct WatchLaterScreen: View {
                 let fresh = try await services.library.watchLater()
                 let removed = videos.count - fresh.count
                 withAnimation(LibraryMotion.fill) {
+                    keys.reflow(from: shown.map(\.id), to: visible(fresh).map(\.id), columns: 4)
                     videos = fresh
                     // 清除已看完 has nothing left to clear and turns off: focus moves on to 播放全部.
                     if focus == .clearWatched, !fresh.isEmpty { focus = .playAll }
