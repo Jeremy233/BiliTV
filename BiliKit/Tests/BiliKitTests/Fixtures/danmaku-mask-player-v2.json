@@ -1,0 +1,19 @@
+{
+ "code": 0,
+ "message": "OK",
+ "ttl": 1,
+ "data": {
+  "aid": 931463745,
+  "bvid": "BV1AM4y1M71p",
+  "cid": 364849402,
+  "page_no": 1,
+  "need_login_subtitle": true,
+  "dm_mask": {
+   "cid": 364849402,
+   "plat": 0,
+   "fps": 30,
+   "time": 0,
+   "mask_url": "//upos-sz-staticcos-cmask.bilivideo.com/cmaskboss/364849402_30_0.webmask?trid=REDACTED&orderid=0,1&logo=00000000"
+  }
+ }
+}
