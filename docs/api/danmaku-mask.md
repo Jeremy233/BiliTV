@@ -140,6 +140,21 @@ The player (`Features/Player/DanmakuMask/`):
 - The mask covers the danmaku container only. The viewBox is fitted into the picture (the item's
   `presentationSize` aspect-fitted into the player), and the area around it stays visible.
 
+## What it costs
+
+Measured with BiliKit built for release on an M1 Pro, over every frame of `364849402_30_0` (3 449
+frames, 336 389 path elements):
+
+| step | where | cost |
+|---|---|---|
+| inflate and parse one 10 s segment (300 frames) | worker | 12–40 ms |
+| draw one frame, 320×180 / 480×270 / 640×360 | worker | 0.19 / 0.27 / 0.37 ms |
+
+An A12 is roughly 1.5–1.7 times slower on one core, so at 30 fps drawing takes about 14 ms of one
+background core per second of video, and a segment 20–70 ms once every 10 s. Memory: the frames
+drawn ahead (0.6 s, 130 KB each) about 2.3 MB, twice that at 2×; a decoded segment about 1.6 MB
+(98 path elements a frame on average, 56 bytes each), two kept at a time.
+
 ## Fixtures and checks
 
 - `BiliKit/Tests/BiliKitTests/Fixtures/danmaku-mask.webmask` (14.5 KB): a valid file rebuilt from

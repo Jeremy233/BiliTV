@@ -8,23 +8,27 @@ import BiliKit
 /// mask frame of the moment, so only the danmaku are masked: the subtitles and the transport bar
 /// are elsewhere.
 ///
-/// A display link of its own follows the picture's clock (the player item's timebase): each refresh
-/// it works out the video time the next screen shows, at the playback rate, and puts that moment's
-/// frame in the mask. Fetching, decoding and drawing frames happen off the main thread in
-/// ``DanmakuMaskTrack``; a refresh is a lookup and, when the frame changes, a contents swap. When
-/// there is no frame for the moment (no mask, not loaded yet after a seek, the data ended) the
-/// danmaku are simply not masked.
+/// A display link of its own follows the picture's clock (the item's timebase, read with the
+/// CoreMedia calls rather than the item's getters): each refresh it works out the video time the
+/// next screen shows, at the playback rate, and puts that moment's frame in the mask. Fetching,
+/// decoding and drawing frames happen off the main thread in ``DanmakuMaskTrack``; a refresh is a
+/// lookup and, when the frame changes, a contents swap. When there is no frame for the moment (no
+/// mask, not loaded yet after a seek, the data ended) the danmaku are simply not masked.
 @MainActor
 final class DanmakuMaskView: UIView {
     /// A new item began in the player (`PlaybackSession.begin`): follow its part.
     static func begin(on danmaku: DanmakuView, player: AVPlayer, aid: Int?, cid: Int?) {
         let view = danmaku.subviews.lazy.compactMap { $0 as? DanmakuMaskView }.first ?? DanmakuMaskView(in: danmaku)
-        view.begin(player: player, aid: aid, cid: cid)
+        view.begin(item: player.currentItem, aid: aid, cid: cid)
     }
 
     private weak var danmaku: DanmakuView?
-    private weak var player: AVPlayer?
     private var track: DanmakuMaskTrack?
+    private weak var item: AVPlayerItem?
+    private var timebase: CMTimebase?
+    /// The video's size, once the item knows it.
+    private var video = CGSize.zero
+    private var videoObservation: NSKeyValueObservation?
     private var link: CADisplayLink?
     /// The container's mask: the frame's bitmap over the picture, opaque bands around it.
     private let maskLayer = CALayer()
@@ -33,6 +37,8 @@ final class DanmakuMaskView: UIView {
     private var shown: CGImage?
     private var layoutKey: [CGFloat] = []
     #if DEBUG
+    /// `-danmakuMaskShow`: the picture dims except where the mask's people are, for screenshots.
+    private let preview: CALayer? = LaunchOptions.flag("-danmakuMaskShow") ? CALayer() : nil
     private var lastReport = CACurrentMediaTime()
     private var lastLog = CACurrentMediaTime()
     #endif
@@ -54,6 +60,12 @@ final class DanmakuMaskView: UIView {
         // UI tests read what the mask is doing from here.
         isAccessibilityElement = true
         accessibilityIdentifier = "player.danmakuMask"
+        if let preview {
+            preview.actions = still
+            preview.contentsGravity = .resize
+            preview.opacity = 0.6
+            layer.addSublayer(preview)
+        }
         #endif
         danmaku.addSubview(self)
         observeSettings()
@@ -61,8 +73,16 @@ final class DanmakuMaskView: UIView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    private func begin(player: AVPlayer, aid: Int?, cid: Int?) {
-        self.player = player
+    private func begin(item: AVPlayerItem?, aid: Int?, cid: Int?) {
+        if item !== self.item {
+            self.item = item
+            timebase = nil
+            video = .zero
+            videoObservation = item?.observe(\.presentationSize, options: [.initial, .new]) { [weak self] item, _ in
+                let size = item.presentationSize
+                DispatchQueue.main.async { self?.video = size }
+            }
+        }
         // Another quality of the same part, a retry or new stream addresses: keep what is loaded.
         guard track?.cid != cid || track?.aid != aid else { return }
         if let aid, let cid, cid > 0 {
@@ -125,20 +145,22 @@ final class DanmakuMaskView: UIView {
             update()
             return
         }
-        guard let item = player?.currentItem, danmaku?.isHidden == false else {
+        // The item gets its timebase once it is attached to the player.
+        if timebase == nil { timebase = item?.timebase }
+        guard let timebase, danmaku?.isHidden == false else {
             show(nil)
             return
         }
-        let now = item.currentTime().seconds
+        let now = CMTimebaseGetTime(timebase).seconds
         guard now.isFinite else {
             show(nil)
             return
         }
         // 0 while paused or waiting for data.
-        let rate = item.timebase.map { Double(CMTimebaseGetRate($0)) } ?? 0
+        let rate = CMTimebaseGetRate(timebase)
         let t = DanmakuMaskTimeline.time(now, rate: rate, delay: max(0, link.targetTimestamp - began))
         track.follow(t, rate: rate)
-        layOut(for: item.presentationSize, viewBox: track.viewBox)
+        layOut(viewBox: track.viewBox)
         show(track.image(at: t))
         track.stats.refresh(CACurrentMediaTime() - began)
         #if DEBUG
@@ -162,13 +184,16 @@ final class DanmakuMaskView: UIView {
         CATransaction.setDisableActions(true)
         frameLayer.contents = image
         if masking { danmaku?.container.mask = image == nil ? nil : maskLayer }
+        #if DEBUG
+        preview?.contents = image
+        #endif
         CATransaction.commit()
         if masking { report() }
     }
 
     /// The picture is the video aspect-fitted into the player's view; the mask's viewBox is fitted
     /// into the picture (SVG's `xMidYMid meet`). Danmaku outside it, over letterbox bands, stay.
-    private func layOut(for video: CGSize, viewBox: CGRect) {
+    private func layOut(viewBox: CGRect) {
         guard let danmaku, let overlay = danmaku.superview else { return }
         let key = [bounds.width, bounds.height, video.width, video.height, viewBox.width, viewBox.height]
         guard key != layoutKey else { return }
@@ -186,6 +211,9 @@ final class DanmakuMaskView: UIView {
         bandsLayer.frame = maskLayer.bounds
         bandsLayer.path = bands
         frameLayer.frame = frame
+        #if DEBUG
+        preview?.frame = frame
+        #endif
         CATransaction.commit()
     }
 
