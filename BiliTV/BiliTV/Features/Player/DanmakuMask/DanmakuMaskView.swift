@@ -37,7 +37,8 @@ final class DanmakuMaskView: UIView {
     private var shown: CGImage?
     private var layoutKey: [CGFloat] = []
     #if DEBUG
-    /// `-danmakuMaskShow`: the picture dims except where the mask's people are, for screenshots.
+    /// `-danmakuMaskShow`: a light veil over the picture except where the mask's people are, for
+    /// screenshots and for checking the mask against the people in a video.
     private let preview: CALayer? = LaunchOptions.flag("-danmakuMaskShow") ? CALayer() : nil
     private var lastReport = CACurrentMediaTime()
     private var lastLog = CACurrentMediaTime()
@@ -145,8 +146,8 @@ final class DanmakuMaskView: UIView {
             update()
             return
         }
-        // The item gets its timebase once it is attached to the player.
-        if timebase == nil { timebase = item?.timebase }
+        // The item gets its timebase once it is attached to the player; a closed session has no item.
+        if item == nil { timebase = nil } else if timebase == nil { timebase = item?.timebase }
         guard let timebase, danmaku?.isHidden == false else {
             show(nil)
             return

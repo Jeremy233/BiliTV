@@ -42,8 +42,8 @@ final class DanmakuMaskTests: BiliTVTestCase {
 
     private var menuItemIsOn: Bool { focusedElement.label.hasPrefix("已选择") }
 
-    /// With `-danmakuMaskShow` the picture is dimmed except where the mask's people are, so the
-    /// screenshots show the shapes the danmaku are cut around.
+    /// With `-danmakuMaskShow` a light veil covers the picture except where the mask's people are, so
+    /// the screenshots show the shapes the danmaku are cut around.
     func testDanmakuPassBehindThePeople() {
         play(showingTheMask: true)
         waitForMask("masking")
