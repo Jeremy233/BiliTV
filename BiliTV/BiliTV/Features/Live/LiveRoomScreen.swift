@@ -97,6 +97,11 @@ private struct LiveRoomView: View {
         .onMoveCommand(perform: move)
         .onPlayPauseCommand { model.togglePause() }
         .onExitCommand(perform: exit)
+        // Back on a system button or menu would close the room: while the controls are up, it only
+        // hides them. An open menu and the login sheet keep Back for themselves.
+        .background {
+            LiveBackCatcher(isActive: hud == .controls && !Self.pinnedControls && !showingLogin, action: hideControls)
+        }
         .onChange(of: focus) { _, _ in
             if hud == .controls { scheduleHide() }
         }
@@ -116,6 +121,10 @@ private struct LiveRoomView: View {
 
     /// With Reduce Motion, movement becomes a fade (SPEC 2).
     private func motion(_ transition: AnyTransition) -> AnyTransition { reduceMotion ? .opacity : transition }
+
+    /// The glass of what floats over the picture (a super chat, the surfing banner, a status): darkened,
+    /// so its white text keeps its contrast over a bright picture too (SPEC 2).
+    private static let pictureGlass = Glass.regular.tint(.black.opacity(0.4))
 
     // MARK: - Picture
 
@@ -480,7 +489,7 @@ private struct LiveRoomView: View {
             .font(Theme.Typography.button)
             .padding(.horizontal, 34)
             .frame(height: 76)
-            .glassEffect(.regular, in: .capsule)
+            .glassEffect(Self.pictureGlass, in: .capsule)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier(status.identifier)
             .transition(.opacity)
@@ -510,7 +519,7 @@ private struct LiveRoomView: View {
         .padding(.vertical, 20)
         .padding(.horizontal, 24)
         .frame(maxWidth: 720, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 28, style: .continuous))
+        .glassEffect(Self.pictureGlass, in: .rect(cornerRadius: 28, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("player.superChat")
         .padding(.trailing, Theme.Metrics.safeH)
@@ -551,7 +560,7 @@ private struct LiveRoomView: View {
         .padding(20)
         .padding(.trailing, 16)
         .frame(width: 1000)
-        .glassEffect(.regular, in: .rect(cornerRadius: 28, style: .continuous))
+        .glassEffect(Self.pictureGlass, in: .rect(cornerRadius: 28, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("player.banner")
         .padding(.bottom, Theme.Metrics.safeV)

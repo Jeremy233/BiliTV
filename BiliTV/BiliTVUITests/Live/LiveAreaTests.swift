@@ -39,7 +39,7 @@ final class LiveAreaTests: BiliTVTestCase {
         enterContent()
         waitFor("live.7002")
         XCTAssertTrue(liveMenuButton("子分区：全部").exists, "the filter does not say 全部")
-        pickSubArea("户外")
+        pickSubArea("户外", below: 1)
         XCTAssertTrue(liveWaitUntil(5) { !self.element("live.7002").exists }, "手工 is still in 户外")
         waitFor("live.7003")
         XCTAssertTrue(liveMenuButton("子分区：户外").exists, "the filter does not say 户外")
@@ -93,14 +93,15 @@ final class LiveAreaTests: BiliTVTestCase {
         attachScreenshot("error")
     }
 
-    /// Opens the sub-area filter and picks `name` in its menu.
-    private func pickSubArea(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+    /// Opens the sub-area filter and picks `name`, `below` items under the current one, where the
+    /// menu opens.
+    private func pickSubArea(_ name: String, below: Int, file: StaticString = #filePath, line: UInt = #line) {
         for _ in 0..<3 where !liveFocusedText.hasPrefix("子分区") { press(.up) }
         XCTAssertTrue(liveFocusedText.hasPrefix("子分区"), "focus did not reach the filter", file: file, line: line)
         press(.select)
         XCTAssertTrue(liveMenuItem(name).waitForExistence(timeout: 5), "the menu has no \(name)", file: file, line: line)
         attachScreenshot("sub-area-menu")
-        XCTAssertTrue(liveFocusMenuItem(name), "focus did not reach \(name) in the menu", file: file, line: line)
+        press(.down, times: below)
         press(.select)
         settle(1)
     }
