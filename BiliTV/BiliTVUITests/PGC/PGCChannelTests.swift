@@ -33,6 +33,20 @@ final class PGCChannelTests: BiliTVTestCase {
         assertFocused("pgc.info")
     }
 
+    /// Right from the last button of a season that cannot play here turns to one that can, and focus
+    /// lands on its 播放, which could not take focus a moment before.
+    func testTurningToASeasonThatPlaysFocusesPlay() {
+        open()
+        press(.right, times: 3)
+        // The second season is region-locked: 追番 has focus.
+        pgcAssertFocus(within: "pgc.follow")
+        let second = element("pgc.featured").label
+        press(.right, times: 2)
+        XCTAssertNotEqual(element("pgc.featured").label, second, "Right did not turn the stage")
+        assertFocused("pgc.play")
+        attachScreenshot("featured-third")
+    }
+
     /// Down goes through 我的追番 to the ranking; Up comes back to the featured buttons.
     func testDownReachesRankedPosters() {
         open()

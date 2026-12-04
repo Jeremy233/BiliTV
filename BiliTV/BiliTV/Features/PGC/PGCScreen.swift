@@ -94,7 +94,9 @@ struct PGCScreen: View {
             focus = heroDefault
         case .next?:
             withAnimation(Theme.Motion.fade) { model.advance(1) }
-            focus = heroDefault
+            // Once the next season's buttons are drawn: its 播放 may be one that could not take focus
+            // a moment ago, when the season before would not play here.
+            Task { focus = heroDefault }
         case .previous?:
             withAnimation(Theme.Motion.fade) { model.advance(-1) }
             focus = .info
