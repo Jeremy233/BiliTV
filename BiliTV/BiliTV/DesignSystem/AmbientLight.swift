@@ -110,12 +110,7 @@ private struct AmbientLayer: View {
         ZStack {
             // A base that is opaque for certain, so removing the covered lights changes nothing on screen.
             Color.black
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .interpolation(.medium)
-                    .scaledToFill()
-            }
+            if let image { StretchedImage(image: image) }
             RadialGradient(colors: [source.tint.opacity(0.42), source.tint.opacity(0)],
                            center: UnitPoint(x: 0.68, y: 0.3), startRadius: 0, endRadius: 760)
         }
@@ -127,6 +122,25 @@ private struct AmbientLayer: View {
             }
             withAnimation(Theme.Motion.ambient, completionCriteria: .removed) { isIn = true } completion: { onArrival() }
         }
+    }
+}
+
+/// A small picture stretched over the whole screen with linear filtering. SwiftUI's `Image` scaled
+/// that far draws each pixel as a square block, whatever its interpolation.
+private struct StretchedImage: UIViewRepresentable {
+    let image: UIImage
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        view.layer.contentsGravity = .resizeAspectFill
+        view.layer.magnificationFilter = .linear
+        view.layer.masksToBounds = true
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        view.layer.contents = image.cgImage
     }
 }
 

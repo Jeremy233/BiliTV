@@ -74,11 +74,12 @@ actor ImagePipeline {
 
     /// The artwork as light for the whole room: small, blurred and saturated once, here, so the
     /// screen only has to stretch a picture while it cross-fades. (A live full-screen blur cost the
-    /// Apple TV frames on every move of focus: it draws the interface at 4K.)
+    /// Apple TV frames on every move of focus: it draws the interface at 4K.) 320 pixels across, so
+    /// stretched to the screen with linear filtering it shows no steps.
     func backdrop(for url: URL) async -> UIImage? {
         let key = url.absoluteString as NSString
         if let hit = backdrops.object(forKey: key) { return hit }
-        guard let source = await image(for: url, maxPixel: 160)?.image.cgImage else { return nil }
+        guard let source = await image(for: url, maxPixel: 320)?.image.cgImage else { return nil }
         let made = await Task.detached(priority: .userInitiated) { Self.makeBackdrop(source) }.value
         if let made { backdrops.setObject(made, forKey: key) }
         return made
