@@ -1,7 +1,8 @@
 import XCTest
 
 /// Drives the interactions people feel most, at a person's pace: moving along a row, quickly and
-/// slowly, changing rows, the stage deck, opening and closing the player. Two uses:
+/// slowly, changing rows, the home hero following its first row, Back to the top, opening and closing
+/// the player. Two uses:
 ///
 /// - In the simulator, film a run (`xcrun simctl io <udid> recordVideo`) and check the motion frame
 ///   by frame: curves, continuity, things that jump or blink.
@@ -27,12 +28,24 @@ final class MotionTests: BiliTVTestCase {
         enterContent()
         settle(2)
         measureHitches {
-            walk([.right, .right, .right, .left, .left, .left], pace: browsing)  // the stage deck
+            walk([.right, .right], pace: browsing)                               // along the first row
+            settle(1.5)                                                          // focus rests: the hero follows
+            walk([.right, .left, .left, .left], pace: browsing)
+            settle(1.5)                                                          // back on the first item
             walk([.down, .right, .right, .right], pace: browsing)                // first shelf
             walk([.right, .right, .right, .right, .left, .left, .left, .left], pace: skimming)
             walk([.down, .right, .right, .down, .down, .right, .down], pace: browsing)  // into the grid
-            walk([.up, .up, .up, .up, .up, .up], pace: browsing)                 // back to the stage
+            // Back to the first row. One Up more would leave the page for the sidebar.
+            walk([.up, .up, .up, .up, .up], pace: browsing)
             settle(1.5)
+            walk([.down, .down, .down, .down, .down], pace: browsing)            // down into the grid again
+            walk([.menu], pace: browsing)                                        // Back: to the first row, the page to its top
+            settle(1.5)
+            // The walk ends where it started, so the next one walks the same page, not the sidebar
+            // or the system's Home Screen.
+            XCTAssertEqual(app.state, .runningForeground, "the walk left the app")
+            let focused = focusedIdentifier
+            XCTAssertFalse(focused.isEmpty || focused.hasPrefix("tab."), "the walk ended on \(focused), not on the page")
         }
     }
 

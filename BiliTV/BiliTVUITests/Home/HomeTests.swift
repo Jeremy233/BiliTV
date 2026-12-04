@@ -1,49 +1,78 @@
 import XCTest
 
-/// The home screen with the remote: the stage deck, the focus path down through the shelves into the
-/// grid and back, playback, the long-press menus, ⏯, and every state.
+/// The home screen with the remote: the hero and the first row that drives it, the focus path down
+/// through the shelves into the grid and back, Back and ⏯, playback, the long-press menus, and every
+/// state.
 ///
-/// Mock data (`Services/Home/HomeMocks.swift`): the stage holds `video.BV1mock0000`…`0004` and
+/// Mock data (`Services/Home/HomeMocks.swift`): the first row holds `video.BV1mock0000`…`0004` and
 /// `episode.9701`; the shelves hold ids containing `follow`, `later` and `live.70xx`; grid ids contain `rec`.
 final class HomeTests: BiliTVTestCase {
-    /// Focus starts on the front cover; Right and Left walk the deck; Right stops at the last cover.
-    func testStageDeck() {
+    /// The titles of the first five items of the first row (`MockCatalog.videos`).
+    private let titles = ["在世界尽头的火山岛住七天", "阿尔卑斯的清晨，一个人走完十四公里", "凌晨三点的城市，还醒着的人",
+                          "把一碗面拆开讲：汤头、碱水和火候", "极光猎人日记：零下三十度等一道绿光"]
+
+    /// Focus starts on the first item of the first row and the hero shows it. The hero follows focus
+    /// along the row once focus rests, and ends with the episode; Left from the first item opens the sidebar.
+    func testHeroFollowsFirstRow() {
         launch()
-        waitFor("home.stage")
+        waitFor("home.hero")
         enterContent()
         assertFocused("video.BV1mock0000")
-        attachScreenshot("stage-first")
+        XCTAssertEqual(heroTitle, titles[0])
+        assertPageAtTop()
+        attachScreenshot("hero-first")
         press(.right, times: 2)
         assertFocused("video.BV1mock0002")
-        settle(1)
-        assertInFront("video.BV1mock0002")
-        attachScreenshot("stage-third")
+        assertHeroArrives(at: titles[2])
+        assertPageAtTop()
+        attachScreenshot("hero-third")
         press(.left)
         assertFocused("video.BV1mock0001")
         press(.right, times: 4)
         assertFocused("episode.9701")
-        attachScreenshot("stage-last")
+        assertHeroArrives(at: "星海旅人 第二季")
+        attachScreenshot("hero-episode")
         press(.right)
         assertFocused("episode.9701")
         press(.left, times: 5)
         assertFocused("video.BV1mock0000")
         press(.left)
-        XCTAssertTrue(focusedIdentifier.hasPrefix("tab."), "Left from the first cover went to \(focusedIdentifier), not the sidebar")
+        XCTAssertTrue(focusedIdentifier.hasPrefix("tab."), "Left from the first item went to \(focusedIdentifier), not the sidebar")
     }
 
-    /// Down from the stage through every shelf into the grid, and Up all the way back to the cover
-    /// that was in front.
+    /// Skimming along the first row and leaving it before focus rests leaves the hero as it was, and
+    /// below the first row the hero no longer changes.
+    func testSkimmingLeavesTheHero() {
+        launch()
+        waitFor("home.hero")
+        enterContent()
+        assertFocused("video.BV1mock0000")
+        remote.press(.right)
+        settle(0.15)
+        remote.press(.right)
+        settle(0.15)
+        remote.press(.down)
+        settle(1.5)
+        XCTAssertTrue(focusedIdentifier.contains("follow"), "Down from the first row went to \(focusedIdentifier)")
+        XCTAssertEqual(heroTitle, titles[0], "the hero followed focus that never rested on its item")
+        attachScreenshot("below-first-row")
+    }
+
+    /// Down from the first row through every shelf into the grid, and Up all the way back to the item
+    /// the hero shows, with the page back at its top.
     func testFocusPathDownAndUp() {
         launch()
-        waitFor("home.stage")
+        waitFor("home.hero")
         enterContent()
         press(.right)
         assertFocused("video.BV1mock0001")
+        assertHeroArrives(at: titles[1])
         press(.down)
-        XCTAssertTrue(focusedIdentifier.contains("follow"), "Down from the stage went to \(focusedIdentifier)")
+        XCTAssertTrue(focusedIdentifier.contains("follow"), "Down from the first row went to \(focusedIdentifier)")
         attachScreenshot("shelf-following")
         press(.up)
         assertFocused("video.BV1mock0001")
+        assertPageAtTop()
         press(.down, times: 2)
         XCTAssertTrue(focusedIdentifier.contains("later"), "focus is on \(focusedIdentifier), not in 稍后再看")
         attachScreenshot("shelf-watch-later")
@@ -64,14 +93,15 @@ final class HomeTests: BiliTVTestCase {
         XCTAssertTrue(focusedIdentifier.contains("follow"), "Up from 稍后再看 went to \(focusedIdentifier)")
         press(.up)
         assertFocused("video.BV1mock0001")
-        attachScreenshot("back-on-stage")
+        XCTAssertEqual(heroTitle, titles[1])
+        assertPageAtTop()
+        attachScreenshot("back-in-first-row")
     }
 
-    /// Up from the first card of a shelf lands on the front cover, not on the cover passed before it,
-    /// which sits invisibly straight above.
-    func testUpFromShelfStartLandsOnFrontCover() {
+    /// Up from the start of a shelf lands on the item the hero shows, not on the item straight above.
+    func testUpFromShelfLandsOnHeroItem() {
         launch()
-        waitFor("home.stage")
+        waitFor("home.hero")
         enterContent()
         press(.right, times: 2)
         assertFocused("video.BV1mock0002")
@@ -82,10 +112,31 @@ final class HomeTests: BiliTVTestCase {
         assertFocused("video.BV1mock0002")
     }
 
-    /// Select resumes the front cover in the player; Menu comes back to the same cover.
-    func testStagePlaysAndReturns() {
+    /// SPEC 4: Back below the first row brings focus back to the item the hero shows, with the page at
+    /// its top; only the next Back opens the sidebar.
+    func testBackReturnsToFirstRowBeforeTheSidebar() {
         launch()
-        waitFor("home.stage")
+        waitFor("home.hero")
+        enterContent()
+        press(.right)
+        assertHeroArrives(at: titles[1])
+        press(.down, times: 5)
+        XCTAssertTrue(focusedIdentifier.contains("rec"), "focus is on \(focusedIdentifier), not in the grid")
+        press(.menu)
+        settle(0.6)
+        assertFocused("video.BV1mock0001")
+        assertPageAtTop()
+        attachScreenshot("back-to-first-row")
+        XCTAssertEqual(app.state, .runningForeground)
+        press(.menu)
+        XCTAssertTrue(focusedIdentifier.hasPrefix("tab."), "Back in the first row went to \(focusedIdentifier), not the sidebar")
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    /// Select resumes the focused item in the player; Menu comes back to the same item.
+    func testFirstRowPlaysAndReturns() {
+        launch()
+        waitFor("home.hero")
         enterContent()
         press(.right)
         press(.select)
@@ -96,15 +147,15 @@ final class HomeTests: BiliTVTestCase {
         attachScreenshot("returned")
     }
 
-    /// The long-press menu of a stage cover has 从头播放, which plays.
-    func testStageMenuRestarts() {
+    /// The long-press menu of a first-row video has 从头播放, which plays.
+    func testFirstRowMenuRestarts() {
         launch()
-        waitFor("home.stage")
+        waitFor("home.hero")
         enterContent()
         longPressSelect()
         waitFor("menu.restart", timeout: 5)
         XCTAssertTrue(element("menu.detail").exists)
-        attachScreenshot("stage-menu")
+        attachScreenshot("first-row-menu")
         press(.down, times: 4)
         press(.select)
         waitFor("player")
@@ -112,10 +163,26 @@ final class HomeTests: BiliTVTestCase {
         assertFocused("video.BV1mock0000")
     }
 
+    /// The long-press menu of an episode in the first row leads to its season and has 从头播放.
+    func testEpisodeMenu() {
+        launch()
+        waitFor("home.hero")
+        enterContent()
+        press(.right, times: 5)
+        assertFocused("episode.9701")
+        longPressSelect()
+        waitFor("menu.season", timeout: 5)
+        XCTAssertTrue(element("menu.restart").exists)
+        attachScreenshot("episode-menu")
+        press(.menu)
+        settle()
+        assertFocused("episode.9701")
+    }
+
     /// 不感兴趣 in the grid folds the card away; the next one takes its place and focus.
     func testNotInterestedCollapsesAndFills() {
         launch()
-        waitFor("home.stage")
+        waitFor("home.hero")
         enterContent()
         press(.down, times: 4)
         let dismissed = focusedIdentifier
@@ -163,10 +230,10 @@ final class HomeTests: BiliTVTestCase {
         assertFocused("home.followingAll")
     }
 
-    /// ⏯ at the top brings a new batch; down in the grid it goes back to the front cover.
+    /// ⏯ in the first row brings a new batch; down in the grid it goes back to the item the hero shows.
     func testPlayPause() {
         launch()
-        waitFor("home.stage")
+        waitFor("home.hero")
         enterContent()
         press(.playPause)
         waitFor("toast", timeout: 3)
@@ -177,39 +244,41 @@ final class HomeTests: BiliTVTestCase {
         press(.playPause)
         settle(1)
         assertFocused("video.BV1mock0000")
+        assertPageAtTop()
         attachScreenshot("back-to-top")
-    }
-
-    /// The cover is the one drawn in front of the deck (its left edge at about x 900), not one of the
-    /// covers already passed, which sit invisibly to its left.
-    private func assertInFront(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
-        let minX = element(identifier).frame.minX
-        XCTAssertTrue((850...950).contains(minX), "\(identifier) is at x \(minX), not in front", file: file, line: line)
     }
 
     // MARK: - States
 
+    /// Signed out: recommendations in the first row, 扫码登录 under the hero's text, no shelves that need
+    /// an account. Up from the row reaches 扫码登录 and Down comes back to the item the hero shows.
     func testLoggedOut() {
         launch(extra: ["-loggedOut"])
         waitFor("home.login")
         enterContent()
-        XCTAssertTrue(focusedIdentifier.hasPrefix("video."), "default focus is on \(focusedIdentifier), not on the front cover")
+        let first = focusedIdentifier
+        XCTAssertTrue(first.contains("rec"), "default focus is on \(first), not on the first recommendation")
         XCTAssertFalse(element("shelf.following").exists)
         XCTAssertFalse(element("shelf.watchLater").exists)
         attachScreenshot("logged-out")
-        press(.left)
+        press(.right, times: 2)
+        let third = focusedIdentifier
+        settle(1)
+        press(.up)
         assertFocused("home.login")
         attachScreenshot("logged-out-login")
+        press(.down)
+        assertFocused(third)
     }
 
-    /// Nothing to resume: the stage shows recommendations, and 不感兴趣 there brings the next cover
-    /// to the front.
+    /// Nothing to resume: the first row holds recommendations. 不感兴趣 there brings the next card into
+    /// the gap with focus and the hero on it; ⏯ brings a new batch into the row.
     func testNothingToResume() {
         launch(extra: ["-homeNoResume"])
-        waitFor("home.stage")
+        waitFor("home.hero")
         enterContent()
         let first = focusedIdentifier
-        XCTAssertTrue(first.contains("rec"), "the stage shows \(first), not a recommendation")
+        XCTAssertTrue(first.contains("rec"), "the first row shows \(first), not a recommendation")
         XCTAssertFalse(element("home.login").exists)
         attachScreenshot("no-resume")
         longPressSelect()
@@ -218,10 +287,16 @@ final class HomeTests: BiliTVTestCase {
         press(.down, times: 4)
         press(.select)
         settle(1.5)
-        XCTAssertFalse(element(first).exists, "\(first) is still on the stage")
-        XCTAssertTrue(focusedIdentifier.contains("rec"), "focus went to \(focusedIdentifier)")
-        assertInFront(focusedIdentifier)
+        XCTAssertFalse(element(first).exists, "\(first) is still in the first row")
+        let next = focusedIdentifier
+        XCTAssertTrue(next.contains("rec"), "focus went to \(next)")
+        XCTAssertTrue(isInFirstRow(next), "\(next) is not in the first row")
         attachScreenshot("no-resume-dismissed")
+        press(.playPause)
+        settle(1.5)
+        XCTAssertTrue(isInFirstRow(focusedIdentifier), "after 换一批 focus is on \(focusedIdentifier), not in the first row")
+        XCTAssertNotEqual(focusedIdentifier, next, "the first row did not get a new batch")
+        attachScreenshot("no-resume-new-batch")
     }
 
     func testLoading() {
@@ -245,5 +320,30 @@ final class HomeTests: BiliTVTestCase {
         waitFor("home.empty")
         enterContent()
         attachScreenshot("empty")
+    }
+
+    // MARK: - Helpers
+
+    /// The title the hero shows, on one line.
+    private var heroTitle: String {
+        element("home.heroTitle").label.replacingOccurrences(of: "\n", with: "")
+    }
+
+    /// The hero shows `title` once focus has rested on its item (0.6 s, then a 0.35 s fade).
+    private func assertHeroArrives(at title: String, file: StaticString = #filePath, line: UInt = #line) {
+        let deadline = Date().addingTimeInterval(3)
+        while heroTitle != title, Date() < deadline { settle(0.2) }
+        XCTAssertEqual(heroTitle, title, "the hero does not show the focused item", file: file, line: line)
+    }
+
+    /// The page is at its top, with the hero's text in view: the first row's covers start 540 pt from
+    /// the top of the screen, as at launch.
+    private func assertPageAtTop(file: StaticString = #filePath, line: UInt = #line) {
+        let top = element("video.BV1mock0000").frame.minY
+        XCTAssertEqual(top, 540, accuracy: 12, "the first row starts at y \(top): the page is not at its top", file: file, line: line)
+    }
+
+    private func isInFirstRow(_ identifier: String) -> Bool {
+        element("home.firstRow").descendants(matching: .any).matching(identifier: identifier).firstMatch.exists
     }
 }

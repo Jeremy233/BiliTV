@@ -1,7 +1,7 @@
 import Foundation
 import BiliKit
 
-/// Text for the home screen: relative times, resume lines, the stage title's line break.
+/// Text for the home screen: relative times, the hero's lines, the hero title's line break.
 enum HomeFormat {
     /// "刚刚", "12 分钟前", "5 小时前", "昨天", "3 天前", "11月20日": how long ago a video was published.
     static func ago(_ date: Date?) -> String? {
@@ -18,7 +18,7 @@ enum HomeFormat {
         return monthDay(date)
     }
 
-    /// "昨晚", "3 天前", "上周": when something was last watched, as the kicker of the stage says it.
+    /// "昨晚", "3 天前", "上周": when something was last watched.
     static func watched(_ date: Date) -> String {
         let now = Date.now
         let calendar = Calendar.current
@@ -35,34 +35,48 @@ enum HomeFormat {
         }
     }
 
-    /// "手机 · 昨晚看到 12:48".
+    /// "昨晚在手机上看到 12:48": where the history left off, after 继续观看 in the hero.
     static func resumeLine(device: String?, viewedAt: Date?, progress: Int?) -> String? {
         guard let progress, progress > 0 else { return nil }
-        let when = viewedAt.map { watched($0) + "看到" } ?? "看到"
-        let position = "\(when) \(BiliFormat.duration(progress))"
-        guard let device else { return position }
-        return "\(device) · \(position)"
+        let when = viewedAt.map(watched) ?? ""
+        let place = device.map { "在\($0)上" } ?? ""
+        return "\(when)\(place)看到 \(BiliFormat.duration(progress))"
     }
 
-    /// "11月20日发布", "2023年5月4日发布".
-    static func publishedLine(_ date: Date) -> String {
-        let calendar = Calendar.current
-        let year = calendar.component(.year, from: date)
-        let prefix = year == calendar.component(.year, from: .now) ? "" : "\(year)年"
-        return "\(prefix)\(monthDay(date))发布"
+    /// The hero's information line (SPEC 6.1): the 合集 or the uploader, the play count, and which
+    /// episode or part. "探索世界 4K HDR · 435万 播放 · 第 22 集", "山海纪行 · 88万 播放 · 24 分钟",
+    /// "番剧 · 第 7 话 回声之海".
+    static func heroMeta(_ item: HomeStageItem, details: HomeStageDetails?) -> String {
+        var parts: [String] = []
+        if let lead = details?.collection ?? item.ownerName ?? item.badge { parts.append(lead) }
+        if let views = details?.views ?? item.card?.viewsText.map({ "\($0) 播放" }) { parts.append(views) }
+        if let episode = details?.episode {
+            parts.append("第 \(episode) 集")
+        } else if let subtitle = item.subtitle {
+            parts.append(subtitle)
+        } else if item.progress == nil, let duration = item.duration {
+            // Nothing to resume: how long it is. A resumed item says what is left beside its progress.
+            parts.append(length(duration))
+        }
+        return parts.joined(separator: " · ")
     }
 
     /// "剩余 18 分钟", "剩余 1 小时 12 分钟".
     static func remaining(progress: Int, duration: Int) -> String {
-        let minutes = max(1, Int((Double(duration - progress) / 60).rounded()))
-        guard minutes >= 60 else { return "剩余 \(minutes) 分钟" }
-        let rest = minutes % 60
-        return rest == 0 ? "剩余 \(minutes / 60) 小时" : "剩余 \(minutes / 60) 小时 \(rest) 分钟"
+        "剩余 \(length(duration - progress))"
     }
 
-    /// Breaks a stage title after its first "，" or "：" when both halves fit on a line of their own,
+    /// "18 分钟", "1 小时 12 分钟", "2 小时", rounded to the minute and at least one.
+    static func length(_ seconds: Int) -> String {
+        let minutes = max(1, Int((Double(seconds) / 60).rounded()))
+        guard minutes >= 60 else { return "\(minutes) 分钟" }
+        let rest = minutes % 60
+        return rest == 0 ? "\(minutes / 60) 小时" : "\(minutes / 60) 小时 \(rest) 分钟"
+    }
+
+    /// Breaks a hero title after its first "，" or "：" when both halves fit on a line of their own,
     /// so a two-line title splits where the sentence pauses rather than wherever the width runs out.
-    static func stageTitle(_ title: String, lineLength: Int = 12) -> String {
+    static func heroTitle(_ title: String, lineLength: Int = 12) -> String {
         guard let mark = title.firstIndex(where: { $0 == "，" || $0 == "：" }) else { return title }
         let head = title[...mark], tail = title[title.index(after: mark)...]
         guard !tail.isEmpty, head.count <= lineLength, tail.count <= lineLength else { return title }
