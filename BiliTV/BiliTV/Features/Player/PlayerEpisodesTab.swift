@@ -85,9 +85,10 @@ struct PlayerEpisodeRow: View {
     var isPlaying = true
     let select: (PlayerEpisodeItem) -> Void
 
-    /// The current item is where focus goes when it comes into the row. A preference in a focus
-    /// scope, not a focus state: reading one would rebuild the whole row on every move of focus.
-    @Namespace private var row
+    /// Down into the row lands on the current item (SPEC 6.14). Only a focus state steers a move
+    /// of the user's like that (a default in a focus scope does not), and holding one runs this
+    /// body again on every move of focus: the lockups are equatable, so none of them redraws.
+    @FocusState private var focused: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
@@ -111,17 +112,35 @@ struct PlayerEpisodeRow: View {
                     if let current = items.first(where: \.isCurrent) { proxy.scrollTo(current.id, anchor: .center) }
                 }
             }
-            .focusScope(row)
+            .defaultFocus($focused, items.first(where: \.isCurrent)?.id, priority: .userInitiated)
             .focusSection()
         }
     }
 
     private var lockups: some View {
         ForEach(items) { item in
-            VideoLockup(model: item.lockup(isPlaying: isPlaying), width: cardWidth) { select(item) }
-                .prefersDefaultFocus(item.isCurrent, in: row)
+            EpisodeLockup(item: item, width: cardWidth, isPlaying: isPlaying, select: select)
+                .equatable()
+                .focused($focused, equals: item.id)
                 .id(item.id)
         }
+    }
+}
+
+/// One item of the row, redrawn only when what it shows changes: SwiftUI cannot compare the
+/// closure a lockup holds, so without this every lockup would redraw whenever the row does.
+private struct EpisodeLockup: View, Equatable {
+    let item: PlayerEpisodeItem
+    let width: CGFloat
+    let isPlaying: Bool
+    let select: (PlayerEpisodeItem) -> Void
+
+    var body: some View {
+        VideoLockup(model: item.lockup(isPlaying: isPlaying), width: width) { select(item) }
+    }
+
+    static func == (a: EpisodeLockup, b: EpisodeLockup) -> Bool {
+        a.item == b.item && a.width == b.width && a.isPlaying == b.isPlaying
     }
 }
 
