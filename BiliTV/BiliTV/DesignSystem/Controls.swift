@@ -59,7 +59,10 @@ extension View {
     /// accent colour. Every other button keeps the system look; there is no app-wide tint.
     ///
     ///     Button("扫码登录") { account.requireLogin() }.primaryAction()
+    ///
+    /// The label is dark in both states. Left to the system, a focused prominent button draws its
+    /// label in the tint on a near-white platter, and pink on white cannot be read from the sofa.
     func primaryAction() -> some View {
-        buttonStyle(.glassProminent).tint(Theme.Palette.accent)
+        buttonStyle(.glassProminent).tint(Theme.Palette.accent).foregroundStyle(Theme.Palette.onAccent)
     }
 }
