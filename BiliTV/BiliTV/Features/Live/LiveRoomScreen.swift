@@ -55,7 +55,9 @@ private struct LiveRoomView: View {
     @Environment(AmbientLight.self) private var light
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hud: HUD = Self.pinnedControls ? .controls : .hidden
-    @State private var hideTask: Task<Void, Never>?
+    /// The controls' hide timer. In an object of its own: restarting it on every move of focus must
+    /// not run the room's body, which rebuilt an open 画质 or 线路 menu under the remote.
+    @State private var hideTimer = HideTimer()
     @State private var showingLogin = false
     /// The room's line has been shown once, as the first picture came in.
     @State private var hasGreeted = false
@@ -246,7 +248,7 @@ private struct LiveRoomView: View {
     }
 
     private func hideControls() {
-        hideTask?.cancel()
+        hideTimer.task?.cancel()
         withAnimation(Theme.Motion.fade) { hud = .hidden }
         Task { @MainActor in focus = .surface }
     }
@@ -265,9 +267,9 @@ private struct LiveRoomView: View {
 
     /// Hides the controls after five quiet seconds, but not while one of their menus is open.
     private func scheduleHide() {
-        hideTask?.cancel()
+        hideTimer.task?.cancel()
         guard !Self.pinnedControls else { return }
-        hideTask = Task {
+        hideTimer.task = Task {
             try? await Task.sleep(for: Self.hideAfter)
             guard !Task.isCancelled else { return }
             switch hud {
@@ -673,4 +675,10 @@ private struct LiveRoomView: View {
             .frame(maxWidth: 1100)
         }
     }
+}
+
+/// Holds the live room's hide timer outside the view's state, so restarting it redraws nothing.
+@MainActor
+private final class HideTimer {
+    var task: Task<Void, Never>?
 }
