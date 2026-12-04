@@ -66,7 +66,9 @@ struct PGCTimetableScreen: View {
                             VideoLockup(model: card(episode)) { open(episode) }
                                 .focused($focused, equals: episode.id)
                                 .contextMenu {
-                                    Button("查看详情", systemImage: "info.circle") { PGCMenu.afterClosing { open(episode.seasonID) } }
+                                    Button("查看详情", systemImage: "info.circle") {
+                                        PGCMenu.afterClosing(until: { focused == episode.id }) { open(episode.seasonID) }
+                                    }
                                         .accessibilityIdentifier("menu.seasonDetail")
                                 }
                         }

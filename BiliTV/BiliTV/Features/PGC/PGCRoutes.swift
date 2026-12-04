@@ -31,11 +31,14 @@ extension View {
 }
 
 enum PGCMenu {
-    /// Runs `action` once a long-press menu has closed and focus is back on its lockup. A page
-    /// pushed while the menu is still closing does not return focus to the lockup on Back.
-    @MainActor static func afterClosing(_ action: @escaping @MainActor () -> Void) {
+    /// Runs `action` once a long-press menu has closed and focus is back on its lockup
+    /// (`isBack`), or after a second at most. A page pushed while the menu is still closing does
+    /// not return focus to the lockup on Back.
+    @MainActor static func afterClosing(until isBack: @escaping @MainActor () -> Bool, _ action: @escaping @MainActor () -> Void) {
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(400))
+            for _ in 0..<20 where !isBack() {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
             action()
         }
     }

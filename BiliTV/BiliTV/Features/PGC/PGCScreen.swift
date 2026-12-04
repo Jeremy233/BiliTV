@@ -280,6 +280,8 @@ private struct ChannelShelves: View {
     @Environment(PlayerCoordinator.self) private var player
     /// Optional: SwiftUI also builds these views in a pass without the tab's navigator (a page pushed at launch).
     @Environment(Navigator.self) private var navigator: Navigator?
+    /// The poster with focus in 我的追番 and 今天更新, whose long-press menu opens the season.
+    @FocusState private var poster: String?
 
     private var channel: PGCChannel { model.channel }
 
@@ -288,8 +290,9 @@ private struct ChannelShelves: View {
             if !model.follows.isEmpty {
                 Shelf(PGCText.follow(channel) == "追番" ? "我的追番" : "我的追剧", name: "following",
                       note: "确认继续播放", items: model.follows) { item in
-                    PosterLockup(model: poster(for: item)) { Task { await continueWatching(item.card.seasonID) } }
-                    .contextMenu { detailItem(item.card.seasonID) }
+                    PosterLockup(model: posterModel(for: item)) { Task { await continueWatching(item.card.seasonID) } }
+                    .focused($poster, equals: "follow\(item.id)")
+                    .contextMenu { detailItem(item.card.seasonID, poster: "follow\(item.id)") }
                 }
             }
             if !model.ranking.isEmpty {
@@ -341,7 +344,8 @@ private struct ChannelShelves: View {
                                                 badge: episode.time)) {
                     play(episode)
                 }
-                .contextMenu { detailItem(episode.seasonID) }
+                .focused($poster, equals: "today\(episode.id)")
+                .contextMenu { detailItem(episode.seasonID, poster: "today\(episode.id)") }
             case .timetable:
                 PGCEntryTile(title: "时间表", subtitle: "一周新番", systemImage: "calendar", width: Theme.Metrics.columnWidth(6),
                           height: (Theme.Metrics.columnWidth(6) * 1.5).rounded(), identifier: "pgc.timetable") {
@@ -352,16 +356,18 @@ private struct ChannelShelves: View {
     }
 
     /// 我的追番 shows how far the user is instead of the score.
-    private func poster(for item: PGCFollowItem) -> PosterModel {
+    private func posterModel(for item: PGCFollowItem) -> PosterModel {
         var model = PosterModel.pgc(item.card, subtitle: item.pgcProgressLine)
         model.badge = nil
         model.progress = item.pgcWatchedFraction
         return model
     }
 
-    private func detailItem(_ seasonID: Int) -> some View {
-        Button("查看详情", systemImage: "info.circle") { PGCMenu.afterClosing { open(seasonID) } }
-            .accessibilityIdentifier("menu.seasonDetail")
+    private func detailItem(_ seasonID: Int, poster key: String) -> some View {
+        Button("查看详情", systemImage: "info.circle") {
+            PGCMenu.afterClosing(until: { poster == key }) { open(seasonID) }
+        }
+        .accessibilityIdentifier("menu.seasonDetail")
     }
 
     private func open(_ seasonID: Int) {

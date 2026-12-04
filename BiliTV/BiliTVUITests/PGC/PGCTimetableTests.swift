@@ -35,10 +35,12 @@ final class PGCTimetableTests: BiliTVTestCase {
         assertFocused(card)
     }
 
-    /// A card plays on Select, so its season is in the long-press menu.
+    /// A card plays on Select, so its season is in the long-press menu. Back returns to the card
+    /// (the second one, so this is not just the screen's default focus).
     func testLongPressOpensSeason() {
         open()
         enterContent()
+        press(.right)
         let card = focusedIdentifier
         longPressSelect()
         waitFor("menu.seasonDetail", timeout: 5)
