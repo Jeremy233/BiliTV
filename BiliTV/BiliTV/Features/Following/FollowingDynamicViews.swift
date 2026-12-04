@@ -70,22 +70,37 @@ struct FollowingEpisodeLockup: View {
     }
 }
 
+/// An uploader in the row of 动态: the avatar, with the dot when they posted something new. The view
+/// keeps whether its avatar is lifted itself, from the avatar's own focus report, so the dot can move
+/// out with it while the page reads no focus at all.
+struct FollowingUploaderLockup: View {
+    let uploader: FollowedUploader
+    let open: () -> Void
+
+    @State private var isLifted = false
+
+    var body: some View {
+        AvatarLockup(model: AvatarModel(id: String(uploader.mid), name: uploader.name,
+                                        avatarURL: discoverSizedImage(uploader.face, 300, 300)), action: open)
+            .onFocusReport { isLifted = $0 }
+            .overlay(alignment: .topLeading) {
+                if uploader.hasUpdate { FollowingUpdateDot(avatarSize: 150, isLifted: isLifted) }
+            }
+    }
+}
+
 /// The dot on the avatar of an uploader who posted something new: white, ringed in black so it
 /// reads on any picture, on the avatar's rim at one o'clock. It moves out with the avatar when the
 /// system lifts it, with the caption's timing, so the lifted avatar never covers it.
 struct FollowingUpdateDot: View {
     /// The `AvatarLockup` size.
     let avatarSize: CGFloat
-    /// The avatar's focus value. The dot reads focus itself, so a move of focus redraws the dots
-    /// and not the page.
-    let id: String
-    let focus: FocusState<String?>.Binding
+    let isLifted: Bool
 
     /// How much tvOS grows a lifted avatar (measured: a 150pt avatar is 190pt wide when focused).
     static let lift: CGFloat = 1.26
 
     var body: some View {
-        let isLifted = focus.wrappedValue == id
         let radius = avatarSize / 2
         let along = radius * 0.72 * (isLifted ? Self.lift : 1)
         Circle()

@@ -38,38 +38,61 @@ struct DiscoverCrossFade<Key: Hashable, Content: View>: View {
     }
 }
 
-/// Where focus has been on a page. A reference, so writing it as focus moves does not rebuild the
-/// page: the page reads it when it is built for another reason.
+/// What a top-level page knows about where focus has been, written by its `FocusTracker`'s `onMove`.
+/// The page never reads focus in a view: a read anywhere (its body, a modifier, a small view) runs the
+/// body of the view that declares the focus state again on every move, with every lockup on the page.
+/// Its observed parts change only now and then, and only the small modifiers below read them.
+@MainActor @Observable
 final class DiscoverFocusMemory {
     /// Per list (a segment, an issue, a ranking): the item focus was last on.
-    var last: [String: String] = [:]
+    @ObservationIgnored var last: [String: String] = [:]
     /// True while focus has not moved since it came into the page. If it came in before the content
     /// did, it waits on the control bar (the only thing there was to focus), and the page hands it
     /// to its first item when the content arrives; once the user has moved, the page leaves it alone.
-    var isWaiting = true
+    @ObservationIgnored var isWaiting = true
+    /// Focus is on a lockup below the page's first row: Back takes it to the top first.
+    private(set) var isBelowTheTop = false
+    /// Counts the times focus left the content (up to the control bar, or out of the page), so where
+    /// Down goes back in is worked out again from `last`.
+    private(set) var exits = 0
+
+    func setBelowTheTop(_ below: Bool) {
+        if below != isBelowTheTop { isBelowTheTop = below }
+    }
+
+    func leftTheContent() { exits += 1 }
 }
 
-/// A top-level page's reactions to focus: the page reads focus here only, so a move of focus
-/// re-evaluates this modifier and not the page with its grids (`DesignSystem` lockups take closures,
-/// so a page that is rebuilt rebuilds every lockup on screen).
-///
-/// Back follows SPEC 4, rule 3: while focus is below the page's first row, Back brings it to the
-/// first item at the top (`toTop`, usually `discoverScrollToTop`). From the first row or the control
-/// bar it goes on to the system, which opens the sidebar. (Left alone, the system scrolls to the top
-/// but leaves focus on the control bar.)
-struct DiscoverFocusHandling: ViewModifier {
-    let focus: FocusState<String?>.Binding
-    /// Old and new focus.
-    var moved: (String?, String?) -> Void = { _, _ in }
-    /// Whether focus on this item is below the page's first row.
-    let isBelowTheTop: (String) -> Bool
+/// Back on a top-level page (SPEC 4, rule 3): while focus is below the page's first row, Back brings
+/// it to the first item at the top (`toTop`, usually `discoverScrollToTop`). From the first row or the
+/// control bar it goes on to the system, which opens the sidebar. (Left alone, the system scrolls to
+/// the top but leaves focus on the control bar.)
+struct DiscoverBackToTop: ViewModifier {
+    let memory: DiscoverFocusMemory
     let toTop: () -> Void
 
     func body(content: Content) -> some View {
-        let current = focus.wrappedValue
-        content
-            .onChange(of: current) { old, new in moved(old, new) }
-            .onExitCommand(perform: current.map(isBelowTheTop) == true ? toTop : nil)
+        content.onExitCommand(perform: memory.isBelowTheTop ? toTop : nil)
+    }
+}
+
+/// Where focus goes when it comes into the content: into the page from the sidebar, or Down from the
+/// control bar. `entry` is worked out again each time focus has left the content.
+struct DiscoverDefaultFocus: ViewModifier {
+    let memory: DiscoverFocusMemory
+    let focus: FocusState<String?>.Binding
+    let entry: () -> String?
+
+    func body(content: Content) -> some View {
+        let _ = memory.exits
+        content.defaultFocus(focus, entry(), priority: .userInitiated)
+    }
+}
+
+extension View {
+    /// `.tracksFocus(_:in:)` when there is a tracker; nothing when there is none.
+    @ViewBuilder func discoverTracksFocus(_ id: String, in tracker: FocusTracker<String>?) -> some View {
+        if let tracker { tracksFocus(id, in: tracker) } else { self }
     }
 }
 
@@ -213,11 +236,12 @@ struct DiscoverAvatarSkeleton: View {
 
 /// A four-column grid of videos whose covers load two rows ahead. Select and Play/Pause play the
 /// focused one, with the videos after it queued; holding Select opens the video menu. Each lockup
-/// binds `focus` to its bvid.
+/// binds `focus` to its bvid and reports to `tracker` under it.
 struct DiscoverVideoGrid<Item: Identifiable>: View {
     let items: [Item]
     let card: (Item) -> VideoCard
     var focus: FocusState<String?>.Binding
+    var tracker: FocusTracker<String>? = nil
     var onNearEnd: (() -> Void)? = nil
     let model: (Item) -> LockupModel
     let play: (VideoCard, [VideoCard]) -> Void
@@ -230,6 +254,7 @@ struct DiscoverVideoGrid<Item: Identifiable>: View {
                 .videoContextMenu(video)
                 .onPlayPauseCommand { play(video, cards) }
                 .focused(focus, equals: video.bvid)
+                .discoverTracksFocus(video.bvid, in: tracker)
         }
         .padding(.horizontal, Theme.Metrics.safeH)
     }

@@ -65,6 +65,7 @@ struct PopularRankNumeral: View {
 struct PopularRankedVideoGrid: View {
     let items: [PopularRankedVideo]
     var focus: FocusState<String?>.Binding
+    let tracker: FocusTracker<String>
     let play: (PopularRankedVideo) -> Void
 
     var body: some View {
@@ -75,6 +76,7 @@ struct PopularRankedVideoGrid: View {
                     .videoContextMenu(item.card)
                     .onPlayPauseCommand { play(item) }
                     .focused(focus, equals: item.id)
+                    .tracksFocus(item.id, in: tracker)
                     .accessibilityValue("第 \(item.rank) 名")
             }
         }
@@ -86,6 +88,7 @@ struct PopularRankedVideoGrid: View {
 struct PopularRankedPosterGrid: View {
     let seasons: [RankedSeason]
     var focus: FocusState<String?>.Binding
+    let tracker: FocusTracker<String>
     let open: (RankedSeason) -> Void
 
     var body: some View {
@@ -95,6 +98,7 @@ struct PopularRankedPosterGrid: View {
                 PopularRankNumeral(rank: season.rank, layout: .posters)
                 PosterLockup(model: Self.model(season), width: PopularRankLayout.posters.artworkWidth) { open(season) }
                     .focused(focus, equals: Self.focusID(season))
+                    .tracksFocus(Self.focusID(season), in: tracker)
                     .accessibilityValue("第 \(season.rank) 名")
             }
         }

@@ -15,10 +15,10 @@ struct PopularScreen: View {
     @Environment(Navigator.self) private var navigator: Navigator?
     @State private var store: PopularStore?
     @State private var segment = Self.launchSegment
+    /// Moves focus; never read in a view (see `FocusTracker`): `tracker` says where focus is.
     @FocusState private var focus: String?
+    @State private var tracker = FocusTracker<String>()
     @State private var memory = DiscoverFocusMemory()
-    /// Counts the times focus came up to the bar, so the page reads `memory` again for Down.
-    @State private var barVisits = 0
 
     private static let launchSegment = LaunchOptions.value("-popularSegment").flatMap(PopularSegment.init) ?? .hot
     static let segmentsFocus = "popular.segments"
@@ -29,10 +29,11 @@ struct PopularScreen: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            page.modifier(DiscoverFocusHandling(focus: $focus, moved: moved, isBelowTheTop: isBelowTheTop) {
+            page.modifier(DiscoverBackToTop(memory: memory) {
                 discoverScrollToTop(proxy) { focus = store.flatMap(firstItem) }
             })
         }
+        .onAppear { tracker.onMove = { old, new in moved(from: old, to: new) } }
     }
 
     private var page: some View {
@@ -56,45 +57,45 @@ struct PopularScreen: View {
                     }
                 }
                 // Down from the bar: where the user left this list, else its first item.
-                .defaultFocus($focus, entryFocus, priority: .userInitiated)
+                .modifier(DiscoverDefaultFocus(memory: memory, focus: $focus, entry: { entryFocus }))
             }
             .padding(.bottom, Theme.Metrics.safeV)
         }
         // Into the page (launch, the sidebar): the content, not the bar.
-        .defaultFocus($focus, entryFocus, priority: .userInitiated)
+        .modifier(DiscoverDefaultFocus(memory: memory, focus: $focus, entry: { entryFocus }))
         .ambientBackground(intensity: 0.4)
         .screenID("popular")
         .onChange(of: segment) { memory.isWaiting = false }
         .onChange(of: store.flatMap(firstItem)) { _, first in
             // Focus came in before the list did and waited on the bar: it goes to the first item.
+            // (Focus is read here, in an action, which costs nothing; never in a view.)
             if let first, memory.isWaiting, focus.map(Self.isOnTheBar) == true { focus = first }
         }
         .task { if store == nil { store = PopularStore(services) } }
     }
 
     private var entryFocus: String? {
-        _ = barVisits
         guard let store else { return nil }
         return memory.last[listKey(store)] ?? firstItem(store)
     }
 
+    /// Where focus went, from the lockups and the issue menus (the picker does not report: focus on it
+    /// is "nowhere tracked", `nil`).
     private func moved(from old: String?, to new: String?) {
-        guard let new, !Self.isOnTheBar(new) else {
-            // Up to the bar: the page reads `memory` again, for Down.
-            if let old, !Self.isOnTheBar(old) { barVisits += 1 }
+        guard let new, new != Self.controlsFocus else {
+            // Out of the content, up to the bar or out of the page: Down works out where to go again.
+            if let old, old != Self.controlsFocus { memory.leftTheContent() }
+            memory.setBelowTheTop(false)
             // Into the page on the bar's menu, where the system may put focus when the sidebar
             // closes by itself: on to the first item, as when coming in from the sidebar.
             if new == Self.controlsFocus, old == nil, memory.isWaiting, let first = store.flatMap(firstItem) { focus = first }
             return
         }
         memory.isWaiting = false
-        if let store { memory.last[listKey(store)] = new }
-    }
-
-    /// Focus on a lockup past the first row: the page has scrolled.
-    private func isBelowTheTop(_ id: String) -> Bool {
-        guard !Self.isOnTheBar(id), let store else { return false }
-        return !firstRow(store).contains(id)
+        guard let store else { return }
+        memory.last[listKey(store)] = new
+        // A lockup past the first row: the page has scrolled.
+        memory.setBelowTheTop(!firstRow(store).contains(new))
     }
 
     // MARK: - Segments
@@ -119,6 +120,7 @@ struct PopularScreen: View {
                 PopularIssueMenu(issues: store.weekly.issues.items, selected: selected, number: \.number,
                                  detail: \.popularDates, year: \.popularYear) { store.weekly.selected = $0 }
                     .focused($focus, equals: Self.controlsFocus)
+                    .tracksFocus(Self.controlsFocus, in: tracker)
             }
         case .ranking:
             // 分类, not 分区: the list also has 番剧, 电影 and the other season rankings.
@@ -131,13 +133,14 @@ struct PopularScreen: View {
                 PopularIssueMenu(issues: store.music.issues.items, selected: selected, number: \.number,
                                  detail: \.popularDate, year: \.popularYear) { store.music.selected = $0 }
                     .focused($focus, equals: Self.controlsFocus)
+                    .tracksFocus(Self.controlsFocus, in: tracker)
             }
         }
     }
 
     private func hot(_ list: DiscoverPagedList<PopularVideo, Int>) -> some View {
         DiscoverListState(list: list, emptyTitle: "暂时没有热门视频", emptyMessage: "热门每天都在更新，过一会儿再来看看。") {
-            DiscoverVideoGrid(items: list.items, card: \.card, focus: $focus, onNearEnd: { Task { await list.loadMore() } },
+            DiscoverVideoGrid(items: list.items, card: \.card, focus: $focus, tracker: tracker, onNearEnd: { Task { await list.loadMore() } },
                               model: { video in
                                   // The reason ("百万播放") is a tag on the cover (SPEC 6.3).
                                   var model = LockupModel(video.card)
@@ -156,7 +159,7 @@ struct PopularScreen: View {
                     SectionHeader(title: issue.title.discoverNonEmpty ?? "第 \(issue.number) 期", note: issue.popularDates)
                         .padding(.horizontal, Theme.Metrics.safeH)
                     DiscoverListState(list: videos, emptyTitle: "这一期还没有视频", emptyMessage: "在右上角的期数里换一期看看。") {
-                        DiscoverVideoGrid(items: videos.items, card: \.card, focus: $focus,
+                        DiscoverVideoGrid(items: videos.items, card: \.card, focus: $focus, tracker: tracker,
                                           model: { LockupModel($0.card, meta: $0.reason) }, play: play)
                     }
                 }
@@ -170,7 +173,7 @@ struct PopularScreen: View {
     /// Each video with what it achieved.
     private func mustWatch(_ list: DiscoverPagedList<PopularVideo, Int>) -> some View {
         DiscoverListState(list: list, emptyTitle: "入站必刷暂时是空的", emptyMessage: "过一会儿再来看看。") {
-            DiscoverVideoGrid(items: list.items, card: \.card, focus: $focus,
+            DiscoverVideoGrid(items: list.items, card: \.card, focus: $focus, tracker: tracker,
                               model: { LockupModel($0.card, meta: $0.reason) }, play: play)
         }
         .discoverSettledTask { await list.loadIfNeeded() }
@@ -183,10 +186,10 @@ struct PopularScreen: View {
                               skeleton: model.ranksSeasons ? .rankedPosters : .rankedVideos) {
                 let seasons = list.items.compactMap { if case let .season(s) = $0 { s } else { nil } }
                 if !seasons.isEmpty {
-                    PopularRankedPosterGrid(seasons: seasons, focus: $focus) { navigator?.push(.season(.season($0.seasonID))) }
+                    PopularRankedPosterGrid(seasons: seasons, focus: $focus, tracker: tracker) { navigator?.push(.season(.season($0.seasonID))) }
                 } else {
                     let videos = list.items.compactMap { if case let .video(v) = $0 { v } else { nil } }
-                    PopularRankedVideoGrid(items: videos, focus: $focus) { play($0.card, after: videos.map(\.card)) }
+                    PopularRankedVideoGrid(items: videos, focus: $focus, tracker: tracker) { play($0.card, after: videos.map(\.card)) }
                 }
             }
         }
@@ -197,7 +200,7 @@ struct PopularScreen: View {
         DiscoverCrossFade(key: model.selected?.id) {
             if let songs = model.items {
                 DiscoverListState(list: songs, emptyTitle: "这一期音乐榜还没有内容", emptyMessage: "在右上角的期数里换一期看看。", skeleton: .rankedVideos) {
-                    PopularRankedVideoGrid(items: songs.items, focus: $focus) { play($0.card, after: songs.items.map(\.card)) }
+                    PopularRankedVideoGrid(items: songs.items, focus: $focus, tracker: tracker) { play($0.card, after: songs.items.map(\.card)) }
                 }
             } else {
                 DiscoverListState(list: model.issues, emptyTitle: "音乐榜暂时是空的", emptyMessage: "过一会儿再来看看。", skeleton: .rankedVideos) { EmptyView() }
@@ -272,7 +275,8 @@ struct PopularIssueMenu<Issue: Identifiable & Hashable>: View {
                 }
             }
         } label: {
-            Label("期数：第 \(number(selected)) 期", systemImage: "calendar")
+            // Reports to the page's tracker, from inside the menu where its focus is known.
+            Label("期数：第 \(number(selected)) 期", systemImage: "calendar").reportsFocus()
         }
         .accessibilityIdentifier("popular.issues")
     }
