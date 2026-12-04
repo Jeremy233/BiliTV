@@ -5,14 +5,23 @@ import BiliKit
 struct PlayerEpisodeItem: Identifiable, Hashable {
     let id: String
     let target: PlaybackTarget
-    /// The big numeral on the card.
+    /// "P2" for a part, the episode's number otherwise.
     let number: String
+    /// The caption: the part's or the video's title, "第1话 启航" for an episode.
     let title: String
     let cover: URL?
     let duration: String?
-    /// 会员, 预告, 受限 …: a neutral chip.
+    /// 会员, 预告, 受限 …: a neutral tag on the cover.
     let badge: String?
     var isCurrent = false
+
+    /// The lockup of the item. The parts of a video share its cover, so a part carries its number
+    /// on it; the one playing says so.
+    func lockup(isPlaying: Bool) -> LockupModel {
+        let tag = isCurrent ? (isPlaying ? "正在播放" : "当前") : badge ?? (number.hasPrefix("P") ? number : nil)
+        return LockupModel(id: id, title: title, coverURL: cover, durationText: duration, badge: tag,
+                           identifier: "player.episode.\(id)")
+    }
 }
 
 extension PlaybackSession {
@@ -23,7 +32,7 @@ extension PlaybackSession {
             guard let season, season.episodes.count > 1 else { return nil }
             let items = season.episodes.enumerated().map { i, e in
                 PlayerEpisodeItem(id: "ep\(e.id)", target: .episode(epID: e.id), number: e.title.isEmpty ? "\(i + 1)" : e.title,
-                            title: e.longTitle.isEmpty ? e.displayTitle : e.longTitle, cover: e.cover,
+                            title: e.displayTitle, cover: e.cover,
                             duration: e.duration > 0 ? BiliFormat.duration(Int(e.duration)) : nil, badge: e.badge?.text,
                             isCurrent: e.id == epID)
             }
@@ -54,132 +63,98 @@ struct PlayerEpisodesTab: View {
     var body: some View {
         PlayerPanelCard {
             if let list = session.episodeList {
-                PlayerEpisodeRow(title: list.title, note: list.note, items: list.items, inset: PlayerPanelMetrics.inset) {
+                PlayerEpisodeRow(title: list.title, note: list.note, items: list.items, cardWidth: PlayerPanelMetrics.lockupWidth,
+                                 inset: PlayerPanelMetrics.inset) {
                     session.play($0.target, title: $0.title, cover: $0.cover)
                 }
-                .padding(.top, 40)
+                .padding(.vertical, PlayerPanelMetrics.inset)
             }
         }
     }
 }
 
-/// A titled row of episode cards that scrolls to the current one and starts focus there.
+/// A titled row of episode lockups that scrolls to the current one and starts focus there.
 struct PlayerEpisodeRow: View {
     let title: String
     let note: String
     let items: [PlayerEpisodeItem]
-    var cardWidth: CGFloat = 402
-    /// Side inset of the title and the first card: the safe area on a screen, less inside a panel.
+    var cardWidth: CGFloat = Theme.Metrics.columnWidth(4)
+    /// Side inset of the title and the first lockup: the safe area on a screen, less inside a panel.
     var inset = Theme.Metrics.safeH
     /// Whether the current item is playing (the player) or only the one on screen (the detail page).
     var isPlaying = true
     let select: (PlayerEpisodeItem) -> Void
 
+    /// Down into the row lands on the current item (SPEC 6.14). Only a focus state steers a move
+    /// of the user's like that (a default in a focus scope does not), and holding one runs this
+    /// body again on every move of focus: the lockups are equatable, so none of them redraws.
     @FocusState private var focused: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 18) {
-                Text(title).font(.headline).lineLimit(1)
-                Text(note).font(.caption).foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, inset)
+        VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
+            SectionHeader(title: title, note: note)
+                .padding(.horizontal, inset)
             ScrollViewReader { proxy in
                 ScrollView(.horizontal) {
-                    LazyHStack(alignment: .top, spacing: 28) {
-                        ForEach(items) { item in
-                            EpisodeCard(item: item, width: cardWidth, isPlaying: isPlaying) { select(item) }
-                                .focused($focused, equals: item.id)
-                                .id(item.id)
-                        }
+                    // Built whole up to two dozen, so every cover loads before it scrolls into view
+                    // (as `Shelf`); a long season stays lazy.
+                    if items.count <= 24 {
+                        HStack(alignment: .top, spacing: Theme.Metrics.gutter) { lockups }
+                            .padding(.horizontal, inset)
+                    } else {
+                        LazyHStack(alignment: .top, spacing: Theme.Metrics.gutter) { lockups }
+                            .padding(.horizontal, inset)
                     }
-                    .padding(.horizontal, inset)
-                    .padding(.vertical, 26)
                 }
                 .scrollClipDisabled()
-                .fixedSize(horizontal: false, vertical: true)
                 .onAppear {
+                    // Into the middle: an item near the start stays where it is, at the inset.
                     if let current = items.first(where: \.isCurrent) { proxy.scrollTo(current.id, anchor: .center) }
                 }
             }
-            .defaultFocus($focused, items.first(where: \.isCurrent)?.id)
+            .defaultFocus($focused, items.first(where: \.isCurrent)?.id, priority: .userInitiated)
             .focusSection()
         }
     }
-}
 
-/// A 16:9 card with the episode's numeral, "正在播放" on the current one, and its title below.
-private struct EpisodeCard: View {
-    let item: PlayerEpisodeItem
-    let width: CGFloat
-    let isPlaying: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) { EpisodeCardLabel(item: item, width: width, isPlaying: isPlaying) }
-            .buttonStyle(.borderless)
-            .buttonBorderShape(.roundedRectangle(radius: Theme.Metrics.coverRadius))
-            .accessibilityIdentifier("player.episode.\(item.id)")
-    }
-}
-
-private struct EpisodeCardLabel: View {
-    let item: PlayerEpisodeItem
-    let width: CGFloat
-    let isPlaying: Bool
-    @Environment(\.isFocused) private var isFocused
-
-    var body: some View {
-        let height = (width * 9 / 16).rounded()
-        VStack(alignment: .leading, spacing: 16) {
-            RemoteImage(url: item.cover, maxPixel: 720)
-                .frame(width: width, height: height)
-                .overlay {
-                    // Parts share the video's cover: dim it so the numeral carries the card.
-                    if item.number.hasPrefix("P") { Color.black.opacity(0.45) }
-                }
-                .overlay(alignment: .topLeading) {
-                    Text(item.number)
-                        .font(.system(size: item.number.hasPrefix("P") ? 56 : 40, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .shadow(color: .black.opacity(0.6), radius: 8, y: 2)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                }
-                .overlay(alignment: .topTrailing) { if let badge = item.badge { TagLabel(text: badge).padding(12) } }
-                .overlay(alignment: .bottomTrailing) {
-                    if item.isCurrent, isPlaying { PlayerNowPlayingBadge().padding(14) }
-                    else if item.isCurrent { TagLabel(text: "当前").padding(12) }
-                    else if let duration = item.duration { TagLabel(text: duration).padding(12) }
-                }
-                .clipShape(.rect(cornerRadius: Theme.Metrics.coverRadius, style: .continuous))
-                .hoverEffect(.highlight)
-            Text(item.title)
-                .font(.callout)
-                .foregroundStyle(isFocused || item.isCurrent ? Color.white : Theme.Palette.restingTitle)
-                .lineLimit(1)
-                .padding(.horizontal, 6)
-                .offset(y: isFocused ? Theme.Metrics.liftOffset(height) : 0)
+    private var lockups: some View {
+        ForEach(items) { item in
+            EpisodeLockup(item: item, width: cardWidth, isPlaying: isPlaying, select: select)
+                .equatable()
+                .focused($focused, equals: item.id)
+                .id(item.id)
         }
-        .frame(width: width, alignment: .leading)
-        .animation(Theme.Motion.quick, value: isFocused)
     }
 }
 
-/// 相关推荐: a row of videos; Select plays one in place of the current video.
+/// One item of the row, redrawn only when what it shows changes: SwiftUI cannot compare the
+/// closure a lockup holds, so without this every lockup would redraw whenever the row does.
+private struct EpisodeLockup: View, Equatable {
+    let item: PlayerEpisodeItem
+    let width: CGFloat
+    let isPlaying: Bool
+    let select: (PlayerEpisodeItem) -> Void
+
+    var body: some View {
+        VideoLockup(model: item.lockup(isPlaying: isPlaying), width: width) { select(item) }
+    }
+
+    static func == (a: EpisodeLockup, b: EpisodeLockup) -> Bool {
+        a.item == b.item && a.width == b.width && a.isPlaying == b.isPlaying
+    }
+}
+
+/// 推荐: a row of related videos; Select plays one in place of the current video.
 struct PlayerRelatedTab: View {
     let session: PlaybackSession
 
     var body: some View {
         PlayerPanelCard {
             if let related = session.detail?.related, !related.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("相关推荐").font(.headline).padding(.horizontal, PlayerPanelMetrics.inset)
-                    PlayerVideoRow(cards: Array(related.prefix(20)), width: 402, inset: PlayerPanelMetrics.inset) {
-                        session.play(.video(bvid: $0.bvid, page: 1), title: $0.title, cover: $0.cover)
-                    }
+                PlayerVideoRow(cards: Array(related.prefix(20)), width: PlayerPanelMetrics.lockupWidth, inset: PlayerPanelMetrics.inset) {
+                    session.play(.video(bvid: $0.bvid, page: 1), title: $0.title, cover: $0.cover)
                 }
-                .padding(.top, 40)
+                .padding(.vertical, PlayerPanelMetrics.inset)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("player.related")
             }
@@ -187,25 +162,24 @@ struct PlayerRelatedTab: View {
     }
 }
 
-/// A horizontal row of video lockups inside the player.
+/// A horizontal row of video lockups inside the player: two dozen at most.
 struct PlayerVideoRow: View {
     let cards: [VideoCard]
-    var width: CGFloat = 402
+    var width: CGFloat = Theme.Metrics.columnWidth(4)
     var inset = Theme.Metrics.safeH
     let select: (VideoCard) -> Void
 
     var body: some View {
         ScrollView(.horizontal) {
-            LazyHStack(alignment: .top, spacing: 28) {
+            // A short row, built whole so its covers load ahead (as `Shelf`).
+            HStack(alignment: .top, spacing: Theme.Metrics.gutter) {
                 ForEach(cards) { card in
                     VideoLockup(model: LockupModel(card), width: width) { select(card) }
                 }
             }
             .padding(.horizontal, inset)
-            .padding(.vertical, 26)
         }
         .scrollClipDisabled()
-        .fixedSize(horizontal: false, vertical: true)
         .focusSection()
     }
 }

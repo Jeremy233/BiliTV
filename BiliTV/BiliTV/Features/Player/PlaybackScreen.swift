@@ -2,8 +2,8 @@ import SwiftUI
 import AVKit
 import BiliKit
 
-/// The player for videos and episodes: the system player, with the cover art while the first
-/// frame loads, the error and "cannot play here" states, the sheets and the end of an item.
+/// The player for videos and episodes: the system player, with the poster while the first frame
+/// loads, the error and "cannot play here" states, the sheets and the end of an item.
 struct PlaybackScreen: View {
     let request: PlayRequest
 
@@ -48,183 +48,240 @@ struct PlaybackScreen: View {
     }
 }
 
-/// The session's current phase on screen.
+/// The session's current phase on screen: the system player, with the poster over it until the
+/// first frame, and in place of it when the item cannot play.
 private struct PlaybackStage: View {
     @Bindable var session: PlaybackSession
 
     var body: some View {
         ZStack {
-            switch session.phase {
-            case let .failed(message):
-                PlaybackProblem(session: session, kicker: "播放出错", message: message, canRetry: true)
-            case let .unavailable(reason):
-                PlaybackProblem(session: session, kicker: "无法在这里播放", message: reason, canRetry: false)
-            case .preparing, .playing:
+            if session.phase.isUnderWay {
                 PlayerContainer(session: session)
                     .ignoresSafeArea()
                     .fullScreenCover(isPresented: endingShown) {
                         PlaybackEndView(session: session)
                             .presentationBackground(.clear)
                     }
-                if !session.showsPicture {
-                    LoadingCurtain(session: session)
-                        .transition(.opacity)
-                }
             }
+            // One poster from the way in to the first frame, and on through a failure, so the
+            // title stays where it is. It stays in place and only fades: removed with a transition,
+            // it vanished in one frame when the picture came (the hard cut of 0.1).
+            PlaybackPoster(session: session, shown: posterShown)
+                .opacity(posterShown ? 1 : 0)
+                .animation(Theme.Motion.fade, value: posterShown)
+                .allowsHitTesting(posterShown)
         }
-        .animation(.easeOut(duration: 0.45), value: session.showsPicture)
         .fullScreenCover(isPresented: $session.showsLogin) {
             LoginSheet().playerEnvironment(session)
         }
-        // Before the first frame and in the error states, Back leaves the player. While playing the
-        // system player handles it: the first press hides its controls, the next one comes here.
-        .onExitCommand(perform: session.phase == .playing && session.showsPicture ? nil : { session.coordinator.stop() })
+        .onChange(of: session.account.isLoggedIn) { session.accountChanged() }
+        // With the system player on screen Back goes to it first (`PlayerContainerController`). In
+        // its place (a failure, or an episode that cannot play here) Back leaves, also from the
+        // glass button that has focus.
+        .background(PlayerBackCatcher(isActive: !session.phase.isUnderWay && !session.showsLogin) { session.coordinator.stop() })
     }
 
-    /// The end of an item shows once no sheet is open.
+    /// Until the first frame plays, and in place of the player when the item cannot play.
+    private var posterShown: Bool { !session.showsPicture || !session.phase.isUnderWay }
+
+    /// The end of an item shows over the picture once no sheet is open.
     private var endingShown: Binding<Bool> {
         Binding(get: { session.ending != nil && !session.showsLogin && session.phase == .playing },
-                set: { if !$0 { session.dismissEnding() } })
+                set: { if !$0 { session.endingWentAway() } })
     }
 }
 
-/// The system `AVPlayerViewController` the session configured.
+private extension PlaybackSession.Phase {
+    /// Loading or playing: the system player is on screen.
+    var isUnderWay: Bool { self == .preparing || self == .playing }
+}
+
+/// The system `AVPlayerViewController`, inside a controller of the app's own.
 private struct PlayerContainer: UIViewControllerRepresentable {
     let session: PlaybackSession
 
-    func makeUIViewController(context: Context) -> AVPlayerViewController { session.controller }
-    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {}
+    func makeUIViewController(context: Context) -> PlayerContainerController {
+        PlayerContainerController(player: session.controller) { [weak session] in session?.coordinator.stop() }
+    }
+
+    func updateUIViewController(_ controller: PlayerContainerController, context: Context) {}
+
+    static func dismantleUIViewController(_ controller: PlayerContainerController, coordinator: ()) {
+        controller.releasePlayer()
+    }
 }
 
-/// The artwork the player zoomed out of, full screen, until the first frame is ready.
-private struct LoadingCurtain: View {
+/// Holds the system player and takes the Back it passes on. The system player uses Back to close
+/// a menu or the info panel, then to hide its controls; a press it does not use comes here and
+/// closes the player with its fade (SPEC 3.5), and goes no further, so Back never leaves the app
+/// from the player.
+final class PlayerContainerController: UIViewController {
+    private let player: AVPlayerViewController
+    private let onBack: () -> Void
+
+    init(player: AVPlayerViewController, onBack: @escaping () -> Void) {
+        self.player = player
+        self.onBack = onBack
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        // After a retry the player comes back from the container the failure removed.
+        if player.parent != nil { releasePlayer(from: player.parent) }
+        addChild(player)
+        player.view.frame = view.bounds
+        player.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(player.view)
+        player.didMove(toParent: self)
+    }
+
+    override var preferredFocusEnvironments: [UIFocusEnvironment] { [player] }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard !presses.contains(where: { $0.type == .menu }) else { return }
+        super.pressesBegan(presses, with: event)
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard presses.contains(where: { $0.type == .menu }) else { return super.pressesEnded(presses, with: event) }
+        onBack()
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard !presses.contains(where: { $0.type == .menu }) else { return }
+        super.pressesCancelled(presses, with: event)
+    }
+
+    func releasePlayer() { releasePlayer(from: self) }
+
+    private func releasePlayer(from parent: UIViewController?) {
+        guard let parent, player.parent === parent else { return }
+        player.willMove(toParent: nil)
+        player.view.removeFromSuperview()
+        player.removeFromParent()
+    }
+}
+
+/// The player's poster (SPEC 3.5): the cover large and a little darkened, with the title where the
+/// transport bar will show it. It fades in with the player and gives way to the first frame; if the
+/// item cannot play it stays, and says why under the title.
+private struct PlaybackPoster: View {
     let session: PlaybackSession
+    /// Faded out over the playing picture, it is not there for accessibility either.
+    let shown: Bool
+    /// "正在加载" shows only when loading takes a while.
+    @State private var waiting = false
 
     var body: some View {
+        let problem = session.problem
         ZStack(alignment: .bottomLeading) {
             Color.black
-            // What the card was showing, which is in memory: there from the first frame, under the
-            // full-size artwork. The request's own cover is preferred to the one that arrives with
-            // the details, so the picture is not swapped half-way.
-            if let thumbnail = session.request.thumbnail.flatMap({ ImagePipeline.shared.cachedVariant(of: $0) }) {
+            artwork
+                .overlay { Color.black.opacity(problem == nil ? 0.25 : 0.55) }
+                .overlay {
+                    LinearGradient(stops: [.init(color: .clear, location: 0.4), .init(color: .black.opacity(0.75), location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+            VStack(alignment: .leading, spacing: 0) {
+                if let kicker = session.subtitle {
+                    Text(kicker)
+                        .font(Theme.Typography.meta)
+                        .foregroundStyle(Theme.Palette.secondaryText)
+                        .lineLimit(1)
+                        .padding(.bottom, 14)
+                        .transition(.opacity)
+                }
+                Text(session.title.isEmpty && problem != nil ? "这个视频" : session.title)
+                    .font(Theme.Typography.heroTitle)
+                    .foregroundStyle(Theme.Palette.primaryText)
+                    .lineLimit(2)
+                if let problem {
+                    PlaybackProblem(session: session, problem: problem)
+                        .padding(.top, 36)
+                        .transition(.opacity)
+                } else {
+                    Text("正在加载")
+                        .font(Theme.Typography.meta)
+                        .foregroundStyle(Theme.Palette.secondaryText)
+                        .padding(.top, 28)
+                        .opacity(waiting ? 1 : 0)
+                }
+            }
+            .frame(maxWidth: 1240, alignment: .leading)
+            .padding(.leading, PlaybackPoster.titleLeading)
+            .padding(.bottom, 140)
+            .animation(Theme.Motion.glide, value: problem)
+            .animation(Theme.Motion.fade, value: session.subtitle)
+        }
+        .ignoresSafeArea()
+        .accessibilityElement(children: shown ? .contain : .ignore)
+        .accessibilityIdentifier(shown ? (problem == nil ? "player.loading" : "player.poster") : "")
+        .accessibilityHidden(!shown)
+        // Each item that loads says so only once it takes a while.
+        .task(id: session.target) {
+            waiting = false
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
+            withAnimation(Theme.Motion.fade) { waiting = true }
+        }
+    }
+
+    /// Where the system's transport bar starts its title on tvOS 26: the poster's title is there
+    /// already when the bar shows over the first frame.
+    static let titleLeading: CGFloat = 86
+
+    /// What the card was showing first, which is in memory, under the full-size cover as it loads.
+    /// The request's own cover is preferred to the one that arrives with the details, so the picture
+    /// is not swapped half-way; the next item brings its own.
+    private var artwork: some View {
+        let isFirstItem = session.target == PlaybackTarget(session.request.kind)
+        return ZStack {
+            if isFirstItem, let thumbnail = session.request.thumbnail.flatMap({ ImagePipeline.shared.cachedVariant(of: $0) }) {
                 Color.clear.overlay { Image(uiImage: thumbnail.image).resizable().scaledToFill() }.clipped()
             }
             RemoteImage(url: session.loading.cover ?? session.cover, maxPixel: 1920, showsPlaceholder: false)
-                .overlay {
-                    LinearGradient(stops: [.init(color: .black.opacity(0.1), location: 0.35),
-                                           .init(color: .black.opacity(0.85), location: 1)],
-                                   startPoint: .top, endPoint: .bottom)
-                }
-            VStack(alignment: .leading, spacing: 14) {
-                if let subtitle = session.subtitle {
-                    Text(subtitle).font(.callout).foregroundStyle(.white.opacity(0.64)).lineLimit(1)
-                }
-                Text(session.title)
-                    .font(.title2.weight(.semibold))
-                    .lineLimit(2)
-                HStack(spacing: 16) {
-                    ProgressView()
-                    Text("正在加载").font(.callout).foregroundStyle(.white.opacity(0.64))
-                }
-                .padding(.top, 10)
-            }
-            .frame(maxWidth: 1100, alignment: .leading)
-            .padding(.horizontal, Theme.Metrics.safeH)
-            .padding(.bottom, 96)
         }
-        .ignoresSafeArea()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("player.loading")
     }
 }
 
-/// Playback failed, or this episode cannot be played here: the reason over the blurred artwork.
+/// Why the item does not play, in the style of the system's unavailable views (SPEC 3.6): what
+/// happened, the reason with its code, and one button.
 private struct PlaybackProblem: View {
     let session: PlaybackSession
-    let kicker: String
-    let message: String
-    let canRetry: Bool
+    let problem: PlaybackSession.Problem
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            Color.black
-            RemoteImage(url: session.cover, maxPixel: 480)
-                .blur(radius: 40, opaque: true)
-                .opacity(0.85)
-                .overlay {
-                    LinearGradient(stops: [.init(color: .black.opacity(0.15), location: 0), .init(color: .black.opacity(0.92), location: 0.75)],
-                                   startPoint: .top, endPoint: .bottom)
-                }
-            VStack(alignment: .leading, spacing: 18) {
-                Label(kicker, systemImage: canRetry ? "exclamationmark.triangle.fill" : "lock.fill")
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.64))
-                Text(session.title.isEmpty ? "这个视频" : session.title)
-                    .font(.title2.weight(.semibold))
-                    .lineLimit(2)
-                if let subtitle = session.subtitle {
-                    Text(subtitle).font(.callout).foregroundStyle(.white.opacity(0.64)).lineLimit(1)
-                }
-                Text(message)
-                    .font(.body)
-                    .foregroundStyle(.white.opacity(0.82))
-                    .accessibilityIdentifier("player.problem")
-                HStack(spacing: 24) {
-                    if canRetry {
-                        Button("重试") { session.retry() }
-                            .primaryAction()
-                            .accessibilityIdentifier("player.retry")
-                    }
-                    Button("关闭") { session.coordinator.stop() }
+        VStack(alignment: .leading, spacing: 14) {
+            Label(problem.title, systemImage: problem.canRetry ? "exclamationmark.triangle" : "lock")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Theme.Palette.primaryText)
+            Text(problem.message)
+                .font(.body)
+                .foregroundStyle(Theme.Palette.secondaryText)
+                .lineLimit(3)
+                .accessibilityIdentifier("player.problem")
+            Group {
+                if problem.canRetry {
+                    Button("重试") { session.retry() }
+                        .primaryAction()
+                        .accessibilityIdentifier("player.retry")
+                } else {
+                    Button("返回") { session.coordinator.stop() }
+                        .buttonStyle(.glass)
                         .accessibilityIdentifier("player.close")
                 }
-                .padding(.top, 18)
             }
-            .frame(maxWidth: 1100, alignment: .leading)
-            .padding(.horizontal, Theme.Metrics.safeH)
-            .padding(.bottom, 120)
-        }
-        .ignoresSafeArea()
-    }
-}
-
-/// The picture's format ("杜比视界 · 4K · 60 帧") at the top left while the controls show; it
-/// flashes when the format changes.
-struct PlayerFormatTag: View {
-    let session: PlaybackSession
-    @State private var flashing = false
-    @State private var lit = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        let text = session.prepared?.formatTag
-        Text(text ?? "")
-            .font(.caption2.weight(.semibold))
-            .tracking(1)
-            .monospacedDigit()
-            .foregroundStyle(lit ? Color(white: 0.04) : .white)
-            .padding(.horizontal, 14)
-            .frame(height: 40)
-            .background(Color.white.opacity(lit ? 0.9 : 0), in: .rect(cornerRadius: 10))
-            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.55), lineWidth: 1.5) }
-            .scaleEffect(lit && !reduceMotion ? 1.12 : 1, anchor: .leading)
-            .opacity(text != nil && (session.transportBarVisible || flashing) && session.showsPicture ? 1 : 0)
-            .animation(.easeOut(duration: 0.35), value: session.transportBarVisible)
-            .onChange(of: session.formatFlash) { flash() }
-    }
-
-    private func flash() {
-        flashing = true
-        lit = true
-        withAnimation(.easeOut(duration: 0.9)) { lit = false }
-        Task {
-            try? await Task.sleep(for: .seconds(2.4))
-            withAnimation(.easeOut(duration: 0.35)) { flashing = false }
+            // The only control on screen: focus goes to it by itself.
+            .padding(.top, 22)
         }
     }
 }
 
-/// The statistics overlay (更多 › 统计信息).
+/// The statistics overlay (更多 › 统计信息), for checking a stream: a debugging aid in English.
 struct StatsOverlay: View {
     @ObservedObject var monitor: PlaybackStatsMonitor
 
@@ -246,15 +303,15 @@ struct StatsOverlay: View {
             row("Display criteria", s.displayCriteria)
             row("Status", s.status)
         }
-        .font(.system(size: 22, design: .monospaced))
-        .padding(20)
-        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 14))
-        .foregroundStyle(.white)
+        .font(Theme.Typography.meta.monospaced())
+        .padding(24)
+        .background(.black.opacity(0.7), in: .rect(cornerRadius: PlayerPanelMetrics.radius, style: .continuous))
+        .foregroundStyle(Theme.Palette.primaryText)
     }
 
     private func row(_ title: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(title).foregroundStyle(.white.opacity(0.6)).frame(width: 230, alignment: .leading)
+            Text(title).foregroundStyle(Theme.Palette.secondaryText).frame(width: 230, alignment: .leading)
             Text(value)
         }
     }

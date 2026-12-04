@@ -78,17 +78,15 @@ final class SubtitleController {
         if wasVisible != (text != nil) { onVisibilityChange?(text != nil) }
     }
 
-    /// White text with a dark outline and shadow, readable on bright HDR scenes.
+    /// White text over a soft dark shadow, as the danmaku (SPEC 6.14): no outline.
     private static func styled(_ text: String) -> NSAttributedString {
         let shadow = NSShadow()
-        shadow.shadowColor = UIColor.black.withAlphaComponent(0.8)
-        shadow.shadowBlurRadius = 8
-        shadow.shadowOffset = CGSize(width: 0, height: 3)
+        shadow.shadowColor = UIColor.black.withAlphaComponent(0.9)
+        shadow.shadowBlurRadius = 10
+        shadow.shadowOffset = CGSize(width: 0, height: 2)
         return NSAttributedString(string: text, attributes: [
             .font: UIFont.systemFont(ofSize: 42, weight: .semibold),
             .foregroundColor: UIColor.white,
-            .strokeColor: UIColor.black,
-            .strokeWidth: -2.5,
             .shadow: shadow,
         ])
     }

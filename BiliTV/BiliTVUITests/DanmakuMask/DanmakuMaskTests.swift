@@ -25,18 +25,19 @@ final class DanmakuMaskTests: BiliTVTestCase {
                        "the mask is \"\(probeValue)\", not \(state)", file: file, line: line)
     }
 
-    /// Shows the transport bar if need be, opens the 弹幕 menu and moves down to 人像防挡. The menu's
-    /// items are cells; one that is on reads "已选择, <title>, <image>".
+    /// Shows the transport bar if need be, opens 更多 (its third item) and moves down to 人像防挡. The
+    /// menu's items are cells; one that is on reads "已选择, <title>, <image>".
     private func focusTheMenuItem(file: StaticString = #filePath, line: UInt = #line) {
         let item = app.staticTexts["人像防挡"]
         if !item.exists {
             press(.up)
             settle(1)
+            for _ in 0..<4 where !focusedElement.label.contains("更多") { press(.right) }
             press(.select)
             settle(1.5)
         }
-        XCTAssertTrue(item.waitForExistence(timeout: 5), "the danmaku menu did not open", file: file, line: line)
-        for _ in 0..<3 where !focusedElement.label.contains("人像防挡") { press(.down) }
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "the 更多 menu did not open", file: file, line: line)
+        for _ in 0..<8 where !focusedElement.label.contains("人像防挡") { press(.down) }
         XCTAssertTrue(focusedElement.label.contains("人像防挡"), "focus is on \(focusedElement.label)", file: file, line: line)
     }
 
