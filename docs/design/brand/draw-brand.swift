@@ -9,7 +9,7 @@
 //
 // Pass a directory to also write previews there: the icon flat at full size and at Home Screen size,
 // each layer on a checkerboard with the safe zone, parallax frames, the App Store icon, both Top
-// Shelf images, the launch screen as the device shows it, and the mark large.
+// Shelf images and the Top Shelf as a 1080p TV shows it, the launch screen, and the mark large.
 //
 //   swift -O docs/design/brand/draw-brand.swift /private/tmp/brand-preview
 //
@@ -296,10 +296,11 @@ enum Shelf {
     static let centreY: CGFloat = 338
     static let bigHeight: CGFloat = 1400, bigLeft: CGFloat = 1500
 
+    static var nameFont: NSFont { .systemFont(ofSize: nameSize, weight: .bold) }
+
     static func nameLine() -> CTLine {
-        let font = NSFont.systemFont(ofSize: nameSize, weight: .bold)
-        return CTLineCreateWithAttributedString(NSAttributedString(string: "BiliTV", attributes: [
-            .font: font, .foregroundColor: white(0.96),
+        CTLineCreateWithAttributedString(NSAttributedString(string: "BiliTV", attributes: [
+            .font: nameFont, .foregroundColor: white(0.96),
         ]))
     }
     /// SF Pro for the Latin letter and its spaces, PingFang SC for the Chinese.
@@ -325,7 +326,7 @@ enum Shelf {
         let name = nameLine(), tagline = taglineLine()
         let nameBox = CTLineGetBoundsWithOptions(name, .useGlyphPathBounds)
         let lineBox = CTLineGetBoundsWithOptions(tagline, .useGlyphPathBounds)
-        let cap = (NSFont.systemFont(ofSize: nameSize, weight: .bold)).capHeight
+        let cap = nameFont.capHeight
         let gap: CGFloat = 34                              // from the name's baseline to the line's top
         // The block runs from the name's cap height to the line's baseline; the mark spans it, its
         // round ends overshooting both by 1.5 %, as round letters do.
@@ -345,14 +346,16 @@ enum Shelf {
 // MARK: - Launch logo
 //
 // The white mark, small, on LaunchBackground (black). tvOS centres the image unscaled, so the image
-// is the mark's box grown until its optical centre is the image's centre.
+// is the mark's box grown until its optical centre is the image's centre, plus 4 pt all round, in
+// whole even points so that centring it on the screen lands on whole pixels.
 
 enum Launch {
     static let markHeight: CGFloat = 112
     static var size: CGSize {
         let k = markHeight / 1000, b = Mark.bounds, o = Mark.opticalCentre
         let w = 2 * max(o.x - b.minX, b.maxX - o.x) * k, h = 2 * max(o.y - b.minY, b.maxY - o.y) * k
-        return CGSize(width: (w + 8).rounded(.up), height: (h + 8).rounded(.up))
+        func even(_ v: CGFloat) -> CGFloat { 2 * ((v + 8) / 2).rounded(.up) }
+        return CGSize(width: even(w), height: even(h))
     }
     static func draw(_ c: Canvas) {
         c.fill(Mark.path(height: markHeight, centre: CGPoint(x: c.size.width / 2, y: c.size.height / 2)), white(1))
