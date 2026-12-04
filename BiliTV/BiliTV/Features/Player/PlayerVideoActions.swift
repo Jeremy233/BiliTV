@@ -105,6 +105,13 @@ final class PlayerVideoActions {
         ToastCenter.shared.show(isFavourite ? "已收藏" : "已取消收藏", systemImage: isFavourite ? "star.fill" : "star")
     }
 
+    /// Runs `action` when someone is signed in, and asks for the login otherwise: for a step that
+    /// comes before an action, such as the coin dialog or the unfollow confirmation (the detail page).
+    func guarded(_ action: () -> Void) {
+        guard account.isLoggedIn else { requireLogin(); return }
+        action()
+    }
+
     private func run(_ success: String, systemImage: String, _ operation: @escaping () async throws -> Void,
                      then: @escaping () -> Void = {}) {
         guard account.isLoggedIn else { requireLogin(); return }

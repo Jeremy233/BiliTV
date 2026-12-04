@@ -78,7 +78,7 @@ private struct PlaybackStage: View {
         // With the system player on screen Back goes to it first (`PlayerContainerController`). In
         // its place (a failure, or an episode that cannot play here) Back leaves, also from the
         // glass button that has focus.
-        .background(PlayerBackCatcher(isActive: !session.phase.isUnderWay && !session.showsLogin) { session.coordinator.stop() })
+        .background(BackCatcher(isActive: !session.phase.isUnderWay && !session.showsLogin) { session.coordinator.stop() })
     }
 
     /// Until the first frame plays, and in place of the player when the item cannot play.
