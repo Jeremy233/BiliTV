@@ -214,6 +214,8 @@ struct HistoryScreen: View {
                 report(error)
                 return
             }
+            // Said at once; the card itself leaves once the menu has handed focus back to it.
+            ToastCenter.shared.show("已从历史中移除")
             let cardHasFocus = await LibraryMotion.menuHasClosed(since: started) { focus == .entry(entry.id) }
             let next = model.successor(of: entry)
             let ids = model.groups.first { $0.entries.contains { $0.id == entry.id } }?.entries.map(\.id) ?? []
@@ -222,7 +224,6 @@ struct HistoryScreen: View {
                 model.remove(entry)
                 if cardHasFocus, let next { focus = .entry(next.id) }
             }
-            ToastCenter.shared.show("已从历史中移除")
         }
     }
 

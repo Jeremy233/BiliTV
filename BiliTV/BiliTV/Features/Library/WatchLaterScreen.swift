@@ -230,6 +230,8 @@ struct WatchLaterScreen: View {
                 report(error)
                 return
             }
+            // Said at once; the card itself leaves once the menu has handed focus back to it.
+            ToastCenter.shared.show("已从稍后再看移除")
             let cardHasFocus = await LibraryMotion.menuHasClosed(since: started) { focus == .video(video.id) }
             let ids = shown.map(\.id)
             let next = LibraryMotion.successor(of: video.id, in: ids)
@@ -238,7 +240,6 @@ struct WatchLaterScreen: View {
                 videos.removeAll { $0.aid == video.aid }
                 if cardHasFocus { focus = next.map { .video($0) } ?? .playAll }
             }
-            ToastCenter.shared.show("已从稍后再看移除")
         }
     }
 

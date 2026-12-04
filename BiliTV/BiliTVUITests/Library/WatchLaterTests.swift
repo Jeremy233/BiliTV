@@ -119,7 +119,7 @@ final class WatchLaterTests: BiliTVTestCase {
         XCTAssertEqual(libraryFocusedMenuItem, "menu.removeWatchLater")
         press(.select)
         waitFor("toast", timeout: 5)
-        attachScreenshot("removing")
+        attachScreenshot("confirmed")
         libraryWaitForFocus(on: "video.BV1mock0007")
         XCTAssertFalse(element("video.BV1mock0021").exists, "the removed card is still there")
         attachScreenshot("removed")
@@ -139,7 +139,7 @@ final class WatchLaterTests: BiliTVTestCase {
         XCTAssertEqual(libraryFocusedMenuItem, "menu.removeWatchLater")
         press(.select)
         waitFor("toast", timeout: 5)
-        attachScreenshot("moving-up")
+        attachScreenshot("confirmed")
         libraryWaitForFocus(on: "video.BV1mock0014")
         settle(1)
         let moved = element("video.BV1mock0014").frame, before = element("video.BV1mock0007").frame

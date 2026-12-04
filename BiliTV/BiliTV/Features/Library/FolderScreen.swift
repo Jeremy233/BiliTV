@@ -314,6 +314,8 @@ struct LibraryFolderContent: View {
                 else { ToastCenter.shared.show(actionErrorText(error), systemImage: "exclamationmark.triangle") }
                 return
             }
+            // Said at once; the card itself leaves once the menu has handed focus back to it.
+            ToastCenter.shared.show("已取消收藏")
             let cardHasFocus = await LibraryMotion.menuHasClosed(since: started) { focus.wrappedValue == .video(video.id) }
             let ids = model.videos.map(\.id)
             let next = LibraryMotion.successor(of: video.id, in: ids)
@@ -323,7 +325,6 @@ struct LibraryFolderContent: View {
                 if cardHasFocus, let next { focus.wrappedValue = .video(next) }
             }
             onRemoved()
-            ToastCenter.shared.show("已取消收藏")
         }
     }
 }

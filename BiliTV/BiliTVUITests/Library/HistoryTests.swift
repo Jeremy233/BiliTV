@@ -91,9 +91,9 @@ final class HistoryTests: BiliTVTestCase {
         press(.down, times: 4)
         XCTAssertEqual(libraryFocusedMenuItem, "menu.removeHistory")
         press(.select)
-        // The toast appears as the card starts to leave: catch the fill mid-way.
+        // The toast confirms at once; the card leaves once the menu has handed focus back to it.
         waitFor("toast", timeout: 5)
-        attachScreenshot("removing")
+        attachScreenshot("confirmed")
         libraryWaitForFocus(on: "live.7000")
         attachScreenshot("removed")
         XCTAssertFalse(element("video.BV1mock0002").exists, "the removed card is still there")
