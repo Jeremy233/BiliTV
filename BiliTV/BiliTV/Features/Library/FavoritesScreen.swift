@@ -116,21 +116,24 @@ struct FavoritesScreen: View {
         }
     }
 
-    @ViewBuilder private func folderButton(_ folder: FavFolderCard, isSelected: Bool) -> some View {
-        let button = Button { enterContent(of: folder) } label: {
+    /// A row of the list. The system draws focus (a white platter, as in its own lists); inset from
+    /// the column's edges, so the platter stays clear of the videos beside it. While focus is in the
+    /// videos, the selected row keeps a quiet fill.
+    private func folderButton(_ folder: FavFolderCard, isSelected: Bool) -> some View {
+        Button { enterContent(of: folder) } label: {
             FolderRow(folder: folder) {
                 guard folder.id != selectedID else { return }
                 withAnimation(Theme.Motion.fade) { selectedID = folder.id }
             }
         }
+        .buttonStyle(.plain)
         .focused($focus, equals: .folder(folder.id))
         .accessibilityIdentifier("favorites.folder.\(folder.id)")
-        let selection = RoundedRectangle(cornerRadius: 16, style: .continuous).fill(isSelected ? Theme.Palette.surface : .clear)
-        switch LaunchOptions.value("-libraryRows") {
-        case "plain": button.buttonStyle(.plain).background(selection)
-        case "card": button.buttonStyle(.card)
-        case "borderless": button.buttonStyle(.borderless).background(selection)
-        default: button.buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: 16))
+        .padding(.horizontal, FolderRow.inset)
+        .background {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(isSelected ? Theme.Palette.surface : .clear)
+                .animation(Theme.Motion.snap, value: isSelected)
         }
     }
 
@@ -193,10 +196,9 @@ struct FavoritesScreen: View {
 
 // MARK: - Folder rows
 
-/// A folder in the list: its name, a lock when it is private, and how many videos it holds. Focus is
-/// the system's; while focus is in the videos, the selected row keeps a quiet fill.
+/// A folder in the list: its name, a lock when it is private, and how many videos it holds.
 private struct FolderRow: View {
-    /// Space between a row's edge and its text.
+    /// Space between the column's edge and a row's text.
     static let inset: CGFloat = 24
 
     let folder: FavFolderCard
@@ -214,8 +216,7 @@ private struct FolderRow: View {
             Text("\(folder.folder.mediaCount)").monospacedDigit().foregroundStyle(.secondary)
         }
         .font(Theme.Typography.cardTitle)
-        .padding(.horizontal, Self.inset)
-        .padding(.vertical, 14)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .onChange(of: isFocused) { _, focused in
             guard focused else { return }

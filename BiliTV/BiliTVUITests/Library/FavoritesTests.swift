@@ -2,7 +2,8 @@ import XCTest
 
 /// 收藏夹 with the mock folders (`MockCatalog.libraryCreatedFolders`, `librarySubscribedFolders`):
 /// 我创建的 1001 默认收藏夹 (30), 1002 (8), 1003 (5), 1004 (6), 1005 (4, private), 1006 (empty);
-/// 我订阅的合集 2001 (合集), 2002 (someone's folder), 2003 (合集). Videos are three to a row.
+/// 我订阅的合集 2001 (合集), 2002 (someone's folder), 2003 (合集). Videos are three to a row, under a
+/// ControlBar with the folder's name on the left and 排序 and 播放全部 on the right.
 final class FavoritesTests: BiliTVTestCase {
     func testDefaultFocusIsTheFirstFolder() {
         launch(tab: "favorites")
@@ -19,9 +20,9 @@ final class FavoritesTests: BiliTVTestCase {
         launch(tab: "favorites")
         waitFor("screen.favorites")
         enterContent()
-        // The lens slides from folder to folder: catch it on the way.
+        // The videos cross-fade to the next folder's: catch them on the way.
         remote.press(.down)
-        attachScreenshot("lens-moving")
+        attachScreenshot("switching")
         settle()
         assertFocused("favorites.folder.1002")
         waitFor("video.BV1mock0011", timeout: 5)
@@ -55,6 +56,7 @@ final class FavoritesTests: BiliTVTestCase {
         // The second row is level with another folder; Left still lands on 1003.
         leaveToTheFolders()
         assertFocused("favorites.folder.1003")
+        attachScreenshot("selected-folder")
         press(.right)
         assertFocused("video.BV1mock0003")
         press(.up)
@@ -63,11 +65,23 @@ final class FavoritesTests: BiliTVTestCase {
         attachScreenshot("header")
         leaveToTheFolders()
         assertFocused("favorites.folder.1003")
-        // Menu from the videos also goes back to their folder.
-        press(.right)
-        press(.down)
+    }
+
+    /// SPEC 4: Back goes up one level at a time: from the videos to their folder, then to the sidebar.
+    func testBackFromTheVideosReturnsToTheirFolder() {
+        launch(tab: "favorites")
+        waitFor("screen.favorites")
+        enterContent()
+        press(.select)
+        assertFocused("video.BV1mock0005")
+        press(.down, times: 3)
+        XCTAssertTrue(focusedIdentifier.hasPrefix("video."), "Down in the videos went to \(focusedIdentifier)")
+        attachScreenshot("deep-in-the-videos")
         press(.menu)
-        libraryWaitForFocus(on: "favorites.folder.1003")
+        libraryWaitForFocus(on: "favorites.folder.1001")
+        attachScreenshot("back-to-the-folder")
+        press(.menu)
+        XCTAssertTrue(focusedIdentifier.hasPrefix("tab."), "Back from the folders did not open the sidebar")
     }
 
     /// Presses Left until focus is back in the folder list (at most three times).
@@ -106,7 +120,7 @@ final class FavoritesTests: BiliTVTestCase {
         waitFor("video.BV1mock0005", timeout: 5)
         press(.right)
         press(.up)
-        if focusedIdentifier == "favorites.playAll" { press(.right) }
+        if focusedIdentifier == "favorites.playAll" { press(.left) }
         XCTAssertTrue(libraryFocusIsWithin("favorites.sort"), "focus is on \(focusedIdentifier), not on the sort menu")
         press(.select)
         settle(1)
@@ -122,7 +136,7 @@ final class FavoritesTests: BiliTVTestCase {
         attachScreenshot("most-played")
     }
 
-    /// 取消收藏: the card collapses, the next moves in with focus, and the folder's count drops.
+    /// 取消收藏: the card fades out, the next moves in with focus, and the folder's count drops.
     func testUnfavoriteFillsTheGap() {
         launch(tab: "favorites")
         waitFor("screen.favorites")
@@ -158,6 +172,7 @@ final class FavoritesTests: BiliTVTestCase {
         longPressSelect()
         waitFor("menu.watchLater", timeout: 5)
         XCTAssertFalse(element("menu.unfavorite").exists, "someone else's 合集 offers 取消收藏")
+        attachScreenshot("collection-menu")
         press(.menu)
     }
 
@@ -171,10 +186,12 @@ final class FavoritesTests: BiliTVTestCase {
         assertFocused("video.BV1mock0021")
         press(.down)
         XCTAssertTrue(focusedIdentifier.hasPrefix("video."))
-        // From a lower row the first Menu goes back to the top of the page (the system's behaviour);
-        // from there Menu pops the page.
+        // From a lower row Back goes to the top of the page first; from there it pops the page.
         press(.menu)
-        if element("screen.favFolder").exists { press(.menu) }
+        if element("screen.favFolder").exists {
+            attachScreenshot("folder-page-top")
+            press(.menu)
+        }
         waitForDisappearance(of: "screen.favFolder")
         waitFor("screen.favorites")
     }

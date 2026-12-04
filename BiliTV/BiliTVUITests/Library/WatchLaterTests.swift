@@ -2,6 +2,7 @@ import XCTest
 
 /// 稍后再看 with the mock list (`MockCatalog.libraryWatchLater`), four to a row:
 /// BV1mock0012, 0021, 0007, 0019 (watched) / 0014, 0016, 0011, 0023 (watched) / 0018, 0009, 0020, 0022 (watched) / 0017, 0010.
+/// The ControlBar: the count on the left; 筛选, 清除已看完 and 播放全部 on the right.
 final class WatchLaterTests: BiliTVTestCase {
     func testDefaultFocusIsPlayAll() {
         launch(tab: "watchLater")
@@ -16,13 +17,16 @@ final class WatchLaterTests: BiliTVTestCase {
         launch(tab: "watchLater")
         waitFor("screen.watchLater")
         enterContent()
-        press(.right)
-        XCTAssertTrue(libraryFocusIsWithin("watchLater.filter"), "Right from 播放全部 went to \(focusedIdentifier)")
-        press(.right)
+        press(.left)
         assertFocused("watchLater.clearWatched")
-        press(.left, times: 2)
+        press(.left)
+        XCTAssertTrue(libraryFocusIsWithin("watchLater.filter"), "Left from 清除已看完 went to \(focusedIdentifier)")
+        press(.right, times: 2)
         assertFocused("watchLater.playAll")
+        // Straight down from 播放全部, the last column.
         press(.down)
+        assertFocused("video.BV1mock0019")
+        press(.left, times: 3)
         assertFocused("video.BV1mock0012")
         press(.right)
         assertFocused("video.BV1mock0021")
@@ -30,11 +34,30 @@ final class WatchLaterTests: BiliTVTestCase {
         assertFocused("video.BV1mock0016")
         press(.left)
         assertFocused("video.BV1mock0014")
-        press(.up, times: 2)
-        assertFocused("watchLater.playAll")
+        press(.up)
+        assertFocused("video.BV1mock0012")
+        // Up from the first column reaches the ControlBar at its nearest control.
+        press(.up)
+        XCTAssertTrue(libraryFocusIsWithin("watchLater.filter"), "Up from the first row went to \(focusedIdentifier)")
         press(.down)
         press(.left)
         XCTAssertTrue(focusedIdentifier.hasPrefix("tab."), "Left from the first column did not open the sidebar")
+    }
+
+    /// SPEC 4: Back from far down the page first goes back to the top, then opens the sidebar.
+    func testBackGoesToTheTopFirst() {
+        launch(tab: "watchLater")
+        waitFor("screen.watchLater")
+        enterContent()
+        press(.down, times: 3)
+        XCTAssertTrue(focusedIdentifier.hasPrefix("video."))
+        XCTAssertFalse(element("watchLater.playAll").isHittable, "the page did not scroll down")
+        press(.menu)
+        settle(1)
+        assertFocused("watchLater.playAll")
+        attachScreenshot("back-at-top")
+        press(.menu)
+        XCTAssertTrue(focusedIdentifier.hasPrefix("tab."), "Back at the top did not open the sidebar")
     }
 
     func testPlayAllOpensThePlayerAndComesBack() {
@@ -53,7 +76,7 @@ final class WatchLaterTests: BiliTVTestCase {
         waitFor("screen.watchLater")
         enterContent()
         press(.down)
-        press(.right)
+        press(.left, times: 2)
         assertFocused("video.BV1mock0021")
         press(.select)
         waitFor("player")
@@ -65,7 +88,7 @@ final class WatchLaterTests: BiliTVTestCase {
         launch(tab: "watchLater")
         waitFor("screen.watchLater")
         enterContent()
-        press(.right)
+        press(.left, times: 2)
         XCTAssertTrue(libraryFocusIsWithin("watchLater.filter"))
         press(.select)
         settle(1)
@@ -80,13 +103,13 @@ final class WatchLaterTests: BiliTVTestCase {
         attachScreenshot("unwatched")
     }
 
-    /// 移除: the card collapses and the next one moves into its place with focus.
+    /// 移除: the card fades out and the next one moves into its place with focus.
     func testRemoveFillsTheGapAndFocusesTheNextCard() {
         launch(tab: "watchLater")
         waitFor("screen.watchLater")
         enterContent()
         press(.down)
-        press(.right)
+        press(.left, times: 2)
         assertFocused("video.BV1mock0021")
         longPressSelect()
         waitFor("menu.removeWatchLater", timeout: 5)
@@ -95,6 +118,7 @@ final class WatchLaterTests: BiliTVTestCase {
         XCTAssertEqual(libraryFocusedMenuItem, "menu.removeWatchLater")
         press(.select)
         waitFor("toast", timeout: 5)
+        attachScreenshot("removing")
         libraryWaitForFocus(on: "video.BV1mock0007")
         XCTAssertFalse(element("video.BV1mock0021").exists, "the removed card is still there")
         attachScreenshot("removed")
@@ -104,7 +128,7 @@ final class WatchLaterTests: BiliTVTestCase {
         launch(tab: "watchLater")
         waitFor("screen.watchLater")
         enterContent()
-        press(.right, times: 2)
+        press(.left)
         assertFocused("watchLater.clearWatched")
         press(.select)
         libraryFocusConfirmation("清除", openedBy: "watchLater.clearWatched")
