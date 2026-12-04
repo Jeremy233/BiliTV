@@ -20,6 +20,9 @@ import SwiftUI
 ///
 /// The report comes from inside the item, where focus is known without a focus state of its own: the
 /// lockups report by themselves; a button of a page's own reports with `.reportsFocus()` on its label.
+/// Two kinds of item cannot report from inside: a system control whose content is not ours (the
+/// segmented picker) and an invisible `.focusable()` stop, which stayed silent in testing. Follow those
+/// with a focused value and a small observer view instead (`.focusedValue`, as the PGC pages do).
 /// Views that must change with focus (a light that is brighter while focus is in the first row) read
 /// an `@Observable` property the page sets in `onMove`, and only when it changes.
 @MainActor
