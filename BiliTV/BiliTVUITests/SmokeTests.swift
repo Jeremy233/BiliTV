@@ -6,7 +6,7 @@ final class SmokeTests: BiliTVTestCase {
     func testHomeShowsFocusedLockup() {
         launch()
         waitFor("screen.home")
-        waitFor("shelf.continue")
+        waitFor("home.stage")
         enterContent()
         XCTAssertTrue(focusedIdentifier.hasPrefix("video."), "focus is on \(focusedIdentifier), not on a video lockup")
         attachScreenshot("home")
