@@ -144,6 +144,11 @@ final class LiveStream {
         front?.player.pause()
     }
 
+    /// Silences everything at once, for a room on its way out.
+    func mute() {
+        for attempt in [front, pending].compactMap({ $0 }) { attempt.player.isMuted = true }
+    }
+
     /// Plays again from the live edge, as a television would after a pause.
     func resume() {
         isPaused = false
@@ -297,7 +302,7 @@ final class LiveStream {
         attempt.player.isMuted = false
         if isPaused { attempt.player.pause() }
         if let i = layers.firstIndex(where: { $0.id == attempt.id }) {
-            withAnimation(.easeInOut(duration: 0.35)) { layers[i].isVisible = true }
+            withAnimation(Theme.Motion.fade) { layers[i].isVisible = true }
         }
         print("[Live] playing \(Self.describe(attempt.source))")
         scheduleRenewal(of: attempt)

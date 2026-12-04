@@ -49,6 +49,8 @@ final class LiveRoomModel {
 
     private(set) var recommendations: [LiveRoomCard] = []
     private(set) var recommendationsTitle = "同分区推荐"
+    /// The recommendations have been asked for, whether or not any came.
+    private(set) var recommendationsLoaded = false
 
     /// Set by the screen; logged-out viewers are not offered qualities the service will not serve.
     var isLoggedIn = false
@@ -112,6 +114,7 @@ final class LiveRoomModel {
         danmaku.clear()
         room = nil
         recommendations = []
+        recommendationsLoaded = false
         title = entry.title
         viewersText = entry.viewersText
         content = .loading
@@ -246,6 +249,7 @@ final class LiveRoomModel {
             LiveDirectory.remember(rooms)
             recommendations = Array(rooms.prefix(12))
             recommendationsTitle = sameArea ? "同分区推荐" : "推荐直播"
+            recommendationsLoaded = true
         }
     }
 
@@ -323,9 +327,9 @@ final class LiveRoomModel {
         superChatTask = Task {
             while !Task.isCancelled, !pendingSuperChats.isEmpty {
                 let next = pendingSuperChats.removeFirst()
-                withAnimation(Theme.Motion.spring) { superChat = next }
+                withAnimation(Theme.Motion.glide) { superChat = next }
                 try? await Task.sleep(for: Self.superChatTime)
-                withAnimation(.easeOut(duration: 0.3)) { superChat = nil }
+                withAnimation(Theme.Motion.fade) { superChat = nil }
                 try? await Task.sleep(for: .milliseconds(400))
             }
             superChatTask = nil
@@ -394,7 +398,7 @@ final class LiveRoomModel {
         let from = surfTarget ?? position ?? (step > 0 ? -1 : count)
         let target = ((from + step) % count + count) % count
         surfStep = step
-        withAnimation(Theme.Motion.spring) {
+        withAnimation(Theme.Motion.glide) {
             surfTarget = target
             isBannerVisible = true
         }
@@ -438,7 +442,7 @@ final class LiveRoomModel {
         bannerTask = Task {
             try? await Task.sleep(for: .milliseconds(1200))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.4)) {
+            withAnimation(Theme.Motion.fade) {
                 isBannerVisible = false
                 surfTarget = nil
             }
