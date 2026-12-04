@@ -23,6 +23,8 @@ struct SeasonScreen: View {
     @State private var topInset: CGFloat = 0
     /// The whole synopsis is up in place of the page.
     @State private var showsSynopsis = false
+    /// Where focus goes when the page takes it back from the synopsis.
+    @State private var returning: PGCSeasonFocus?
     @FocusState private var focus: PGCSeasonFocus?
 
     private var current: SeasonRef { sibling ?? ref }
@@ -60,7 +62,8 @@ struct SeasonScreen: View {
             }
         }
         .ambientBackground(intensity: headerLit ? 0.62 : 0.36)
-        .defaultFocus($focus, primary, priority: .userInitiated)
+        // The page's first focus is its primary button; coming back from the synopsis, the synopsis.
+        .defaultFocus($focus, returning ?? primary, priority: .userInitiated)
         .screenID("season")
         .task(id: current) { await model.load(current, services, isLoggedIn: account.isLoggedIn) }
         .onChange(of: account.isLoggedIn) { Task { await model.load(current, services, isLoggedIn: account.isLoggedIn) } }
@@ -75,6 +78,8 @@ struct SeasonScreen: View {
         }
         .onChange(of: focus) { _, new in
             guard let new else { return }
+            // Back on the synopsis: the page's first focus is its primary button again.
+            if !showsSynopsis, new == .synopsis { returning = nil }
             let lit = new != .below
             if lit != headerLit { withAnimation(.easeInOut(duration: 0.6)) { headerLit = lit } }
             if lit { lightRoom() }
@@ -84,16 +89,15 @@ struct SeasonScreen: View {
     private var primary: PGCSeasonFocus { model.plan?.refusal == nil ? .play : .follow }
 
     private func openSynopsis() {
+        returning = .synopsis
         withAnimation { showsSynopsis = true }
     }
 
-    /// Back on the page, focus where it was: on the synopsis.
+    /// Back on the page, focus where it was: on the synopsis. The page takes focus back by its
+    /// default focus, which points at the synopsis until focus has arrived there.
     private func closeSynopsis() {
         withAnimation { showsSynopsis = false }
-        Task {
-            try? await Task.sleep(for: .milliseconds(50))
-            focus = .synopsis
-        }
+        focus = .synopsis
     }
 
     /// The season's art lights the room while the header has focus.
