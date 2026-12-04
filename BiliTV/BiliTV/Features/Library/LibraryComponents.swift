@@ -90,6 +90,9 @@ struct LibraryEmptyState: View {
             Button(actionTitle, action: action)
         }
         .frame(maxWidth: .infinity, minHeight: 420)
+        // The button sits in the middle of the screen, not straight below the ControlBar's controls:
+        // a move from them in any direction toward it lands on it.
+        .focusSection()
     }
 }
 
