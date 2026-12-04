@@ -39,9 +39,10 @@ struct DiscoverCrossFade<Key: Hashable, Content: View>: View {
 }
 
 /// What a top-level page knows about where focus has been, written by its `FocusTracker`'s `onMove`.
-/// The page never reads focus in a view: a read anywhere (its body, a modifier, a small view) runs the
-/// body of the view that declares the focus state again on every move, with every lockup on the page.
-/// Its observed parts change only now and then, and only the small modifiers below read them.
+/// The page never reads its focus state: a read in a view (its body, a modifier, a small view) runs the
+/// body of the view that declares it again on every move, with every lockup on the page, and a read in
+/// a closure is stale once no view reads it. Where focus is, is `tracker.current`. The observed parts
+/// here change only now and then, and only the small modifiers below read them.
 @MainActor @Observable
 final class DiscoverFocusMemory {
     /// Per list (a segment, an issue, a ranking): the item focus was last on.
