@@ -607,6 +607,7 @@ final class PlayerTests: BiliTVTestCase {
         let card = focusedIdentifier
         press(.select)
         waitForTheNextUpCard()
+        settle(1)
         press(.menu)                // turns the card down
         XCTAssertTrue(player.exists, "Back on 接下来播放 closed the player")
         waitFor("player.finished", timeout: 10)
@@ -642,6 +643,7 @@ final class PlayerTests: BiliTVTestCase {
         let card = focusedIdentifier
         press(.select)
         waitForTheNextUpCard()
+        settle(1)
         press(.menu)
         waitFor("player.finished", timeout: 10)
         settle(1.5)
