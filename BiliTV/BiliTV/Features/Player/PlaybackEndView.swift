@@ -121,7 +121,8 @@ private struct FinishedView: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            LinearGradient(stops: [.init(color: .black.opacity(0.78), location: 0), .init(color: .black.opacity(0.96), location: 0.55)],
+            // Dark enough at the bottom that nothing of the system's transport bar shows through.
+            LinearGradient(stops: [.init(color: .black.opacity(0.8), location: 0), .init(color: .black.opacity(0.985), location: 0.45)],
                            startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
             VStack(alignment: .leading, spacing: 64) {

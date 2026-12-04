@@ -48,14 +48,9 @@ final class PlaybackSession {
     private(set) var quality: VideoQuality
     /// 倍速, kept from one item to the next.
     private(set) var speed: Float = 1
-    /// The "接下来播放" card or the finished state. Danmaku step back meanwhile, and the system's
-    /// controls go, so nothing of them shows under the card or behind 播放结束.
+    /// The "接下来播放" card or the finished state. Danmaku step back meanwhile.
     private(set) var ending: PlayerEnding? {
-        didSet {
-            guard (ending == nil) != (oldValue == nil) else { return }
-            UIView.animate(withDuration: 0.3) { [danmaku, ending] in danmaku.view.alpha = ending == nil ? 1 : 0 }
-            controller.showsPlaybackControls = ending == nil
-        }
+        didSet { if (ending == nil) != (oldValue == nil) { UIView.animate(withDuration: 0.3) { [danmaku, ending] in danmaku.view.alpha = ending == nil ? 1 : 0 } } }
     }
     /// The QR login over the player, for an action that needs an account.
     var showsLogin = false

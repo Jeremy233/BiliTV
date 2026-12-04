@@ -339,9 +339,25 @@ final class PlayerTests: BiliTVTestCase {
         settle(2)
         XCTAssertTrue(app.staticTexts["晚风"].exists, "最新 does not start with the newest comment")
         attachScreenshot("comments-newest")
+        // Back on 最热 · 最新 (a system control) closes the panel, not the player.
+        press(.menu)
+        settle(1)
+        XCTAssertTrue(player.exists, "Back on the sort control closed the player")
+        XCTAssertFalse(element("player.comments.sort").exists, "Back on the sort control did not close the panel")
     }
 
     // MARK: - The end of a video
+
+    /// Waits for 接下来播放; when it does not come, leaves a picture of what is on screen instead.
+    @discardableResult
+    private func waitForTheNextUpCard(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let card = element("player.nextUp")
+        if !card.waitForExistence(timeout: 25) {
+            attachScreenshot("no-next-up")
+            XCTFail("player.nextUp did not appear", file: file, line: line)
+        }
+        return card
+    }
 
     /// 自动连播 on for the run, whatever another test left in the shared simulator's settings: the
     /// argument domain of UserDefaults overrides the stored value without changing it.
@@ -351,7 +367,7 @@ final class PlayerTests: BiliTVTestCase {
     /// video ends on 播放结束 with 重播 focused.
     func testNextUpCardThenFinished() {
         play(extra: ["-playerSeek", "end"] + autoplay)
-        waitFor("player.nextUp", timeout: 25)
+        waitForTheNextUpCard()
         settle(1)
         attachScreenshot("next-up")
         press(.menu)
@@ -365,7 +381,7 @@ final class PlayerTests: BiliTVTestCase {
 
     func testNextUpPlaysTheNextVideo() {
         play(extra: ["-playerSeek", "end"] + autoplay)
-        waitFor("player.nextUp", timeout: 25)
+        waitForTheNextUpCard()
         press(.select)
         waitForDisappearance(of: "player.nextUp")
         waitForDisappearance(of: "player.loading", timeout: 30)
@@ -378,7 +394,7 @@ final class PlayerTests: BiliTVTestCase {
     /// A "播放全部" list handed in with the request comes before the 合集's next video.
     func testQueueComesBeforeTheCollection() {
         play(extra: ["-playerSeek", "end", "-playerQueue", "BV1mock0003"] + autoplay)
-        let card = waitFor("player.nextUp", timeout: 25)
+        let card = waitForTheNextUpCard()
         XCTAssertTrue(card.label.contains("把一碗面拆开讲"), "the card offers \(card.label)")
         attachScreenshot("next-up-queue")
         press(.select)
@@ -559,8 +575,9 @@ final class PlayerTests: BiliTVTestCase {
         press(.select)
         waitFor("favorite.sheet", timeout: 6)
         settle(1)
-        for _ in 0..<4 where focusedIdentifier != "favorite.done" { press(.down) }
-        assertFocused("favorite.done")
+        // (A glass button's identifier is not on the element that reports focus: its label is.)
+        for _ in 0..<4 where focusedElement.label != "完成" { press(.down) }
+        XCTAssertEqual(focusedElement.label, "完成", "focus is not on 完成")
         press(.menu)
         waitForDisappearance(of: "favorite.sheet")
         XCTAssertTrue(player.exists, "Back on 完成 closed the player")
@@ -571,7 +588,7 @@ final class PlayerTests: BiliTVTestCase {
         press(.select)
         waitFor("share.sheet", timeout: 6)
         settle(1)
-        assertFocused("share.done")
+        XCTAssertEqual(focusedElement.label, "完成", "focus is not on 完成")
         press(.menu)
         waitForDisappearance(of: "share.sheet")
         XCTAssertTrue(player.exists, "Back on 完成 closed the player")
@@ -586,7 +603,7 @@ final class PlayerTests: BiliTVTestCase {
         enterContent()
         let card = focusedIdentifier
         press(.select)
-        waitFor("player.nextUp", timeout: 30)
+        waitForTheNextUpCard()
         press(.menu)                // turns the card down
         XCTAssertTrue(player.exists, "Back on 接下来播放 closed the player")
         waitFor("player.finished", timeout: 10)
@@ -621,7 +638,7 @@ final class PlayerTests: BiliTVTestCase {
         enterContent()
         let card = focusedIdentifier
         press(.select)
-        waitFor("player.nextUp", timeout: 30)
+        waitForTheNextUpCard()
         press(.menu)
         waitFor("player.finished", timeout: 10)
         settle(1.5)
