@@ -53,9 +53,10 @@ guard let command = args.first else {
 }
 
 // Keychain only – login cookies must never land in a file (repo privacy rule).
-// `dm` needs no login: use an anonymous in-memory jar (no Keychain prompt).
-let client = command == "dm" ? BiliClient(persistence: MemoryCookiePersistence())
-                             : BiliClient(persistence: KeychainCookiePersistence())
+// `dm`, `browse related|season` need no login: use an anonymous in-memory jar (no Keychain prompt).
+let anonymous = command == "dm" || (command == "browse" && args.count >= 2 && ["related", "season"].contains(args[1]))
+let client = anonymous ? BiliClient(persistence: MemoryCookiePersistence())
+                       : BiliClient(persistence: KeychainCookiePersistence())
 
 // MARK: - QR rendering
 
@@ -198,6 +199,14 @@ func printAudio(_ s: DashStream, tag: String) {
     }
     switch what {
     case "home": show(try await client.recommended())
+    case "related": show(try await client.related(bvid: arg ?? "BV11f4y1K7Wx"))
+    case "season":
+        let v = try await client.view(bvid: arg ?? "BV11f4y1K7Wx")
+        print("  pages: \(v.pages?.count ?? 0)  \(v.pages?.map(\.part).prefix(4).joined(separator: " | ") ?? "")")
+        if let s = v.ugcSeason {
+            print("  合集 \(s.id) \(s.title): \(s.sections?.count ?? 0) sections, \(s.episodes.count) episodes (ep_count \(s.epCount ?? -1))")
+            show(s.episodes.map(\.card))
+        } else { print("  no ugc_season") }
     case "follow": let p = try await client.followedVideos(); show(p.cards); print("  next offset: \(p.nextOffset != nil)")
     case "search": let p = try await client.searchVideos(arg ?? "4K"); show(p.cards); print("  page \(p.page)/\(p.numPages)")
     case "history": let p = try await client.history(); show(p.cards); print("  more: \(p.next != nil)")
