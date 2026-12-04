@@ -295,6 +295,18 @@ final class PlayerTests: BiliTVTestCase {
         assertFocused("player.episode.BV1mock0000")
     }
 
+    /// Down into 选集 lands on the video playing also when it is not the first of its 合集 (and not
+    /// the one straight below the tab).
+    func testEpisodesTabStartsOnACurrentVideoAfterTheFirst() {
+        play("play:BV1mock0011")
+        openInfoTab(showing: "player.episode.BV1mock0011")
+        press(.down)
+        assertFocused("player.episode.BV1mock0011")
+        attachScreenshot("episodes-second")
+        press(.left)
+        assertFocused("player.episode.BV1mock0000")
+    }
+
     /// A video without a 合集 or parts has no 选集 tab: 简介 is followed by 推荐.
     func testNoEpisodesTabWithoutAList() {
         play("play:BV1mock0001")

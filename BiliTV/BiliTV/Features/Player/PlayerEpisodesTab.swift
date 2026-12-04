@@ -85,7 +85,9 @@ struct PlayerEpisodeRow: View {
     var isPlaying = true
     let select: (PlayerEpisodeItem) -> Void
 
-    @FocusState private var focused: String?
+    /// The current item is where focus goes when it comes into the row. A preference in a focus
+    /// scope, not a focus state: reading one would rebuild the whole row on every move of focus.
+    @Namespace private var row
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
@@ -109,7 +111,7 @@ struct PlayerEpisodeRow: View {
                     if let current = items.first(where: \.isCurrent) { proxy.scrollTo(current.id, anchor: .center) }
                 }
             }
-            .defaultFocus($focused, items.first(where: \.isCurrent)?.id, priority: .userInitiated)
+            .focusScope(row)
             .focusSection()
         }
     }
@@ -117,7 +119,7 @@ struct PlayerEpisodeRow: View {
     private var lockups: some View {
         ForEach(items) { item in
             VideoLockup(model: item.lockup(isPlaying: isPlaying), width: cardWidth) { select(item) }
-                .focused($focused, equals: item.id)
+                .prefersDefaultFocus(item.isCurrent, in: row)
                 .id(item.id)
         }
     }

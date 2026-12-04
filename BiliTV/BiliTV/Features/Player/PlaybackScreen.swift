@@ -253,7 +253,6 @@ private struct PlaybackPoster: View {
 private struct PlaybackProblem: View {
     let session: PlaybackSession
     let problem: PlaybackSession.Problem
-    @FocusState private var focused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -276,10 +275,9 @@ private struct PlaybackProblem: View {
                         .accessibilityIdentifier("player.close")
                 }
             }
-            .focused($focused)
+            // The only control on screen: focus goes to it by itself.
             .padding(.top, 22)
         }
-        .defaultFocus($focused, true)
     }
 }
 

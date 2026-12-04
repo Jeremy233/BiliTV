@@ -357,7 +357,16 @@ struct PlayerCommentDetail: View {
     /// A reply: quiet, focusable so the list scrolls one reply at a time.
     private struct ReplyRow: View {
         let reply: CommentEntry
-        @FocusState private var focused: Bool
+
+        var body: some View {
+            ReplyContent(reply: reply).focusable()
+        }
+    }
+
+    /// Reads its row's focus from the environment, inside the row: only this row redraws.
+    private struct ReplyContent: View {
+        let reply: CommentEntry
+        @Environment(\.isFocused) private var focused
 
         var body: some View {
             HStack(alignment: .top, spacing: 20) {
@@ -375,8 +384,6 @@ struct PlayerCommentDetail: View {
             .padding(.vertical, 18)
             .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(focused ? PlayerPanelPalette.fillFocused : .clear))
             .padding(.horizontal, -24)
-            .focusable()
-            .focused($focused)
             .animation(Theme.Motion.snap, value: focused)
         }
     }

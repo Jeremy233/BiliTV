@@ -117,7 +117,6 @@ private struct CountdownRing: View {
 private struct FinishedView: View {
     let session: PlaybackSession
     @State private var shown = false
-    @FocusState private var replayFocused: Bool
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -139,7 +138,6 @@ private struct FinishedView: View {
                     HStack(spacing: 24) {
                         Button { session.replay() } label: { Label("重播", systemImage: "arrow.counterclockwise") }
                             .primaryAction()
-                            .focused($replayFocused)
                             .accessibilityIdentifier("player.replay")
                         Button { session.coordinator.stop() } label: { Label("返回", systemImage: "chevron.backward") }
                             .accessibilityIdentifier("player.exit")
@@ -152,7 +150,7 @@ private struct FinishedView: View {
             .padding(.bottom, Theme.Metrics.safeV)
             .opacity(shown ? 1 : 0)
         }
-        .defaultFocus($replayFocused, true)
+        // 重播 is the first control, top left, where focus goes by itself.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player.finished")
         .onAppear { withAnimation(Theme.Motion.fade) { shown = true } }
