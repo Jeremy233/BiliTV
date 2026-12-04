@@ -1,0 +1,121 @@
+# Danmaku mask (人像防挡)
+
+BiliKit file: `DanmakuMask.swift`. App side: `BiliTV/BiliTV/Features/Player/DanmakuMask/`.
+
+All checks were made on **2026-12-03**, anonymously (no cookies), GET only, one request at a time
+and at least 2.5 s apart. How the site uses the mask was read from the current web player:
+`s1.hdslb.com/bfs/static/player/main/core.51df44a6.js` (the store that holds the mask address) and
+its chunk `widgets/npd.314.ed7e713d.js` (the code that loads, decodes and applies it).
+
+## Where the mask of a part is published
+
+`x/player/wbi/v2?aid=<aid>&cid=<cid>` (WBI-signed, the call `playerExtras(aid:cid:)` already makes)
+carries `data.dm_mask` when the part has a mask, and no `dm_mask` key at all when it has none:
+
+```json
+"dm_mask": {"cid": 364849402, "plat": 0, "fps": 30, "time": 0,
+            "mask_url": "//upos-sz-staticcos-cmask.bilivideo.com/cmaskboss/364849402_30_0.webmask?trid=…&orderid=0,1&logo=00000000"}
+```
+
+- The web player reads only `fps` and `mask_url` (`dmMask:{fps:g.fps,maskUrl:g.mask_url}`).
+- `mask_url` is protocol-relative. The file name is `<cid>_<fps>_<n>.webmask`; `n` was 0 or 2.
+  Its query (`trid` …) is not a signature: there is no `deadline`/`upsig`.
+- The web `x/v2/dm/web/view` reply has no mask field (its proto lists `maskWalls`, a different
+  feature for 番剧 text and picture walls).
+
+### Which videos have one
+
+| video | published | `dm_mask` |
+|---|---|---|
+| BV1mgkkz9EgY, BV113k6zLE5P, BV1bV1kzeEaF (日常), BV1AikzzgE7J (小剧场, portrait), all from the 热门 list | 2026-12-03 | none |
+| BV1AM4y1M71p 舞蹈综合 (`364849402_30_0`) | 2021-07-05 | fps 30 |
+| BV1MN4y177PB 日常 (`783037295_30_0`) | 2022-07-25 | fps 30 |
+| BV1BK411L7DJ 社科·法律·心理 (`177974677_25_2`) | 2020-04-14 | fps 25 |
+| BV1Ys41167aL 宅舞 (`9931722_25_2`) | 2016-09-01 | fps 25 |
+| BV1es411D7sW 鬼畜调教 (`3540266_25_2`) | 2015-04-30 | fps 25 |
+| BV1qm4y1r7BB 时尚潮流 (`1076555349_29_0`) | 2023-03-30 | fps 29 |
+
+All six videos checked from the 入站必刷 list have one; none of the four videos uploaded the same
+day had one yet. Masks look like something made for established videos with people in the picture,
+some time after upload. 番剧 episodes and portrait videos with a mask were not checked.
+
+## The `.webmask` file
+
+Served by `upos-sz-staticcos-cmask.bilivideo.com` as `application/octet-stream`, with HTTP range
+requests (`Range: bytes=0-15` → `206`, `Content-Range: bytes 0-15/2801994`). Requests carried the
+usual `Referer: https://www.bilibili.com/` and desktop User-Agent. Sizes seen: 2.8 MB for a
+116 s video, 4.65 MB for 608 s; segments 85–424 KB compressed.
+
+All integers are big-endian.
+
+| bytes | content |
+|---|---|
+| 0–3 | `MASK` |
+| 4–7 | int32 version, `1` |
+| 8 | int8 code, `2` (the web player gives up unless the tag is `MASK` and this byte is 2) |
+| 9–11 | reserved, 0 |
+| 12–15 | int32 number of index entries, N |
+| 16 … 16+16N | N entries: int64 start time in ms, int64 absolute byte offset of the segment |
+| then | the segments, back to back |
+
+- One entry per 10 s of video: start times 0, 10000, 20000, …; the first offset is 16 + 16N.
+- Segment *i* runs from its offset to the next entry's offset; the last one to the end of the file.
+- Each segment is one **gzip** stream (`1f 8b 08 …`). Inflated, it is a run of frames:
+  int32 length *L*, int64 time in ms, then *L* bytes of text.
+- The text is `data:image/svg+xml;base64,` followed by base64 with a line break every 64
+  characters.
+- Frames are 1/fps apart (33/34 ms at 30 fps, 40 ms at 25): 300 frames per 30 fps segment. The
+  first frame of a segment is at the segment's start time; the last segment ends at the last frame
+  (114 933 ms in a 116 s video).
+
+### The SVG of a frame
+
+Every frame of both decoded files (3 449 frames of `364849402_30_0`, 250 of `177974677_25_2`) has
+the same shape, potrace output:
+
+```xml
+<svg version="1.0" xmlns="http://www.w3.org/2000/svg"
+ width="320.000000px" height="180.000000px" viewBox="0 0 320.000000 180.000000"
+ preserveAspectRatio="xMidYMid meet">
+<g transform="translate(0.000000,180.000000) scale(0.100000,-0.100000)"
+fill="#000000" stroke="none">
+<path d="M0 905 l0 -895 1600 0 1600 0 0 895 0 895 -1600 0 -1600 0 0 -895z m2454 531
+c-4 -19 -1 -22 23 -21 … z"/>
+</g>
+</svg>
+```
+
+- 320×180 viewBox; path coordinates are tenths of a pixel with y pointing up (the `g` transform).
+- 1 to 11 `<path>` elements per frame; their commands are only `M m l c z` (with implicit
+  repetition), fill `#000000`, default (non-zero) fill rule.
+- The first subpath is the whole frame; the people are holes in it. **The filled area is where
+  danmaku may show**: the web player uses the SVG as a CSS mask, and its hover check treats "point
+  inside a path's fill" as "danmaku visible here".
+- Frames are 0.4–5 KB of SVG (median 1.6 KB).
+
+## How the web player applies it
+
+- It turns the mask on when the setting 防挡弹幕 (`dmask`, **on by default**) is on, the part has a
+  `mask_url`, danmaku are visible and the player is not in picture in picture. It does so only in
+  Chrome-like browsers other than Edge and with a working GPU.
+- Loading: bytes 0–15 for the header, then the index, then the segments 22 index entries at a time
+  (`Range: bytes=<offset of entry k>-<offset of entry k+22>`), starting with the group that holds the
+  playhead, and again on demand when the playhead reaches a part that is not loaded.
+- While a segment is not loaded the danmaku are not masked.
+- Every animation frame, at most `fps` times a second, it reads the video's current time *t* and
+  shows the first frame whose time lies in [*t* + 1/fps, *t* + 3/fps): one to three frames ahead,
+  making up for the delay of its own rendering. The rate starts at 24, steps down when frames take
+  too long and back up to `dm_mask.fps`; when frames drop badly it switches the mask off with a
+  toast, 丢帧严重，已自动关闭防挡弹幕.
+- The SVG goes into `-webkit-mask-image` of `.bpx-player-dm-mask-wrap`, which holds the scrolling,
+  top/bottom and advanced danmaku. BAS and command danmaku, and the subtitles, are outside it and
+  never masked.
+- The SVG is sized to the picture's rectangle inside the player (the video aspect-fitted into the
+  player); two gradients keep the letterbox bands outside the picture fully visible. If the mask's
+  aspect ratio differs from the video's by more than 5 % the mask's own ratio is used.
+
+## Not verified
+
+- 番剧 and other PGC episodes, portrait videos, `plat` other than 0, the meaning of `time` and of the
+  last number in the file name.
+- Whether the CDN needs the Referer (it was always sent).
