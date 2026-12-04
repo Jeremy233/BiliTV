@@ -6,7 +6,7 @@ import BiliKit
 /// right. 播放全部 has focus first and plays the list in order.
 ///
 /// Also pushed from the home page's 稍后再看 shelf, where no sidebar pill names the page: there the
-/// count follows a title.
+/// ControlBar starts with the page title, and the count follows it (SPEC 3.6).
 struct WatchLaterScreen: View {
     enum Focus: Hashable { case playAll, filter, clearWatched, video(String) }
     enum Filter: Hashable { case all, unwatched }
@@ -80,9 +80,9 @@ struct WatchLaterScreen: View {
     private func controls(_ shown: [LibraryVideo]) -> some View {
         ControlBar {
             if phase == .loading {
-                LibraryTitleSkeleton(width: isPushed ? 420 : 300, height: isPushed ? 44 : 30)
+                LibraryTitleSkeleton(width: isPushed ? 480 : 300, height: isPushed ? 56 : 30)
             } else if isPushed {
-                SectionHeader(title: "稍后再看", note: summary(shown))
+                LibraryPageTitle(title: "稍后再看", note: summary(shown))
             } else {
                 Text(summary(shown))
                     .font(Theme.Typography.meta)
@@ -159,7 +159,8 @@ struct WatchLaterScreen: View {
     }
 
     private func grid(_ shown: [LibraryVideo]) -> some View {
-        LockupGrid(items: shown, prefetch: { $0.card.coverURL(width: 672, height: 378) }) { video in
+        LockupGrid(items: LibraryGridItem.rows(shown, columns: 4), prefetch: { $0.item.card.coverURL(width: 672, height: 378) }) { cell in
+            let video = cell.item
             VideoLockup(model: LockupModel(video.card, meta: Self.meta(video.card), isFollowed: follows.isFollowed(video.card.ownerMID))) {
                 player.play(.video(video.card))
             }
@@ -241,7 +242,11 @@ struct WatchLaterScreen: View {
                 try await services.library.clearWatchedFromWatchLater()
                 let fresh = try await services.library.watchLater()
                 let removed = videos.count - fresh.count
-                withAnimation(LibraryMotion.fill) { videos = fresh }
+                withAnimation(LibraryMotion.fill) {
+                    videos = fresh
+                    // 清除已看完 has nothing left to clear and turns off: focus moves on to 播放全部.
+                    if focus == .clearWatched, !fresh.isEmpty { focus = .playAll }
+                }
                 ToastCenter.shared.show(removed > 0 ? "已清除 \(removed) 个看完的视频" : "没有看完的视频")
             } catch {
                 report(error)

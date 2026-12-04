@@ -58,6 +58,20 @@ enum LibraryMotion {
     }
 }
 
+/// An item of a grid, tied to the row it is in. When a card is removed, the cards after it in the
+/// same row glide one place back; a card that moves up to the end of the row above becomes a new
+/// item there, so it fades out where it was and fades in where it goes instead of flying diagonally
+/// over the cards around it (SPEC 3.5: opacity before geometry).
+struct LibraryGridItem<Item: Identifiable>: Identifiable {
+    let item: Item
+    let row: Int
+    var id: String { "\(item.id)@\(row)" }
+
+    static func rows(_ items: [Item], columns: Int) -> [LibraryGridItem] {
+        items.enumerated().map { LibraryGridItem(item: $1, row: $0 / columns) }
+    }
+}
+
 /// Nothing here yet, with the one thing the user can do about it (SPEC 5.3: a sentence and a button).
 /// `EmptyStateView` has no button, so this composes `ContentUnavailableView` itself.
 struct LibraryEmptyState: View {
@@ -100,8 +114,25 @@ struct LibraryPlayAllLabel: View {
     }
 }
 
-/// A static bar in the place of a title that is still loading: 44 pt tall for a section title, 30
-/// for an information line.
+/// The title of a pushed page, on the leading side of its ControlBar (SPEC 3.6): a pushed page has no
+/// sidebar pill to name it. A quiet note may follow, as it does a section title.
+struct LibraryPageTitle: View {
+    let title: String
+    var note: String? = nil
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 20) {
+            Text(title).font(.system(.title3, weight: .bold)).lineLimit(1)
+            if let note {
+                Text(note).font(Theme.Typography.meta).foregroundStyle(Theme.Palette.tertiaryText).lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A static bar in the place of a title that is still loading: 56 pt tall for a page title, 44 for a
+/// section title, 30 for an information line.
 struct LibraryTitleSkeleton: View {
     var width: CGFloat = 150
     var height: CGFloat = 44

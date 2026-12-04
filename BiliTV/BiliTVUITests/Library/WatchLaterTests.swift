@@ -125,6 +125,29 @@ final class WatchLaterTests: BiliTVTestCase {
         attachScreenshot("removed")
     }
 
+    /// The last card of a row: the first card of the next row moves up into its place, fading out
+    /// and in rather than flying across the grid, and takes focus.
+    func testRemovingTheLastCardOfARowFocusesTheOneThatMovesUp() {
+        launch(tab: "watchLater")
+        waitFor("screen.watchLater")
+        enterContent()
+        press(.down)
+        assertFocused("video.BV1mock0019")
+        longPressSelect()
+        waitFor("menu.removeWatchLater", timeout: 5)
+        press(.down, times: 4)
+        XCTAssertEqual(libraryFocusedMenuItem, "menu.removeWatchLater")
+        press(.select)
+        waitFor("toast", timeout: 5)
+        attachScreenshot("moving-up")
+        libraryWaitForFocus(on: "video.BV1mock0014")
+        settle(1)
+        let moved = element("video.BV1mock0014").frame, before = element("video.BV1mock0007").frame
+        // Lifted by focus, the card that moved up reaches a little past the row's edges.
+        XCTAssertEqual(moved.minY, before.minY, accuracy: 30, "the next row's first card did not move up")
+        attachScreenshot("moved-up")
+    }
+
     func testClearWatchedAsksFirst() {
         launch(tab: "watchLater")
         waitFor("screen.watchLater")
@@ -141,6 +164,8 @@ final class WatchLaterTests: BiliTVTestCase {
         for watched in ["video.BV1mock0019", "video.BV1mock0023", "video.BV1mock0022"] {
             XCTAssertFalse(element(watched).exists, "\(watched) is still listed")
         }
+        // Nothing is left to clear, so focus does not stay on the button that turned off.
+        libraryWaitForFocus(on: "watchLater.playAll")
         attachScreenshot("cleared")
     }
 

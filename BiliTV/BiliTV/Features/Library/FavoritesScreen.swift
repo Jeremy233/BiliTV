@@ -141,21 +141,31 @@ struct FavoritesScreen: View {
 
     private func folderPane(_ folder: FavFolderCard) -> some View {
         let model = contents.model(for: folder)
-        return ScrollView {
-            LibraryFolderContent(folder: folder, model: model, columns: 3, leading: 0, isOwn: lists.created.contains { $0.id == folder.id },
-                                 focus: $focus, onRemoved: { removed(from: folder, model: model) },
-                                 onControlsHeight: { controlsHeight = $0 })
-                .padding(.bottom, Theme.Metrics.safeV)
+        return ScrollViewReader { pane in
+            ScrollView {
+                LibraryFolderContent(folder: folder, model: model, layout: .pane, isOwn: lists.created.contains { $0.id == folder.id },
+                                     focus: $focus, onRemoved: { removed(from: folder, model: model) },
+                                     onControlsHeight: { controlsHeight = $0 })
+                    .padding(.bottom, Theme.Metrics.safeV)
+                    .id(Self.paneTop)
+            }
+            .scrollClipDisabled()
+            .scrollIndicators(.hidden)
+            .frame(width: Theme.Metrics.columnWidth(4) * 3 + Theme.Metrics.gutter * 2 + Theme.Metrics.safeH)
+            .focusSection()
+            // Right from any folder lands on the first video.
+            .defaultFocus($focus, model.videos.first.map { .video($0.id) }, priority: .userInitiated)
+            // Back goes up one level: from the videos to their folder, then (the system) to the sidebar.
+            // The videos glide back to their top on the way, so the folder shows as it started.
+            .onExitCommand {
+                focus = .folder(folder.id)
+                withAnimation(Theme.Motion.glide) { pane.scrollTo(Self.paneTop, anchor: .top) }
+            }
         }
-        .scrollClipDisabled()
-        .scrollIndicators(.hidden)
-        .frame(width: Theme.Metrics.columnWidth(4) * 3 + Theme.Metrics.gutter * 2 + Theme.Metrics.safeH)
-        .focusSection()
-        // Right from any folder lands on the first video.
-        .defaultFocus($focus, model.videos.first.map { .video($0.id) }, priority: .userInitiated)
-        // Back goes up one level: from the videos to their folder, then (the system) to the sidebar.
-        .onExitCommand { focus = .folder(folder.id) }
     }
+
+    /// The top of a folder's videos, to scroll back to.
+    private static let paneTop = "top"
 
     /// Select on a folder does what Right does.
     private func enterContent(of folder: FavFolderCard) {
@@ -244,7 +254,7 @@ private struct FavoritesSkeleton: View {
             }
             .padding(.leading, Theme.Metrics.safeH)
             .frame(width: Theme.Metrics.safeH + Theme.Metrics.columnWidth(4), alignment: .leading)
-            FolderPageSkeleton(columns: 3, leading: 0)
+            FolderPageSkeleton(layout: .pane)
         }
     }
 }

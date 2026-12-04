@@ -128,9 +128,10 @@ struct HistoryScreen: View {
                 VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
                     // The first group's title is in the ControlBar.
                     if !isFirst { SectionHeader(title: group.title) }
-                    LockupGrid(items: group.entries, onNearEnd: group.id == groups.last?.id ? loadMore : nil,
-                               prefetch: { $0.lockup.coverURL }) { entry in
-                        lockup(entry).transition(LibraryMotion.card)
+                    LockupGrid(items: LibraryGridItem.rows(group.entries, columns: 4),
+                               onNearEnd: group.id == groups.last?.id ? loadMore : nil,
+                               prefetch: { $0.item.lockup.coverURL }) { cell in
+                        lockup(cell.item).transition(LibraryMotion.card)
                     }
                 }
                 .padding(.top, isFirst ? Theme.Metrics.headerSpacing : Theme.Metrics.rowSpacing)

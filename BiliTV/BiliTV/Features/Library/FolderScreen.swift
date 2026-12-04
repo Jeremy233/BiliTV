@@ -11,9 +11,9 @@ enum LibraryFolderFocus: Hashable {
 
 // MARK: - The folder page
 
-/// One folder on its own page, four videos to a row, under a ControlBar with the folder's name on
-/// the left and 排序 and 播放全部 on the right. Opened with `Route.favFolder(id:title:)`, or with
-/// `-folder <id>` at launch.
+/// One folder on its own page, four videos to a row, under a ControlBar with the folder's name as the
+/// page title on the left (a pushed page has no sidebar pill, SPEC 3.6) and 排序 and 播放全部 on the
+/// right. Opened with `Route.favFolder(id:title:)`, or with `-folder <id>` at launch.
 struct FolderScreen: View {
     let id: Int
     let title: String
@@ -29,12 +29,11 @@ struct FolderScreen: View {
         ScreenScroll {
             Group {
                 if let folder, let model {
-                    LibraryFolderContent(folder: folder, model: model, columns: 4, leading: Theme.Metrics.safeH, isOwn: isOwn,
-                                         focus: $focus) {
+                    LibraryFolderContent(folder: folder, model: model, layout: .page, isOwn: isOwn, focus: $focus) {
                         self.folder = LibraryFolderLists.recounted(folder, max(0, folder.folder.mediaCount - 1))
                     }
                 } else {
-                    FolderPageSkeleton(columns: 4, leading: Theme.Metrics.safeH)
+                    FolderPageSkeleton(layout: .page)
                 }
             }
             .padding(.bottom, Theme.Metrics.safeV)
@@ -146,13 +145,24 @@ final class LibraryFolderStore {
 // MARK: - Content
 
 /// A folder's videos under a ControlBar: the folder's name and count on the left, 排序 and
-/// 播放全部 on the right. It reaches the trailing edge of the screen; `leading` is the margin of its
-/// content on the other side.
+/// 播放全部 on the right. It reaches the trailing edge of the screen.
 struct LibraryFolderContent: View {
+    /// Where the folder is shown.
+    enum Layout {
+        /// On a page of its own, which has no sidebar pill: the name is the page title (SPEC 3.6),
+        /// four videos to a row.
+        case page
+        /// Beside the folder list of 收藏夹: the name is a section title, three videos to a row.
+        case pane
+
+        var columns: Int { self == .page ? 4 : 3 }
+        /// The margin on the leading side: the screen's, or none beside the list.
+        var leading: CGFloat { self == .page ? Theme.Metrics.safeH : 0 }
+    }
+
     let folder: FavFolderCard
     let model: LibraryFolderModel
-    let columns: Int
-    let leading: CGFloat
+    let layout: Layout
     /// The user's own folder: its videos can be taken out.
     let isOwn: Bool
     var focus: FocusState<LibraryFolderFocus?>.Binding
@@ -171,7 +181,7 @@ struct LibraryFolderContent: View {
             controls
             content
                 .padding(.top, Theme.Metrics.headerSpacing)
-                .padding(.leading, leading)
+                .padding(.leading, layout.leading)
                 .padding(.trailing, Theme.Metrics.safeH)
         }
         // Whatever model is shown loads itself. Debounced, so running down the folder list, which
@@ -180,12 +190,20 @@ struct LibraryFolderContent: View {
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
             await model.loadIfNeeded(services.library)
+            // A page starts on its first video. While the videos loaded, its controls were the only
+            // thing to focus.
+            if layout == .page, [.sort, .playAll].contains(focus.wrappedValue), let first = model.videos.first {
+                focus.wrappedValue = .video(first.id)
+            }
         }
     }
 
     private var controls: some View {
         ControlBar {
-            SectionHeader(title: folder.folder.title, note: meta)
+            switch layout {
+            case .page: LibraryPageTitle(title: folder.folder.title, note: meta)
+            case .pane: SectionHeader(title: folder.folder.title, note: meta)
+            }
         } trailing: {
             // A 合集 keeps its own order, and an empty folder has nothing to sort.
             if folder.collection == nil, folder.folder.mediaCount > 0 {
@@ -205,7 +223,7 @@ struct LibraryFolderContent: View {
         // Up from any video lands on the page's primary button.
         .defaultFocus(focus, .playAll, priority: .userInitiated)
         // The ControlBar brings the screen's side margin; this content has its own.
-        .padding(.leading, leading - Theme.Metrics.safeH)
+        .padding(.leading, layout.leading - Theme.Metrics.safeH)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onControlsHeight($0) }
     }
 
@@ -222,7 +240,7 @@ struct LibraryFolderContent: View {
     @ViewBuilder private var content: some View {
         switch model.phase {
         case .loading:
-            FolderGridSkeleton(columns: columns)
+            FolderGridSkeleton(columns: layout.columns)
         case .needsLogin:
             LoginRequiredView()
         case .failed(let message):
@@ -247,14 +265,14 @@ struct LibraryFolderContent: View {
     }
 
     private var grid: some View {
-        let cover: (LibraryVideo) -> URL? = { $0.card.coverURL(width: 672, height: 378) }
+        let cells = LibraryGridItem.rows(model.videos, columns: layout.columns)
+        let cover: (LibraryGridItem<LibraryVideo>) -> URL? = { $0.item.card.coverURL(width: 672, height: 378) }
         return VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
-            if columns == 4 {
-                LockupGrid(items: model.videos, onNearEnd: loadMore, prefetch: cover) { lockup($0) }
-            } else {
-                FolderPaneGrid(items: model.videos, columns: columns, onNearEnd: loadMore, prefetch: cover) { lockup($0) }
+            switch layout {
+            case .page: LockupGrid(items: cells, onNearEnd: loadMore, prefetch: cover) { lockup($0.item) }
+            case .pane: FolderPaneGrid(items: cells, columns: layout.columns, onNearEnd: loadMore, prefetch: cover) { lockup($0.item) }
             }
-            if model.isLoadingMore { FolderGridSkeleton(columns: columns, rows: 1) }
+            if model.isLoadingMore { FolderGridSkeleton(columns: layout.columns, rows: 1) }
         }
     }
 
@@ -311,12 +329,12 @@ struct LibraryFolderContent: View {
 /// `LockupGrid` at the width of the 4-column grid with fewer columns, for the videos beside the
 /// folder list of 收藏夹. `LockupGrid` sizes its columns to fill the screen, which leaves no room for
 /// the list; this one is the same in every other way.
-private struct FolderPaneGrid<Content: View>: View {
-    let items: [LibraryVideo]
+private struct FolderPaneGrid<Item: Identifiable, Content: View>: View {
+    let items: [Item]
     let columns: Int
     let onNearEnd: () -> Void
-    let prefetch: (LibraryVideo) -> URL?
-    @ViewBuilder let content: (LibraryVideo) -> Content
+    let prefetch: (Item) -> URL?
+    @ViewBuilder let content: (Item) -> Content
 
     var body: some View {
         let tail = Set(items.suffix(columns * 2).map(\.id))
@@ -356,20 +374,19 @@ struct FolderGridSkeleton: View {
 
 /// The ControlBar and the first rows of a folder, the shape of what is coming.
 struct FolderPageSkeleton: View {
-    let columns: Int
-    let leading: CGFloat
+    let layout: LibraryFolderContent.Layout
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ControlBar {
-                LibraryTitleSkeleton(width: 360)
+                LibraryTitleSkeleton(width: 360, height: layout == .page ? 56 : 44)
             } trailing: {
                 Capsule().fill(Theme.Palette.placeholder).frame(width: 220, height: 66)
             }
-            .padding(.leading, leading - Theme.Metrics.safeH)
-            FolderGridSkeleton(columns: columns)
+            .padding(.leading, layout.leading - Theme.Metrics.safeH)
+            FolderGridSkeleton(columns: layout.columns)
                 .padding(.top, Theme.Metrics.headerSpacing)
-                .padding(.leading, leading)
+                .padding(.leading, layout.leading)
         }
         .accessibilityHidden(true)
     }
