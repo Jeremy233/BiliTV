@@ -97,6 +97,7 @@ struct LoginView: View {
     private enum Focus: Hashable { case refresh, retry }
 
     @Environment(\.services) private var services
+    /// Moves focus between 刷新二维码 and 重试; never read (see `FocusTracker`).
     @FocusState private var focus: Focus?
 
     var body: some View {
