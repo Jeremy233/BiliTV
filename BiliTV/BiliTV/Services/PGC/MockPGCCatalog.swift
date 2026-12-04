@@ -1,7 +1,7 @@
 import Foundation
 import BiliKit
 
-// Fictional anime, films and series for `-useMocks`. Titles, people and studios are invented;
+// Fictional anime, films and series for `-useMocks`. Titles, pgcPeople and studios are invented;
 // artwork is drawn by `MockArt`. Ids 9000…9007 are the seasons of `MockCatalog.seasons`.
 //
 // One season per case of the season page (`-route season:<id>`):
@@ -164,11 +164,11 @@ extension MockCatalog {
     // MARK: - Fillers
 
     /// Fillers live at 9<season_type>000…9<season_type>059, so their channel follows from the id.
-    private static func fillerIDs(_ channel: PGCChannel) -> [Int] {
+    private static func pgcFillerIDs(_ channel: PGCChannel) -> [Int] {
         (0..<60).map { 90_000 + channel.rawValue * 1000 + $0 }
     }
 
-    private static let fillerWords: [PGCChannel: ([String], [String])] = [
+    private static let pgcFillerWords: [PGCChannel: ([String], [String])] = [
         .anime: (["月光", "青空", "海风", "雪原", "星河", "晨雾", "花火", "夜樱", "铃音", "风车", "萤火", "白昼"],
                  ["物语", "日记", "研究所", "旅行团", "便利店", "来信", "协奏曲", "事务所", "奇谈", "小队"]),
         .guochuang: (["青锋", "云岫", "墨竹", "灵犀", "苍岚", "听雨", "千灯", "霜叶", "松间", "星槎", "沧浪", "雁回"],
@@ -183,7 +183,7 @@ extension MockCatalog {
                    ["食堂", "旅行团", "演唱会", "实验室", "大作战", "俱乐部", "小剧场", "运动会", "露营地", "下午茶"]),
     ]
 
-    private static let fillerStyles: [PGCChannel: [String]] = [
+    private static let pgcFillerStyles: [PGCChannel: [String]] = [
         .anime: ["原创", "漫画改", "小说改", "游戏改", "热血", "奇幻", "校园", "日常", "治愈", "推理", "科幻"],
         .guochuang: ["原创", "漫画改", "小说改", "武侠", "古风", "奇幻", "科幻", "热血"],
         .movie: ["剧情", "喜剧", "爱情", "科幻", "悬疑", "动画", "纪实"],
@@ -195,8 +195,8 @@ extension MockCatalog {
     private static func pgcFiller(_ id: Int) -> PGCMock {
         let channel = PGCChannel(rawValue: id / 1000 % 10) ?? .anime
         let n = abs(id) % 1000
-        let (first, second) = fillerWords[channel] ?? fillerWords[.anime]!
-        let styles = fillerStyles[channel] ?? []
+        let (first, second) = pgcFillerWords[channel] ?? pgcFillerWords[.anime]!
+        let styles = pgcFillerStyles[channel] ?? []
         let areas: [String] = switch channel {
         case .anime: ["日本", "日本", "日本", "日本", "日本", "日本", "日本", "美国", "美国", "法国"]
         case .guochuang, .variety: ["中国大陆"]
@@ -223,13 +223,13 @@ extension MockCatalog {
     }
 
     /// Everything of a channel, curated first.
-    private static func pool(_ channel: PGCChannel) -> [PGCMock] {
-        pgcCurated.filter { $0.channel == channel } + fillerIDs(channel).map(pgcFiller)
+    private static func pgcPool(_ channel: PGCChannel) -> [PGCMock] {
+        pgcCurated.filter { $0.channel == channel } + pgcFillerIDs(channel).map(pgcFiller)
     }
 
     // MARK: - Cards
 
-    private static func unit(_ channel: PGCChannel) -> String {
+    private static func pgcUnit(_ channel: PGCChannel) -> String {
         switch channel {
         case .anime, .guochuang, .movie: "话"
         case .tv, .documentary: "集"
@@ -238,13 +238,13 @@ extension MockCatalog {
     }
 
     /// "更新至第12话", "全24话", "12月20日上映"; nil for a film. Unspaced, as the service sends it.
-    private static func progressText(_ m: PGCMock) -> String? {
+    private static func pgcProgressText(_ m: PGCMock) -> String? {
         if case let .upcoming(text) = m.lock { return text }
         if m.channel == .movie { return nil }
-        return m.finished ? "全\(m.episodes)\(unit(m.channel))" : "更新至第\(m.episodes)\(unit(m.channel))"
+        return m.finished ? "全\(m.episodes)\(pgcUnit(m.channel))" : "更新至第\(m.episodes)\(pgcUnit(m.channel))"
     }
 
-    private static func badge(_ m: PGCMock) -> PGCBadge? {
+    private static func pgcBadge(_ m: PGCMock) -> PGCBadge? {
         switch m.access {
         case .membership: return PGCBadge(text: "会员", color: "#FB7299")
         case .paid: return PGCBadge(text: "付费", color: "#FB7299")
@@ -252,19 +252,19 @@ extension MockCatalog {
         }
     }
 
-    private static func poster(_ m: PGCMock) -> URL? { URL(string: "mock://poster/\(m.poster)") }
-    private static func art(_ m: PGCMock) -> URL? { URL(string: "mock://cover/\(m.art)") }
+    private static func pgcPoster(_ m: PGCMock) -> URL? { URL(string: "mock://poster/\(m.poster)") }
+    private static func pgcArt(_ m: PGCMock) -> URL? { URL(string: "mock://cover/\(m.art)") }
 
     static func pgcCard(_ m: PGCMock, rank: Int? = nil, statText: String? = nil) -> PGCSeasonCard {
-        PGCSeasonCard(seasonID: m.id, title: m.title, cover: poster(m), horizontalCover: art(m), badge: badge(m),
-                      subtitle: m.tagline, progressText: progressText(m), rating: m.rating,
+        PGCSeasonCard(seasonID: m.id, title: m.title, cover: pgcPoster(m), horizontalCover: pgcArt(m), badge: pgcBadge(m),
+                      subtitle: m.tagline, progressText: pgcProgressText(m), rating: m.rating,
                       statText: statText ?? (m.views > 0 ? BiliFormat.count(m.views) : nil), rank: rank,
                       episodeID: m.episodes > 0 ? m.id * 100 + 1 : nil, seasonType: m.channel.rawValue)
     }
 
     // MARK: - Channel page
 
-    private static let featured: [PGCChannel: [Int]] = [
+    private static let pgcFeatured: [PGCChannel: [Int]] = [
         .anime: [9000, 9001, 9004, 9012, 9016],
         .guochuang: [9017, 9007, 9018, 9019],
         .movie: [9008, 9003, 9020, 9006, 9021],
@@ -274,18 +274,18 @@ extension MockCatalog {
     ]
 
     static func pgcBanners(_ channel: PGCChannel) -> [PGCBanner] {
-        (featured[channel] ?? []).map(pgcMock).map {
-            PGCBanner(title: $0.title, tagline: $0.tagline, image: art($0), seasonID: $0.id)
+        (pgcFeatured[channel] ?? []).map(pgcMock).map {
+            PGCBanner(title: $0.title, tagline: $0.tagline, image: pgcArt($0), seasonID: $0.id)
         }
     }
 
     static func pgcRanking(_ channel: PGCChannel) -> [PGCSeasonCard] {
-        pool(channel).filter { $0.views > 0 }.sorted { $0.views > $1.views }.prefix(20).enumerated()
+        pgcPool(channel).filter { $0.views > 0 }.sorted { $0.views > $1.views }.prefix(20).enumerated()
             .map { pgcCard($1, rank: $0 + 1) }
     }
 
     static func pgcRecommended(_ channel: PGCChannel, cursor: Int) -> PGCFeedPage {
-        let all = pool(channel)
+        let all = pgcPool(channel)
         // A stable shuffle, so the feed is not the ranking again.
         let order = all.indices.sorted { ($0 * 7 + 3) % all.count < ($1 * 7 + 3) % all.count }
         let page = order.dropFirst(cursor * 14).prefix(14).map { pgcCard(all[$0]) }
@@ -295,7 +295,7 @@ extension MockCatalog {
     // MARK: - Timetable
 
     static func pgcTimeline(_ channel: PGCChannel, empty: Bool) -> [PGCTimelineDay] {
-        let shows = pool(channel).filter { !$0.finished && $0.episodes > 0 }
+        let shows = pgcPool(channel).filter { !$0.finished && $0.episodes > 0 }
         let times = ["10:00", "12:30", "17:00", "19:30", "22:00", "23:30"]
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Shanghai") ?? .current
@@ -313,9 +313,9 @@ extension MockCatalog {
                 let hour = Int(time.prefix(2)) ?? 0
                 return PGCTimelineEpisode(
                     seasonID: m.id, episodeID: delayed ? nil : m.id * 100 + number, title: m.title,
-                    episodeTitle: "第\(number)\(unit(channel))", time: time,
+                    episodeTitle: "第\(number)\(pgcUnit(channel))", time: time,
                     publishDate: calendar.date(byAdding: .hour, value: hour, to: date), isPublished: published,
-                    cover: poster(m), episodeCover: URL(string: "mock://cover/\(m.art * 7 + number)"),
+                    cover: pgcPoster(m), episodeCover: URL(string: "mock://cover/\(m.art * 7 + number)"),
                     isDelayed: delayed, delayReason: delayed ? "制作原因，本周停更" : nil)
             }
             let weekday = ((parts.weekday ?? 1) + 5) % 7 + 1   // Calendar: 1 = Sunday; timetable: 1 = Monday
@@ -326,37 +326,37 @@ extension MockCatalog {
 
     // MARK: - Index
 
-    private static let areaCodes = ["中国大陆": "1", "日本": "2", "美国": "3", "英国": "4", "中国香港": "6", "韩国": "8", "法国": "9"]
+    private static let pgcAreaCodes = ["中国大陆": "1", "日本": "2", "美国": "3", "英国": "4", "中国香港": "6", "韩国": "8", "法国": "9"]
 
-    private static func styleID(_ name: String) -> String {
-        let all = fillerStyles.values.flatMap { $0 }
+    private static func pgcStyleID(_ name: String) -> String {
+        let all = pgcFillerStyles.values.flatMap { $0 }
         return String(10010 + (all.firstIndex(of: name) ?? 99))
     }
 
-    private static func option(_ value: String, _ name: String) -> PGCIndexOption { PGCIndexOption(value: value, name: name) }
+    private static func pgcOption(_ value: String, _ name: String) -> PGCIndexOption { PGCIndexOption(value: value, name: name) }
 
     static func pgcIndexFilters(_ channel: PGCChannel) -> PGCIndexFilters {
-        let all = option("-1", "全部")
-        let years = [all] + (2018...2026).reversed().map { option("[\($0),\($0 + 1))", "\($0)") }
-            + [option("[1980,2018)", "更早")]
-        let styles = [all] + (fillerStyles[channel] ?? []).map { option(styleID($0), $0) }
-        let paid = [all, option("1", "免费"), option("2,6", "付费"), option("4,6", "大会员")]
-        let finished = [all, option("1", "完结"), option("0", "连载")]
+        let all = pgcOption("-1", "全部")
+        let years = [all] + (2018...2026).reversed().map { pgcOption("[\($0),\($0 + 1))", "\($0)") }
+            + [pgcOption("[1980,2018)", "更早")]
+        let styles = [all] + (pgcFillerStyles[channel] ?? []).map { pgcOption(pgcStyleID($0), $0) }
+        let paid = [all, pgcOption("1", "免费"), pgcOption("2,6", "付费"), pgcOption("4,6", "大会员")]
+        let finished = [all, pgcOption("1", "完结"), pgcOption("0", "连载")]
         let other = "1,4,5,6,7,8,9,10"
         let filters: [PGCIndexFilter]
         let orders: [PGCIndexOrder]
         switch channel {
         case .anime, .guochuang:
             filters = [
-                PGCIndexFilter(field: "season_version", name: "类型", options: [all, option("1", "正片"), option("2", "电影"), option("3", "其他")]),
-                PGCIndexFilter(field: "spoken_language_type", name: "配音", options: [all, option("1", "原声"), option("2", "中文配音")]),
+                PGCIndexFilter(field: "season_version", name: "类型", options: [all, pgcOption("1", "正片"), pgcOption("2", "电影"), pgcOption("3", "其他")]),
+                PGCIndexFilter(field: "spoken_language_type", name: "配音", options: [all, pgcOption("1", "原声"), pgcOption("2", "中文配音")]),
                 PGCIndexFilter(field: "area", name: "地区", options: channel == .anime
-                               ? [all, option("2", "日本"), option("3", "美国"), option(other, "其他")]
-                               : [all, option("1", "中国大陆"), option("2,3,4,5,6,7,8,9,10", "其他")]),
+                               ? [all, pgcOption("2", "日本"), pgcOption("3", "美国"), pgcOption(other, "其他")]
+                               : [all, pgcOption("1", "中国大陆"), pgcOption("2,3,4,5,6,7,8,9,10", "其他")]),
                 PGCIndexFilter(field: "is_finish", name: "状态", options: finished),
-                PGCIndexFilter(field: "copyright", name: "版权", options: [all, option("3", "独家"), option("1,2,4", "其他")]),
+                PGCIndexFilter(field: "copyright", name: "版权", options: [all, pgcOption("3", "独家"), pgcOption("1,2,4", "其他")]),
                 PGCIndexFilter(field: "season_status", name: "付费", options: paid),
-                PGCIndexFilter(field: "season_month", name: "季度", options: [all, option("1", "1月"), option("4", "4月"), option("7", "7月"), option("10", "10月")]),
+                PGCIndexFilter(field: "season_month", name: "季度", options: [all, pgcOption("1", "1月"), pgcOption("4", "4月"), pgcOption("7", "7月"), pgcOption("10", "10月")]),
                 PGCIndexFilter(field: "year", name: "年份", options: years),
                 PGCIndexFilter(field: "style_id", name: "风格", options: styles),
             ]
@@ -367,7 +367,7 @@ extension MockCatalog {
                       PGCIndexOrder(field: "5", name: "开播时间", allowsAscending: true)]
         case .movie, .tv, .documentary, .variety:
             filters = [
-                PGCIndexFilter(field: "area", name: "地区", options: [all, option("1", "中国大陆"), option("3", "美国"), option("2", "日本"), option("4,5,6,7,8,9,10", "其他")]),
+                PGCIndexFilter(field: "area", name: "地区", options: [all, pgcOption("1", "中国大陆"), pgcOption("3", "美国"), pgcOption("2", "日本"), pgcOption("4,5,6,7,8,9,10", "其他")]),
                 PGCIndexFilter(field: "style_id", name: "风格", options: styles),
                 PGCIndexFilter(field: "year", name: "年份", options: years),
                 PGCIndexFilter(field: "season_status", name: "付费", options: paid),
@@ -381,21 +381,21 @@ extension MockCatalog {
     }
 
     /// The value of an index filter field for a mock season.
-    private static func attribute(_ field: String, of m: PGCMock) -> String? {
+    private static func pgcAttribute(_ field: String, of m: PGCMock) -> String? {
         switch field {
         case "season_version": m.episodes == 1 ? "2" : "1"
         case "spoken_language_type": m.dubbed ? "2" : "1"
-        case "area": areaCodes[m.area] ?? "10"
+        case "area": pgcAreaCodes[m.area] ?? "10"
         case "is_finish": m.finished ? "1" : "0"
         case "copyright": m.exclusive ? "3" : "1"
         case "season_status": switch m.access { case .free: "1"; case .paid: "2"; case .membership: "4" }
         case "season_month": String(m.month)
-        case "style_id": m.styles.first.map(styleID)
+        case "style_id": m.styles.first.map(pgcStyleID)
         default: nil
         }
     }
 
-    private static func matches(_ m: PGCMock, _ filters: [String: String]) -> Bool {
+    private static func pgcMatches(_ m: PGCMock, _ filters: [String: String]) -> Bool {
         filters.allSatisfy { field, value in
             if field == "year" {
                 // "[2026,2027)"
@@ -403,14 +403,14 @@ extension MockCatalog {
                 guard bounds.count == 2 else { return true }
                 return (bounds[0]..<bounds[1]).contains(m.year)
             }
-            guard let own = attribute(field, of: m) else { return true }
+            guard let own = pgcAttribute(field, of: m) else { return true }
             return value.split(separator: ",").contains { $0 == own }
         }
     }
 
     static func pgcIndex(_ channel: PGCChannel, order: String, filters: [String: String], page: Int) -> PGCIndexPage {
         let follow = channel == .anime || channel == .guochuang ? "追番" : "追剧"
-        let found = pool(channel).filter { matches($0, filters) }.sorted { a, b in
+        let found = pgcPool(channel).filter { pgcMatches($0, filters) }.sorted { a, b in
             switch order {
             case "3": a.followers > b.followers
             case "4": (a.rating ?? 0) > (b.rating ?? 0)
@@ -425,7 +425,7 @@ extension MockCatalog {
             case "3": "\(BiliFormat.count(m.followers))\(follow)"
             case "4": m.rating.map { String(format: "%.1f分", $0) }
             case "2": m.views > 0 ? "\(BiliFormat.count(m.views))次播放" : nil
-            case "0": progressText(m)
+            case "0": pgcProgressText(m)
             default: "\(m.year)年\(m.month)月"
             }
             return pgcCard(m, statText: stat)
@@ -435,29 +435,29 @@ extension MockCatalog {
 
     // MARK: - Season
 
-    private static let episodeNames = [
+    private static let pgcEpisodeNames = [
         "启程", "写错地址的星图", "雨夜来客", "无人知晓的约定", "灯火", "回声", "夏至", "群星之间", "迷路的信", "第一场雪",
         "潮汐", "微光", "远方的钟声", "告别与重逢", "风的形状", "不眠之夜", "旧照片", "归途", "星落之时", "晨光",
         "约定的地方", "没有寄出的明信片", "白昼的月亮", "最后一班车", "海边的图书馆", "第二次初见", "雪停之后",
         "灯塔的另一边", "长夜将尽", "你好，再见", "致远方", "回到起点",
     ]
 
-    private static let people = ["星川 遥", "雾岛 葵", "白濑 凛", "早见 真琴", "椎名 澪", "高森 千寻", "藤宫 透", "水濑 晴"]
-    private static let chinesePeople = ["林知远", "周以宁", "沈清和", "陆星辰", "许南枝", "顾明川", "江一川", "叶初晴"]
-    private static let characters = ["林夕", "阿岚", "七海", "小满", "千秋", "朝颜"]
-    private static let originalTitles = [9000: "Stellar Voyager Season 2", 9010: "Stellar Voyager", 9001: "Rainy Alley Detectives",
+    private static let pgcPeople = ["星川 遥", "雾岛 葵", "白濑 凛", "早见 真琴", "椎名 澪", "高森 千寻", "藤宫 透", "水濑 晴"]
+    private static let pgcChinesePeople = ["林知远", "周以宁", "沈清和", "陆星辰", "许南枝", "顾明川", "江一川", "叶初晴"]
+    private static let pgcCharacters = ["林夕", "阿岚", "七海", "小满", "千秋", "朝颜"]
+    private static let pgcOriginalTitles = [9000: "Stellar Voyager Season 2", 9010: "Stellar Voyager", 9001: "Rainy Alley Detectives",
                                          9004: "Summer Étude", 9012: "Stardust Post Office"]
 
     static func pgcSeasonID(episodeID: Int) -> Int { episodeID / 100 }
 
-    private static func episode(_ m: PGCMock, number: Int) -> PGCEpisode {
-        let unit = Self.unit(m.channel)
+    private static func pgcEpisode(_ m: PGCMock, number: Int) -> PGCEpisode {
+        let unit = Self.pgcUnit(m.channel)
         let isMovie = m.episodes == 1
         let membership = m.access == .membership || (m.membersFrom.map { number >= $0 } ?? false)
         let paid = m.access == .paid
         let badge: PGCBadge? = m.lock == .region ? PGCBadge(text: "受限", color: "#999999")
             : membership ? PGCBadge(text: "会员", color: "#FB7299") : paid ? PGCBadge(text: "付费", color: "#FB7299") : nil
-        let name = episodeNames[(m.id + number * 5) % episodeNames.count]
+        let name = pgcEpisodeNames[(m.id + number * 5) % pgcEpisodeNames.count]
         let minutes = switch m.channel {
         case .anime, .guochuang: 24
         case .tv: 45
@@ -474,7 +474,7 @@ extension MockCatalog {
             published: Date(timeIntervalSince1970: 1_796_000_000 - Double((m.episodes - number) * 7 * 86_400)))
     }
 
-    private static func extras(_ m: PGCMock) -> [PGCSection] {
+    private static func pgcExtras(_ m: PGCMock) -> [PGCSection] {
         func clip(_ j: Int, _ title: String, _ long: String) -> PGCEpisode {
             PGCEpisode(id: m.id * 100 + 90 + j, aid: m.id * 1000 + 90 + j, bvid: "BV1pgc\(m.id)x\(j)", cid: m.id * 1000 + 90 + j,
                        title: title, longTitle: long, displayTitle: "\(title) \(long)",
@@ -495,20 +495,20 @@ extension MockCatalog {
         }
     }
 
-    private static func credits(_ m: PGCMock) -> (staff: String, cast: String) {
+    private static func pgcCredits(_ m: PGCMock) -> (staff: String, cast: String) {
         let k = m.id % 4
         switch m.channel {
         case .anime:
-            return ("原作：\(people[k])\n导演：\(people[k + 1])\n系列构成：\(people[k + 2])\n角色设计：\(people[k + 3])\n音乐：\(people[k + 4])\n动画制作：青檐工作室",
-                    characters.enumerated().map { "\($1)：\(people[($0 + k) % people.count])" }.joined(separator: "\n"))
+            return ("原作：\(pgcPeople[k])\n导演：\(pgcPeople[k + 1])\n系列构成：\(pgcPeople[k + 2])\n角色设计：\(pgcPeople[k + 3])\n音乐：\(pgcPeople[k + 4])\n动画制作：青檐工作室",
+                    pgcCharacters.enumerated().map { "\($1)：\(pgcPeople[($0 + k) % pgcPeople.count])" }.joined(separator: "\n"))
         case .guochuang:
-            return ("原作：\(chinesePeople[k])\n导演：\(chinesePeople[k + 1])\n编剧：\(chinesePeople[k + 2])\n动画制作：白鹭动画",
-                    characters.prefix(4).enumerated().map { "\($1)：\(chinesePeople[($0 + k + 3) % chinesePeople.count])" }.joined(separator: "\n"))
+            return ("原作：\(pgcChinesePeople[k])\n导演：\(pgcChinesePeople[k + 1])\n编剧：\(pgcChinesePeople[k + 2])\n动画制作：白鹭动画",
+                    pgcCharacters.prefix(4).enumerated().map { "\($1)：\(pgcChinesePeople[($0 + k + 3) % pgcChinesePeople.count])" }.joined(separator: "\n"))
         case .documentary:
-            return ("总导演：\(chinesePeople[k])\n摄影：\(chinesePeople[k + 1])\n解说：\(chinesePeople[k + 2])\n出品：远山纪录片社", "")
+            return ("总导演：\(pgcChinesePeople[k])\n摄影：\(pgcChinesePeople[k + 1])\n解说：\(pgcChinesePeople[k + 2])\n出品：远山纪录片社", "")
         case .movie, .tv, .variety:
-            return ("导演：\(chinesePeople[k])\n编剧：\(chinesePeople[k + 1])\n制片：南山影业",
-                    characters.prefix(4).enumerated().map { "\($1)：\(chinesePeople[($0 + k + 2) % chinesePeople.count])" }.joined(separator: "\n"))
+            return ("导演：\(pgcChinesePeople[k])\n编剧：\(pgcChinesePeople[k + 1])\n制片：南山影业",
+                    pgcCharacters.prefix(4).enumerated().map { "\($1)：\(pgcChinesePeople[($0 + k + 2) % pgcChinesePeople.count])" }.joined(separator: "\n"))
         }
     }
 
@@ -517,19 +517,19 @@ extension MockCatalog {
         let started: Bool
         let releaseText: String?
         if case let .upcoming(text) = m.lock { started = false; releaseText = text } else { started = true; releaseText = nil }
-        let unit = Self.unit(m.channel)
+        let unit = Self.pgcUnit(m.channel)
         let siblings = m.series.map { series in
             pgcCurated.filter { $0.series == series }.sorted { $0.year < $1.year }.map {
-                PGCSeasonCard(seasonID: $0.id, title: $0.seasonTitle ?? $0.title, cover: poster($0), horizontalCover: art($0),
-                              progressText: progressText($0), seasonType: $0.channel.rawValue)
+                PGCSeasonCard(seasonID: $0.id, title: $0.seasonTitle ?? $0.title, cover: pgcPoster($0), horizontalCover: pgcArt($0),
+                              progressText: pgcProgressText($0), seasonType: $0.channel.rawValue)
             }
         } ?? []
         let follow = m.channel == .anime || m.channel == .guochuang ? "追番" : "追剧"
-        let (staff, cast) = credits(m)
+        let (staff, cast) = pgcCredits(m)
         return PGCSeason(
             seasonID: m.id, mediaID: m.id + 20_000_000, seasonType: m.channel.rawValue, title: m.title,
-            originalTitle: originalTitles[m.id],
-            cover: poster(m), horizontalCover: m.id % 5 == 3 ? nil : art(m),
+            originalTitle: pgcOriginalTitles[m.id],
+            cover: pgcPoster(m), horizontalCover: m.id % 5 == 3 ? nil : pgcArt(m),
             synopsis: m.synopsis ?? "\(m.tagline)。这是一部用来演示的虚构作品，片名、人物和制作团队都是编的。",
             rating: m.rating, ratingCount: m.rating == nil ? nil : m.followers / 40,
             stats: PGCSeasonStats(views: m.views, danmakus: m.views / 40, followers: m.followers, coins: m.views / 300,
@@ -539,8 +539,8 @@ extension MockCatalog {
             updateText: releaseText ?? m.schedule ?? (m.channel == .movie ? "\(m.year)年\(String(format: "%02d", m.month))月\(m.id % 27 + 1)日上映"
                 : m.finished ? "已完结, 全\(m.episodes)\(unit)" : "更新至第\(m.episodes)\(unit)"),
             isFinished: m.finished, isStarted: started, areas: [m.area], styles: m.styles, staff: staff, cast: cast,
-            episodes: bare || !started ? [] : (1...max(1, m.episodes)).map { episode(m, number: $0) },
-            sections: bare ? [] : extras(m), siblings: bare ? [] : siblings, user: user,
+            episodes: bare || !started ? [] : (1...max(1, m.episodes)).map { pgcEpisode(m, number: $0) },
+            sections: bare ? [] : pgcExtras(m), siblings: bare ? [] : siblings, user: user,
             rights: PGCRights(regionLimited: m.lock == .region, allowsPreview: m.access != .free,
                               requiresMembership: m.access == .membership, isPaid: m.access == .paid,
                               price: m.access == .paid ? "6.0" : nil,
@@ -549,7 +549,7 @@ extension MockCatalog {
 
     static func pgcRelated(seasonID: Int) -> [PGCSeasonCard] {
         let m = pgcMock(seasonID)
-        return pool(m.channel).filter { $0.id != seasonID && $0.series == nil }.prefix(12).map { pgcCard($0) }
+        return pgcPool(m.channel).filter { $0.id != seasonID && $0.series == nil }.prefix(12).map { pgcCard($0) }
     }
 
     /// What the play URL says about an episode: refused for region, DRM, not released, 大会员 and paid content.
@@ -575,7 +575,7 @@ extension MockCatalog {
         let items = follows.dropFirst((page - 1) * size).prefix(size).map { follow in
             let m = pgcMock(follow.seasonID)
             return PGCFollowItem(card: pgcCard(m), status: follow.status,
-                                 watchProgress: follow.episode.map { "看到第\($0)\(unit(m.channel))" })
+                                 watchProgress: follow.episode.map { "看到第\($0)\(pgcUnit(m.channel))" })
         }
         return PGCFollowPage(items: items, total: follows.count, nextPage: page * size < follows.count ? page + 1 : nil)
     }

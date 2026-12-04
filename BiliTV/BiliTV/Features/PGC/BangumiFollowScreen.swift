@@ -72,7 +72,7 @@ struct BangumiFollowScreen: View {
             .frame(maxWidth: .infinity)
         case .loaded:
             LockupGrid(items: items, columns: 6, onNearEnd: { Task { await loadMore() } }) { item in
-                FollowPosterLockup(item: item) { navigator.push(.season(.season(item.id))) }
+                PGCFollowPosterLockup(item: item) { navigator.push(.season(.season(item.id))) }
                     .focused($focused, equals: item.id)
                     .contextMenu { menu(item) }
             }

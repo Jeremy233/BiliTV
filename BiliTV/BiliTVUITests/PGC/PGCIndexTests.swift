@@ -2,7 +2,7 @@ import XCTest
 
 /// The index (`-tab pgc -pgcIndex <filters>`): filter menus, the sort menu and a six-column grid
 /// that loads more as focus moves down.
-final class IndexTests: BiliTVTestCase {
+final class PGCIndexTests: BiliTVTestCase {
     private func open(_ filters: String) {
         launch(tab: "pgc", extra: ["-pgcIndex", filters])
         waitFor("screen.pgcIndex")
@@ -12,7 +12,7 @@ final class IndexTests: BiliTVTestCase {
     func testOpensWithFilterApplied() {
         open("area=2")
         waitFor("index.filter.area")
-        XCTAssertTrue(text(of: "index.filter.area").contains("日本"), text(of: "index.filter.area"))
+        XCTAssertTrue(pgcText(of: "index.filter.area").contains("日本"), pgcText(of: "index.filter.area"))
         enterContent()
         XCTAssertTrue(focusedIdentifier.hasPrefix("season."), "focus is on \(focusedIdentifier)")
         attachScreenshot("filtered")
@@ -24,16 +24,16 @@ final class IndexTests: BiliTVTestCase {
         enterContent()
         let first = focusedIdentifier
         press(.up)
-        for _ in 0..<4 where !hasFocus(within: "index.filter.area") { press(.right) }
-        assertFocus(within: "index.filter.area")
+        for _ in 0..<4 where !pgcHasFocus(within: "index.filter.area") { press(.right) }
+        pgcAssertFocus(within: "index.filter.area")
         press(.select)
         settle(1)
         attachScreenshot("filter-menu")
         press(.down, times: 2)
         press(.select)
         settle(1.5)
-        assertFocus(within: "index.filter.area")
-        XCTAssertFalse(text(of: "index.filter.area").contains("全部"), text(of: "index.filter.area"))
+        pgcAssertFocus(within: "index.filter.area")
+        XCTAssertFalse(pgcText(of: "index.filter.area").contains("全部"), pgcText(of: "index.filter.area"))
         press(.down)
         XCTAssertNotEqual(focusedIdentifier, first, "the grid did not change")
         attachScreenshot("filter-changed")
@@ -67,6 +67,14 @@ final class IndexTests: BiliTVTestCase {
         settle(1.5)
         press(.down)
         XCTAssertTrue(focusedIdentifier.hasPrefix("season."), "focus is on \(focusedIdentifier)")
+    }
+
+    func testLoadingState() {
+        launch(tab: "pgc", extra: ["-pgcIndex", "all", "-state", "loading"])
+        waitFor("screen.pgcIndex")
+        settle(2)
+        XCTAssertFalse(element("index.sort").exists)
+        attachScreenshot("loading")
     }
 
     func testErrorState() {

@@ -72,7 +72,7 @@ enum PGCText {
 
 extension PGCPlaybackError {
     /// The label of the disabled primary button: says exactly why.
-    var buttonTitle: String {
+    var pgcButtonTitle: String {
         switch self {
         case .regionLocked: "所在地区不可观看"
         case .membershipRequired: "需要大会员才能观看"
@@ -82,7 +82,7 @@ extension PGCPlaybackError {
         }
     }
 
-    var systemImage: String {
+    var pgcSymbol: String {
         switch self {
         case .regionLocked: "globe.asia.australia"
         case .membershipRequired: "crown"
@@ -93,7 +93,7 @@ extension PGCPlaybackError {
     }
 
     /// The chip on an episode that will not play.
-    var badgeText: String {
+    var pgcBadgeText: String {
         switch self {
         case .regionLocked: "受限"
         case .membershipRequired: "会员"
@@ -108,7 +108,7 @@ extension PGCPlaybackError {
 
 /// What a season's primary button does: which episode, from where, and whether the service will
 /// play it for this user. Never works around a refusal; it only says what it is.
-struct SeasonPlan: Equatable {
+struct PGCSeasonPlan: Equatable {
     /// The episode the button plays: the one the user is watching, else the first.
     let episode: PGCEpisode?
     /// True when ``episode`` is where the user left off.
@@ -167,14 +167,14 @@ struct SeasonPlan: Equatable {
     /// unless `fromStart`.
     func request(in season: PGCSeason, fromStart: Bool = false) -> PlayRequest? {
         guard let episode else { return nil }
-        return PlayRequest.season(season, episode: episode, in: season.episodes, startAt: fromStart ? nil : resume)
+        return PlayRequest.pgcEpisode(season, episode: episode, in: season.episodes, startAt: fromStart ? nil : resume)
     }
 }
 
 extension PlayRequest {
     /// An episode of `season`, followed by the episodes after it in `list` (the main episodes, or
     /// a section's extras).
-    static func season(_ season: PGCSeason, episode: PGCEpisode, in list: [PGCEpisode], startAt: TimeInterval? = nil,
+    static func pgcEpisode(_ season: PGCSeason, episode: PGCEpisode, in list: [PGCEpisode], startAt: TimeInterval? = nil,
                        sourceID: String? = nil) -> PlayRequest {
         func make(_ ep: PGCEpisode) -> PlayRequest {
             .episode(epID: ep.id, seasonID: season.seasonID, title: "\(season.title) \(ep.displayTitle)",

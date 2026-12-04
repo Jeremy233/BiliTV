@@ -44,7 +44,7 @@ final class BangumiFollowTests: BiliTVTestCase {
         waitFor("season.9012")
         enterContent()
         waitFor("bangumi.status")
-        XCTAssertTrue(text(of: "bangumi.status").contains("想看"), text(of: "bangumi.status"))
+        XCTAssertTrue(pgcText(of: "bangumi.status").contains("想看"), pgcText(of: "bangumi.status"))
         XCTAssertFalse(element("season.9000").exists, "a season being watched is listed under 想看")
         attachScreenshot("want-to-watch")
     }
@@ -58,8 +58,8 @@ final class BangumiFollowTests: BiliTVTestCase {
         longPressSelect()
         waitFor("menu.unfollow", timeout: 5)
         attachScreenshot("menu")
-        for _ in 0..<5 where !hasFocus(within: "menu.unfollow") { press(.down) }
-        assertFocus(within: "menu.unfollow")
+        for _ in 0..<5 where !pgcHasFocus(within: "menu.unfollow") { press(.down) }
+        pgcAssertFocus(within: "menu.unfollow")
         press(.select)
         waitFor("toast", timeout: 3)
         settle(1)
@@ -75,6 +75,14 @@ final class BangumiFollowTests: BiliTVTestCase {
         attachScreenshot("signed-out")
         press(.select)
         waitFor("screen.login")
+    }
+
+    func testLoadingState() {
+        open(["-state", "loading"])
+        waitFor("bangumi.status")
+        settle(2)
+        XCTAssertFalse(element("season.9000").exists)
+        attachScreenshot("loading")
     }
 
     func testEmptyListOffersTheIndex() {

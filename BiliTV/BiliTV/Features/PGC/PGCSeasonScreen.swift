@@ -12,13 +12,13 @@ struct SeasonScreen: View {
     @Environment(AccountStore.self) private var account
     @Environment(AmbientLight.self) private var ambient
 
-    @State private var model = SeasonModel()
+    @State private var model = PGCSeasonModel()
     /// A sibling season picked in 其他季 replaces this one in place.
     @State private var sibling: SeasonRef?
     @State private var scrolled: CGFloat = 0
     @State private var restingTop: CGFloat?
     @State private var didPlaceFocus = false
-    @FocusState private var focus: SeasonFocus?
+    @FocusState private var focus: PGCSeasonFocus?
 
     private var current: SeasonRef { sibling ?? ref }
 
@@ -63,12 +63,12 @@ struct SeasonScreen: View {
     }
 }
 
-enum SeasonFocus: Hashable { case synopsis, play, follow }
+enum PGCSeasonFocus: Hashable { case synopsis, play, follow }
 
 // MARK: - Model
 
 @MainActor @Observable
-final class SeasonModel {
+final class PGCSeasonModel {
     enum Phase: Equatable { case loading, loaded, failed(String) }
 
     private(set) var phase: Phase = .loading
@@ -78,10 +78,10 @@ final class SeasonModel {
     private(set) var probed: PGCPlaybackError?
     private(set) var isLoggedIn = false
     private(set) var preferred: Int?
-    var follow = FollowState()
+    var follow = PGCFollowState()
 
-    var plan: SeasonPlan? {
-        season.map { SeasonPlan(season: $0, isLoggedIn: isLoggedIn, probed: probed, preferred: preferred) }
+    var plan: PGCSeasonPlan? {
+        season.map { PGCSeasonPlan(season: $0, isLoggedIn: isLoggedIn, probed: probed, preferred: preferred) }
     }
 
     /// Loads the season, then (when the data alone cannot tell) asks the play URL whether the
@@ -92,7 +92,7 @@ final class SeasonModel {
         do {
             let season = try await pgc.season(ref)
             let preferred: Int? = if case let .episode(id) = ref { id } else { nil }
-            let plan = SeasonPlan(season: season, isLoggedIn: isLoggedIn, preferred: preferred)
+            let plan = PGCSeasonPlan(season: season, isLoggedIn: isLoggedIn, preferred: preferred)
             var probed: PGCPlaybackError?
             if plan.needsProbe, let id = plan.episode?.id {
                 probed = await Self.ask(pgc, episodeID: id)
@@ -102,7 +102,7 @@ final class SeasonModel {
             self.preferred = preferred
             self.probed = probed
             self.season = season
-            follow = FollowState(season.user)
+            follow = PGCFollowState(season.user)
             phase = .loaded
             related = (try? await pgc.related(seasonID: season.seasonID)) ?? []
         } catch {
@@ -127,7 +127,7 @@ final class SeasonModel {
     /// URL's answer for the primary episode, and what that answer says about similar episodes.
     func refusal(for episode: PGCEpisode) -> PGCPlaybackError? {
         guard let season else { return nil }
-        if let known = SeasonPlan.knownRefusal(season, episode: episode, isLoggedIn: isLoggedIn) { return known }
+        if let known = PGCSeasonPlan.knownRefusal(season, episode: episode, isLoggedIn: isLoggedIn) { return known }
         guard let probed, season.episodes.contains(episode) else { return nil }
         switch probed {
         case .membershipRequired: return episode.access == .membership ? probed : nil
@@ -142,12 +142,12 @@ final class SeasonModel {
 
 private struct SeasonContent: View {
     let season: PGCSeason
-    let model: SeasonModel
-    var focus: FocusState<SeasonFocus?>.Binding
+    let model: PGCSeasonModel
+    var focus: FocusState<PGCSeasonFocus?>.Binding
     let onSibling: (Int) -> Void
 
     @Environment(PlayerCoordinator.self) private var player
-    /// Optional: a pushed screen may not find the tab's navigator (see `seasonDestination`).
+    /// Optional: a pushed screen may not find the tab's navigator (see `pgcSeasonDestination`).
     @Environment(Navigator.self) private var navigator: Navigator?
     @State private var showsSynopsis = false
     @State private var opened: SeasonRef?
@@ -171,7 +171,7 @@ private struct SeasonContent: View {
                 }
                 if !model.related.isEmpty {
                     Shelf("相关推荐", name: "related", items: model.related) { card in
-                        PosterLockup(model: PosterModel(card)) { open(card.seasonID) }
+                        PosterLockup(model: PosterModel.pgc(card)) { open(card.seasonID) }
                     }
                 }
             }
@@ -179,7 +179,7 @@ private struct SeasonContent: View {
             .padding(.bottom, Theme.Metrics.safeV)
         }
         .fullScreenCover(isPresented: $showsSynopsis) { SynopsisSheet(season: season) }
-        .seasonDestination($opened)
+        .pgcSeasonDestination($opened)
     }
 
     private var episodes: some View {
@@ -238,12 +238,12 @@ private struct SeasonContent: View {
             coverURL: PGCText.image(episode.cover, width: 672, height: 378),
             durationText: episode.duration > 0 ? BiliFormat.duration(Int(episode.duration)) : nil, progress: progress,
             meta: isLast ? season.user.lastPosition.map { "上次看到 \(BiliFormat.duration(Int($0)))" } : nil,
-            badge: refusal?.badgeText ?? episode.badge?.text, identifier: "episode.\(episode.id)")
+            badge: refusal?.pgcBadgeText ?? episode.badge?.text, identifier: "episode.\(episode.id)")
         return VideoLockup(model: card) {
             if let refusal {
-                ToastCenter.shared.show(refusal.message, systemImage: refusal.systemImage)
+                ToastCenter.shared.show(refusal.message, systemImage: refusal.pgcSymbol)
             } else {
-                player.play(.season(season, episode: episode, in: list, startAt: isLast ? model.plan?.resume : nil,
+                player.play(.pgcEpisode(season, episode: episode, in: list, startAt: isLast ? model.plan?.resume : nil,
                                     sourceID: card.id))
             }
         }
@@ -264,9 +264,9 @@ private struct SeasonContent: View {
 /// The text block at the lower left of the art.
 private struct SeasonHeader: View {
     let season: PGCSeason
-    let plan: SeasonPlan?
-    @Binding var follow: FollowState
-    var focus: FocusState<SeasonFocus?>.Binding
+    let plan: PGCSeasonPlan?
+    @Binding var follow: PGCFollowState
+    var focus: FocusState<PGCSeasonFocus?>.Binding
     let onSynopsis: () -> Void
     /// Plays the primary episode; `true` from the beginning.
     let onPlay: (_ fromStart: Bool) -> Void
@@ -319,7 +319,7 @@ private struct SeasonHeader: View {
                     .padding(.top, 26)
                 }
                 HStack(spacing: 24) {
-                    SeasonPlayButton(title: plan?.title ?? "播放", refusal: plan?.refusal, identifier: "season.play") { onPlay(false) }
+                    PGCPlayButton(title: plan?.title ?? "播放", refusal: plan?.refusal, identifier: "season.play") { onPlay(false) }
                         .contextMenu {
                             if plan?.isContinuing == true, plan?.refusal == nil {
                                 Button("从头播放", systemImage: "backward.end") { onPlay(true) }
@@ -327,7 +327,7 @@ private struct SeasonHeader: View {
                             }
                         }
                         .focused(focus, equals: .play)
-                    FollowButton(seasonID: season.seasonID, channel: season.channel, state: $follow, identifier: "season.follow") {
+                    PGCFollowButton(seasonID: season.seasonID, channel: season.channel, state: $follow, identifier: "season.follow") {
                         focus.wrappedValue = .follow
                     }
                     .focused(focus, equals: .follow)
@@ -439,9 +439,9 @@ private struct SeasonBackdrop: View {
             Theme.Palette.background
             if let season {
                 if let art = season.horizontalCover {
-                    CrossfadeImage(url: PGCText.image(art, width: 1920, height: 1080), maxPixel: 1920)
+                    PGCCrossfadeImage(url: PGCText.image(art, width: 1920, height: 1080), maxPixel: 1920)
                 } else {
-                    CrossfadeImage(url: PGCText.image(season.cover, width: 390, height: 585), maxPixel: 480)
+                    PGCCrossfadeImage(url: PGCText.image(season.cover, width: 390, height: 585), maxPixel: 480)
                         .scaleEffect(1.3)
                         .blur(radius: 70, opaque: true)
                         .saturation(1.4)
@@ -469,15 +469,15 @@ private struct SeasonSkeleton: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 20) {
-                SkeletonBar(width: 120, height: 26)
-                SkeletonBar(width: 680, height: 80)
-                SkeletonBar(width: 520, height: 34)
-                SkeletonBar(width: 980, height: 30)
-                SkeletonBar(width: 940, height: 30)
-                SkeletonBar(width: 600, height: 30)
+                PGCSkeletonBar(width: 120, height: 26)
+                PGCSkeletonBar(width: 680, height: 80)
+                PGCSkeletonBar(width: 520, height: 34)
+                PGCSkeletonBar(width: 980, height: 30)
+                PGCSkeletonBar(width: 940, height: 30)
+                PGCSkeletonBar(width: 600, height: 30)
                 HStack(spacing: 24) {
-                    SkeletonBar(width: 300, height: 78, radius: 39)
-                    SkeletonBar(width: 180, height: 78, radius: 39)
+                    PGCSkeletonBar(width: 300, height: 78, radius: 39)
+                    PGCSkeletonBar(width: 180, height: 78, radius: 39)
                 }
                 .padding(.top, 20)
             }
@@ -523,7 +523,7 @@ private struct SynopsisSheet: View {
         .background {
             ZStack {
                 Theme.Palette.background
-                CrossfadeImage(url: PGCText.image(season.horizontalCover ?? season.cover, width: 640, height: 360), maxPixel: 640)
+                PGCCrossfadeImage(url: PGCText.image(season.horizontalCover ?? season.cover, width: 640, height: 360), maxPixel: 640)
                     .scaleEffect(1.2)
                     .blur(radius: 80, opaque: true)
                     .opacity(0.55)

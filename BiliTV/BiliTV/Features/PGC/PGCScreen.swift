@@ -17,7 +17,7 @@ struct PGCScreen: View {
     @State private var artTint: Color?
     /// False while another tab or a pushed page covers this one: the stage then holds still.
     @State private var isVisible = false
-    @FocusState private var heroFocus: HeroFocus?
+    @FocusState private var heroFocus: PGCHeroFocus?
 
     private var model: PGCChannelModel { models[channel]! }
 
@@ -66,9 +66,9 @@ struct PGCScreen: View {
     }
 
     /// 播放, or 追番 when the featured season will not play here.
-    private var heroDefault: HeroFocus {
+    private var heroDefault: PGCHeroFocus {
         guard let banner = model.currentBanner, let season = model.details[banner.id] else { return .play }
-        return SeasonPlan(season: season, isLoggedIn: account.isLoggedIn).refusal == nil ? .play : .follow
+        return PGCSeasonPlan(season: season, isLoggedIn: account.isLoggedIn).refusal == nil ? .play : .follow
     }
 
     private struct FollowsKey: Hashable {
@@ -106,7 +106,7 @@ final class PGCChannelModel {
     /// Details of featured seasons, by banner id.
     private(set) var details: [String: PGCSeason] = [:]
     /// Follow state of featured seasons, by banner id.
-    var follow: [String: FollowState] = [:]
+    var follow: [String: PGCFollowState] = [:]
     /// The featured season on stage.
     var featured = 0
 
@@ -186,7 +186,7 @@ final class PGCChannelModel {
         let ref: SeasonRef = banner.seasonID.map(SeasonRef.season) ?? .episode(banner.episodeID ?? 0)
         guard let season = try? await services.pgc.season(ref) else { return nil }
         details[banner.id] = season
-        if follow[banner.id] == nil { follow[banner.id] = FollowState(season.user) }
+        if follow[banner.id] == nil { follow[banner.id] = PGCFollowState(season.user) }
         return season
     }
 
@@ -210,7 +210,7 @@ private extension Result {
 /// One channel below the picker: the featured area and the shelves, or the page's state.
 private struct ChannelPage: View {
     let model: PGCChannelModel
-    var heroFocus: FocusState<HeroFocus?>.Binding
+    var heroFocus: FocusState<PGCHeroFocus?>.Binding
     let isVisible: Bool
 
     @Environment(\.services) private var services
@@ -220,8 +220,8 @@ private struct ChannelPage: View {
         if model.hasContent {
             VStack(alignment: .leading, spacing: 0) {
                 if model.currentBanner != nil {
-                    FeaturedHero(model: model, focus: heroFocus, isVisible: isVisible)
-                        .frame(height: FeaturedHero.height)
+                    PGCFeaturedHero(model: model, focus: heroFocus, isVisible: isVisible)
+                        .frame(height: PGCFeaturedHero.height)
                 }
                 ChannelShelves(model: model)
                     .padding(.top, model.currentBanner == nil ? 40 : 56)
@@ -249,20 +249,20 @@ private struct ChannelPage: View {
     private var loading: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 22) {
-                SkeletonBar(width: 620, height: 76)
-                SkeletonBar(width: 420, height: 36)
-                SkeletonBar(width: 300, height: 30)
+                PGCSkeletonBar(width: 620, height: 76)
+                PGCSkeletonBar(width: 420, height: 36)
+                PGCSkeletonBar(width: 300, height: 30)
                 HStack(spacing: 24) {
-                    SkeletonBar(width: 220, height: 78, radius: 39)
-                    SkeletonBar(width: 180, height: 78, radius: 39)
+                    PGCSkeletonBar(width: 220, height: 78, radius: 39)
+                    PGCSkeletonBar(width: 180, height: 78, radius: 39)
                 }
                 .padding(.top, 18)
             }
             .padding(.horizontal, Theme.Metrics.safeH)
-            .frame(height: FeaturedHero.height, alignment: .bottomLeading)
+            .frame(height: PGCFeaturedHero.height, alignment: .bottomLeading)
             VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
-                PosterShelfSkeleton(title: "热播榜")
-                PosterShelfSkeleton(title: "猜你喜欢")
+                PGCPosterShelfSkeleton(title: "热播榜")
+                PGCPosterShelfSkeleton(title: "猜你喜欢")
             }
             .padding(.top, 56)
         }
@@ -292,7 +292,7 @@ private struct ChannelShelves: View {
             }
             if !model.ranking.isEmpty {
                 Shelf("热播榜", name: "ranking", note: "近三日", items: Array(model.ranking.prefix(10))) { card in
-                    RankedPosterLockup(rank: card.rank ?? 0, model: PosterModel(card)) { open(card.seasonID) }
+                    PGCRankedPosterLockup(rank: card.rank ?? 0, model: PosterModel.pgc(card)) { open(card.seasonID) }
                 }
             }
             if channel.hasTimeline {
@@ -300,10 +300,10 @@ private struct ChannelShelves: View {
             }
             if !model.recommended.isEmpty {
                 Shelf("猜你喜欢", name: "recommended", items: model.recommended) { card in
-                    PosterLockup(model: PosterModel(card)) { open(card.seasonID) }
+                    PosterLockup(model: PosterModel.pgc(card)) { open(card.seasonID) }
                 }
             }
-            EntryTile(title: "全部\(channel.title)", subtitle: "按类型、地区、年份筛选", systemImage: "square.grid.3x3",
+            PGCEntryTile(title: "全部\(channel.title)", subtitle: "按类型、地区、年份筛选", systemImage: "square.grid.3x3",
                       width: 860, height: 150, identifier: "pgc.index") {
                 navigator.push(PGCIndexRoute(channel: channel))
             }
@@ -335,13 +335,13 @@ private struct ChannelShelves: View {
             case let .episode(episode):
                 PosterLockup(model: PosterModel(id: String(episode.seasonID), title: episode.title,
                                                 posterURL: PGCText.image(episode.cover, width: 390, height: 585),
-                                                subtitle: "\(PGCText.spaced(episode.episodeTitle)) · \(episode.statusText)",
+                                                subtitle: "\(PGCText.spaced(episode.episodeTitle)) · \(episode.pgcStatusText)",
                                                 badge: episode.time)) {
                     play(episode)
                 }
                 .contextMenu { detailItem(episode.seasonID) }
             case .timetable:
-                EntryTile(title: "时间表", subtitle: "一周新番", systemImage: "calendar", width: Theme.Metrics.columnWidth(6),
+                PGCEntryTile(title: "时间表", subtitle: "一周新番", systemImage: "calendar", width: Theme.Metrics.columnWidth(6),
                           height: (Theme.Metrics.columnWidth(6) * 1.5).rounded(), identifier: "pgc.timetable") {
                     navigator.push(PGCTimetableRoute(channel: channel))
                 }
@@ -351,9 +351,9 @@ private struct ChannelShelves: View {
 
     /// 我的追番 shows how far the user is instead of the score.
     private func poster(for item: PGCFollowItem) -> PosterModel {
-        var model = PosterModel(item.card, subtitle: item.progressLine)
+        var model = PosterModel.pgc(item.card, subtitle: item.pgcProgressLine)
         model.badge = nil
-        model.progress = item.watchedFraction
+        model.progress = item.pgcWatchedFraction
         return model
     }
 
@@ -377,7 +377,7 @@ private struct ChannelShelves: View {
     /// season page opens instead and says why.
     private func continueWatching(_ seasonID: Int) async {
         guard let season = try? await services.pgc.season(.season(seasonID)) else { return open(seasonID) }
-        let plan = SeasonPlan(season: season, isLoggedIn: account.isLoggedIn)
+        let plan = PGCSeasonPlan(season: season, isLoggedIn: account.isLoggedIn)
         guard plan.refusal == nil, let request = plan.request(in: season) else { return open(seasonID) }
         player.play(request)
     }
@@ -385,7 +385,7 @@ private struct ChannelShelves: View {
 
 extension PGCTimelineEpisode {
     /// "已更新", "即将更新", or "停更".
-    var statusText: String { isDelayed ? "本周停更" : (isPublished ? "已更新" : "即将更新") }
+    var pgcStatusText: String { isDelayed ? "本周停更" : (isPublished ? "已更新" : "即将更新") }
 }
 
 // MARK: - Backdrop
@@ -400,7 +400,7 @@ private struct FeaturedBackdrop: View {
     static let height: CGFloat = 860
 
     var body: some View {
-        CrossfadeImage(url: url, maxPixel: 1920, showsWideArtWhole: true, onLoad: onTint)
+        PGCCrossfadeImage(url: url, maxPixel: 1920, showsWideArtWhole: true, onLoad: onTint)
             .frame(width: Theme.Metrics.screenWidth, height: Self.height)
             .overlay {
                 // Text sits on the lower left; the sidebar's pill and the picker on the top.
@@ -425,7 +425,7 @@ private struct FeaturedBackdrop: View {
 }
 
 /// Artwork that cross-fades to the next picture once it has loaded, instead of flashing an empty frame.
-struct CrossfadeImage: View {
+struct PGCCrossfadeImage: View {
     let url: URL?
     var maxPixel = 1920
     /// Banners of 电影, 电视剧, 纪录片 and 综艺 are about 4:1 and often carry their title on one side:

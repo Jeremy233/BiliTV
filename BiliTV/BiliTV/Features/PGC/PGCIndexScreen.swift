@@ -4,11 +4,11 @@ import BiliKit
 /// The index of a channel: every season, narrowed by the channel's own filters (类型, 地区, 状态,
 /// 年份, 季度, 风格, 付费 …) and sorted by its own orders, six posters a row, loading more as the
 /// user moves down. Changing a filter keeps focus on that filter.
-struct IndexScreen: View {
+struct PGCIndexScreen: View {
     let route: PGCIndexRoute
 
     @Environment(\.services) private var services
-    /// Optional: a pushed screen may not find the tab's navigator (see `seasonDestination`).
+    /// Optional: a pushed screen may not find the tab's navigator (see `pgcSeasonDestination`).
     @Environment(Navigator.self) private var navigator: Navigator?
 
     private enum Phase: Equatable { case loading, loaded, failed(String) }
@@ -51,7 +51,7 @@ struct IndexScreen: View {
         // The first poster; the filters are one press up.
         .defaultFocus($focused, cards.first?.seasonID, priority: .userInitiated)
         .screenID("pgcIndex")
-        .seasonDestination($opened)
+        .pgcSeasonDestination($opened)
         .task(id: Query(filters: chosen, order: order)) { await reload() }
     }
 
@@ -142,7 +142,7 @@ struct IndexScreen: View {
             .frame(maxWidth: .infinity)
         case .loaded:
             LockupGrid(items: cards, columns: 6, onNearEnd: { Task { await loadMore() } }) { card in
-                PosterLockup(model: PosterModel(card, subtitle: (card.statText ?? card.progressText).map(PGCText.spaced))) {
+                PosterLockup(model: PosterModel.pgc(card, subtitle: (card.statText ?? card.progressText).map(PGCText.spaced))) {
                     if let navigator { navigator.push(.season(.season(card.seasonID))) } else { opened = .season(card.seasonID) }
                 }
                 .focused($focused, equals: card.seasonID)

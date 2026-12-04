@@ -5,13 +5,13 @@ import BiliKit
 /// first and last button: moving onto one turns the stage to the neighbouring season and puts
 /// focus back on its buttons, so Left and Right page through the featured seasons with plain
 /// focus movement (swipes and clicks alike). They only take focus while the buttons have it.
-enum HeroFocus: Hashable { case previous, play, follow, info, next }
+enum PGCHeroFocus: Hashable { case previous, play, follow, info, next }
 
 /// The featured seasons of a channel: title, tagline and tags over the key art, with 播放, 追番
 /// and 详情. It turns to the next season every eight seconds while it does not have focus.
-struct FeaturedHero: View {
+struct PGCFeaturedHero: View {
     let model: PGCChannelModel
-    var focus: FocusState<HeroFocus?>.Binding
+    var focus: FocusState<PGCHeroFocus?>.Binding
     /// The stage only turns by itself while the page is on screen.
     let isVisible: Bool
 
@@ -29,12 +29,12 @@ struct FeaturedHero: View {
     var body: some View {
         if let banner = model.currentBanner {
             let season = model.details[banner.id]
-            let plan = season.map { SeasonPlan(season: $0, isLoggedIn: account.isLoggedIn) }
+            let plan = season.map { PGCSeasonPlan(season: $0, isLoggedIn: account.isLoggedIn) }
             VStack(alignment: .leading, spacing: 36) {
                 ZStack(alignment: .bottomLeading) {
                     FeaturedText(banner: banner, season: season)
                         .id(banner.id)
-                        .transition(.stageExit)
+                        .transition(.pgcStageExit)
                 }
                 .frame(maxWidth: 1080, alignment: .bottomLeading)
                 buttons(banner, season: season, plan: plan)
@@ -58,12 +58,12 @@ struct FeaturedHero: View {
         }
     }
 
-    private func buttons(_ banner: PGCBanner, season: PGCSeason?, plan: SeasonPlan?) -> some View {
+    private func buttons(_ banner: PGCBanner, season: PGCSeason?, plan: PGCSeasonPlan?) -> some View {
         HStack(spacing: 24) {
-            SeasonPlayButton(title: plan.map { $0.isContinuing ? $0.title : "播放" } ?? "播放", refusal: plan?.refusal,
+            PGCPlayButton(title: plan.map { $0.isContinuing ? $0.title : "播放" } ?? "播放", refusal: plan?.refusal,
                              identifier: "pgc.play") { play(banner) }
                 .focused(focus, equals: .play)
-            FollowButton(seasonID: season?.seasonID ?? banner.seasonID ?? 0, channel: model.channel,
+            PGCFollowButton(seasonID: season?.seasonID ?? banner.seasonID ?? 0, channel: model.channel,
                          state: followState(banner), identifier: "pgc.follow") { focus.wrappedValue = .follow }
                 .disabled(season == nil && banner.seasonID == nil)
                 .focused(focus, equals: .follow)
@@ -82,7 +82,7 @@ struct FeaturedHero: View {
         .defaultFocus(focus, plan?.refusal == nil ? .play : .follow, priority: .userInitiated)
     }
 
-    private func stop(_ which: HeroFocus) -> some View {
+    private func stop(_ which: PGCHeroFocus) -> some View {
         Color.clear
             .frame(width: 4, height: 72)
             .focusable(focus.wrappedValue != nil)
@@ -90,20 +90,20 @@ struct FeaturedHero: View {
             .accessibilityHidden(true)
     }
 
-    private func followState(_ banner: PGCBanner) -> Binding<FollowState> {
-        Binding(get: { model.follow[banner.id] ?? FollowState() }, set: { model.follow[banner.id] = $0 })
+    private func followState(_ banner: PGCBanner) -> Binding<PGCFollowState> {
+        Binding(get: { model.follow[banner.id] ?? PGCFollowState() }, set: { model.follow[banner.id] = $0 })
     }
 
     /// Focus reached an invisible stop: turn the page and land on the neighbouring season's buttons,
     /// the first one going forward, the last one going back.
-    private func turnPage(_ stop: HeroFocus?) {
+    private func turnPage(_ stop: PGCHeroFocus?) {
         guard stop == .next || stop == .previous else { return }
         withAnimation(.easeOut(duration: 0.13)) { model.advance(stop == .next ? 1 : -1) }
         if stop == .previous {
             focus.wrappedValue = .info
         } else {
             let season = model.currentBanner.flatMap { model.details[$0.id] }
-            let playable = season.map { SeasonPlan(season: $0, isLoggedIn: account.isLoggedIn).refusal == nil } ?? true
+            let playable = season.map { PGCSeasonPlan(season: $0, isLoggedIn: account.isLoggedIn).refusal == nil } ?? true
             focus.wrappedValue = playable ? .play : .follow
         }
     }
@@ -138,8 +138,8 @@ struct FeaturedHero: View {
             guard let season = await model.details(for: banner, services) else {
                 return ToastCenter.shared.show("暂时无法播放，请稍后再试", systemImage: "exclamationmark.triangle")
             }
-            let plan = SeasonPlan(season: season, isLoggedIn: account.isLoggedIn)
-            if let refusal = plan.refusal { return ToastCenter.shared.show(refusal.message, systemImage: refusal.systemImage) }
+            let plan = PGCSeasonPlan(season: season, isLoggedIn: account.isLoggedIn)
+            if let refusal = plan.refusal { return ToastCenter.shared.show(refusal.message, systemImage: refusal.pgcSymbol) }
             if let request = plan.request(in: season) { player.play(request) }
         }
     }
@@ -162,16 +162,16 @@ private struct FeaturedText: View {
             Text(PGCText.stageTitle(PGCText.plainTitle(banner.title)))
                 .font(.title.weight(.semibold))
                 .lineLimit(2)
-                .stageRise(0, shown: shown, reduceMotion: reduceMotion)
+                .pgcStageRise(0, shown: shown, reduceMotion: reduceMotion)
             if let tagline = banner.tagline {
                 Text(tagline)
                     .font(.headline.weight(.regular))
                     .foregroundStyle(.white.opacity(0.84))
                     .lineLimit(1)
-                    .stageRise(1, shown: shown, reduceMotion: reduceMotion)
+                    .pgcStageRise(1, shown: shown, reduceMotion: reduceMotion)
             }
             SeasonTags(season: season)
-                .stageRise(2, shown: shown, reduceMotion: reduceMotion)
+                .pgcStageRise(2, shown: shown, reduceMotion: reduceMotion)
         }
         .shadow(color: .black.opacity(0.45), radius: 18, y: 2)
         .onAppear { shown = true }

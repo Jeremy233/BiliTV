@@ -2,7 +2,7 @@ import XCTest
 
 /// The new-episode timetable (`-tab pgc -pgcTimetable`): seven days with today in the middle. In the
 /// mocks today's first three episodes are out and the other three are not.
-final class TimetableTests: BiliTVTestCase {
+final class PGCTimetableTests: BiliTVTestCase {
     private func open(_ extra: [String] = []) {
         launch(tab: "pgc", extra: ["-pgcTimetable"] + extra)
         waitFor("screen.pgcTimetable")
@@ -63,6 +63,13 @@ final class TimetableTests: BiliTVTestCase {
         press(.down)
         XCTAssertNotEqual(focusedIdentifier, today, "the day did not change")
         attachScreenshot("next-day")
+    }
+
+    func testLoadingState() {
+        open(["-state", "loading"])
+        settle(2)
+        XCTAssertFalse(element("timetable.days").exists)
+        attachScreenshot("loading")
     }
 
     func testEmptyDay() {

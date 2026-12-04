@@ -5,7 +5,7 @@ extension BiliTVTestCase {
     /// SwiftUI `Menu` (追番 once followed, the filter menus) carries its identifier on a wrapper
     /// around the view that has focus, and a menu item on a button inside the focused cell, so
     /// `focusedIdentifier` is empty for both.
-    func hasFocus(within identifier: String) -> Bool {
+    func pgcHasFocus(within identifier: String) -> Bool {
         let target = element(identifier)
         if target.hasFocus || target.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch.exists {
             return true
@@ -15,13 +15,13 @@ extension BiliTVTestCase {
         return focused.exists && focused.descendants(matching: .any).matching(identifier: identifier).firstMatch.exists
     }
 
-    func assertFocus(within identifier: String, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(hasFocus(within: identifier), "focus is on \(focusedIdentifier.isEmpty ? focusedElement.debugDescription : focusedIdentifier), not in \(identifier)",
+    func pgcAssertFocus(within identifier: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(pgcHasFocus(within: identifier), "focus is on \(focusedIdentifier.isEmpty ? focusedElement.debugDescription : focusedIdentifier), not in \(identifier)",
                       file: file, line: line)
     }
 
     /// The text a control shows. A `Menu` keeps it on a child rather than on the identified element.
-    func text(of identifier: String) -> String {
+    func pgcText(of identifier: String) -> String {
         let target = element(identifier)
         if !target.label.isEmpty { return target.label }
         return target.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " ")

@@ -3,7 +3,7 @@ import XCTest
 /// The season page (`-route season:<id>`), against the PGC mocks: 9000 is being watched (第 5 话),
 /// 9004 has not been started, 9001 is region-locked, 9002 needs 大会员, 9003 is paid, 9006 is DRM
 /// and 9008 is not out yet.
-final class SeasonTests: BiliTVTestCase {
+final class PGCSeasonTests: BiliTVTestCase {
     private func open(_ id: Int, extra: [String] = []) {
         launch(route: "season:\(id)", extra: extra)
         waitFor("screen.season")
@@ -18,7 +18,7 @@ final class SeasonTests: BiliTVTestCase {
         XCTAssertTrue(element("season.play").label.contains("继续看 第 5 话"), element("season.play").label)
         attachScreenshot("continue")
         press(.right)
-        assertFocus(within: "season.follow")
+        pgcAssertFocus(within: "season.follow")
         press(.left)
         assertFocused("season.play")
         press(.up)
@@ -118,16 +118,16 @@ final class SeasonTests: BiliTVTestCase {
     func testFollowMenuChangesStatus() {
         open(9000)
         press(.right)
-        assertFocus(within: "season.follow")
-        XCTAssertTrue(text(of: "season.follow").contains("已追番"), text(of: "season.follow"))
+        pgcAssertFocus(within: "season.follow")
+        XCTAssertTrue(pgcText(of: "season.follow").contains("已追番"), pgcText(of: "season.follow"))
         press(.select)
         waitFor("menu.status3", timeout: 5)
         attachScreenshot("follow-menu")
-        for _ in 0..<4 where !hasFocus(within: "menu.status3") { press(.down) }
-        assertFocus(within: "menu.status3")
+        for _ in 0..<4 where !pgcHasFocus(within: "menu.status3") { press(.down) }
+        pgcAssertFocus(within: "menu.status3")
         press(.select)
         waitFor("toast", timeout: 3)
-        assertFocus(within: "season.follow")
+        pgcAssertFocus(within: "season.follow")
     }
 
     /// Not followed: 追番 follows at once and becomes the 已追番 menu, which keeps focus.
@@ -138,8 +138,8 @@ final class SeasonTests: BiliTVTestCase {
         press(.select)
         waitFor("toast", timeout: 3)
         settle(0.5)
-        XCTAssertTrue(text(of: "season.follow").contains("已追番"), text(of: "season.follow"))
-        assertFocus(within: "season.follow")
+        XCTAssertTrue(pgcText(of: "season.follow").contains("已追番"), pgcText(of: "season.follow"))
+        pgcAssertFocus(within: "season.follow")
         attachScreenshot("followed")
     }
 
@@ -169,7 +169,7 @@ final class SeasonTests: BiliTVTestCase {
         attachScreenshot("related")
         press(.select)
         settle(1.5)
-        XCTAssertTrue(hasFocus(within: "season.play") || hasFocus(within: "season.follow"), "focus is on \(focusedIdentifier)")
+        XCTAssertTrue(pgcHasFocus(within: "season.play") || pgcHasFocus(within: "season.follow"), "focus is on \(focusedIdentifier)")
         attachScreenshot("related-season")
         press(.menu)
         settle(1)

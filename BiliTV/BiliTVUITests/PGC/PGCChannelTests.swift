@@ -18,14 +18,14 @@ final class PGCChannelTests: BiliTVTestCase {
         let first = element("pgc.featured").label
         attachScreenshot("featured")
         press(.right)
-        assertFocus(within: "pgc.follow")
+        pgcAssertFocus(within: "pgc.follow")
         press(.right)
         assertFocused("pgc.info")
         press(.right)
         let second = element("pgc.featured").label
         XCTAssertNotEqual(second, first, "Right did not turn the stage")
         // The second season is region-locked: its play button cannot take focus, 追番 does.
-        assertFocus(within: "pgc.follow")
+        pgcAssertFocus(within: "pgc.follow")
         XCTAssertFalse(element("pgc.play").isEnabled)
         attachScreenshot("featured-second")
         press(.left)
@@ -46,7 +46,7 @@ final class PGCChannelTests: BiliTVTestCase {
         press(.right)
         attachScreenshot("ranked")
         press(.up, times: 2)
-        XCTAssertTrue(["pgc.play", "pgc.follow", "pgc.info"].contains { hasFocus(within: $0) },
+        XCTAssertTrue(["pgc.play", "pgc.follow", "pgc.info"].contains { pgcHasFocus(within: $0) },
                       "focus is on \(focusedIdentifier), not in the featured area")
     }
 
@@ -60,7 +60,7 @@ final class PGCChannelTests: BiliTVTestCase {
         XCTAssertNotEqual(element("pgc.featured").label, anime, "the channel did not change")
         attachScreenshot("guochuang")
         press(.down)
-        XCTAssertTrue(["pgc.play", "pgc.follow", "pgc.info"].contains { hasFocus(within: $0) }, "focus is on \(focusedIdentifier)")
+        XCTAssertTrue(["pgc.play", "pgc.follow", "pgc.info"].contains { pgcHasFocus(within: $0) }, "focus is on \(focusedIdentifier)")
     }
 
     func testPlayOpensPlayerAndReturns() {
@@ -119,7 +119,7 @@ final class PGCChannelTests: BiliTVTestCase {
     /// A channel without a timetable, opened directly: 我的追剧 and no 今天更新.
     func testMovieChannel() {
         open(["-pgcChannel", "movie"])
-        XCTAssertTrue(hasFocus(within: "pgc.play") || hasFocus(within: "pgc.follow"), "focus is on \(focusedIdentifier)")
+        XCTAssertTrue(pgcHasFocus(within: "pgc.play") || pgcHasFocus(within: "pgc.follow"), "focus is on \(focusedIdentifier)")
         attachScreenshot("movie")
         XCTAssertFalse(element("shelf.today").exists)
         press(.down)

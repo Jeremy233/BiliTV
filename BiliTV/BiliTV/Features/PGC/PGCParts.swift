@@ -7,7 +7,7 @@ import BiliKit
 
 /// The one primary action of a season. It plays, or, when the service will not play it here, it
 /// is a disabled button that says exactly why (region, 大会员, purchase, DRM, not out yet).
-struct SeasonPlayButton: View {
+struct PGCPlayButton: View {
     let title: String
     let refusal: PGCPlaybackError?
     let identifier: String
@@ -15,7 +15,7 @@ struct SeasonPlayButton: View {
 
     var body: some View {
         if let refusal {
-            Button {} label: { Label(refusal.buttonTitle, systemImage: refusal.systemImage) }
+            Button {} label: { Label(refusal.pgcButtonTitle, systemImage: refusal.pgcSymbol) }
                 .buttonStyle(UnavailableButtonStyle())
                 .disabled(true)
                 .accessibilityIdentifier(identifier)
@@ -43,7 +43,7 @@ private struct UnavailableButtonStyle: ButtonStyle {
 // MARK: - Follow
 
 /// Whether the signed-in user follows a season, and in which list.
-struct FollowState: Equatable {
+struct PGCFollowState: Equatable {
     var isFollowing = false
     var status: PGCFollowStatus?
 
@@ -59,10 +59,10 @@ struct FollowState: Equatable {
 
 /// 追番 / 追剧. Once followed it is a menu: 想看, 在看, 看过, 取消追番. These are write requests;
 /// without an account the button asks to sign in first.
-struct FollowButton: View {
+struct PGCFollowButton: View {
     let seasonID: Int
     let channel: PGCChannel?
-    @Binding var state: FollowState
+    @Binding var state: PGCFollowState
     let identifier: String
     /// Following swaps the button for a menu (and back): this puts focus on the new control.
     let refocus: () -> Void
@@ -100,7 +100,7 @@ struct FollowButton: View {
         Task {
             do {
                 try await services.pgc.setFollow(seasonID: seasonID, on)
-                state = FollowState(isFollowing: on, status: on ? .wantToWatch : nil)
+                state = PGCFollowState(isFollowing: on, status: on ? .wantToWatch : nil)
                 ToastCenter.shared.show(on ? "已\(word)" : "已取消\(word)", systemImage: on ? "heart" : "heart.slash")
                 try? await Task.sleep(for: .milliseconds(80))
                 refocus()
@@ -139,8 +139,8 @@ enum PGCAction {
 
 extension PosterModel {
     /// A season card as a poster: the score in the corner, the episode state underneath.
-    init(_ card: PGCSeasonCard, subtitle: String? = nil, badge: String? = nil) {
-        self.init(id: String(card.seasonID), title: card.title,
+    static func pgc(_ card: PGCSeasonCard, subtitle: String? = nil, badge: String? = nil) -> PosterModel {
+        PosterModel(id: String(card.seasonID), title: card.title,
                   posterURL: PGCText.image(card.cover, width: 390, height: 585),
                   subtitle: subtitle ?? (card.progressText ?? card.statText).map(PGCText.spaced),
                   badge: badge ?? card.rating.map(PGCText.rating) ?? card.badge?.text)
@@ -148,7 +148,7 @@ extension PosterModel {
 }
 
 /// A poster in a ranking, with its place as a large numeral beside it.
-struct RankedPosterLockup: View {
+struct PGCRankedPosterLockup: View {
     let rank: Int
     let model: PosterModel
     let action: () -> Void
@@ -176,7 +176,7 @@ struct RankedPosterLockup: View {
 /// A followed season in the 追番 grid: how far the user is, how far the season is, and a dot when
 /// there are episodes the user has not seen yet. `PosterLockup` has one caption line and no dot,
 /// so this is its own lockup with the same look.
-struct FollowPosterLockup: View {
+struct PGCFollowPosterLockup: View {
     let item: PGCFollowItem
     let action: () -> Void
 
@@ -190,24 +190,24 @@ struct FollowPosterLockup: View {
 
 extension PGCFollowItem {
     /// The number of the last watched episode, from "看到第3话".
-    var watchedNumber: Double? { PGCText.firstNumber(watchProgress) }
+    var pgcWatchedNumber: Double? { PGCText.firstNumber(watchProgress) }
 
     /// The number of the newest episode, from "更新至第12话" or "全12话".
-    var latestNumber: Double? { PGCText.firstNumber(card.progressText) }
+    var pgcLatestNumber: Double? { PGCText.firstNumber(card.progressText) }
 
     /// Watched part of what is out, for the progress line.
-    var watchedFraction: Double? {
-        guard let watched = watchedNumber, let latest = latestNumber, latest > 0 else { return nil }
+    var pgcWatchedFraction: Double? {
+        guard let watched = pgcWatchedNumber, let latest = pgcLatestNumber, latest > 0 else { return nil }
         return min(1, watched / latest)
     }
 
     /// A season still airing that has an episode newer than the one the user last watched.
-    var hasNewEpisode: Bool {
-        guard card.progressText?.hasPrefix("更新") == true, let watched = watchedNumber, let latest = latestNumber else { return false }
+    var pgcHasNewEpisode: Bool {
+        guard card.progressText?.hasPrefix("更新") == true, let watched = pgcWatchedNumber, let latest = pgcLatestNumber else { return false }
         return latest > watched
     }
 
-    var progressLine: String { watchProgress.map(PGCText.spaced) ?? "尚未观看" }
+    var pgcProgressLine: String { watchProgress.map(PGCText.spaced) ?? "尚未观看" }
 }
 
 private struct FollowPosterLabel: View {
@@ -228,7 +228,7 @@ private struct FollowPosterLabel: View {
             }
             .frame(width: width, height: (width * 1.5).rounded())
             .overlay(alignment: .topTrailing) {
-                if item.hasNewEpisode {
+                if item.pgcHasNewEpisode {
                     Circle()
                         .fill(Theme.Palette.accent)
                         .frame(width: 18, height: 18)
@@ -237,7 +237,7 @@ private struct FollowPosterLabel: View {
                         .accessibilityLabel("有新剧集")
                 }
             }
-            .overlay(alignment: .bottom) { if let fraction = item.watchedFraction { ProgressLine(value: fraction) } }
+            .overlay(alignment: .bottom) { if let fraction = item.pgcWatchedFraction { ProgressLine(value: fraction) } }
             .clipShape(.rect(cornerRadius: Theme.Metrics.posterRadius, style: .continuous))
             .hoverEffect(.highlight)
             .background { FocusGlow(tint: tint, isOn: isFocused, cornerRadius: Theme.Metrics.posterRadius) }
@@ -246,7 +246,7 @@ private struct FollowPosterLabel: View {
                 Text(item.card.title)
                     .font(.caption)
                     .foregroundStyle(isFocused ? Color.white : Theme.Palette.restingTitle)
-                Text(item.progressLine)
+                Text(item.pgcProgressLine)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 if let latest = item.card.progressText {
@@ -268,7 +268,7 @@ private struct FollowPosterLabel: View {
 // MARK: - Entry tiles
 
 /// A tile that opens a page (时间表, 全部): the system button platter, sized like the row it ends.
-struct EntryTile: View {
+struct PGCEntryTile: View {
     let title: String
     var subtitle: String? = nil
     let systemImage: String
@@ -296,7 +296,7 @@ struct EntryTile: View {
 // MARK: - Loading
 
 /// One line of a loading skeleton. Pulses with the clock, like `SkeletonLockup`.
-struct SkeletonBar: View {
+struct PGCSkeletonBar: View {
     let width: CGFloat
     let height: CGFloat
     var radius: CGFloat = 12
@@ -315,7 +315,7 @@ struct SkeletonBar: View {
 }
 
 /// A shelf of posters that is still loading.
-struct PosterShelfSkeleton: View {
+struct PGCPosterShelfSkeleton: View {
     let title: String
 
     var body: some View {
@@ -334,7 +334,7 @@ struct PosterShelfSkeleton: View {
 extension View {
     /// The stage's text entrance (SPEC 3.5): each line rises 24pt and fades in, 40ms after the one
     /// above it, after the old text has gone (0.13s). With Reduce Motion it only fades.
-    func stageRise(_ order: Int, shown: Bool, reduceMotion: Bool) -> some View {
+    func pgcStageRise(_ order: Int, shown: Bool, reduceMotion: Bool) -> some View {
         opacity(shown ? 1 : 0)
             .offset(y: shown || reduceMotion ? 0 : 24)
             .animation(.timingCurve(0.16, 1, 0.3, 1, duration: 0.62).delay(0.13 + Double(order) * 0.04), value: shown)
@@ -343,7 +343,7 @@ extension View {
 
 extension AnyTransition {
     /// How stage text leaves: 0.13s, fading and moving up a little.
-    static var stageExit: AnyTransition {
+    static var pgcStageExit: AnyTransition {
         .asymmetric(insertion: .identity,
                     removal: .opacity.combined(with: .offset(y: -14)).animation(.easeOut(duration: 0.13)))
     }

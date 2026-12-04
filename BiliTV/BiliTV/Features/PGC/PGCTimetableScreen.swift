@@ -4,12 +4,12 @@ import BiliKit
 /// 时间表: a week of new episodes, today selected in the middle. Each card shows when the episode
 /// comes out (Beijing time) and whether it is out already. A published episode plays; one that is
 /// not out yet opens its season.
-struct TimetableScreen: View {
+struct PGCTimetableScreen: View {
     let channel: PGCChannel
 
     @Environment(\.services) private var services
     @Environment(PlayerCoordinator.self) private var player
-    /// Optional: a pushed screen may not find the tab's navigator (see `seasonDestination`).
+    /// Optional: a pushed screen may not find the tab's navigator (see `pgcSeasonDestination`).
     @Environment(Navigator.self) private var navigator: Navigator?
 
     private enum Phase: Equatable { case loading, loaded, failed(String) }
@@ -45,7 +45,7 @@ struct TimetableScreen: View {
         .ambientBackground(intensity: 0.34)
         .defaultFocus($focused, selected?.episodes.first?.id, priority: .userInitiated)
         .screenID("pgcTimetable")
-        .seasonDestination($opened)
+        .pgcSeasonDestination($opened)
         .task { if week.isEmpty { await load() } }
     }
 
@@ -116,7 +116,7 @@ struct TimetableScreen: View {
     }
 
     private func card(_ episode: PGCTimelineEpisode) -> LockupModel {
-        var status = "\(PGCText.spaced(episode.episodeTitle)) · \(episode.statusText)"
+        var status = "\(PGCText.spaced(episode.episodeTitle)) · \(episode.pgcStatusText)"
         if let reason = episode.delayReason { status = "停更 · \(reason)" }
         return LockupModel(id: "tt-\(episode.id)", title: episode.title,
                            coverURL: PGCText.image(episode.episodeCover ?? episode.cover, width: 672, height: 378),
