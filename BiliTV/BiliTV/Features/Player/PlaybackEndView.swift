@@ -11,17 +11,26 @@ struct PlaybackEndView: View {
             switch session.ending {
             case let .nextUp(next, countdown)?:
                 NextUpCard(next: next, countdown: countdown, play: session.playUpNext)
-                    .onExitCommand { session.cancelUpNext() }
             case .finished?:
                 FinishedView(session: session)
-                    .onExitCommand { session.coordinator.stop() }
             case nil:
                 Color.clear
             }
         }
+        // Back on the card turns it down; on 播放结束 it leaves the player. Also from 重播, a glass
+        // button, which would otherwise take Back to close this cover alone.
+        .background(PlayerBackCatcher(action: back))
         // Leaving from here, this cover fades out with the player under it.
         .opacity(session.coordinator.isLeaving ? 0 : 1)
         .animation(.easeIn(duration: 0.22), value: session.coordinator.isLeaving)
+    }
+
+    private func back() {
+        switch session.ending {
+        case .nextUp?: session.cancelUpNext()
+        case .finished?: session.coordinator.stop()
+        case nil: break
+        }
     }
 }
 

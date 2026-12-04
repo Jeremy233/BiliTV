@@ -74,9 +74,10 @@ private struct PlaybackStage: View {
             LoginSheet().playerEnvironment(session)
         }
         .onChange(of: session.account.isLoggedIn) { session.accountChanged() }
-        // With the system player on screen Back goes to it first (`PlayerContainerController`);
-        // in its place, Back leaves.
-        .onExitCommand(perform: session.phase.isUnderWay ? nil : { session.coordinator.stop() })
+        // With the system player on screen Back goes to it first (`PlayerContainerController`). In
+        // its place (a failure, or an episode that cannot play here) Back leaves, also from the
+        // glass button that has focus.
+        .background(PlayerBackCatcher(isActive: !session.phase.isUnderWay && !session.showsLogin) { session.coordinator.stop() })
     }
 
     /// The end of an item shows over the picture once no sheet is open.

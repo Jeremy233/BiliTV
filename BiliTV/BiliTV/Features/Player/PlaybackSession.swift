@@ -48,9 +48,14 @@ final class PlaybackSession {
     private(set) var quality: VideoQuality
     /// 倍速, kept from one item to the next.
     private(set) var speed: Float = 1
-    /// The "接下来播放" card or the finished state. Danmaku step back meanwhile.
+    /// The "接下来播放" card or the finished state. Danmaku step back meanwhile, and the system's
+    /// controls go, so nothing of them shows under the card or behind 播放结束.
     private(set) var ending: PlayerEnding? {
-        didSet { if (ending == nil) != (oldValue == nil) { UIView.animate(withDuration: 0.3) { [danmaku, ending] in danmaku.view.alpha = ending == nil ? 1 : 0 } } }
+        didSet {
+            guard (ending == nil) != (oldValue == nil) else { return }
+            UIView.animate(withDuration: 0.3) { [danmaku, ending] in danmaku.view.alpha = ending == nil ? 1 : 0 }
+            controller.showsPlaybackControls = ending == nil
+        }
     }
     /// The QR login over the player, for an action that needs an account.
     var showsLogin = false
@@ -872,14 +877,15 @@ final class PlaybackSession {
         }
     }
 
-    /// `-playerSeek end` jumps close to the end; `-playerSeek <s>` to a position.
+    /// `-playerSeek end` jumps close to the end; `-playerSeek <s>` to a position. Once the first
+    /// frame is on screen, as a viewer would.
     private func applyLaunchOptions() {
         guard !appliedLaunchOptions, let value = LaunchOptions.value("-playerSeek") else { return }
         appliedLaunchOptions = true
         Task {
             guard let item = player.currentItem else { return }
             var duration = item.duration.seconds
-            for _ in 0..<40 where !duration.isFinite {
+            for _ in 0..<80 where !duration.isFinite || !showsPicture {
                 try? await Task.sleep(for: .milliseconds(250))
                 duration = item.duration.seconds
             }

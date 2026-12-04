@@ -513,7 +513,8 @@ final class PlayerTests: BiliTVTestCase {
     /// player, and focus is back on the card that opened it, never in the sidebar. Also when the
     /// player is left while it loads.
     func testBackReturnsToTheCardThatOpenedThePlayer() {
-        launch()
+        // The poster stays up four seconds, long enough to press Back while it loads.
+        launch(extra: ["-playerDelay", "4"])
         waitFor("screen.home")
         enterContent()
         press(.right)
@@ -521,7 +522,7 @@ final class PlayerTests: BiliTVTestCase {
         XCTAssertTrue(card.hasPrefix("video."), "focus is on \(card), not on a video")
         press(.select)
         waitFor("player")
-        waitForDisappearance(of: "player.loading", timeout: 30)
+        waitForDisappearance(of: "player.loading", timeout: 40)
         settle(2)
         press(.up)
         press(.down)
@@ -546,6 +547,73 @@ final class PlayerTests: BiliTVTestCase {
         assertFocused(next)
     }
 
+    /// Back with focus on a system glass button closes only what that button is in (the glass
+    /// buttons are UIKit underneath and skip SwiftUI's own Back handling): the folder picker's 完成,
+    /// the share code's 完成. The player stays, and focus is back on the button that opened them.
+    func testBackOnASheetsButtonClosesOnlyTheSheet() {
+        play()
+        openInfoTab(showing: "player.like")
+        press(.down)
+        press(.right, times: 2)
+        assertFocused("player.favorite")
+        press(.select)
+        waitFor("favorite.sheet", timeout: 6)
+        settle(1)
+        for _ in 0..<4 where focusedIdentifier != "favorite.done" { press(.down) }
+        assertFocused("favorite.done")
+        press(.menu)
+        waitForDisappearance(of: "favorite.sheet")
+        XCTAssertTrue(player.exists, "Back on 完成 closed the player")
+        assertFocused("player.favorite")
+
+        press(.right, times: 2)
+        assertFocused("player.share")
+        press(.select)
+        waitFor("share.sheet", timeout: 6)
+        settle(1)
+        assertFocused("share.done")
+        press(.menu)
+        waitForDisappearance(of: "share.sheet")
+        XCTAssertTrue(player.exists, "Back on 完成 closed the player")
+        assertFocused("player.share")
+    }
+
+    /// On 播放结束, Back leaves the player, also with focus on 重播 (a glass button), and focus is
+    /// back on the card that opened it.
+    func testBackOnTheEndScreenLeavesThePlayer() {
+        launch(extra: ["-playerSeek", "end"] + autoplay)
+        waitFor("screen.home")
+        enterContent()
+        let card = focusedIdentifier
+        press(.select)
+        waitFor("player.nextUp", timeout: 30)
+        press(.menu)                // turns the card down
+        XCTAssertTrue(player.exists, "Back on 接下来播放 closed the player")
+        waitFor("player.finished", timeout: 10)
+        settle(1.5)
+        assertFocused("player.replay")
+        press(.menu)
+        waitForDisappearance(of: "player", timeout: 3)
+        XCTAssertEqual(app.state, .runningForeground)
+        assertFocused(card)
+    }
+
+    /// On a failure, Back leaves the player from 重试 (a glass button), and focus is back on the card.
+    func testBackOnAnErrorLeavesThePlayer() {
+        launch(extra: ["-playerFail"])
+        waitFor("screen.home")
+        enterContent()
+        let card = focusedIdentifier
+        press(.select)
+        waitFor("player.retry", timeout: 20)
+        settle(1)
+        assertFocused("player.retry")
+        press(.menu)
+        waitForDisappearance(of: "player", timeout: 3)
+        XCTAssertEqual(app.state, .runningForeground)
+        assertFocused(card)
+    }
+
     /// From 播放结束, 返回 closes the player and focus is back on the card.
     func testLeavingFromTheEndReturnsToTheCard() {
         launch(extra: ["-playerSeek", "end"] + autoplay)
@@ -556,6 +624,7 @@ final class PlayerTests: BiliTVTestCase {
         waitFor("player.nextUp", timeout: 30)
         press(.menu)
         waitFor("player.finished", timeout: 10)
+        settle(1.5)
         press(.right)
         assertFocused("player.exit")
         press(.select)
