@@ -58,8 +58,9 @@ final class SponsorSkipPlayback {
     }
 
     /// A tick of the session's time observer: skips a segment playback ran into, in automatic mode.
+    /// (Turned off meanwhile, from 设置 while the video plays in picture in picture: nothing more.)
     func observe(_ time: Double, in session: PlaybackSession) {
-        guard part != nil else { return }
+        guard part != nil, settings.isOn else { return }
         let now = clock
         tracker.observe(time: time, clock: now, rate: Double(session.player.rate))
         if let answer, let duration = session.player.currentItem?.duration.seconds, duration.isFinite {
@@ -80,7 +81,7 @@ final class SponsorSkipPlayback {
         case .automatic: (skip, kind) = (tracker.undoable(at: clock), "undo.")
         case .button: (skip, kind) = (tracker.skippable(at: time), "skip.")
         }
-        guard part != nil, let skip else {
+        guard part != nil, settings.isOn, let skip else {
             offered = [:]
             return []
         }
