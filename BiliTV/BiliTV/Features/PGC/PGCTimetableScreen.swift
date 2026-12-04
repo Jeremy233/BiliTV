@@ -66,7 +66,7 @@ struct PGCTimetableScreen: View {
                             VideoLockup(model: card(episode)) { open(episode) }
                                 .focused($focused, equals: episode.id)
                                 .contextMenu {
-                                    Button("查看详情", systemImage: "info.circle") { open(episode.seasonID) }
+                                    Button("查看详情", systemImage: "info.circle") { PGCMenu.afterClosing { open(episode.seasonID) } }
                                         .accessibilityIdentifier("menu.seasonDetail")
                                 }
                         }
@@ -92,6 +92,7 @@ struct PGCTimetableScreen: View {
             }
         }
         .frame(maxWidth: .infinity)
+        .focusSection()
     }
 
     /// Switches to `target` from a button that goes away with the day it was on; focus follows to

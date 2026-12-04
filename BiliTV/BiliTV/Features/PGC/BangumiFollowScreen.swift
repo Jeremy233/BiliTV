@@ -8,7 +8,8 @@ import BiliKit
 struct BangumiFollowScreen: View {
     @Environment(\.services) private var services
     @Environment(AccountStore.self) private var account
-    @Environment(Navigator.self) private var navigator
+    /// Optional: SwiftUI also builds these views in a pass without the tab's navigator (a page pushed at launch).
+    @Environment(Navigator.self) private var navigator: Navigator?
 
     private enum Phase: Equatable { case loading, loaded, failed(String) }
 
@@ -66,13 +67,15 @@ struct BangumiFollowScreen: View {
             VStack(spacing: 10) {
                 EmptyStateView(title: status.map { "「\($0.title)」里还没有内容" } ?? "还没有\(kind.title)",
                                message: "在剧集页按「\(kind.title)」，它就会出现在这里。", systemImage: "heart")
-                Button("去找找看") { navigator.push(PGCIndexRoute(channel: kind == .anime ? .anime : .tv)) }
+                Button("去找找看") { navigator?.push(PGCIndexRoute(channel: kind == .anime ? .anime : .tv)) }
                     .accessibilityIdentifier("bangumi.browse")
             }
             .frame(maxWidth: .infinity)
+            // Down from anywhere in the header reaches the button.
+            .focusSection()
         case .loaded:
             LockupGrid(items: items, columns: 6, onNearEnd: { Task { await loadMore() } }) { item in
-                PGCFollowPosterLockup(item: item) { navigator.push(.season(.season(item.id))) }
+                PGCFollowPosterLockup(item: item) { navigator?.push(.season(.season(item.id))) }
                     .focused($focused, equals: item.id)
                     .contextMenu { menu(item) }
             }

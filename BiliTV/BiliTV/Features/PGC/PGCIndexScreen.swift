@@ -140,6 +140,7 @@ struct PGCIndexScreen: View {
                 }
             }
             .frame(maxWidth: .infinity)
+            .focusSection()
         case .loaded:
             LockupGrid(items: cards, columns: 6, onNearEnd: { Task { await loadMore() } }) { card in
                 PosterLockup(model: PosterModel.pgc(card, subtitle: (card.statText ?? card.progressText).map(PGCText.spaced))) {

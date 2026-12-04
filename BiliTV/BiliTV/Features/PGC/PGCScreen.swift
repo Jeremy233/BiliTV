@@ -8,7 +8,8 @@ struct PGCScreen: View {
     @Environment(\.services) private var services
     @Environment(AccountStore.self) private var account
     @Environment(AmbientLight.self) private var ambient
-    @Environment(Navigator.self) private var navigator
+    /// Optional: SwiftUI also builds these views in a pass without the tab's navigator (a page pushed at launch).
+    @Environment(Navigator.self) private var navigator: Navigator?
 
     @State private var channel = PGCLaunch.channel ?? .anime
     @State private var models = Dictionary(uniqueKeysWithValues: PGCChannel.allCases.map { ($0, PGCChannelModel(channel: $0)) })
@@ -44,7 +45,7 @@ struct PGCScreen: View {
         .pgcDestinations()
         .onAppear {
             isVisible = true
-            if let page = PGCLaunch.takeInitialPage() { navigator.push(page) }
+            if let navigator, let page = PGCLaunch.takeInitialPage() { navigator.push(page) }
         }
         .onDisappear { isVisible = false }
         .task(id: channel) {
@@ -277,7 +278,8 @@ private struct ChannelShelves: View {
     @Environment(\.services) private var services
     @Environment(AccountStore.self) private var account
     @Environment(PlayerCoordinator.self) private var player
-    @Environment(Navigator.self) private var navigator
+    /// Optional: SwiftUI also builds these views in a pass without the tab's navigator (a page pushed at launch).
+    @Environment(Navigator.self) private var navigator: Navigator?
 
     private var channel: PGCChannel { model.channel }
 
@@ -305,7 +307,7 @@ private struct ChannelShelves: View {
             }
             PGCEntryTile(title: "全部\(channel.title)", subtitle: "按类型、地区、年份筛选", systemImage: "square.grid.3x3",
                       width: 860, height: 150, identifier: "pgc.index") {
-                navigator.push(PGCIndexRoute(channel: channel))
+                navigator?.push(PGCIndexRoute(channel: channel))
             }
             .padding(.horizontal, Theme.Metrics.safeH)
             // As wide as the screen, so Down reaches it from a poster anywhere in the row above.
@@ -343,7 +345,7 @@ private struct ChannelShelves: View {
             case .timetable:
                 PGCEntryTile(title: "时间表", subtitle: "一周新番", systemImage: "calendar", width: Theme.Metrics.columnWidth(6),
                           height: (Theme.Metrics.columnWidth(6) * 1.5).rounded(), identifier: "pgc.timetable") {
-                    navigator.push(PGCTimetableRoute(channel: channel))
+                    navigator?.push(PGCTimetableRoute(channel: channel))
                 }
             }
         }
@@ -358,12 +360,12 @@ private struct ChannelShelves: View {
     }
 
     private func detailItem(_ seasonID: Int) -> some View {
-        Button("查看详情", systemImage: "info.circle") { open(seasonID) }
+        Button("查看详情", systemImage: "info.circle") { PGCMenu.afterClosing { open(seasonID) } }
             .accessibilityIdentifier("menu.seasonDetail")
     }
 
     private func open(_ seasonID: Int) {
-        navigator.push(.season(.season(seasonID)))
+        navigator?.push(.season(.season(seasonID)))
     }
 
     /// A published episode plays at once; one that is not out yet opens its season.

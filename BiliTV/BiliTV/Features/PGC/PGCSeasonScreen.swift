@@ -158,9 +158,10 @@ private struct SeasonContent: View {
             SeasonHeader(season: season, plan: model.plan, follow: $model.follow, focus: focus,
                          onSynopsis: { showsSynopsis = true }, onPlay: playPrimary)
                 .frame(height: SeasonHeader.height, alignment: .bottomLeading)
-                // One section across the screen: Up from any episode comes back to the buttons.
+                // One section across the screen: Up from any episode comes back to the primary button.
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .focusSection()
+                .defaultFocus(focus, model.plan?.refusal == nil ? .play : .follow, priority: .userInitiated)
             VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
                 if !season.episodes.isEmpty { episodes }
                 if season.siblings.count > 1 { siblings }

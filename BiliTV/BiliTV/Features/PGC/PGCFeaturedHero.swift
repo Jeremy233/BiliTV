@@ -21,7 +21,8 @@ struct PGCFeaturedHero: View {
     @Environment(\.services) private var services
     @Environment(AccountStore.self) private var account
     @Environment(PlayerCoordinator.self) private var player
-    @Environment(Navigator.self) private var navigator
+    /// Optional: SwiftUI also builds these views in a pass without the tab's navigator (a page pushed at launch).
+    @Environment(Navigator.self) private var navigator: Navigator?
     @State private var cycleStart = Date()
 
     private var isPaused: Bool { focus.wrappedValue != nil || player.current != nil || !isVisible }
@@ -48,6 +49,8 @@ struct PGCFeaturedHero: View {
             }
             .padding(.horizontal, Theme.Metrics.safeH)
             .focusSection()
+            // Coming down from the picker or up from any shelf: 播放 (追番 when it cannot play).
+            .defaultFocus(focus, plan?.refusal == nil ? .play : .follow, priority: .userInitiated)
             .onChange(of: focus.wrappedValue) { _, stop in turnPage(stop) }
             .onChange(of: plan?.refusal) { _, refusal in
                 // The play button can only become disabled once the details arrive; focus moves on.
@@ -78,8 +81,6 @@ struct PGCFeaturedHero: View {
         }
         .overlay(alignment: .leading) { if model.featured > 0 { stop(.previous).offset(x: -64) } }
         .overlay(alignment: .trailing) { if model.banners.count > 1 { stop(.next).offset(x: 64) } }
-        // Coming down from the picker or up from the shelves: 播放 (追番 when it cannot play).
-        .defaultFocus(focus, plan?.refusal == nil ? .play : .follow, priority: .userInitiated)
     }
 
     private func stop(_ which: PGCHeroFocus) -> some View {
@@ -145,7 +146,7 @@ struct PGCFeaturedHero: View {
     }
 
     private func open(_ banner: PGCBanner) {
-        navigator.push(.season(banner.seasonID.map(SeasonRef.season) ?? .episode(banner.episodeID ?? 0)))
+        navigator?.push(.season(banner.seasonID.map(SeasonRef.season) ?? .episode(banner.episodeID ?? 0)))
     }
 }
 
