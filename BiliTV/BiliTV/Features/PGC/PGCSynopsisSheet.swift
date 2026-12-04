@@ -1,12 +1,11 @@
 import SwiftUI
 import BiliKit
 
-/// The whole synopsis with the staff and the cast (SPEC 6.12), over the season page dimmed almost to
-/// black, so its light still shows at the edges. Back closes it.
+/// The whole synopsis with the staff and the cast (SPEC 6.12). It takes the season page's place in
+/// the page's own light (`SeasonScreen` fades the page out under it). Back closes it.
 struct PGCSynopsisSheet: View {
     let season: PGCSeason
-
-    @Environment(\.dismiss) private var dismiss
+    let onClose: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 100) {
@@ -34,12 +33,11 @@ struct PGCSynopsisSheet: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 120)
-        .padding(.top, 120)
+        // The page's own margins: the text block opens out where the page's was.
+        .padding(.horizontal, Theme.Metrics.safeH)
+        .padding(.top, 60)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background { Color.black.opacity(0.86).ignoresSafeArea() }
-        .presentationBackground(.clear)
-        .onExitCommand { dismiss() }
+        .onExitCommand(perform: onClose)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("season.synopsisSheet")
     }

@@ -21,6 +21,8 @@ struct SeasonScreen: View {
     @State private var headerLit = true
     /// The safe area above the content, which the key art reaches into.
     @State private var topInset: CGFloat = 0
+    /// The whole synopsis is up in place of the page.
+    @State private var showsSynopsis = false
     @FocusState private var focus: PGCSeasonFocus?
 
     private var current: SeasonRef { sibling ?? ref }
@@ -29,7 +31,7 @@ struct SeasonScreen: View {
         ScreenScroll {
             ZStack(alignment: .topLeading) {
                 if let season = model.season {
-                    SeasonContent(season: season, model: model, focus: $focus) { sibling = .season($0) }
+                    SeasonContent(season: season, model: model, focus: $focus, onSynopsis: openSynopsis) { sibling = .season($0) }
                 } else if case let .failed(message) = model.phase {
                     ErrorStateView(message: message) { Task { await model.load(current, services, isLoggedIn: account.isLoggedIn) } }
                         .containerRelativeFrame(.vertical)
@@ -47,6 +49,16 @@ struct SeasonScreen: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
+        // The synopsis takes the page's place in the same light: the page goes first, then the text
+        // comes in, so the two are never on screen together; closing it does the reverse.
+        .opacity(showsSynopsis ? 0 : 1)
+        .disabled(showsSynopsis)
+        .animation(showsSynopsis ? .easeOut(duration: 0.2) : .easeInOut(duration: 0.35).delay(0.1), value: showsSynopsis)
+        .overlay {
+            if showsSynopsis, let season = model.season {
+                PGCSynopsisSheet(season: season, onClose: closeSynopsis).transition(.pgcSwap)
+            }
+        }
         .ambientBackground(intensity: headerLit ? 0.62 : 0.36)
         .defaultFocus($focus, primary, priority: .userInitiated)
         .screenID("season")
@@ -71,6 +83,19 @@ struct SeasonScreen: View {
 
     private var primary: PGCSeasonFocus { model.plan?.refusal == nil ? .play : .follow }
 
+    private func openSynopsis() {
+        withAnimation { showsSynopsis = true }
+    }
+
+    /// Back on the page, focus where it was: on the synopsis.
+    private func closeSynopsis() {
+        withAnimation { showsSynopsis = false }
+        Task {
+            try? await Task.sleep(for: .milliseconds(50))
+            focus = .synopsis
+        }
+    }
+
     /// The season's art lights the room while the header has focus.
     private func lightRoom() {
         guard let season = model.season else { return }
@@ -87,19 +112,19 @@ private struct SeasonContent: View {
     let season: PGCSeason
     let model: PGCSeasonModel
     var focus: FocusState<PGCSeasonFocus?>.Binding
+    let onSynopsis: () -> Void
     let onSibling: (Int) -> Void
 
     @Environment(PlayerCoordinator.self) private var player
     /// Optional: a pushed screen may not find the tab's navigator (see `pgcSeasonDestination`).
     @Environment(Navigator.self) private var navigator: Navigator?
-    @State private var showsSynopsis = false
     @State private var opened: SeasonRef?
 
     var body: some View {
         @Bindable var model = model
         VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
             SeasonHeader(season: season, plan: model.plan, follow: $model.follow, focus: focus,
-                         onSynopsis: { showsSynopsis = true }, onPlay: playPrimary)
+                         onSynopsis: onSynopsis, onPlay: playPrimary)
                 .frame(height: SeasonHeader.height, alignment: .bottomLeading)
                 // One section across the screen: Up from any episode comes back to the primary button.
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -134,7 +159,6 @@ private struct SeasonContent: View {
             .focused(focus, equals: .below)
         }
         .padding(.bottom, Theme.Metrics.safeV)
-        .fullScreenCover(isPresented: $showsSynopsis) { PGCSynopsisSheet(season: season) }
         .pgcSeasonDestination($opened)
     }
 
