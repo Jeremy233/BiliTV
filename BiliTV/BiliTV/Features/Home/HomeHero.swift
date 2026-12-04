@@ -33,16 +33,30 @@ enum HomeFocus: Hashable {
 final class HomeHeroState {
     private(set) var shown: String?
     @ObservationIgnored private var pending: Task<Void, Never>?
+    /// Covers that are ready to fade in at once.
+    @ObservationIgnored private var ready: Set<URL> = []
 
     /// Focus is on `item` in the first row.
     func follow(_ item: HomeStageItem) {
         pending?.cancel()
         guard item.id != shown else { return }
-        let id = item.id
-        // The cover loads while focus rests, so it fades in together with the text.
-        if let cover = item.heroCoverURL { Task(priority: .utility) { _ = await ImagePipeline.shared.hero(for: cover) } }
+        let id = item.id, cover = item.heroCoverURL
+        // The cover loads while focus rests, so that it can lead the text when the hero changes.
+        if let cover, !ready.contains(cover) {
+            Task(priority: .utility) { [weak self] in
+                _ = await ImagePipeline.shared.hero(for: cover)
+                if self?.ready.count ?? 0 > 64 { self?.ready.removeAll() }
+                self?.ready.insert(cover)
+            }
+        }
         pending = Task { [weak self] in
             try? await Task.sleep(for: Theme.Motion.ambientDelay)
+            // A cover still on its way gets up to half a second more; a slow network does not hold
+            // the text back for longer than that.
+            for _ in 0..<10 {
+                guard let cover, self?.ready.contains(cover) == false else { break }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
             guard !Task.isCancelled else { return }
             self?.shown = id
         }
@@ -172,9 +186,11 @@ private struct HeroCover: View {
 
 // MARK: - Text
 
-/// The text block, for the item the hero shows. When the item changes, the old lines fade out quickly
-/// while the new ones fade in, the title first and the lines around it 40 ms later (SPEC 3.5). Each
-/// item's lines are laid out on their own, so nothing moves when a title has one line instead of two.
+/// The text block, for the item the hero shows. When the item changes, the old lines fade out in
+/// 0.15 s and the new ones fade in once those are nearly gone, so two titles never show over each
+/// other: the title first, the lines around it 40 ms later (SPEC 3.5). The cover, which starts at
+/// once, leads. Each item's lines are laid out on their own, so nothing moves when a title has one
+/// line instead of two.
 private struct HeroText: View {
     let items: [HomeStageItem]
     let kind: HomeHero.Kind
@@ -187,7 +203,7 @@ private struct HeroText: View {
         ZStack(alignment: .bottomLeading) {
             HeroLines(item: item, kind: kind, showsHint: showsHint, details: model.details[item.id])
                 .id(item.id)
-                .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.2))))
+                .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.15))))
         }
         .frame(width: HeroMetrics.textWidth, alignment: .bottomLeading)
         .task(id: item.id) {
@@ -213,14 +229,14 @@ private struct HeroLines: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             kicker
-                .modifier(HeroFade(shown: shown, delay: 0.04))
+                .modifier(HeroFade(shown: shown, delay: HeroFade.title + 0.04))
             Text(HomeFormat.heroTitle(item.title))
                 .font(Theme.Typography.heroTitle)
                 .foregroundStyle(Theme.Palette.primaryText)
                 .lineLimit(2)
                 .padding(.top, 14)
                 .accessibilityIdentifier("home.heroTitle")
-                .modifier(HeroFade(shown: shown, delay: 0))
+                .modifier(HeroFade(shown: shown, delay: HeroFade.title))
             VStack(alignment: .leading, spacing: 0) {
                 Text(HomeFormat.heroMeta(item, details: details))
                     .foregroundStyle(Theme.Palette.secondaryText)
@@ -245,7 +261,7 @@ private struct HeroLines: View {
             }
             .font(Theme.Typography.meta)
             .monospacedDigit()
-            .modifier(HeroFade(shown: shown, delay: 0.04))
+            .modifier(HeroFade(shown: shown, delay: HeroFade.title + 0.04))
         }
         .onAppear { shown = true }
     }
@@ -267,9 +283,11 @@ private struct HeroLines: View {
     }
 }
 
-/// One part of the hero's text fading in when its item arrives: 0.35 s, starting `delay` after the
-/// title.
+/// One part of the hero's text fading in when its item arrives: 0.35 s, `delay` after the item.
 private struct HeroFade: ViewModifier {
+    /// When the title starts: as the old lines, fading out in 0.15 s, are nearly gone.
+    static let title = 0.1
+
     let shown: Bool
     let delay: Double
 
