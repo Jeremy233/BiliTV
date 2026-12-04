@@ -21,7 +21,7 @@ struct SponsorSkipSettingsScreen: View {
 
     var body: some View {
         SettingsPageLayout(name: "sponsorSkip") {
-            SettingsIntro(title: "空降助手", summary: "跳过观众在视频里标记的片段，比如赞助广告、片头和片尾。默认关闭。")
+            SettingsIntro(title: "空降助手", summary: "跳过观众在视频里标记的片段，\n比如赞助广告、片头和片尾。默认关闭。")
         } sections: {
             SettingsSection(footer: Self.disclosure) {
                 Button {

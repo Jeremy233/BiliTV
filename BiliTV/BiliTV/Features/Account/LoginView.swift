@@ -106,7 +106,7 @@ struct LoginView: View {
                 Text("扫码登录")
                     .font(Theme.Typography.heroTitle)
                     .foregroundStyle(Theme.Palette.primaryText)
-                Text("登录后，历史记录、稍后再看、收藏和追番会与手机同步。")
+                Text("登录后，历史记录、收藏和追番会与手机同步。")
                     .font(.body)
                     .foregroundStyle(Theme.Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -364,7 +364,8 @@ struct LoginAccountBadge: View {
                     .multilineTextAlignment(alignment == .center ? .center : .leading)
                     .lineSpacing(6)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 18)
+                    // A thought of its own after the information line, so further from it.
+                    .padding(.top, detailLine == nil ? 18 : 36)
                     .transition(.opacity)
             }
         }

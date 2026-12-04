@@ -28,23 +28,23 @@ struct SettingsPlaybackPage: View {
     var body: some View {
         @Bindable var store = SettingsStore.shared
         SettingsPageLayout(name: "settingsPlayback") {
-            SettingsIntro(title: "播放", summary: "视频用哪一档画质、哪种编码和音轨开始播放，以及播完和再次打开时怎么做。")
+            SettingsIntro(title: "播放", summary: "视频从哪一档画质、用哪种编码和音轨开始，\n播完和再次打开时又怎么做。")
         } sections: {
             SettingsSection(footer: "视频没有这一档画质时，播放比它低的最好一档。") {
                 SettingsChoiceRow(title: "默认画质", selection: $store.preferredQuality,
                                   choices: VideoQuality.allCases.map { ($0, $0.label) },
-                                  summary: "播放不高于这一档的最好画质。杜比视界和 HDR 需要电视支持，4K 需要 4K 电视。")
+                                  summary: "播放不高于这一档的最好画质。\n杜比视界和 HDR 需要电视支持。")
                     .accessibilityIdentifier("settings.quality")
                 SettingsChoiceRow(title: "编码偏好", selection: $store.codecPreference,
                                   choices: SettingsCodecPreference.allCases.map { ($0, $0.label) },
-                                  summary: "同一档画质有多种编码时用哪一种。HEVC 文件更小，杜比视界和 HDR 也用它；画面卡顿时可以试试 AVC。")
+                                  summary: "同一档画质有几种编码时，用哪一种。\nHEVC 更省流量，杜比视界和 HDR 都用它。\n画面卡顿时，可以试试 AVC。")
                     .accessibilityIdentifier("settings.codec")
                 SettingsChoiceRow(title: "音轨", selection: $store.audioMode,
                                   choices: AudioMode.allCases.map { ($0, $0.label) },
-                                  summary: "杜比全景声和 Hi-Res 无损只在视频提供、设备也支持时使用，否则用普通音轨。")
+                                  summary: "杜比全景声和 Hi-Res 无损只在视频提供、\n设备也支持时使用，否则用普通音轨。")
                     .accessibilityIdentifier("settings.audio")
             }
-            SettingsSection(footer: "自动连播：快播完时显示下一个，倒数 5 秒后接着播放。续播提示：从上次的位置继续时，开头 8 秒提供“从头播放”。") {
+            SettingsSection(footer: "自动连播：快播完时显示下一个，倒数 5 秒后接着播放。\n续播提示：从上次的位置继续时，开头 8 秒提供“从头播放”。") {
                 SwitchRow(title: "自动连播", isOn: $store.autoplayNext)
                     .accessibilityIdentifier("settings.autoplay")
                 SwitchRow(title: "续播提示", isOn: $store.resumeHint)
@@ -62,7 +62,7 @@ struct SettingsDanmakuPage: View {
         @Bindable var store = SettingsStore.shared
         SettingsPageLayout(name: "settingsDanmaku") {
             SettingsIntro(title: "弹幕",
-                          summary: "播放时弹幕默认的样子。客厅里看，默认只占上半屏、字大一号。播放中按控制栏的「弹幕」可以临时调整。")
+                          summary: "播放时弹幕的默认样子。\n播放中按控制栏的「弹幕」，可以临时调整。")
         } sections: {
             SettingsSection {
                 SwitchRow(title: "显示弹幕", isOn: $store.danmaku.enabled)
@@ -71,26 +71,26 @@ struct SettingsDanmakuPage: View {
             SettingsSection(header: "样式") {
                 SettingsChoiceRow(title: "显示区域", selection: $store.danmaku.area,
                                   choices: DanmakuSettings.Area.allCases.map { ($0, $0.label) },
-                                  summary: "弹幕从画面顶部往下最多占多少。字幕和人物多在下半部分，所以默认只用上半屏。")
+                                  summary: "弹幕从画面顶部往下最多占多少。\n字幕和人物多在画面下方，\n所以默认只用上半屏。")
                 SettingsChoiceRow(title: "字号", selection: $store.danmaku.fontScale, choices: DanmakuSettings.fontScales,
-                                  summary: "相对于标准字号。离电视三米远，默认大一号。")
+                                  summary: "相对于标准字号。\n离电视三米远，默认大一号。")
                 SettingsChoiceRow(title: "不透明度", selection: $store.danmaku.opacity, choices: DanmakuSettings.opacities,
                                   summary: "越低越透明，画面看得越清楚。")
                 SettingsChoiceRow(title: "速度", selection: $store.danmaku.scrollDuration, choices: DanmakuSettings.speeds,
                                   summary: "滚动弹幕从屏幕一边走到另一边的快慢。")
                 SettingsChoiceRow(title: "密度", selection: $store.danmaku.maxOnScreen, choices: DanmakuSettings.densities,
-                                  summary: "同时出现在屏幕上的弹幕最多有多少。")
+                                  summary: "屏幕上同时最多出现多少条弹幕。")
             }
-            SettingsSection(header: "屏蔽", footer: "智能屏蔽按社区评分隐藏低质量弹幕，等级越高，隐藏越多。同步账号屏蔽词需要登录。") {
+            SettingsSection(header: "屏蔽", footer: "同步账号屏蔽词：使用你在哔哩哔哩设置的屏蔽词和用户，需要登录。") {
                 SettingsChoiceRow(title: "智能屏蔽", selection: $store.danmaku.smartLevel, choices: DanmakuSettings.smartLevels,
-                                  summary: "按社区评分隐藏低质量的弹幕。等级越高，隐藏越多；关闭时显示全部。")
+                                  summary: "按社区评分隐藏低质量的弹幕。\n等级越高，隐藏越多；关闭时显示全部。")
                 SwitchRow(title: "屏蔽滚动弹幕", isOn: $store.danmaku.blockScroll)
                 SwitchRow(title: "屏蔽顶部和底部弹幕", isOn: $store.danmaku.blockFixed)
                 SwitchRow(title: "屏蔽彩色弹幕", isOn: $store.danmaku.blockColored)
                 SwitchRow(title: "同步账号屏蔽词", isOn: $store.danmaku.syncBlocklist)
             }
             SettingsSection(header: "防挡",
-                            footer: "防挡字幕：字幕出现时，弹幕让出字幕的位置。人像防挡：视频带有人像数据时，弹幕从人物身后经过。") {
+                            footer: "防挡字幕：字幕出现时，弹幕让出字幕的位置。\n人像防挡：视频带有人像数据时，弹幕从人物身后经过。") {
                 SwitchRow(title: "防挡字幕", isOn: $store.danmaku.avoidSubtitles)
                 DanmakuMaskSettingsRow()
             }
@@ -105,7 +105,7 @@ struct SettingsSubtitlesPage: View {
     var body: some View {
         @Bindable var store = SettingsStore.shared
         SettingsPageLayout(name: "settingsSubtitles") {
-            SettingsIntro(title: "字幕", summary: "有的视频画面里已经带了字幕，所以默认不显示。播放中在控制栏的「更多」里也能打开。")
+            SettingsIntro(title: "字幕", summary: "有的视频画面里自带字幕，所以默认不显示。\n播放中在控制栏的「更多」里也能打开。")
         } sections: {
             SettingsSection(footer: "同一种语言既有人工字幕又有 AI 字幕时，用人工字幕。") {
                 SwitchRow(title: "默认显示字幕", isOn: $store.subtitlesOn)
@@ -129,7 +129,7 @@ struct SettingsNetworkPage: View {
         @Bindable var store = SettingsStore.shared
         SettingsPageLayout(name: "settingsNetwork") {
             SettingsIntro(title: "网络加速",
-                          summary: "从多个节点分块并行下载视频，起播和拖动更快。关闭后和普通播放器一样只用一条连接，适合对比。")
+                          summary: "从多个节点分块并行下载，起播和拖动更快。\n关闭后和普通播放器一样，只用一条连接。")
         } sections: {
             SettingsSection {
                 SwitchRow(title: "多线程加速", isOn: $store.proxy.btrEnabled)
@@ -137,14 +137,14 @@ struct SettingsNetworkPage: View {
             }
             SettingsSection(footer: "大陆线路使用多个大陆节点；海外线路再加上哔哩哔哩返回的海外地址。") {
                 SettingsChoiceRow(title: "线路", selection: $store.proxy.cdnMode, choices: CDNMode.allCases.map { ($0, $0.label) },
-                                  summary: "从哪些节点下载。在海外看，海外线路通常更快。")
+                                  summary: "从哪些节点下载。\n在海外看，海外线路通常更快。")
                 if store.proxy.cdnMode == .custom {
                     SettingsHostField(host: $store.proxy.customHost)
                 }
                 SettingsChoiceRow(title: "每路线程数", selection: $store.proxy.threadCount, choices: Self.threadChoices,
-                                  summary: "每个节点同时开几条连接。自动会按网络情况在 8 到 64 之间调整。")
+                                  summary: "每个节点同时开几条连接。\n自动会按网络情况在 8 到 64 之间调整。")
                 SettingsChoiceRow(title: "预缓冲时长", selection: $store.proxy.bufferAheadSeconds, choices: Self.bufferChoices,
-                                  summary: "提前下载多少秒的视频。越长越不容易卡，但起播后占用的网络更多。")
+                                  summary: "提前下载多少秒的视频。\n越长越不容易卡，但占用的网络也越多。")
                 SwitchRow(title: "音频也加速", isOn: $store.proxy.audioAcceleration)
             }
         }
@@ -176,10 +176,10 @@ struct SettingsAboutPage: View {
     var body: some View {
         @Bindable var store = SettingsStore.shared
         SettingsPageLayout(name: "settingsAbout") {
-            SettingsIntro(title: "关于", summary: "在客厅，好好看 B 站。BiliTV 是开源的第三方客户端，与哔哩哔哩官方无关。")
+            SettingsIntro(title: "关于", summary: "在客厅，好好看 B 站。\nBiliTV 是开源的第三方客户端，\n与哔哩哔哩官方无关。")
         } sections: {
             SettingsSection {
-                SettingsInfoRow(title: "版本", value: "\(Self.version)（\(Self.build)）")
+                SettingsInfoRow(title: "版本", value: "\(Self.version) (\(Self.build))")
                     .accessibilityIdentifier("settings.version")
                 SettingsInfoRow(title: "服务", value: LaunchOptions.useMocks ? "模拟数据" : "哔哩哔哩")
             }
@@ -187,7 +187,7 @@ struct SettingsAboutPage: View {
                 SettingsLinkRow(title: "开源许可", page: .licenses)
                     .accessibilityIdentifier("settings.licenses")
             }
-            SettingsSection(header: "调试", footer: "统计叠层在播放时显示分辨率、编码、码率、缓冲和丢帧，用来查找卡顿的原因。") {
+            SettingsSection(header: "调试", footer: "统计叠层在播放时显示分辨率、编码、码率、缓冲和丢帧，用来查卡顿。") {
                 SwitchRow(title: "播放统计叠层", isOn: $store.showStats)
                     .accessibilityIdentifier("settings.stats")
                 NavigationLink {
@@ -209,7 +209,7 @@ struct SettingsAboutPage: View {
 struct SettingsLicensesPage: View {
     var body: some View {
         SettingsPageLayout(name: "settingsLicenses") {
-            SettingsIntro(title: "开源许可", summary: "BiliTV 以 GNU 通用公共许可证第 3 版（GPL-3.0）开源。它使用的代码和各自的许可如下。")
+            SettingsIntro(title: "开源许可", summary: "BiliTV 以 GPL-3.0 开源。\n它使用的代码和各自的许可如下。")
         } sections: {
             SettingsSection(header: "Bilibili-thread-ripper · MIT") {
                 SettingsReadingBlock(text: "BTRCore 的多连接分段下载、CDN 选择、sidx 解析和它们的调优参数移植自 Bilibili-thread-ripper，按 MIT 许可使用。")
