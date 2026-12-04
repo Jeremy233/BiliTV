@@ -172,15 +172,9 @@ final class PlayerTests: BiliTVTestCase {
         waitForDisappearance(of: "comment.detail")
     }
 
-    /// The AI 总结 tab's title in the info panel's tab row.
-    private var summaryTabs: XCUIElementQuery {
-        player.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "AI 总结"))
-    }
-
     func testSummaryTab() {
         play()
         openInfoTab(showing: "player.summary")
-        XCTAssertGreaterThan(summaryTabs.count, 0, "the tab row has no AI 总结")
         attachScreenshot("summary")
     }
 
@@ -277,14 +271,13 @@ final class PlayerTests: BiliTVTestCase {
     }
 
     /// Logged out, the video plays; 点赞 asks for the QR login inside the player, and the comments end
-    /// with the note that the rest needs login. There is no AI 总结 tab.
+    /// with the note that the rest needs login.
     func testLoggedOut() {
         play(extra: ["-loggedOut"])
         openInfoTab(showing: "player.comments.hot")
         settle(1)
         XCTAssertTrue(app.staticTexts["扫码登录后查看全部评论"].exists, "the login note is missing under the comments")
         attachScreenshot("comments-logged-out")
-        XCTAssertEqual(summaryTabs.count, 0, "AI 总结 shows while logged out")
         for _ in 0..<5 where !element("player.like").exists { press(.left); settle(1.2) }
         press(.down)
         assertFocused("player.like")
@@ -293,6 +286,15 @@ final class PlayerTests: BiliTVTestCase {
         attachScreenshot("login-in-player")
         press(.menu)
         waitForDisappearance(of: "screen.login")
+    }
+
+    /// The AI 总结 needs login: logged out, 评论 is the last tab and Right finds nothing after it.
+    func testLoggedOutHasNoSummary() {
+        play(extra: ["-loggedOut"])
+        openInfoTab(showing: "player.comments.hot")
+        press(.right)
+        settle(1.5)
+        XCTAssertFalse(element("player.summary").exists, "AI 总结 shows while logged out")
     }
 
     func testEpisodeThatCannotPlayHere() {

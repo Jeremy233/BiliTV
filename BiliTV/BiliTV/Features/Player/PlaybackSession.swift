@@ -354,8 +354,11 @@ final class PlaybackSession {
 
     private func observe(_ item: AVPlayerItem) {
         statusObservation = item.observe(\.status) { [weak self] item, _ in
-            guard item.status == .failed else { return }
-            DispatchQueue.main.async { self?.itemFailed(item) }
+            switch item.status {
+            case .failed: DispatchQueue.main.async { self?.itemFailed(item) }
+            case .readyToPlay: DispatchQueue.main.async { self?.turnOffStreamSubtitles(item) }
+            default: break
+            }
         }
         itemObservers.append(NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification,
                                                                     object: item, queue: .main) { [weak self] _ in
@@ -378,6 +381,15 @@ final class PlaybackSession {
                 self.chrome.refreshContextualActions(at: time.seconds)
                 if let deadline = self.sleepDeadline, Date() >= deadline { self.sleepTimerFired() }
             }
+        }
+    }
+
+    /// The app draws Bilibili's captions itself, so a subtitle track inside the stream (the mock
+    /// sample has one) stays off rather than stacking on top of them.
+    private func turnOffStreamSubtitles(_ item: AVPlayerItem) {
+        Task {
+            guard let legible = try? await item.asset.loadMediaSelectionGroup(for: .legible) else { return }
+            item.select(nil, in: legible)
         }
     }
 
