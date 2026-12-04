@@ -3,10 +3,10 @@ import BiliKit
 
 // Pieces shared by the PGC screens. Everything else comes from the design system.
 
-// MARK: - Primary button
+// MARK: - Buttons
 
 /// The one primary action of a season. It plays, or, when the service will not play it here, it
-/// is a disabled button that says exactly why (region, 大会员, purchase, DRM, not out yet).
+/// is a button that cannot be pressed and says exactly why (region, 大会员, purchase, DRM, not out yet).
 struct PGCPlayButton: View {
     let title: String
     let refusal: PGCPlaybackError?
@@ -16,28 +16,41 @@ struct PGCPlayButton: View {
     var body: some View {
         if let refusal {
             Button {} label: { Label(refusal.pgcButtonTitle, systemImage: refusal.pgcSymbol) }
-                .buttonStyle(UnavailableButtonStyle())
+                .buttonStyle(PGCUnavailableButtonStyle())
                 .disabled(true)
                 .accessibilityIdentifier(identifier)
         } else {
-            Button(action: action) { Label(title, systemImage: "play.fill") }
+            Button(action: action) { Label(title, systemImage: "play.fill").font(Theme.Typography.button) }
                 .primaryAction()
                 .accessibilityIdentifier(identifier)
         }
     }
 }
 
-/// A quiet capsule that reads as a button that cannot be pressed: no focus, no accent.
-private struct UnavailableButtonStyle: ButtonStyle {
+/// A capsule that reads as a button but cannot take focus: a surface at rest, its label in the
+/// secondary text colour, the height of the system buttons beside it.
+private struct PGCUnavailableButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.body.weight(.semibold))
-            .foregroundStyle(.white.opacity(0.78))
+            .font(Theme.Typography.button)
+            .foregroundStyle(Theme.Palette.secondaryText)
             .padding(.horizontal, 36)
-            .frame(height: 78)
-            .background(.white.opacity(0.1), in: .capsule)
-            .overlay { Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 1.5) }
+            .frame(height: PGCMetrics.buttonHeight)
+            .background(Theme.Palette.surface, in: .capsule)
+            .overlay { Capsule().strokeBorder(Theme.Palette.hairline, lineWidth: 1) }
     }
+}
+
+enum PGCMetrics {
+    /// Height of a system glass button with a `Theme.Typography.button` label.
+    static let buttonHeight: CGFloat = 76
+    static let posterWidth = Theme.Metrics.columnWidth(6)
+    static let posterHeight = (Theme.Metrics.columnWidth(6) * 1.5).rounded()
+    /// Height of an empty, failed or signed-out state below a page's control bar: the page then
+    /// fits the screen, so it does not scroll when the state's button takes focus.
+    static let stateHeight: CGFloat = 600
+    /// Height of a segmented control or a menu button in the control bar.
+    static let controlHeight: CGFloat = 66
 }
 
 // MARK: - Follow
@@ -85,10 +98,10 @@ struct PGCFollowButton: View {
                     Button("取消\(word)", systemImage: "heart.slash", role: .destructive) { setFollowing(false) }
                         .accessibilityIdentifier("menu.unfollow")
                 } label: {
-                    Label("已\(word)", systemImage: "checkmark")
+                    Label("已\(word)", systemImage: "checkmark").font(Theme.Typography.button)
                 }
             } else {
-                Button { setFollowing(true) } label: { Label(word, systemImage: "plus") }
+                Button { setFollowing(true) } label: { Label(word, systemImage: "plus").font(Theme.Typography.button) }
             }
         }
         .buttonStyle(.glass)
@@ -141,41 +154,41 @@ extension PosterModel {
     /// A season card as a poster: the score in the corner, the episode state underneath.
     static func pgc(_ card: PGCSeasonCard, subtitle: String? = nil, badge: String? = nil) -> PosterModel {
         PosterModel(id: String(card.seasonID), title: card.title,
-                  posterURL: PGCText.image(card.cover, width: 390, height: 585),
-                  subtitle: subtitle ?? (card.progressText ?? card.statText).map(PGCText.spaced),
-                  badge: badge ?? card.rating.map(PGCText.rating) ?? card.badge?.text)
+                    posterURL: PGCText.image(card.cover, width: 390, height: 585),
+                    subtitle: subtitle ?? (card.progressText ?? card.statText).map(PGCText.spaced),
+                    badge: badge ?? card.rating.map(PGCText.rating) ?? card.badge?.text)
     }
 }
 
-/// A poster in a ranking, with its place as a large numeral beside it.
+/// A poster in a ranking, with its place as a large numeral beside it. The numeral stands on the
+/// row's baseline and the poster overlaps its edge; it is not part of the artwork, so the poster
+/// lifts on its own.
 struct PGCRankedPosterLockup: View {
     let rank: Int
     let model: PosterModel
     let action: () -> Void
 
-    private let width = Theme.Metrics.columnWidth(6)
-
     var body: some View {
-        HStack(alignment: .top, spacing: rank >= 10 ? -44 : -30) {
+        HStack(alignment: .top, spacing: -22) {
             // Drawn beside the artwork like a chip on it, so it has a fixed size.
             Text(String(rank))
-                .font(.system(size: 230, weight: .heavy))
-                .tracking(-10)
-                .foregroundStyle(LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.18)],
-                                                startPoint: .top, endPoint: .bottom))
-                .shadow(color: .black.opacity(0.5), radius: 18, y: 6)
-                .frame(height: (width * 1.5).rounded(), alignment: .bottom)
-                .offset(y: 44)
+                .font(.system(size: 168, weight: .bold))
+                .monospacedDigit()
+                .tracking(-6)
+                .foregroundStyle(Theme.Palette.tertiaryText)
+                .frame(height: PGCMetrics.posterHeight, alignment: .bottom)
+                // The digits' baseline on the poster's lower edge.
+                .offset(y: 34)
                 .accessibilityHidden(true)
-            PosterLockup(model: model, width: width, action: action)
+            PosterLockup(model: model, action: action)
                 .accessibilityLabel("第 \(rank) 名，\(model.title)")
         }
     }
 }
 
 /// A followed season in the 追番 grid: how far the user is, how far the season is, and a dot when
-/// there are episodes the user has not seen yet. `PosterLockup` has one caption line and no dot,
-/// so this is its own lockup with the same look.
+/// there are episodes the user has not seen yet. `PosterLockup` has one caption line and nothing
+/// that lifts with its artwork, so this is a lockup of its own with the same look and metrics.
 struct PGCFollowPosterLockup: View {
     let item: PGCFollowItem
     let action: () -> Void
@@ -217,7 +230,6 @@ private struct FollowPosterLabel: View {
     @Environment(AmbientLight.self) private var ambient: AmbientLight?
     @State private var tint: Color?
 
-    private let width = Theme.Metrics.columnWidth(6)
     private var url: URL? { PGCText.image(item.card.cover, width: 390, height: 585) }
 
     var body: some View {
@@ -226,13 +238,12 @@ private struct FollowPosterLabel: View {
                 tint = loaded.tint
                 if isFocused { ambient?.focus(imageURL: url, tint: loaded.tint) }
             }
-            .frame(width: width, height: (width * 1.5).rounded())
+            .frame(width: PGCMetrics.posterWidth, height: PGCMetrics.posterHeight)
             .overlay(alignment: .topTrailing) {
                 if item.pgcHasNewEpisode {
                     Circle()
                         .fill(Theme.Palette.accent)
                         .frame(width: 18, height: 18)
-                        .shadow(color: Theme.Palette.accent.opacity(0.8), radius: 10)
                         .padding(14)
                         .accessibilityLabel("有新剧集")
                 }
@@ -243,50 +254,73 @@ private struct FollowPosterLabel: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(item.card.title)
-                    .font(.caption)
+                    .font(Theme.Typography.cardTitle)
                     .foregroundStyle(isFocused ? Color.white : Theme.Palette.restingTitle)
-                Text(item.pgcProgressLine)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                if let latest = item.card.progressText {
-                    Text(PGCText.spaced(latest)).font(.caption2).foregroundStyle(.tertiary)
+                Group {
+                    Text(item.pgcProgressLine)
+                    if let latest = item.card.progressText { Text(PGCText.spaced(latest)) }
                 }
+                .font(Theme.Typography.meta)
+                .foregroundStyle(Theme.Palette.secondaryText)
             }
             .lineLimit(1)
             .padding(.horizontal, 4)
-            .offset(y: isFocused ? Theme.Metrics.liftOffset(width * 1.5) : 0)
+            .offset(y: isFocused ? Theme.Metrics.liftOffset(PGCMetrics.posterHeight) : 0)
             .animation(Theme.Motion.focus, value: isFocused)
         }
-        .frame(width: width, alignment: .leading)
+        .frame(width: PGCMetrics.posterWidth, alignment: .leading)
         .onChange(of: isFocused) { _, focused in
             if focused { ambient?.focus(imageURL: url, tint: tint) }
         }
     }
 }
 
-// MARK: - Entry tiles
+// MARK: - Page top
 
-/// A tile that opens a page (时间表, 全部): the system button platter, sized like the row it ends.
-struct PGCEntryTile: View {
+/// The top of a pushed list page (时间表, 索引), SPEC 3.6: a pushed page has no sidebar pill to name
+/// it, so its title stands on the leading side of the `ControlBar` (`.title3` bold), with a quiet
+/// note after it, and its controls stay on the right.
+struct PGCPageTop<Controls: View>: View {
     let title: String
-    var subtitle: String? = nil
-    let systemImage: String
-    let width: CGFloat
+    var note: String? = nil
+    @ViewBuilder let controls: () -> Controls
+
+    var body: some View {
+        ControlBar {
+            HStack(alignment: .firstTextBaseline, spacing: 20) {
+                Text(title)
+                    .font(.system(.title3, weight: .bold))
+                    .foregroundStyle(Theme.Palette.primaryText)
+                if let note {
+                    Text(note).font(Theme.Typography.meta).foregroundStyle(Theme.Palette.tertiaryText).monospacedDigit()
+                }
+            }
+            .lineLimit(1)
+            .fixedSize()
+        } trailing: {
+            controls()
+        }
+    }
+}
+
+// MARK: - Entries
+
+/// The item at the end of a row that opens a page ("时间表 ›"): the system button platter, as tall
+/// as the row's artwork, like the "全部" item of a `Shelf`.
+struct PGCRowEndButton: View {
+    let title: String
     let height: CGFloat
     let identifier: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 18) {
-                Image(systemName: systemImage).font(.title2)
-                VStack(spacing: 6) {
-                    Text(title).font(.headline)
-                    if let subtitle { Text(subtitle).font(.caption2).foregroundStyle(.secondary) }
-                }
-                .multilineTextAlignment(.center)
+            HStack(spacing: 8) {
+                Text(title)
+                Image(systemName: "chevron.right").imageScale(.small)
             }
-            .frame(width: width, height: height)
+            .font(.callout)
+            .frame(width: 220, height: height)
         }
         .accessibilityIdentifier(identifier)
     }
@@ -294,22 +328,27 @@ struct PGCEntryTile: View {
 
 // MARK: - Loading
 
-/// One line of a loading skeleton. Pulses with the clock, like `SkeletonLockup`.
+/// One line of a loading skeleton. Still, like `SkeletonLockup`: the content fades in over it.
 struct PGCSkeletonBar: View {
     let width: CGFloat
     let height: CGFloat
-    var radius: CGFloat = 12
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var radius: CGFloat = 10
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { timeline in
-            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .fill(Theme.Palette.placeholder)
-                .frame(width: width, height: height)
-                .opacity(reduceMotion ? 1 : 0.725 + 0.275 * cos(timeline.date.timeIntervalSinceReferenceDate * .pi / 0.9))
-        }
-        .accessibilityHidden(true)
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(Theme.Palette.placeholder)
+            .frame(width: width, height: height)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A control of the control bar that is still loading (the index's filters, the timetable's days),
+/// so the page below does not move when the real one arrives.
+struct PGCControlSkeleton: View {
+    let width: CGFloat
+
+    var body: some View {
+        PGCSkeletonBar(width: width, height: PGCMetrics.controlHeight, radius: PGCMetrics.controlHeight / 2)
     }
 }
 
@@ -321,7 +360,7 @@ struct PGCPosterShelfSkeleton: View {
         VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
             SectionHeader(title: title)
             HStack(alignment: .top, spacing: Theme.Metrics.gutter) {
-                ForEach(0..<6, id: \.self) { _ in SkeletonLockup(width: Theme.Metrics.columnWidth(6), aspect: 1.5) }
+                ForEach(0..<6, id: \.self) { _ in SkeletonLockup(width: PGCMetrics.posterWidth, aspect: 1.5) }
             }
         }
         .padding(.horizontal, Theme.Metrics.safeH)
@@ -330,20 +369,19 @@ struct PGCPosterShelfSkeleton: View {
 
 // MARK: - Motion
 
-extension View {
-    /// The stage's text entrance (SPEC 3.5): each line rises 24pt and fades in, 40ms after the one
-    /// above it, after the old text has gone (0.13s). With Reduce Motion it only fades.
-    func pgcStageRise(_ order: Int, shown: Bool, reduceMotion: Bool) -> some View {
-        opacity(shown ? 1 : 0)
-            .offset(y: shown || reduceMotion ? 0 : 24)
-            .animation(.timingCurve(0.16, 1, 0.3, 1, duration: 0.62).delay(0.13 + Double(order) * 0.04), value: shown)
-    }
-}
-
 extension AnyTransition {
-    /// How stage text leaves: 0.13s, fading and moving up a little.
-    static var pgcStageExit: AnyTransition {
-        .asymmetric(insertion: .identity,
-                    removal: .opacity.combined(with: .offset(y: -14)).animation(.easeOut(duration: 0.13)))
+    /// One piece of content replacing another (a channel, a day, a list, a skeleton giving way to
+    /// what it stood for): the old one goes in 0.2 s and the new one fades in over 0.35 s just after,
+    /// so two layouts never show through each other.
+    static var pgcSwap: AnyTransition {
+        .asymmetric(insertion: .opacity.animation(.easeInOut(duration: 0.35).delay(0.1)),
+                    removal: .opacity.animation(.easeOut(duration: 0.2)))
+    }
+
+    /// Text of a hero replaced by the next one's (SPEC 3.5): the old lines go in 0.2 s; the new ones
+    /// fade in over 0.35 s, each line 40 ms after the one above it. Opacity only, nothing moves.
+    static func pgcHeroLine(_ order: Int) -> AnyTransition {
+        .asymmetric(insertion: .opacity.animation(.easeInOut(duration: 0.35).delay(0.12 + Double(order) * 0.04)),
+                    removal: .opacity.animation(.easeOut(duration: 0.2)))
     }
 }

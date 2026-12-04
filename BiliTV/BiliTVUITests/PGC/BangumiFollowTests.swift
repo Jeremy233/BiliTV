@@ -68,6 +68,23 @@ final class BangumiFollowTests: BiliTVTestCase {
         attachScreenshot("unfollowed")
     }
 
+    /// SPEC 4: Back from a lower row goes to the first poster at the top; only Back from the top
+    /// row opens the sidebar.
+    func testBackFromALowerRowGoesToTheTopFirst() {
+        open()
+        waitFor("season.9000")
+        enterContent()
+        press(.down, times: 2)
+        XCTAssertTrue(focusedIdentifier.hasPrefix("season."), "focus is on \(focusedIdentifier)")
+        XCTAssertNotEqual(focusedIdentifier, "season.9000")
+        press(.menu)
+        settle(1)
+        assertFocused("season.9000")
+        attachScreenshot("back-to-top")
+        press(.menu)
+        XCTAssertTrue(focusedIdentifier.hasPrefix("tab."), "Back from the top row did not open the sidebar")
+    }
+
     func testSignedOutAsksToSignIn() {
         open(["-loggedOut"])
         XCTAssertTrue(app.buttons["扫码登录"].waitForExistence(timeout: 10))
