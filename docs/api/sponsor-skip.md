@@ -26,6 +26,9 @@ Decoder and skip rules: `BiliKit/Sources/BiliKit/SponsorSkipExtras.swift`. The r
 | 3 | `GET /api/skipSegments/4df8?categories=[…]` (prefix of `BV1xx411c7mD`) | 200, 7 videos, 7 segments |
 | 4 | `GET /api/skipSegments/d5c2bf68?categories=[…]` (a longer prefix that matches nothing) | 200, `[]` |
 
+- A fifth request, the same as number 2 but built by `SponsorSkipAPI.url(bvid:)` and read by the
+  app's decoder: `BILIKIT_LIVE=1 swift test --filter SponsorSkipLiveTests` in `BiliKit/`, passed.
+  It is the one-command way to check the service again.
 - Every `videoID` in answers 2 and 3 hashes (SHA-256 of the BV id as UTF-8, lowercase hex) to the
   requested prefix: checked with `shasum -a 256` for all 7 videos of answer 2.
 - The scrubbed test fixture `BiliKit/Tests/BiliKitTests/Fixtures/sponsor-skip-segments.json` is
@@ -85,7 +88,7 @@ An array with one object per video in the bucket. Verified fields:
 
 ## Not verified
 
-- Rate limits: none documented for reads, none met in four requests.
+- Rate limits: none documented for reads, none met in five requests.
 - The 404 answer for "no data" was never seen.
 - `interaction` segments, `mute` / `poi` / `chapter` action types and a `cid`-less segment were never
   seen. The decoder ignores unknown categories and action types, and segments without a part.
