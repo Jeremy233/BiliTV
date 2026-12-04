@@ -158,6 +158,36 @@ final class SettingsTests: BiliTVTestCase {
         assertRow("settings.licenses")
     }
 
+    /// 线路 › 自定义节点 adds a field for the node under the row. (`-settings.cdnMode custom` sets the
+    /// stored value for this launch only, through the arguments domain of UserDefaults.)
+    func testCustomNodeField() {
+        launch(tab: "settings", extra: ["-settings.cdnMode", "custom", "-settingsPage", "network"])
+        waitFor("screen.settingsNetwork")
+        enterContent()
+        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 5), "no field for the custom node")
+        move(to: "settings.network.enabled", max: 4)
+        press(.down, times: 2)
+        settle(0.8)
+        attachScreenshot("network-custom-node")
+    }
+
+    /// 关于 › 调试播放: a BV id to type and a row that plays it, with the recent ones below.
+    func testDebugPlayPage() {
+        openSettings()
+        open("settings.about", screen: "settingsAbout")
+        move(to: "settings.debugPlay")
+        press(.select)
+        waitFor("screen.settingsDebugPlay")
+        waitFor("settings.debugPlay.bvid")
+        XCTAssertTrue(element("settings.debugPlay.play").exists, "no 播放 row")
+        settle(0.8)
+        attachScreenshot("debug-play")
+        press(.menu)
+        waitForDisappearance(of: "screen.settingsDebugPlay")
+        settle(0.6)
+        assertRow("settings.debugPlay")
+    }
+
     /// 退出登录 asks first: 取消 keeps the account; 退出登录 signs out, and focus moves to 扫码登录.
     func testSignOutAsksFirst() {
         openSettings()
