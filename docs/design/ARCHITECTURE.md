@@ -296,21 +296,29 @@ Theme.Metrics.screenWidth      // 1920
 Theme.Metrics.safeH            // 80, side inset
 Theme.Metrics.safeV            // 60, top and bottom inset
 Theme.Metrics.gutter           // 40, between columns
-Theme.Metrics.rowSpacing       // 64, between rows and between shelves
-Theme.Metrics.headerSpacing    // 26, between a section title and its row
-Theme.Metrics.coverRadius      // 20
-Theme.Metrics.posterRadius     // 18
+Theme.Metrics.rowSpacing       // 72, between rows and between shelves
+Theme.Metrics.headerSpacing    // 28, between a section title and its row
+Theme.Metrics.coverRadius      // 16
+Theme.Metrics.posterRadius     // 16
+Theme.Metrics.controlBarTop    // 70, from the top of the safe area to a page's ControlBar
 Theme.Metrics.columnWidth(4)   // 410; 5 → 320; 6 → 260
 Theme.Palette.accent           // #FB7299
-Theme.Motion.spring / .soft / .ambient / .quick
+Theme.Palette.primaryText / .secondaryText / .tertiaryText / .surface / .hairline / .placeholder
+Theme.Typography.heroTitle / .pageTitle / .section / .cardTitle / .meta / .button / .chip
+Theme.Motion.snap / .glide / .fade / .ambient   // .focus is .snap; nothing bounces
 ```
 
-Type uses the system text styles (`.headline` for section titles, `.body` for lockup titles,
-`.caption2` for meta), never fixed sizes, except the chips drawn on artwork.
+Text uses the roles of `Theme.Typography` and no others (SPEC 3.2). They are system text styles, so
+Dynamic Type applies; only `chip`, drawn on artwork, has a fixed size.
 
-Colour comes from content. The interface is dark and neutral; the accent marks progress, the one
-primary action on a screen, and things that are the user's own (the followed dot, live). There is no
-app-wide tint: a global tint turns every button label pink.
+Motion uses the curves of `Theme.Motion` (SPEC 3.5): `snap` for state changes (a caption making room
+under lifted artwork, a selection moving), `glide` for movement (panels coming and going), `fade` for
+one piece of content replacing another, `ambient` for the light. All are critically damped or eased:
+nothing in the app bounces or overshoots.
+
+Colour comes from content. The interface is dark and neutral; the accent marks watched progress, the
+one primary button of a screen, and 直播中, nothing else (SPEC 3.1). There is no app-wide tint: a
+global tint turns every button label pink.
 
 ### Components
 
@@ -318,7 +326,10 @@ app-wide tint: a global tint turns every button label pink.
 | --- | --- |
 | `ScreenScroll { … }` | The root of every screen in a tab. |
 | `RemoteImage(url:maxPixel:onLoad:)` | Any remote artwork. Fills the frame you give it; downsamples and caches. |
-| `AmbientBackdrop`, `.ambientBackground(intensity:)` | The screen background, lit by the focused artwork. |
+| `AmbientBackdrop`, `.ambientBackground(intensity:)` | The screen background: a field of colour from the focused artwork, which follows focus once it has rested 0.6 s. |
+| `ControlBar(leading:trailing:)` | The row of a page's controls under the sidebar pill (SPEC 3.6): a segmented control, or a pushed page's title, on the left; menus and actions on the right. The first item of a page that has controls. |
+| `HeroBackdrop(url:size:)` | The sharp artwork of a hero area, at the top right behind the hero's text, fading into the light; a new picture fades in over the old. |
+| `DriftingImage(image:drifts:scale:shift:period:)` | A picture with linear filtering and an optional slow drift that Core Animation runs. |
 | `VideoLockup(model:width:action:)` | A 16:9 video with title, uploader and meta. |
 | `PosterLockup(model:width:action:)` | A 2:3 poster for anime, film and TV. |
 | `AvatarLockup(model:size:action:)` | A round avatar; draws the live ring when `isLive`. |
@@ -328,7 +339,7 @@ app-wide tint: a global tint turns every button label pink.
 | `GlassSegmented(selection:choices:)` | Segmented picker at the top of a screen. |
 | `FilterMenuButton(title:selection:choices:)` | A button that opens a menu to pick one value. |
 | `.primaryAction()` | Styles the one primary button of a screen. |
-| `SkeletonLockup`, `ShelfSkeleton`, `GridSkeleton` | Loading. |
+| `SkeletonLockup`, `ShelfSkeleton`, `GridSkeleton` | Loading, in the shape of what is coming. Still: nothing pulses. |
 | `EmptyStateView`, `ErrorStateView`, `LoginRequiredView` | Empty, failed, needs an account. |
 | `PlaceholderScreen(title:name:)` | A screen that is not built yet. |
 | `ToastCenter.shared.show(_:systemImage:)` | A short confirmation at the top of the screen. |
@@ -422,6 +433,12 @@ So:
 - Content that should be centred takes `.frame(maxWidth: .infinity)`; content that should fill the
   screen's height takes `.containerRelativeFrame(.vertical)`.
 
+Every page has the same skeleton (SPEC 3.6). A page with controls starts with its `ControlBar`, which
+sits `Theme.Metrics.controlBarTop` below the safe area: 190pt from the top of a tab's root screen,
+under the sidebar's pill, and 130pt on a pushed screen. A pushed screen has no pill to name it, so
+its title goes at the leading side of its `ControlBar`, in `Theme.Typography.pageTitle`. Then come the
+page's rows, `Theme.Metrics.rowSpacing` apart.
+
 In debug builds `.screenID` checks that the screen spans the display and, if not, adds an element
 called `layout.inset`; `waitFor("screen.<name>")` fails on it and says where the screen ended up.
 Two kinds of screen are exempt and say so with `.screenID("<name>", fullBleed: false)`: a screen
@@ -434,25 +451,35 @@ any root.
 - Lockups are `Button`s with `.buttonStyle(.borderless)`; the artwork carries
   `.hoverEffect(.highlight)`. tvOS draws the lift, the specular highlight and the glass rim.
   `.buttonBorderShape` sets the shape of the lift (a circle for avatars).
-- A lockup reports to `AmbientLight` when it gains focus, and the background follows.
+- A lockup reports to `AmbientLight` when it gains focus. The light follows once focus has rested
+  0.6 s (`Theme.Motion.ambientDelay`) and takes 1.6 s to change, so skimming along a row leaves the
+  room as it is.
 - The caption steps down while its artwork is lifted (`Theme.Metrics.liftOffset`), animated with
   `Theme.Motion.focus` so it moves with the system lift.
 - Focus is the system's lift, tilt and highlight and nothing else. No glow, sweep or dimming of our
   own, and no live blur that changes with focus: the Apple TV draws the interface at 4K, and every
-  such effect cost it frames on each move. Blur artwork ahead of time if a picture must look blurred
-  (`ImagePipeline.backdrop(for:)`, used by the ambient light).
+  such effect cost it frames on each move. The ambient light is a mesh gradient through twelve
+  colours sampled from the cover ahead of time (`ImagePipeline.ambientColours(for:)`), all covers
+  evened to one brightness, so no cover makes the room flash.
+- Never read a `@FocusState`, or anything else that changes with every move of focus, in a screen's
+  body: the whole page is then rebuilt on every move, and the Apple TV drops frames. Read it in a
+  small modifier or view that does only what depends on it (`FocusChanges` in `HomeScreen`,
+  `DiscoverFocusHandling`).
+- The page scrolls by focus alone. Do not `scrollTo` when focus moves: a second animation runs over
+  the system's and the page lurches. To bring the page back to the top, move focus there.
 - Measure motion on the Apple TV, not in the simulator, which draws with the Mac's GPU:
   `MotionTests` with `-framePacing` (see `FramePacingProbe`).
 - Give every row of a screen `.focusSection()` (`Shelf` and `LockupGrid` have it), so Down reaches
   the next row even when nothing is straight below the focused item.
 - Never start a repeat-forever animation from `onAppear` (a pulsing skeleton, a spinning ring).
   When such a view is replaced soon after it appears, the animation leaks into the views that
-  replace it: they look normal but never show focus, although the system has focused them. Drive
-  endless motion from the clock with `TimelineView`, as `SkeletonLockup` does, and keep it to
-  slow fades: a `TimelineView` redraws on the main thread, and anything that visibly travels at its
-  30 frames a second stutters.
-- `matchedTransitionSource` clips its content to its bounds on tvOS. It has to go inside the hover
-  effect, as `VideoLockup` does, or the lift is cut off.
+  replace it: they look normal but never show focus, although the system has focused them. Loading
+  placeholders are still. Endless motion that must exist, such as the slow drift of a hero picture,
+  runs in Core Animation (`DriftingImage`) and costs the main thread nothing. A `TimelineView`
+  redraws on the main thread 30 times a second: what it moves stutters, and UI tests never see the
+  app idle while one is on screen.
+- Nothing grows into the player. It fades in over the page in a quarter of a second
+  (`PlayerEntrance`) and fades out on the way back, with focus on the lockup that opened it.
 - Scrolled content passes under a `navigationTitle`, because `ScreenScroll` does not clip. Screens
   draw their title as the first item of the scroll content instead.
 - Glass is for the layer above content: the sidebar, pickers, menus, toasts, buttons over artwork.
@@ -460,14 +487,20 @@ any root.
 
 ### How the remote behaves in the shell
 
-Measured in the tvOS 27.2 simulator; none of it is our code.
+Measured in the tvOS 27.2 simulator. Back is partly ours (SPEC 4); the rest is the system's.
 
 - At launch the sidebar is open with focus on the current tab. After about ten seconds without input
   it closes and focus moves to the first item of the screen. Right does the same at once.
 - Left from the first column opens the sidebar. Up and Down move in it without switching tabs;
   Select switches to the focused tab and puts focus in its content.
-- Menu goes back one level: from a lower row to the top of the screen, from the top to the sidebar,
-  and from the sidebar out of the app. In a pushed screen it pops.
+- Back (Menu) goes up one level per press, never out of the app by surprise (SPEC 4): it closes a
+  menu or a panel; pops a pushed screen, with focus back on the item that opened it; below the top of
+  a page, brings focus back to the top first; from the top, opens the sidebar; in the sidebar of any
+  tab but 首页, switches to 首页 (`RootView`); and only in 首页's sidebar leaves the app.
+- Back pressed on a system control in a full-screen cover (a glass button, a menu) skips SwiftUI's
+  `onExitCommand`, because those controls are UIKit underneath, and dismisses the cover. Where Back
+  must mean something else there (hide the controls, turn down a card), a back catcher on the cover
+  takes the press first (`LiveBackCatcher`, `PlayerBackCatcher`).
 - In the player the first Menu hides the playback controls and the second closes the player. Focus
   returns to the lockup that opened it.
 - Holding Select on a lockup opens its menu.
@@ -504,6 +537,9 @@ Measured in the tvOS 27.2 simulator; none of it is our code.
 | `-route live:<roomid>` | Open a live room. |
 | `-route login` | Show the QR login. |
 | `-gallerySection <1…6>` | With `-route gallery`: scroll to a section. |
+| `-settingsPage <page>` | With `-tab settings`: open a settings page, one of `playback`, `sponsorSkip`, `danmaku`, `subtitles`, `network`, `about`, `licenses`, `debugPlay`. |
+| `-<defaults key> <value>` | Sets a stored setting for this launch only, without saving it (UserDefaults' argument domain): `-settings.cdnMode custom`. |
+| `-framePacing` | Counts late frames and moves of focus and writes them to `Library/Caches/frame-pacing.json` (`FramePacingProbe`), for measuring motion on the Apple TV. |
 
 `-route` opens its destination on top of the starting tab. Features read their own arguments with
 `LaunchOptions.value("-name")` and `LaunchOptions.flag("-name")`. The older debug arguments
@@ -607,7 +643,25 @@ Tests find things by accessibility identifier. These are stable; changing one me
 | `player` | Whatever `PlayerHost` shows: the video player, the episode player, a live room | `RootView` |
 
 Screen names in use: the twelve tab names, plus `uploader`, `collection`, `videoDetail`, `season`,
-`zone`, `favFolder`, `followingList`, `liveArea`, `login`, `gallery`. Views inside the player have no
+`pgcIndex`, `pgcTimetable`, `zone`, `favFolder`, `followingList`, `liveArea`, `login`, `gallery`, the
+settings pages `settingsPlayback`, `settingsDanmaku`, `settingsSubtitles`, `settingsNetwork`,
+`settingsAbout`, `settingsLicenses`, `settingsDebugPlay`, `settingsChoices`, and `sponsorSkip`.
+
+Controls with identifiers of their own:
+
+- 首页: `home.hero`, `home.heroTitle`, `home.firstRow`, `home.login`, `home.recommendations`, the
+  trailing cards `home.followingAll`, `home.watchLaterAll`, `home.liveAll`, and the states
+  `home.loading`, `home.empty`, `home.error`.
+- 设置: `settings.account`, `settings.following` or `settings.signIn`, `settings.signOut`, one row per
+  page (`settings.playback`, `settings.sponsorSkip`, `settings.danmaku`, `settings.subtitles`,
+  `settings.network`, `settings.about`), and inside the pages `settings.quality`, `settings.codec`,
+  `settings.audio`, `settings.autoplay`, `settings.resumeHint`, `settings.danmaku.enabled`,
+  `settings.danmakuMask`, `settings.subtitles.enabled`, `settings.network.enabled`,
+  `settings.version`, `settings.licenses`, `settings.stats`, `settings.debugPlay`,
+  `settings.debugPlay.bvid`, `settings.debugPlay.play`; 空降助手 has `sponsorSkip.enabled`,
+  `sponsorSkip.mode.<mode>` and `sponsorSkip.category.<category>`.
+- The QR login: `login.qr`, `login.status`, `login.refresh`, `login.retry`, `login.cancel`,
+  `login.welcome`, `login.account`, `login.done`, `login.signOut`. Views inside the player have no
 screen name; their controls are `player.<control>`.
 
 The components set their identifiers themselves; a screen only adds `.screenID`. A lockup's id is
