@@ -324,21 +324,3 @@ struct ProgressLine: View {
         .frame(height: 5)
     }
 }
-
-/// A soft light in a colour behind something, such as the account avatar on the login screen.
-/// Not for focus: a blur that animates with every move of focus costs the Apple TV frames.
-struct FocusGlow: View {
-    let tint: Color?
-    let isOn: Bool
-    let cornerRadius: CGFloat
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            .fill(tint ?? Color.white.opacity(0.4))
-            .scaleEffect(0.9)
-            .blur(radius: 42)
-            .offset(y: 30)
-            .opacity(isOn ? 0.75 : 0)
-            .animation(.easeOut(duration: 0.5), value: isOn)
-    }
-}

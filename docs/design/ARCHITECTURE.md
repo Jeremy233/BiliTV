@@ -344,7 +344,6 @@ global tint turns every button label pink.
 | `PlaceholderScreen(title:name:)` | A screen that is not built yet. |
 | `ToastCenter.shared.show(_:systemImage:)` | A short confirmation at the top of the screen. |
 | `.videoContextMenu(_:extra:)` | The long-press menu of a video: 稍后再看, 收藏, UP 主页, 查看详情, then the extras, each a `MenuAction(id:title:systemImage:isDestructive:perform:)`. |
-| `VideoFeedScreen(title:meta:extraActions:makeLoader:)` | A whole screen that is one paged grid of videos. |
 
 The lockup models:
 
