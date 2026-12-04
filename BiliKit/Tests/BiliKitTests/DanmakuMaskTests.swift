@@ -205,6 +205,58 @@ import Testing
     }
 }
 
+/// Range requests for mask bytes, against a server in memory that holds a 100-byte file.
+@Suite struct DanmakuMaskBytesTests {
+    let client: BiliClient = {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [DanmakuMaskStubServer.self]
+        return BiliClient(persistence: MemoryCookiePersistence(), configuration: config)
+    }()
+
+    @Test func rangeRequests() async throws {
+        let url = try #require(URL(string: "https://stub.test/ranges.webmask"))
+        #expect(try await client.danmakuMaskBytes(url, from: 0, to: 16) == DanmakuMaskStubServer.file.prefix(16))
+        #expect(try await client.danmakuMaskBytes(url, from: 40, to: 48) == DanmakuMaskStubServer.file.subdata(in: 40..<48))
+        #expect(try await client.danmakuMaskBytes(url, from: 90, to: nil) == DanmakuMaskStubServer.file.subdata(in: 90..<100))
+    }
+
+    /// A server that ignores the range and sends the whole file: the asked-for part is cut out.
+    @Test func serverIgnoresTheRange() async throws {
+        let url = try #require(URL(string: "https://stub.test/whole.webmask"))
+        #expect(try await client.danmakuMaskBytes(url, from: 40, to: 48) == DanmakuMaskStubServer.file.subdata(in: 40..<48))
+        #expect(try await client.danmakuMaskBytes(url, from: 90, to: 4096) == DanmakuMaskStubServer.file.subdata(in: 90..<100))
+        await #expect(throws: DanmakuMaskError.truncated) { try await client.danmakuMaskBytes(url, from: 200, to: nil) }
+    }
+}
+
+/// Serves `file`: `…/ranges.webmask` answers `Range: bytes=a-b` / `bytes=a-` with 206 and that
+/// slice, `…/whole.webmask` ignores the header and answers 200 with everything.
+final class DanmakuMaskStubServer: URLProtocol, @unchecked Sendable {
+    static let file = Data((0..<100).map { UInt8($0) })
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        var status = 200
+        var body = Self.file
+        if url.path.hasSuffix("ranges.webmask"), let range = request.value(forHTTPHeaderField: "Range"), range.hasPrefix("bytes=") {
+            let bounds = range.dropFirst(6).split(separator: "-", omittingEmptySubsequences: false).map { Int($0) }
+            let start = bounds.first.flatMap { $0 } ?? 0
+            let end = min((bounds.count > 1 ? bounds[1] : nil).map { $0 + 1 } ?? Self.file.count, Self.file.count)
+            status = 206
+            body = Self.file.subdata(in: start..<end)
+        }
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
 /// A gzip member around `data`: header with no optional fields, raw deflate, CRC-32 and length.
 func gzip(_ data: Data) throws -> Data {
     let deflated = try (data as NSData).compressed(using: .zlib) as Data

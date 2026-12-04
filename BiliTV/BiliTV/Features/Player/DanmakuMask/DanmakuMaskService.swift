@@ -83,9 +83,10 @@ enum DanmakuMaskMockFile {
     private static func svg(at t: Double) -> String {
         let walker = 200 + 75 * sin(2 * .pi * t / 14)
         let stander = 52 + 5 * sin(2 * .pi * t / 3)
+        // Heads and shoulders reach up into the top rows, where danmaku run.
         let holes = [
-            ellipse(x: stander, y: 62, rx: 12, ry: 12), ellipse(x: stander, y: 133, rx: 26, ry: 52),
-            ellipse(x: walker, y: 56, rx: 13, ry: 13), ellipse(x: walker, y: 128, rx: 28, ry: 55),
+            ellipse(x: stander, y: 24, rx: 13, ry: 13), ellipse(x: stander, y: 112, rx: 27, ry: 70),
+            ellipse(x: walker, y: 20, rx: 14, ry: 14), ellipse(x: walker, y: 108, rx: 30, ry: 70),
         ]
         return """
         <svg version="1.0" xmlns="http://www.w3.org/2000/svg"

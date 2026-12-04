@@ -114,6 +114,42 @@ c-4 -19 -1 -22 23 -21 … z"/>
   player); two gradients keep the letterbox bands outside the picture fully visible. If the mask's
   aspect ratio differs from the video's by more than 5 % the mask's own ratio is used.
 
+## In BiliTV
+
+BiliKit (`DanmakuMask.swift`): `danmakuMask(aid:cid:)` (the `dm_mask` of `x/player/wbi/v2`),
+`danmakuMaskBytes(_:from:to:)` (a range request), `DanmakuMaskIndex` (header and index),
+`DanmakuMaskDecoder.frames(inSegment:)` (gzip → frames → shapes), `DanmakuMaskShape.image(width:height:)`
+(an 8-bit alpha bitmap, 1 where danmaku may show) and `DanmakuMaskTimeline` (which frame shows at a
+moment, which segments to have ready).
+
+The player (`Features/Player/DanmakuMask/`):
+
+- Requests per part, only while 人像防挡 and danmaku are on: `x/player/wbi/v2` once more (the
+  existing `playerExtras` decoder is another feature's file), the first 4 KB of the file (header
+  and index of up to 255 segments, about 40 minutes; a longer index is fetched in a second request),
+  then one range request per 10-second segment: the one playing, and the next one 4 s before it
+  starts. A seek fetches the segment it lands in.
+- Each display refresh takes the item's time, adds the time until the refresh is on screen
+  (`targetTimestamp`) times the timebase's rate, and shows the frame covering that moment. The web
+  player's extra one-to-three-frame lead makes up for its own CSS pipeline and is not copied.
+- A frame is shown from its time until 1.5 frame durations later at most (frame times jitter by a
+  millisecond or two); past that, before the first frame, and while a segment loads, nothing is
+  masked.
+- Frames are drawn 0.6 s of video ahead (more at higher speeds) as 480×270 alpha bitmaps, scaled
+  up by Core Animation with linear filtering: the edges come out a few points soft.
+- The mask covers the danmaku container only. The viewBox is fitted into the picture (the item's
+  `presentationSize` aspect-fitted into the player), and the area around it stays visible.
+
+## Fixtures and checks
+
+- `BiliKit/Tests/BiliKitTests/Fixtures/danmaku-mask.webmask` (14.5 KB): a valid file rebuilt from
+  the mask of BV1AM4y1M71p, with its frames at 30.000–30.167 s and 40.000–40.067 s under a new
+  two-entry index, each segment gzipped again. Silhouettes only.
+- `danmaku-mask-player-v2.json`: that part's `x/player/wbi/v2` answer, trimmed to its ids and
+  `dm_mask`, with `trid` replaced by `REDACTED`.
+- Live check: `BILIKIT_LIVE=1 swift test --filter DanmakuMask` (three requests: the address, the
+  header and index, one segment).
+
 ## Not verified
 
 - 番剧 and other PGC episodes, portrait videos, `plat` other than 0, the meaning of `time` and of the
