@@ -180,7 +180,7 @@ struct BangumiFollowScreen: View {
             try await services.pgc.setFollowStatus(seasonID: item.id, choice)
             ToastCenter.shared.show("已移到「\(choice.title)」")
             if status != nil, status != choice {
-                remove(item)
+                await remove(item)
             } else if let index = items.firstIndex(of: item) {
                 items[index] = PGCFollowItem(card: item.card, status: choice, watchProgress: item.watchProgress)
             }
@@ -193,20 +193,32 @@ struct BangumiFollowScreen: View {
         do {
             try await services.pgc.setFollow(seasonID: item.id, false)
             ToastCenter.shared.show("已取消\(kind.title)", systemImage: "heart.slash")
-            remove(item)
+            await remove(item)
         } catch {
             PGCAction.report(error, account: account)
         }
     }
 
-    /// The poster fades away, the ones after it glide up, and focus lands on the one that took its place.
-    private func remove(_ item: PGCFollowItem) {
+    /// The poster fades away, the ones after it glide up, and focus lands on the one that took its
+    /// place. The menu hands focus back to the poster first, then focus moves on before the poster
+    /// goes: moving it while the menu was still closing left nothing focused once the poster had gone.
+    private func remove(_ item: PGCFollowItem) async {
+        await waitForFocus(on: item.id, timeout: .seconds(2))
         guard let index = items.firstIndex(of: item) else { return }
-        withAnimation(Theme.Motion.glide) { _ = items.remove(at: index) }
-        if items.indices.contains(index) {
-            focused = items[index].id
-        } else {
-            focused = items.last?.id
+        let next = items.indices.contains(index + 1) ? items[index + 1].id : (index > 0 ? items[index - 1].id : nil)
+        if let next {
+            focused = next
+            await waitForFocus(on: next, timeout: .seconds(1))
+        }
+        withAnimation(Theme.Motion.glide) { items.removeAll { $0.id == item.id } }
+    }
+
+    /// Returns once focus is on the poster with this id, or after `timeout`.
+    private func waitForFocus(on id: Int, timeout: Duration) async {
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        while focused != id, clock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
         }
     }
 }
