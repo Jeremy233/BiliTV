@@ -15,6 +15,14 @@ enum LiveDirectory {
     }
 
     static func card(_ roomID: Int) -> LiveRoomCard? { cards[roomID] }
+
+    /// A room opened from a list. The list goes along as the channels Up and Down surf through.
+    static func playRequest(for card: LiveRoomCard, in list: [LiveRoomCard], sourceID: String) -> PlayRequest {
+        remember(list)
+        return PlayRequest(kind: .live(roomID: card.roomID), title: card.title, cover: card.cover,
+                           queue: list.map { .live(roomID: $0.roomID, title: $0.title, cover: $0.cover) },
+                           sourceID: sourceID)
+    }
 }
 
 /// What is known about a room before its detail loads: enough for the banner and the first picture.
@@ -57,19 +65,9 @@ struct LiveEntry: Hashable, Identifiable {
     }
 }
 
-extension PlayRequest {
-    /// A room opened from a list. The list goes along as the channels Up and Down surf through.
-    @MainActor static func live(_ card: LiveRoomCard, in list: [LiveRoomCard], sourceID: String) -> PlayRequest {
-        LiveDirectory.remember(list)
-        return PlayRequest(kind: .live(roomID: card.roomID), title: card.title, cover: card.cover,
-                           queue: list.map { .live(roomID: $0.roomID, title: $0.title, cover: $0.cover) },
-                           sourceID: sourceID)
-    }
-}
-
 // MARK: - The live card
 
-extension LockupModel {
+fileprivate extension LockupModel {
     /// A live room as a video lockup: "直播中" top left, viewers bottom right, the streamer and the
     /// area under the title. `section` keeps the zoom source unique when a room shows twice on a screen.
     init(live card: LiveRoomCard, section: String, isFollowed: Bool = false) {
@@ -189,6 +187,9 @@ struct LiveGlassButtonStyle: ButtonStyle {
                 .font(.callout.weight(.semibold))
                 .monospacedDigit()
                 .lineLimit(1)
+                // Control labels are short and must never truncate: the quality button was offered
+                // less than its label's width in the control row and showed "…".
+                .fixedSize()
                 .foregroundStyle(isFocused ? LiveInk.lens : (prominent ? Theme.Palette.onAccent : Color.white))
                 .padding(.horizontal, height * 0.38)
                 .frame(minWidth: height, minHeight: height)

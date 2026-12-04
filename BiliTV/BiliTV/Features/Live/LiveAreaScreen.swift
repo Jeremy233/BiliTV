@@ -108,7 +108,7 @@ struct LiveAreaScreen: View {
             case .loaded:
                 LockupGrid(items: feed.rooms, onNearEnd: { Task { await feed.loadMore() } }) { card in
                     LiveRoomLockup(card: card, section: "area") {
-                        player.play(.live(card, in: feed.rooms, sourceID: "area.\(card.roomID)"))
+                        player.play(LiveDirectory.playRequest(for: card, in: feed.rooms, sourceID: "area.\(card.roomID)"))
                     }
                 }
                 if feed.isLoadingMore { ProgressView().frame(maxWidth: .infinity).padding(40) }

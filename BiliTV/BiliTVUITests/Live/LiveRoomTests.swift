@@ -4,7 +4,7 @@ import XCTest
 /// nothing to play, and recovery from what live streams do (mocks: `-liveScenario`).
 final class LiveRoomTests: BiliTVTestCase {
     func testTheRoomPlaysOnEntryWithDanmakuAndSuperChats() {
-        launchRoom(7000)
+        launchLiveRoom(7000)
         enterContent()
         assertFocused("player.surface")
         waitForLivePlayback()
@@ -15,7 +15,7 @@ final class LiveRoomTests: BiliTVTestCase {
     }
 
     func testAnyKeyBringsTheControlsAndMenuHidesThemBeforeLeaving() {
-        launchRoom(7000)
+        launchLiveRoom(7000)
         enterContent()
         waitForLivePlayback()
         press(.select)
@@ -43,7 +43,7 @@ final class LiveRoomTests: BiliTVTestCase {
     }
 
     func testTheControlsLeaveByThemselves() {
-        launchRoom(7000)
+        launchLiveRoom(7000)
         enterContent()
         waitForLivePlayback()
         press(.right)
@@ -54,7 +54,7 @@ final class LiveRoomTests: BiliTVTestCase {
     }
 
     func testTheQualityMenuSwitchesWithoutLeavingTheRoom() {
-        launchRoom(7000)
+        launchLiveRoom(7000)
         enterContent()
         waitForLivePlayback()
         press(.select)
@@ -75,14 +75,14 @@ final class LiveRoomTests: BiliTVTestCase {
         press(.down)
         assertFocused("player.quality.400")
         press(.select)
-        XCTAssertTrue(waitUntil(20) { self.element("player.quality").exists && self.element("player.quality").label == "蓝光" },
+        XCTAssertTrue(liveWaitUntil(20) { self.element("player.quality").exists && self.element("player.quality").label == "蓝光" },
                       "the quality did not change to 蓝光")
         XCTAssertTrue(element("player").exists)
         attachScreenshot("quality-changed")
     }
 
     func testTheLineMenuSwitchesWithoutLeavingTheRoom() {
-        launchRoom(7000)
+        launchLiveRoom(7000)
         enterContent()
         waitForLivePlayback()
         press(.select)
@@ -97,13 +97,13 @@ final class LiveRoomTests: BiliTVTestCase {
         press(.down)
         assertFocused("player.line.2")
         press(.select)
-        XCTAssertTrue(waitUntil(20) { self.element("player.line").exists && self.element("player.line").label == "线路 2" },
+        XCTAssertTrue(liveWaitUntil(20) { self.element("player.line").exists && self.element("player.line").label == "线路 2" },
                       "the line did not change")
         XCTAssertTrue(element("player").exists)
     }
 
     func testDanmakuTurnOffAndOn() {
-        launchRoom(7000)
+        launchLiveRoom(7000)
         enterContent()
         waitForLivePlayback()
         press(.select)
@@ -117,7 +117,7 @@ final class LiveRoomTests: BiliTVTestCase {
     }
 
     func testFollowingTheStreamer() {
-        launchRoom(7000)
+        launchLiveRoom(7000)
         enterContent()
         waitForLivePlayback()
         press(.select)
@@ -127,14 +127,14 @@ final class LiveRoomTests: BiliTVTestCase {
         XCTAssertEqual(element("player.follow").label, "关注")
         press(.select)
         waitFor("toast", timeout: 3)
-        XCTAssertTrue(waitUntil(3) { self.element("player.follow").label == "已关注" })
+        XCTAssertTrue(liveWaitUntil(3) { self.element("player.follow").label == "已关注" })
         attachScreenshot("followed")
     }
 
     /// Logged out, 关注 opens the QR login over the room. The mock login completes by itself after
     /// about twelve seconds; the login then closes and the room is still there.
     func testFollowingWhileLoggedOutAsksForTheLogin() {
-        launchRoom(7000, extra: ["-loggedOut"])
+        launchLiveRoom(7000, extra: ["-loggedOut"])
         enterContent()
         waitForLivePlayback()
         press(.select)
@@ -149,7 +149,7 @@ final class LiveRoomTests: BiliTVTestCase {
     }
 
     func testPauseAndPlayGoesBackToLive() {
-        launchRoom(7000)
+        launchLiveRoom(7000)
         enterContent()
         waitForLivePlayback()
         press(.playPause)
@@ -177,7 +177,7 @@ final class LiveRoomTests: BiliTVTestCase {
         let banner = waitFor("player.banner", timeout: 3)
         XCTAssertTrue(banner.label.contains("海边电台"), "the banner says \(banner.label)")
         attachScreenshot("banner")
-        XCTAssertTrue(waitUntil(20) { surface.exists && surface.label == "下雨天的老歌点播，陪你到天亮" }, "did not switch to the next room")
+        XCTAssertTrue(liveWaitUntil(20) { surface.exists && surface.label == "下雨天的老歌点播，陪你到天亮" }, "did not switch to the next room")
         waitForLivePlayback()
         attachScreenshot("next-room")
         waitForDisappearance(of: "player.banner", timeout: 5)
@@ -185,19 +185,19 @@ final class LiveRoomTests: BiliTVTestCase {
         // A quick run of presses skips rooms and tunes in only where it stops.
         remote.press(.down)
         remote.press(.down)
-        XCTAssertTrue(waitUntil(3) { self.element("player.banner").label.contains("山野直播间") }, "the banner did not move two rooms on")
-        XCTAssertTrue(waitUntil(20) { surface.exists && surface.label == "海拔四千米，等一场日照金山" }, "did not land two rooms on")
+        XCTAssertTrue(liveWaitUntil(3) { self.element("player.banner").label.contains("山野直播间") }, "the banner did not move two rooms on")
+        XCTAssertTrue(liveWaitUntil(20) { surface.exists && surface.label == "海拔四千米，等一场日照金山" }, "did not land two rooms on")
         waitForLivePlayback()
 
         remote.press(.up)
-        XCTAssertTrue(waitUntil(20) { surface.exists && surface.label == "从一块原木到一把椅子 · 第三天" }, "Up did not go back")
+        XCTAssertTrue(liveWaitUntil(20) { surface.exists && surface.label == "从一块原木到一把椅子 · 第三天" }, "Up did not go back")
         waitForLivePlayback()
         closePlayer()
         assertFocused("live.7000")
     }
 
     func testARoomOpenedOnItsOwnHasNoNeighbours() {
-        launchRoom(7000)
+        launchLiveRoom(7000)
         enterContent()
         waitForLivePlayback()
         press(.down)
@@ -207,7 +207,7 @@ final class LiveRoomTests: BiliTVTestCase {
     }
 
     func testAnOfflineRoomShowsTheStreamerAndTheSameArea() {
-        launchRoom(7090)
+        launchLiveRoom(7090)
         let state = waitFor("player.unavailable")
         XCTAssertTrue(state.label.contains("主播不在"), "the room says \(state.label)")
         XCTAssertTrue(state.label.contains("书页沙沙"))
@@ -224,13 +224,13 @@ final class LiveRoomTests: BiliTVTestCase {
     }
 
     func testMissingAndRestrictedRoomsSayWhy() {
-        launchRoom(7404)
+        launchLiveRoom(7404)
         let missing = waitFor("player.unavailable")
         XCTAssertTrue(missing.label.contains("直播间不存在"), "the room says \(missing.label)")
         waitFor("shelf.liveRecommendations")
         attachScreenshot("missing")
 
-        launchRoom(7091)
+        launchLiveRoom(7091)
         let blocked = waitFor("player.unavailable")
         XCTAssertTrue(blocked.label.contains("无法观看"), "the room says \(blocked.label)")
         XCTAssertTrue(blocked.label.contains("地区"))
@@ -238,7 +238,7 @@ final class LiveRoomTests: BiliTVTestCase {
     }
 
     func testLoggedOutViewersSeeHigherQualitiesLocked() {
-        launchRoom(7000, extra: ["-loggedOut"])
+        launchLiveRoom(7000, extra: ["-loggedOut"])
         enterContent()
         waitForLivePlayback()
         press(.select)
@@ -253,23 +253,23 @@ final class LiveRoomTests: BiliTVTestCase {
     }
 
     func testLoadingAndErrorStates() {
-        launchRoom(7000, extra: ["-state", "loading"])
+        launchLiveRoom(7000, extra: ["-state", "loading"])
         let status = waitFor("player.status")
         XCTAssertTrue(status.label.contains("正在进入直播间"))
         attachScreenshot("loading")
 
-        launchRoom(7000, extra: ["-state", "error"])
+        launchLiveRoom(7000, extra: ["-state", "error"])
         waitFor("player.retry")
         enterContent()
         assertFocused("player.retry")
-        XCTAssertTrue(text(containing: "-500").exists)
+        XCTAssertTrue(liveText(containing: "-500").exists)
         attachScreenshot("error")
     }
 
     // MARK: - Recovery
 
     func testABadLineFallsBackToTheNextLine() {
-        launchRoom(7000, extra: ["-liveScenario", "badLine"])
+        launchLiveRoom(7000, extra: ["-liveScenario", "badLine"])
         enterContent()
         waitForLivePlayback()
         press(.select)
@@ -277,7 +277,7 @@ final class LiveRoomTests: BiliTVTestCase {
     }
 
     func testABadRenditionFallsBackToTheNextRendition() {
-        launchRoom(7000, extra: ["-liveScenario", "badVariant"])
+        launchLiveRoom(7000, extra: ["-liveScenario", "badVariant"])
         enterContent()
         waitForLivePlayback()
         press(.select)
@@ -285,13 +285,13 @@ final class LiveRoomTests: BiliTVTestCase {
     }
 
     func testExpiredAddressesAreFetchedAgain() {
-        launchRoom(7000, extra: ["-liveScenario", "expired"])
+        launchLiveRoom(7000, extra: ["-liveScenario", "expired"])
         enterContent()
         waitForLivePlayback()
     }
 
     func testAStalledLineIsLeftForTheNext() {
-        launchRoom(7000, extra: ["-liveScenario", "stall"])
+        launchLiveRoom(7000, extra: ["-liveScenario", "stall"])
         enterContent()
         // The first line never answers: after the start limit the room moves on to the second.
         waitForLivePlayback(timeout: 40)
@@ -302,7 +302,7 @@ final class LiveRoomTests: BiliTVTestCase {
     /// Addresses that are about to expire are renewed behind the picture: playback never stops, and
     /// the renewed addresses (with a third line in the mock) take over.
     func testAddressesAreRenewedBeforeTheyExpire() {
-        launchRoom(7000, extra: ["-liveScenario", "renew"])
+        launchLiveRoom(7000, extra: ["-liveScenario", "renew"])
         enterContent()
         waitForLivePlayback()
         let surface = element("player.surface")
@@ -320,7 +320,7 @@ final class LiveRoomTests: BiliTVTestCase {
 
     /// An offline room keeps listening: when the streamer goes live, the room starts playing by itself.
     func testAnOfflineRoomStartsPlayingWhenTheStreamerGoesLive() {
-        launchRoom(7090, extra: ["-liveScenario", "starts"])
+        launchLiveRoom(7090, extra: ["-liveScenario", "starts"])
         waitFor("player.unavailable")
         attachScreenshot("waiting")
         XCTAssertTrue(element("player.surface").waitForExistence(timeout: 30), "the room did not start")
@@ -329,15 +329,15 @@ final class LiveRoomTests: BiliTVTestCase {
     }
 
     func testATitleChangeShowsInTheRoom() {
-        launchRoom(7000, extra: ["-liveScenario", "retitle"])
+        launchLiveRoom(7000, extra: ["-liveScenario", "retitle"])
         enterContent()
         waitForLivePlayback()
         let surface = element("player.surface")
-        XCTAssertTrue(waitUntil(20) { surface.label == "观众点歌时间：今晚只唱你们点的歌" }, "the title did not change")
+        XCTAssertTrue(liveWaitUntil(20) { surface.label == "观众点歌时间：今晚只唱你们点的歌" }, "the title did not change")
     }
 
     func testTheStreamerStoppingTurnsTheRoomOffline() {
-        launchRoom(7000, extra: ["-liveScenario", "ends"])
+        launchLiveRoom(7000, extra: ["-liveScenario", "ends"])
         enterContent()
         waitForLivePlayback()
         let state = waitFor("player.unavailable", timeout: 25)

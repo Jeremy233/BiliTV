@@ -200,7 +200,7 @@ struct LiveScreen: View {
     // MARK: - Actions
 
     private func open(_ card: LiveRoomCard, in list: [LiveRoomCard], section: String) {
-        player.play(.live(card, in: list, sourceID: "\(section).\(card.roomID)"))
+        player.play(LiveDirectory.playRequest(for: card, in: list, sourceID: "\(section).\(card.roomID)"))
     }
 
     private func reloadAll() async {

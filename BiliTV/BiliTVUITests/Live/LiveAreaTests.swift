@@ -38,7 +38,7 @@ final class LiveAreaTests: BiliTVTestCase {
         press(.right)
         assertFocused("liveArea.sub.123")
         press(.select)
-        XCTAssertTrue(waitUntil(5) { !self.element("live.7002").exists }, "手工 is still in 户外")
+        XCTAssertTrue(liveWaitUntil(5) { !self.element("live.7002").exists }, "手工 is still in 户外")
         waitFor("live.7003")
         attachScreenshot("sub-area")
         press(.down)
@@ -55,7 +55,7 @@ final class LiveAreaTests: BiliTVTestCase {
         launch(tab: "live", extra: ["-liveArea", "10", "-loggedOut"])
         waitFor("screen.liveArea")
         XCTAssertTrue(app.staticTexts["分区列表暂时无法获取"].waitForExistence(timeout: 10))
-        XCTAssertTrue(text(containing: "-352").exists)
+        XCTAssertTrue(liveText(containing: "-352").exists)
         enterContent()
         press(.down)
         XCTAssertEqual(focusedElement.label, "重试")
@@ -80,7 +80,7 @@ final class LiveAreaTests: BiliTVTestCase {
 
         launch(tab: "live", extra: ["-liveArea", "10", "-state", "error"])
         waitFor("screen.liveArea")
-        XCTAssertTrue(text(containing: "-500").waitForExistence(timeout: 10))
+        XCTAssertTrue(liveText(containing: "-500").waitForExistence(timeout: 10))
         attachScreenshot("error")
     }
 }
