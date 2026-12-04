@@ -1,6 +1,6 @@
 import XCTest
 
-/// 历史记录 with the mock history (`MockCatalog.historyEntries`). 今天 holds, in order:
+/// 历史记录 with the mock history (`MockCatalog.libraryHistory`). 今天 holds, in order:
 /// BV1mock0000, episode 980008, BV1mock0002, live 7000 (row 1) and BV1mock0003, BV1mock0013 (row 2).
 final class HistoryTests: BiliTVTestCase {
     func testDefaultFocusIsTheMostRecentVideo() {
@@ -30,7 +30,7 @@ final class HistoryTests: BiliTVTestCase {
         assertFocused("video.BV1mock0000")
         // Up lands on the first control, 类型, whichever card it starts from.
         press(.up)
-        XCTAssertTrue(focusIsWithin("history.type"), "Up from the first row went to \(focusedIdentifier)")
+        XCTAssertTrue(libraryFocusIsWithin("history.type"), "Up from the first row went to \(focusedIdentifier)")
         attachScreenshot("controls")
         press(.right)
         assertFocused("history.clear")
@@ -71,12 +71,12 @@ final class HistoryTests: BiliTVTestCase {
         waitFor("menu.removeHistory", timeout: 5)
         attachScreenshot("menu")
         press(.down, times: 4)
-        XCTAssertEqual(focusedMenuItem, "menu.removeHistory")
+        XCTAssertEqual(libraryFocusedMenuItem, "menu.removeHistory")
         press(.select)
         // The toast appears as the card starts to collapse: catch the fill mid-way.
         waitFor("toast", timeout: 5)
         attachScreenshot("collapsing")
-        waitForFocus(on: "live.7000")
+        libraryWaitForFocus(on: "live.7000")
         attachScreenshot("removed")
         XCTAssertFalse(element("video.BV1mock0002").exists, "the removed card is still there")
     }
@@ -94,7 +94,7 @@ final class HistoryTests: BiliTVTestCase {
         press(.down, times: 4)
         press(.select)
         waitFor("toast", timeout: 5)
-        waitForFocus(on: "video.BV1mock0003")
+        libraryWaitForFocus(on: "video.BV1mock0003")
         XCTAssertFalse(element("video.BV1mock0013").exists)
     }
 
@@ -110,7 +110,7 @@ final class HistoryTests: BiliTVTestCase {
         XCTAssertFalse(element("menu.watchLater").exists, "the video items do not apply to an episode")
         attachScreenshot("episode-menu")
         press(.menu)
-        waitForFocus(on: "episode.980008")
+        libraryWaitForFocus(on: "episode.980008")
     }
 
     func testTypeMenuShowsOnlyThatType() {
@@ -120,11 +120,11 @@ final class HistoryTests: BiliTVTestCase {
         press(.right, times: 3)
         assertFocused("live.7000")
         press(.up)
-        XCTAssertTrue(focusIsWithin("history.type"), "Up from the last column went to \(focusedIdentifier), not to 类型")
+        XCTAssertTrue(libraryFocusIsWithin("history.type"), "Up from the last column went to \(focusedIdentifier), not to 类型")
         press(.select)
         settle(1)
         attachScreenshot("type-menu")
-        XCTAssertTrue(menuItem("视频").waitForExistence(timeout: 3), "the type menu did not open")
+        XCTAssertTrue(libraryMenuItem("视频").waitForExistence(timeout: 3), "the type menu did not open")
         // 全部, 视频, 番剧影视, 直播
         press(.down, times: 3)
         press(.select)
@@ -145,14 +145,14 @@ final class HistoryTests: BiliTVTestCase {
         press(.select)
         settle(1)
         attachScreenshot("clear-pressed")
-        focusConfirmation("清空", openedBy: "history.clear")
+        libraryFocusConfirmation("清空", openedBy: "history.clear")
         attachScreenshot("clear-confirmation")
         // Menu backs out and keeps everything.
         press(.menu)
-        waitForFocus(on: "history.clear")
+        libraryWaitForFocus(on: "history.clear")
         XCTAssertTrue(element("video.BV1mock0000").exists, "cancelling the confirmation cleared the history")
         press(.select)
-        focusConfirmation("清空", openedBy: "history.clear")
+        libraryFocusConfirmation("清空", openedBy: "history.clear")
         press(.select)
         waitFor("history.empty")
         attachScreenshot("cleared")

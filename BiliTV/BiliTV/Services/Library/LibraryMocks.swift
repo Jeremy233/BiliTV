@@ -22,7 +22,7 @@ extension MockCatalog {
     }
 
     /// Play count of a mock card, read back from its "435万" text, for the 最多播放 order.
-    static func plays(_ card: VideoCard) -> Double {
+    static func libraryPlays(_ card: VideoCard) -> Double {
         guard var text = card.viewsText else { return 0 }
         var scale = 1.0
         if text.hasSuffix("亿") { scale = 100_000_000; text.removeLast() } else if text.hasSuffix("万") { scale = 10_000; text.removeLast() }
@@ -32,7 +32,7 @@ extension MockCatalog {
     // MARK: - History
 
     /// About two dozen entries: today (between midnight and `now`), yesterday and the days before.
-    static func historyEntries(now: Date = Date(), calendar: Calendar = .current) -> [HistoryEntry] {
+    static func libraryHistory(now: Date = Date(), calendar: Calendar = .current) -> [HistoryEntry] {
         let midnight = calendar.startOfDay(for: now)
         let sinceMidnight = now.timeIntervalSince(midnight)
         func today(_ fraction: Double) -> Date { now.addingTimeInterval(-sinceMidnight * fraction) }
@@ -92,7 +92,7 @@ extension MockCatalog {
     // MARK: - Watch later
 
     /// Fourteen videos, most recently added first: three watched to the end, three half watched.
-    static let watchLaterVideos: [LibraryVideo] = [
+    static let libraryWatchLater: [LibraryVideo] = [
         (12, nil), (21, 640), (7, nil), (19, -1), (14, 300), (16, nil), (11, nil),
         (23, -1), (18, 120), (9, nil), (20, nil), (22, -1), (17, nil), (10, nil),
     ].map { libraryVideo($0.0, progress: $0.1) }
@@ -100,12 +100,12 @@ extension MockCatalog {
     // MARK: - Favourites
 
     private static func folder(_ id: Int, _ title: String, cover: Int?, isPrivate: Bool = false) -> FavFolderCard {
-        FavFolderCard(folder: FavFolder(id: id, title: title, mediaCount: favFolderVideos[id]?.count ?? 0),
+        FavFolderCard(folder: FavFolder(id: id, title: title, mediaCount: libraryFolderVideos[id]?.count ?? 0),
                       cover: cover.flatMap { URL(string: "mock://cover/\($0)") }, ownerName: "阿澄", ownerMID: 1, isPrivate: isPrivate)
     }
 
     /// The mock account's own folders; the last one is empty.
-    static let createdFavFolders: [FavFolderCard] = [
+    static let libraryCreatedFolders: [FavFolderCard] = [
         folder(1001, "默认收藏夹", cover: 2),
         folder(1002, "想去的地方", cover: 10),
         folder(1003, "厨房实验室", cover: 3),
@@ -115,10 +115,10 @@ extension MockCatalog {
     ]
 
     /// Two 合集 and one folder of other uploaders.
-    static let subscribedFavFolders: [FavFolderCard] = {
+    static let librarySubscribedFolders: [FavFolderCard] = {
         func subscribed(_ id: Int, _ title: String, uploader: Int, cover: Int, isCollection: Bool) -> FavFolderCard {
             let up = uploaders.first { $0.mid == uploader } ?? uploaders[0]
-            let count = favFolderVideos[id]?.count ?? 0
+            let count = libraryFolderVideos[id]?.count ?? 0
             let collection = isCollection
                 ? UploaderCollection(kind: .season, collectionID: id, ownerMID: up.mid, title: title,
                                      cover: URL(string: "mock://cover/\(cover)"), count: count, intro: "")
@@ -134,7 +134,7 @@ extension MockCatalog {
     }()
 
     /// The videos of every mock folder, most recently added first.
-    static let favFolderVideos: [Int: [LibraryVideo]] = [
+    static let libraryFolderVideos: [Int: [LibraryVideo]] = [
         // The whole catalog in a shuffled order, then six repeats: two pages, and every order starts differently.
         1001: (0..<30).map { libraryVideo($0 < 24 ? ($0 * 7 + 5) % 24 : $0 + 6) },
         1002: [0, 11, 1, 21, 23, 4, 19, 16].map { libraryVideo($0) },

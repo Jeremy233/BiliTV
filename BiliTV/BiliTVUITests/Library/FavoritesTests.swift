@@ -1,6 +1,6 @@
 import XCTest
 
-/// 收藏夹 with the mock folders (`MockCatalog.createdFavFolders`, `subscribedFavFolders`):
+/// 收藏夹 with the mock folders (`MockCatalog.libraryCreatedFolders`, `librarySubscribedFolders`):
 /// 我创建的 1001 默认收藏夹 (30), 1002 (8), 1003 (5), 1004 (6), 1005 (4, private), 1006 (empty);
 /// 我订阅的合集 2001 (合集), 2002 (someone's folder), 2003 (合集). Videos are three to a row.
 final class FavoritesTests: BiliTVTestCase {
@@ -58,7 +58,7 @@ final class FavoritesTests: BiliTVTestCase {
         press(.right)
         assertFocused("video.BV1mock0003")
         press(.up)
-        XCTAssertTrue(focusedIdentifier == "favorites.playAll" || focusIsWithin("favorites.sort"),
+        XCTAssertTrue(focusedIdentifier == "favorites.playAll" || libraryFocusIsWithin("favorites.sort"),
                       "Up from the first video went to \(focusedIdentifier)")
         attachScreenshot("header")
         leaveToTheFolders()
@@ -67,7 +67,7 @@ final class FavoritesTests: BiliTVTestCase {
         press(.right)
         press(.down)
         press(.menu)
-        waitForFocus(on: "favorites.folder.1003")
+        libraryWaitForFocus(on: "favorites.folder.1003")
     }
 
     /// Presses Left until focus is back in the folder list (at most three times).
@@ -96,7 +96,7 @@ final class FavoritesTests: BiliTVTestCase {
         press(.select)
         waitFor("player")
         closePlayer()
-        waitForFocus(on: "video.BV1mock0012")
+        libraryWaitForFocus(on: "video.BV1mock0012")
     }
 
     func testSortChangesTheOrder() {
@@ -107,11 +107,11 @@ final class FavoritesTests: BiliTVTestCase {
         press(.right)
         press(.up)
         if focusedIdentifier == "favorites.playAll" { press(.right) }
-        XCTAssertTrue(focusIsWithin("favorites.sort"), "focus is on \(focusedIdentifier), not on the sort menu")
+        XCTAssertTrue(libraryFocusIsWithin("favorites.sort"), "focus is on \(focusedIdentifier), not on the sort menu")
         press(.select)
         settle(1)
         attachScreenshot("sort-menu")
-        XCTAssertTrue(menuItem("最多播放").waitForExistence(timeout: 3), "the sort menu did not open")
+        XCTAssertTrue(libraryMenuItem("最多播放").waitForExistence(timeout: 3), "the sort menu did not open")
         press(.down)   // 最多播放
         press(.select)
         waitFor("video.BV1mock0000", timeout: 5)
@@ -134,10 +134,10 @@ final class FavoritesTests: BiliTVTestCase {
         waitFor("menu.unfavorite", timeout: 5)
         attachScreenshot("menu")
         press(.down, times: 4)
-        XCTAssertEqual(focusedMenuItem, "menu.unfavorite")
+        XCTAssertEqual(libraryFocusedMenuItem, "menu.unfavorite")
         press(.select)
         waitFor("toast", timeout: 5)
-        waitForFocus(on: "video.BV1mock0012")
+        libraryWaitForFocus(on: "video.BV1mock0012")
         XCTAssertFalse(element("video.BV1mock0005").exists, "the removed card is still there")
         XCTAssertTrue(app.staticTexts["29 个视频"].exists, "the folder count did not drop")
         attachScreenshot("removed")

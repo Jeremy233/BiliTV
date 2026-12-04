@@ -40,7 +40,7 @@ final class QRLoginModel {
             do {
                 ticket = try await auth.createQRLogin()
             } catch {
-                if !Task.isCancelled { phase = .failed(loadErrorText(error)) }
+                if !Task.isCancelled { phase = .failed(libraryLoadErrorText(error)) }
                 return
             }
             phase = .waiting(ticket)
@@ -72,7 +72,7 @@ final class QRLoginModel {
             } catch {
                 failures += 1
                 if failures >= 3 {
-                    phase = .failed(loadErrorText(error))
+                    phase = .failed(libraryLoadErrorText(error))
                     return false
                 }
             }
@@ -92,7 +92,7 @@ struct LoginView: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 110) {
-            QRCodeCard(phase: model.phase)
+            LoginQRCard(phase: model.phase)
             VStack(alignment: .leading, spacing: 0) {
                 Text("扫码登录").font(.title2.weight(.semibold))
                 Text("登录后，观看历史和收藏会与手机同步。")
@@ -127,7 +127,7 @@ struct LoginView: View {
 
 /// The code on a white card, large enough to scan from the sofa. Scanned and expired codes blur
 /// behind a note saying so.
-struct QRCodeCard: View {
+struct LoginQRCard: View {
     let phase: QRLoginModel.Phase
     var size: CGFloat = 600
 
@@ -200,12 +200,13 @@ struct QRCodeCard: View {
 enum QRCode {
     private static let context = CIContext()
 
-    static func image(for string: String) -> CGImage? {
+    static func image(for string: String, moduleScale: CGFloat = 16) -> CGImage? {
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(string.utf8)
         // M survives glare on a glossy screen and still keeps the modules large.
         filter.correctionLevel = "M"
-        guard let output = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 12, y: 12)) else { return nil }
+        guard let output = filter.outputImage?
+            .transformed(by: CGAffineTransform(scaleX: moduleScale, y: moduleScale)) else { return nil }
         return context.createCGImage(output, from: output.extent)
     }
 }
@@ -325,7 +326,7 @@ struct LoginStatusLine: View {
 // MARK: - Signed in
 
 /// Who is signed in: avatar, a title (the name, or a greeting), level and membership.
-struct AccountBadge: View {
+struct LoginAccountBadge: View {
     let title: String
     let details: AccountProfile?
     var avatarSize: CGFloat = 200

@@ -63,24 +63,24 @@ struct WatchLaterScreen: View {
                 .padding(.vertical, Theme.Metrics.safeV)
         case .needsLogin:
             LoginRequiredView(message: "登录后，你在手机和电脑上加入稍后再看的视频会出现在这里，可以一口气连着看完。")
-                .testID("watchLater.loginRequired")
-                .centeredOnScreen()
+                .libraryTestID("watchLater.loginRequired")
+                .libraryCenteredOnScreen()
         case .failed(let message):
             ErrorStateView(message: message) { Task { await load() } }
-                .testID("watchLater.error")
-                .centeredOnScreen()
+                .libraryTestID("watchLater.error")
+                .libraryCenteredOnScreen()
         case .loaded where videos.isEmpty:
             LibraryEmptyState(title: "稍后再看是空的", message: "在任何视频上长按，选择「稍后再看」，它就会出现在这里。",
                               systemImage: "text.badge.plus", actionTitle: "刷新") { Task { await load() } }
-                .testID("watchLater.empty")
-                .centeredOnScreen()
+                .libraryTestID("watchLater.empty")
+                .libraryCenteredOnScreen()
         case .loaded:
             VStack(alignment: .leading, spacing: 44) {
                 header
                 if shown.isEmpty {
                     LibraryEmptyState(title: "都看完了", message: "稍后再看里的视频都已经看完。", systemImage: "checkmark.circle",
                                       actionTitle: "查看全部") { filter = .all }
-                        .testID("watchLater.empty")
+                        .libraryTestID("watchLater.empty")
                 } else {
                     grid
                 }
@@ -221,6 +221,24 @@ struct WatchLaterScreen: View {
     }
 }
 
+private extension VideoCard {
+    /// Watched to the end, or close enough that playing would start over (the player resumes below 95 %).
+    var isWatched: Bool {
+        guard let progress else { return false }
+        if progress < 0 { return true }
+        guard let duration = durationSeconds, duration > 0 else { return false }
+        return Double(progress) >= Double(duration) * 0.95
+    }
+}
+
+/// "1 小时 12 分", "8 分钟": the length of a list of videos.
+private func totalDurationText(_ seconds: Int) -> String? {
+    guard seconds >= 60 else { return nil }
+    let hours = seconds / 3600, minutes = seconds % 3600 / 60
+    if hours == 0 { return "\(minutes) 分钟" }
+    return minutes == 0 ? "\(hours) 小时" : "\(hours) 小时 \(minutes) 分"
+}
+
 /// The header buttons and two rows of the grid.
 private struct WatchLaterSkeleton: View {
     var body: some View {
@@ -233,6 +251,6 @@ private struct WatchLaterSkeleton: View {
             GridSkeleton(columns: 4, rows: 2)
         }
         .padding(.horizontal, Theme.Metrics.safeH)
-        .testID("watchLater.loading")
+        .libraryTestID("watchLater.loading")
     }
 }

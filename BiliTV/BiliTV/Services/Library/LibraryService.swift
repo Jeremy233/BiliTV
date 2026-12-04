@@ -18,19 +18,25 @@ protocol LibraryService: Sendable {
     func clearWatchedFromWatchLater() async throws
 
     /// The folders the user created, and the folders and 合集 they subscribed to.
-    func favFolders() async throws -> FavFolderLists
+    func favFolders() async throws -> LibraryFolderLists
     /// One page of a folder or a subscribed 合集. `order` applies to folders; a 合集 keeps its own order.
     func videos(in folder: FavFolderCard, order: FavOrder, page: Int) async throws -> LibraryVideoPage
     /// Takes a video out of one of the user's own folders.
     func remove(_ video: LibraryVideo, from folder: FavFolderCard) async throws
 }
 
-struct FavFolderLists: Sendable {
+struct LibraryFolderLists: Sendable {
     var created: [FavFolderCard]
     var subscribed: [FavFolderCard]
+
+    /// `card` with another video count.
+    static func recounted(_ card: FavFolderCard, _ count: Int) -> FavFolderCard {
+        FavFolderCard(folder: FavFolder(id: card.folder.id, title: card.folder.title, mediaCount: count), cover: card.cover,
+                      ownerName: card.ownerName, ownerMID: card.ownerMID, isPrivate: card.isPrivate, collection: card.collection)
+    }
 }
 
-extension HistoryEntry {
+private extension HistoryEntry {
     /// Videos, episodes and live rooms play on the TV; articles and courses do not.
     var opensOnTV: Bool {
         if case .other = target { return false }
@@ -56,12 +62,12 @@ struct RealLibraryService: LibraryService {
 
     func clearWatchedFromWatchLater() async throws { try await client.removeWatchedFromWatchLater() }
 
-    func favFolders() async throws -> FavFolderLists {
+    func favFolders() async throws -> LibraryFolderLists {
         let nav = try await client.nav()
         guard nav.isLogin, let mid = nav.mid else { throw BiliError.api(code: -101, message: "账号未登录") }
         let created = try await allFolders { try await client.createdFavFolders(mid: mid, page: $0, pageSize: 50) }
         let subscribed = try await allFolders { try await client.subscribedFavFolders(mid: mid, page: $0, pageSize: 50) }
-        return FavFolderLists(created: created, subscribed: subscribed)
+        return LibraryFolderLists(created: created, subscribed: subscribed)
     }
 
     /// Up to five pages: enough for anyone's folders without stalling on a runaway list.
@@ -93,10 +99,10 @@ struct RealLibraryService: LibraryService {
 /// Offline library for `-useMocks`, served from `MockCatalog` (see `LibraryMocks.swift`). Removals
 /// last until the app quits. Signed out (`-loggedOut`) every call answers -101, like the real service.
 actor MockLibraryService: LibraryService {
-    private var historyEntries = MockCatalog.historyEntries()
-    private var watchLaterVideos = MockCatalog.watchLaterVideos
-    private var createdFolders = MockCatalog.createdFavFolders
-    private var folderVideos = MockCatalog.favFolderVideos
+    private var historyEntries = MockCatalog.libraryHistory()
+    private var watchLaterVideos = MockCatalog.libraryWatchLater
+    private var createdFolders = MockCatalog.libraryCreatedFolders
+    private var folderVideos = MockCatalog.libraryFolderVideos
     /// Where each history cursor handed out continues (its fields are BiliKit's own).
     private var historyOffsets: [HistoryEntryCursor: Int] = [:]
 
@@ -163,10 +169,10 @@ actor MockLibraryService: LibraryService {
         watchLaterVideos.removeAll { $0.card.progress == -1 }
     }
 
-    func favFolders() async throws -> FavFolderLists {
+    func favFolders() async throws -> LibraryFolderLists {
         try await gate()
-        guard !MockState.isEmpty else { return FavFolderLists(created: [], subscribed: []) }
-        return FavFolderLists(created: createdFolders, subscribed: MockCatalog.subscribedFavFolders)
+        guard !MockState.isEmpty else { return LibraryFolderLists(created: [], subscribed: []) }
+        return LibraryFolderLists(created: createdFolders, subscribed: MockCatalog.librarySubscribedFolders)
     }
 
     func videos(in folder: FavFolderCard, order: FavOrder, page: Int) async throws -> LibraryVideoPage {
@@ -175,7 +181,7 @@ actor MockLibraryService: LibraryService {
         if folder.collection == nil {
             switch order {
             case .recentlyAdded: break
-            case .mostPlayed: videos.sort { MockCatalog.plays($0.card) > MockCatalog.plays($1.card) }
+            case .mostPlayed: videos.sort { MockCatalog.libraryPlays($0.card) > MockCatalog.libraryPlays($1.card) }
             case .newest: videos.sort { ($0.card.published ?? .distantPast) > ($1.card.published ?? .distantPast) }
             }
         }
@@ -188,14 +194,6 @@ actor MockLibraryService: LibraryService {
         try await write()
         folderVideos[folder.id]?.removeAll { $0.aid == video.aid }
         let count = folderVideos[folder.id]?.count ?? 0
-        createdFolders = createdFolders.map { $0.id == folder.id ? $0.withCount(count) : $0 }
-    }
-}
-
-extension FavFolderCard {
-    /// The same folder with another video count.
-    func withCount(_ count: Int) -> FavFolderCard {
-        FavFolderCard(folder: FavFolder(id: folder.id, title: folder.title, mediaCount: count), cover: cover,
-                      ownerName: ownerName, ownerMID: ownerMID, isPrivate: isPrivate, collection: collection)
+        createdFolders = createdFolders.map { $0.id == folder.id ? LibraryFolderLists.recounted($0, count) : $0 }
     }
 }

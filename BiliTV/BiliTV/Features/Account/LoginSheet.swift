@@ -34,9 +34,9 @@ struct LoginSheet: View {
                 signedIn
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
             case .welcome(let credentials):
-                AccountBadge(title: "欢迎回来，\(account.details?.name ?? credentials.displayName)", details: account.details,
+                LoginAccountBadge(title: "欢迎回来，\(account.details?.name ?? credentials.displayName)", details: account.details,
                              avatarSize: 240)
-                    .testID("login.welcome")
+                    .libraryTestID("login.welcome")
                     .transition(.opacity.combined(with: .scale(scale: 1.08)))
             }
         }
@@ -71,7 +71,7 @@ struct LoginSheet: View {
 
     private var signedIn: some View {
         VStack(spacing: 64) {
-            AccountBadge(title: account.details?.name ?? account.profile?.displayName ?? "", details: account.details)
+            LoginAccountBadge(title: account.details?.name ?? account.profile?.displayName ?? "", details: account.details)
             Text("已登录哔哩哔哩，历史记录、稍后再看和收藏会与手机同步。")
                 .font(.body)
                 .foregroundStyle(.secondary)
@@ -82,7 +82,7 @@ struct LoginSheet: View {
                     .accessibilityIdentifier("login.signOut")
             }
         }
-        .testID("login.account")
+        .libraryTestID("login.account")
     }
 
     /// Dark, with the avatar's colour flooding in when the user is greeted.

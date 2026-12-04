@@ -11,12 +11,12 @@ enum LibraryPhase: Equatable {
     case failed(String)
 
     init(_ error: Error) {
-        if let bili = error as? BiliError, bili.isNotLoggedIn { self = .needsLogin } else { self = .failed(loadErrorText(error)) }
+        if let bili = error as? BiliError, bili.isNotLoggedIn { self = .needsLogin } else { self = .failed(libraryLoadErrorText(error)) }
     }
 }
 
 /// Why a load failed, with the error code when Bilibili sent one (SPEC 5.3).
-func loadErrorText(_ error: Error) -> String {
+func libraryLoadErrorText(_ error: Error) -> String {
     switch error as? BiliError {
     case let .api(code, message)?: message.isEmpty ? "服务返回错误（\(code)）" : "\(message)（\(code)）"
     case let .http(status)?: "网络错误（HTTP \(status)）"
@@ -82,30 +82,12 @@ struct LibraryEmptyState: View {
 
 extension View {
     /// Centres a state view (loading failed, empty, needs login) in the visible screen.
-    func centeredOnScreen() -> some View {
+    func libraryCenteredOnScreen() -> some View {
         frame(maxWidth: .infinity).containerRelativeFrame(.vertical)
     }
 
     /// `<identifier>` on a container, for the end-to-end tests.
-    func testID(_ identifier: String) -> some View {
+    func libraryTestID(_ identifier: String) -> some View {
         accessibilityElement(children: .contain).accessibilityIdentifier(identifier)
     }
-}
-
-extension VideoCard {
-    /// Watched to the end, or close enough that playing would start over (the player resumes below 95 %).
-    var isWatched: Bool {
-        guard let progress else { return false }
-        if progress < 0 { return true }
-        guard let duration = durationSeconds, duration > 0 else { return false }
-        return Double(progress) >= Double(duration) * 0.95
-    }
-}
-
-/// "1 小时 12 分", "8 分钟": the length of a list of videos.
-func totalDurationText(_ seconds: Int) -> String? {
-    guard seconds >= 60 else { return nil }
-    let hours = seconds / 3600, minutes = seconds % 3600 / 60
-    if hours == 0 { return "\(minutes) 分钟" }
-    return minutes == 0 ? "\(hours) 小时" : "\(hours) 小时 \(minutes) 分"
 }

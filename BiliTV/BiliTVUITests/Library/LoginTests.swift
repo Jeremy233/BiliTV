@@ -93,7 +93,7 @@ final class LoginTests: BiliTVTestCase {
         press(.right)
         assertFocused("login.signOut")
         press(.select)
-        focusConfirmation("退出登录", openedBy: "login.signOut")
+        libraryFocusConfirmation("退出登录", openedBy: "login.signOut")
         attachScreenshot("sign-out-confirmation")
         press(.select)
         waitFor("login.qr", timeout: 8)

@@ -2,7 +2,7 @@ import SwiftUI
 import BiliKit
 
 /// What has focus on a folder page.
-enum FolderFocus: Hashable {
+enum LibraryFolderFocus: Hashable {
     case folder(Int)
     case playAll
     case sort
@@ -17,13 +17,13 @@ struct FavoritesScreen: View {
     @Environment(AccountStore.self) private var account
     /// Optional: SwiftUI resolves navigation destinations in a pass where the tab's navigator is missing.
     @Environment(Navigator.self) private var navigator: Navigator?
-    @State private var lists = FavFolderLists(created: [], subscribed: [])
+    @State private var lists = LibraryFolderLists(created: [], subscribed: [])
     @State private var phase: LibraryPhase = .loading
     @State private var selectedID: Int?
-    @State private var contents = FolderContentStore()
+    @State private var contents = LibraryFolderStore()
     @State private var hasAppeared = false
     @State private var openedLaunchFolder = false
-    @FocusState private var focus: FolderFocus?
+    @FocusState private var focus: LibraryFolderFocus?
     @Namespace private var lens
 
     private var folders: [FavFolderCard] { lists.created + lists.subscribed }
@@ -58,17 +58,17 @@ struct FavoritesScreen: View {
                 .padding(.vertical, Theme.Metrics.safeV)
         case .needsLogin:
             LoginRequiredView(message: "登录后，这里会显示你创建和订阅的收藏夹。")
-                .testID("favorites.loginRequired")
-                .centeredOnScreen()
+                .libraryTestID("favorites.loginRequired")
+                .libraryCenteredOnScreen()
         case .failed(let message):
             ErrorStateView(message: message) { Task { await load() } }
-                .testID("favorites.error")
-                .centeredOnScreen()
+                .libraryTestID("favorites.error")
+                .libraryCenteredOnScreen()
         case .loaded where folders.isEmpty:
             LibraryEmptyState(title: "还没有收藏夹", message: "在播放器的信息面板里点「收藏」，视频就会收进收藏夹。",
                               systemImage: "star", actionTitle: "刷新") { Task { await load() } }
-                .testID("favorites.empty")
-                .centeredOnScreen()
+                .libraryTestID("favorites.empty")
+                .libraryCenteredOnScreen()
         case .loaded:
             if let folder = selected {
                 HStack(alignment: .top, spacing: Theme.Metrics.gutter) {
@@ -127,7 +127,7 @@ struct FavoritesScreen: View {
     private func contentPane(_ folder: FavFolderCard) -> some View {
         let model = contents.model(for: folder)
         return ScrollView {
-            FolderContent(folder: folder, model: model, columns: 3, isOwn: lists.created.contains { $0.id == folder.id },
+            LibraryFolderContent(folder: folder, model: model, columns: 3, isOwn: lists.created.contains { $0.id == folder.id },
                           focus: $focus, onRemoved: { removed(from: folder, model: model) })
                 .padding(.vertical, Theme.Metrics.safeV)
         }
@@ -150,8 +150,8 @@ struct FavoritesScreen: View {
     }
 
     /// Keeps the count in the folder list in step with a removal; back to the folder once it is empty.
-    private func removed(from folder: FavFolderCard, model: FolderContentModel) {
-        lists.created = lists.created.map { $0.id == folder.id ? $0.withCount(max(0, $0.folder.mediaCount - 1)) : $0 }
+    private func removed(from folder: FavFolderCard, model: LibraryFolderModel) {
+        lists.created = lists.created.map { $0.id == folder.id ? LibraryFolderLists.recounted($0, max(0, $0.folder.mediaCount - 1)) : $0 }
         if model.videos.isEmpty { focus = .folder(folder.id) }
     }
 
@@ -161,7 +161,7 @@ struct FavoritesScreen: View {
         if phase != .loaded || folders.isEmpty { phase = .loading }
         do {
             let fresh = try await services.library.favFolders()
-            contents = FolderContentStore()
+            contents = LibraryFolderStore()
             lists = fresh
             if selectedID == nil || !folders.contains(where: { $0.id == selectedID }) { selectedID = folders.first?.id }
             phase = .loaded
@@ -260,7 +260,7 @@ private struct FolderRowStyle: ButtonStyle {
     }
 }
 
-extension FavFolderCard {
+private extension FavFolderCard {
     /// "12 个视频", "合集 · 9 个视频".
     var countText: String {
         let count = "\(folder.mediaCount) 个视频"
@@ -272,7 +272,7 @@ extension FavFolderCard {
 
 /// The loaded videos of one folder, in one order, with paging.
 @MainActor @Observable
-final class FolderContentModel {
+final class LibraryFolderModel {
     let folder: FavFolderCard
     private(set) var order: FavOrder = .recentlyAdded
     private(set) var videos: [LibraryVideo] = []
@@ -326,25 +326,25 @@ final class FolderContentModel {
 
 /// One model per folder, kept while the screen lives so going back to a folder is instant.
 @MainActor @Observable
-final class FolderContentStore {
-    @ObservationIgnored private var models: [Int: FolderContentModel] = [:]
+final class LibraryFolderStore {
+    @ObservationIgnored private var models: [Int: LibraryFolderModel] = [:]
 
-    func model(for folder: FavFolderCard) -> FolderContentModel {
+    func model(for folder: FavFolderCard) -> LibraryFolderModel {
         if let model = models[folder.id] { return model }
-        let model = FolderContentModel(folder: folder)
+        let model = LibraryFolderModel(folder: folder)
         models[folder.id] = model
         return model
     }
 }
 
 /// A folder's title, count, 播放全部 and sort menu, then its videos.
-struct FolderContent: View {
+struct LibraryFolderContent: View {
     let folder: FavFolderCard
-    let model: FolderContentModel
+    let model: LibraryFolderModel
     let columns: Int
     /// The user's own folder: its videos can be taken out.
     let isOwn: Bool
-    var focus: FocusState<FolderFocus?>.Binding
+    var focus: FocusState<LibraryFolderFocus?>.Binding
     let onRemoved: () -> Void
 
     @Environment(\.services) private var services
@@ -374,7 +374,7 @@ struct FolderContent: View {
             LoginRequiredView()
         case .failed(let message):
             ErrorStateView(message: message) { Task { await model.load(services.library) } }
-                .testID("favorites.folderError")
+                .libraryTestID("favorites.folderError")
         case .loaded where model.videos.isEmpty:
             ContentUnavailableView {
                 Label("这个收藏夹还是空的", systemImage: "star")
@@ -382,7 +382,7 @@ struct FolderContent: View {
                 Text("在播放器的信息面板里点「收藏」，选这个收藏夹，视频就会出现在这里。")
             }
             .frame(maxWidth: .infinity, minHeight: 420)
-            .testID("favorites.folderEmpty")
+            .libraryTestID("favorites.folderEmpty")
         case .loaded:
             grid
         }
@@ -496,13 +496,13 @@ struct FolderScreen: View {
     @Environment(AccountStore.self) private var account
     @State private var folder: FavFolderCard?
     @State private var isOwn = false
-    @State private var model: FolderContentModel?
-    @FocusState private var focus: FolderFocus?
+    @State private var model: LibraryFolderModel?
+    @FocusState private var focus: LibraryFolderFocus?
 
     var body: some View {
         ScreenScroll {
             if let folder, let model {
-                FolderContent(folder: folder, model: model, columns: 4, isOwn: isOwn, focus: $focus, onRemoved: {})
+                LibraryFolderContent(folder: folder, model: model, columns: 4, isOwn: isOwn, focus: $focus, onRemoved: {})
                     .padding(.horizontal, Theme.Metrics.safeH)
                     .padding(.vertical, Theme.Metrics.safeV)
                     .defaultFocus($focus, model.videos.first.map { .video($0.id) })
@@ -527,7 +527,7 @@ struct FolderScreen: View {
                              ownerName: "", ownerMID: 0)
         isOwn = own != nil
         folder = resolved
-        model = FolderContentModel(folder: resolved)
+        model = LibraryFolderModel(folder: resolved)
     }
 }
 
@@ -568,6 +568,6 @@ private struct FavoritesSkeleton: View {
             }
         }
         .padding(.horizontal, Theme.Metrics.safeH)
-        .testID("favorites.loading")
+        .libraryTestID("favorites.loading")
     }
 }

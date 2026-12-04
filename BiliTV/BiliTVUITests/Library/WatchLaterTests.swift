@@ -1,6 +1,6 @@
 import XCTest
 
-/// 稍后再看 with the mock list (`MockCatalog.watchLaterVideos`), four to a row:
+/// 稍后再看 with the mock list (`MockCatalog.libraryWatchLater`), four to a row:
 /// BV1mock0012, 0021, 0007, 0019 (watched) / 0014, 0016, 0011, 0023 (watched) / 0018, 0009, 0020, 0022 (watched) / 0017, 0010.
 final class WatchLaterTests: BiliTVTestCase {
     func testDefaultFocusIsPlayAll() {
@@ -17,7 +17,7 @@ final class WatchLaterTests: BiliTVTestCase {
         waitFor("screen.watchLater")
         enterContent()
         press(.right)
-        XCTAssertTrue(focusIsWithin("watchLater.filter"), "Right from 播放全部 went to \(focusedIdentifier)")
+        XCTAssertTrue(libraryFocusIsWithin("watchLater.filter"), "Right from 播放全部 went to \(focusedIdentifier)")
         press(.right)
         assertFocused("watchLater.clearWatched")
         press(.left, times: 2)
@@ -45,7 +45,7 @@ final class WatchLaterTests: BiliTVTestCase {
         press(.select)
         waitFor("player")
         closePlayer()
-        waitForFocus(on: "watchLater.playAll")
+        libraryWaitForFocus(on: "watchLater.playAll")
     }
 
     func testSelectPlaysAVideoAndComesBack() {
@@ -58,7 +58,7 @@ final class WatchLaterTests: BiliTVTestCase {
         press(.select)
         waitFor("player")
         closePlayer()
-        waitForFocus(on: "video.BV1mock0021")
+        libraryWaitForFocus(on: "video.BV1mock0021")
     }
 
     func testUnwatchedFilterHidesWatchedVideos() {
@@ -66,11 +66,11 @@ final class WatchLaterTests: BiliTVTestCase {
         waitFor("screen.watchLater")
         enterContent()
         press(.right)
-        XCTAssertTrue(focusIsWithin("watchLater.filter"))
+        XCTAssertTrue(libraryFocusIsWithin("watchLater.filter"))
         press(.select)
         settle(1)
         attachScreenshot("filter-menu")
-        XCTAssertTrue(menuItem("未看完").waitForExistence(timeout: 3), "the filter menu did not open")
+        XCTAssertTrue(libraryMenuItem("未看完").waitForExistence(timeout: 3), "the filter menu did not open")
         press(.down)
         press(.select)
         settle(1.5)
@@ -92,10 +92,10 @@ final class WatchLaterTests: BiliTVTestCase {
         waitFor("menu.removeWatchLater", timeout: 5)
         attachScreenshot("menu")
         press(.down, times: 4)
-        XCTAssertEqual(focusedMenuItem, "menu.removeWatchLater")
+        XCTAssertEqual(libraryFocusedMenuItem, "menu.removeWatchLater")
         press(.select)
         waitFor("toast", timeout: 5)
-        waitForFocus(on: "video.BV1mock0007")
+        libraryWaitForFocus(on: "video.BV1mock0007")
         XCTAssertFalse(element("video.BV1mock0021").exists, "the removed card is still there")
         attachScreenshot("removed")
     }
@@ -107,7 +107,7 @@ final class WatchLaterTests: BiliTVTestCase {
         press(.right, times: 2)
         assertFocused("watchLater.clearWatched")
         press(.select)
-        focusConfirmation("清除", openedBy: "watchLater.clearWatched")
+        libraryFocusConfirmation("清除", openedBy: "watchLater.clearWatched")
         attachScreenshot("clear-confirmation")
         press(.select)
         waitFor("toast", timeout: 5)

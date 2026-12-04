@@ -9,7 +9,7 @@ struct HistoryScreen: View {
     @Environment(\.services) private var services
     @Environment(AccountStore.self) private var account
     @Environment(PlayerCoordinator.self) private var player
-    @State private var model = HistoryModel()
+    @State private var model = LibraryHistoryModel()
     @State private var isConfirmingClear = false
     @State private var hasAppeared = false
     @FocusState private var focus: Focus?
@@ -49,12 +49,12 @@ struct HistoryScreen: View {
                 .padding(.vertical, Theme.Metrics.safeV)
         case .needsLogin:
             LoginRequiredView(message: "登录后，这里会显示你在手机、电脑和电视上看过的视频，按一下就能接着看。")
-                .testID("history.loginRequired")
-                .centeredOnScreen()
+                .libraryTestID("history.loginRequired")
+                .libraryCenteredOnScreen()
         case .failed(let message):
             ErrorStateView(message: message) { Task { await model.load(services.library) } }
-                .testID("history.error")
-                .centeredOnScreen()
+                .libraryTestID("history.error")
+                .libraryCenteredOnScreen()
         case .loaded where model.entries.isEmpty:
             VStack(spacing: 0) {
                 // Only a filtered list needs the type menu to get back to everything.
@@ -64,7 +64,7 @@ struct HistoryScreen: View {
                         .focusSection()
                 }
                 emptyState
-                    .testID("history.empty")
+                    .libraryTestID("history.empty")
                     .frame(maxHeight: .infinity)
             }
             .padding(.vertical, Theme.Metrics.safeV)
@@ -225,7 +225,7 @@ struct HistoryScreen: View {
 
 /// The loaded history, its filter and paging.
 @MainActor @Observable
-final class HistoryModel {
+final class LibraryHistoryModel {
     struct Group: Identifiable {
         let id: String
         let title: String
@@ -334,12 +334,12 @@ final class HistoryModel {
 
 // MARK: - Cards
 
-extension HistoryFilter {
+private extension HistoryFilter {
     /// SPEC 6.7 lists the types in this order.
     static let menuOrder: [HistoryFilter] = [.all, .video, .bangumi, .live]
 }
 
-extension HistoryEntry {
+private extension HistoryEntry {
     /// Seconds to resume from: past the first five and short of the end, as the player does for videos.
     var resumePosition: Double? {
         guard let progress, progress > 5 else { return nil }
@@ -410,6 +410,6 @@ private struct HistorySkeleton: View {
             GridSkeleton(columns: 4, rows: 2)
         }
         .padding(.horizontal, Theme.Metrics.safeH)
-        .testID("history.loading")
+        .libraryTestID("history.loading")
     }
 }
