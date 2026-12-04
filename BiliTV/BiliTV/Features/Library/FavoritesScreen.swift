@@ -107,9 +107,12 @@ struct FavoritesScreen: View {
                 .font(Theme.Typography.meta)
                 .foregroundStyle(Theme.Palette.tertiaryText)
                 .padding(.leading, FolderRow.inset)
-                // The first title sits level with the folder's name in the ControlBar beside the list.
+                // The first title sits level with the folder's name in the ControlBar beside the list,
+                // in a band tall enough to stay clear of the focus platter of the row below it; the
+                // second keeps the same clearance.
                 .frame(height: isFirst ? max(0, controlsHeight - Theme.Metrics.controlBarTop) : nil)
                 .padding(.top, isFirst ? Theme.Metrics.controlBarTop : 56)
+                .padding(.bottom, isFirst ? 0 : 16)
             ForEach(folders) { folder in
                 folderButton(folder, isSelected: folder.id == selected.id)
             }

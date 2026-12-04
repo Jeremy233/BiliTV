@@ -102,8 +102,7 @@ struct WatchLaterScreen: View {
                 .focused($focus, equals: .clearWatched)
                 .accessibilityIdentifier("watchLater.clearWatched")
             Button(action: playAll) { LibraryPlayAllLabel(cover: shown.first?.card.coverURL(width: 672, height: 378)) }
-                .primaryAction()
-                .disabled(shown.isEmpty)
+                .libraryPrimaryAction(isEnabled: !shown.isEmpty)
                 .focused($focus, equals: .playAll)
                 .accessibilityIdentifier("watchLater.playAll")
         }

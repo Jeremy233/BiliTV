@@ -146,6 +146,16 @@ struct LibraryTitleSkeleton: View {
 }
 
 extension View {
+    /// The page's primary button (`primaryAction()`), off while there is nothing to play. The
+    /// accent style keeps its full colour when disabled, so it is dimmed here the way the system
+    /// dims its other buttons; it stays in its place, and nothing beside it moves when it turns on.
+    func libraryPrimaryAction(isEnabled: Bool) -> some View {
+        primaryAction()
+            .disabled(!isEnabled)
+            .opacity(isEnabled ? 1 : 0.4)
+            .animation(Theme.Motion.fade, value: isEnabled)
+    }
+
     /// Centres a state view (loading failed, empty, needs login) in the visible screen.
     func libraryCenteredOnScreen() -> some View {
         frame(maxWidth: .infinity).containerRelativeFrame(.vertical)

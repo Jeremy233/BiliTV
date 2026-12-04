@@ -215,8 +215,7 @@ struct LibraryFolderContent: View {
                 .accessibilityIdentifier("favorites.sort")
             }
             Button(action: playAll) { LibraryPlayAllLabel(cover: model.videos.first?.card.coverURL(width: 672, height: 378)) }
-                .primaryAction()
-                .disabled(folder.folder.mediaCount == 0 && model.videos.isEmpty)
+                .libraryPrimaryAction(isEnabled: folder.folder.mediaCount > 0 || !model.videos.isEmpty)
                 .focused(focus, equals: .playAll)
                 .accessibilityIdentifier("favorites.playAll")
         }
