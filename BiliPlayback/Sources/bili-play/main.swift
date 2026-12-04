@@ -100,6 +100,13 @@ final class Runner: NSObject {
             log(String(format: "  prepared in %.2f s (playurl + sidx), master: %@", prepTime, p.masterURL.absoluteString))
             if let body = try? String(contentsOf: p.masterURL, encoding: .utf8) {
                 log("  ---- master.m3u8 ----"); body.split(separator: "\n").forEach { log("  " + $0) }
+                for line in body.split(separator: "\n") where line.hasPrefix("#EXT-X-I-FRAME-STREAM-INF") {
+                    if let r = line.range(of: "URI=\""), let uri = line[r.upperBound...].split(separator: "\"").first,
+                       let u = URL(string: String(uri), relativeTo: p.masterURL),
+                       let ip = try? String(contentsOf: u, encoding: .utf8) {
+                        log("  ---- \(uri) (first lines) ----"); ip.split(separator: "\n").prefix(12).forEach { log("  " + $0) }
+                    }
+                }
             }
 
             let item = AVPlayerItem(url: p.masterURL)
@@ -160,6 +167,8 @@ final class Runner: NSObject {
     func summary(_ item: AVPlayerItem) async {
         log("\n==== summary ====")
         log("item status: \(item.status == .readyToPlay ? "readyToPlay" : item.status == .failed ? "FAILED" : "unknown")")
+        // Trick play (and so the scrubbing thumbnails) needs a usable I-frame playlist.
+        log("trick play: fastForward=\(item.canPlayFastForward) fastReverse=\(item.canPlayFastReverse) slowForward=\(item.canPlaySlowForward)")
         if let e = item.error { log("error: \(e)") }
         if let f = failed { log("failed to play to end: \(f)") }
         if let fp = firstPlay { log(String(format: "startup: %.2f s", fp.timeIntervalSince(started!))) } else { log("startup: never started") }

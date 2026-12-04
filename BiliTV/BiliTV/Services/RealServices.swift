@@ -92,6 +92,7 @@ struct BiliBrowseService: BrowseService {
     func ranking(rid: Int) async throws -> [VideoCard] { try await client.ranking(rid: rid) }
     func hotWords() async throws -> [String] { try await client.hotWords() }
     func searchUsers(_ keyword: String, page: Int) async throws -> UserSearchPage { try await client.searchUsers(keyword, page: page) }
+    func related(bvid: String) async throws -> [VideoCard] { try await client.related(bvid: bvid) }
     func qualities(bvid: String, page: Int) async throws -> [VideoQuality] {
         let (_, play) = try await client.fetchPlayURL(bvid: bvid, page: page)
         // Same rule as playback: >60 fps streams can't play on the Apple TV.
@@ -121,6 +122,7 @@ struct BiliDanmakuService: DanmakuService {
     let client: BiliClient
     func cid(bvid: String, page: Int) async throws -> Int { try await client.cid(bvid: bvid, page: page) }
     func segment(cid: Int, index: Int) async throws -> [Danmaku] { try await client.danmakuSegment(cid: cid, segmentIndex: index) }
+    func filterRules() async throws -> [DanmakuFilterRule] { try await client.danmakuFilterRules() }
 }
 
 // MARK: - Interaction

@@ -17,8 +17,9 @@ commands:
   url <BV> [--qn N] [--codec avc|hevc|av1] [--backup] [--page N]
                    print ONE full signed video URL (default qn 126, else best);
                    for btr-bench. The URL is short-lived — don't paste it into files
-  dm <BV> [--page N] [--seg N]
+  dm <BV> [--page N] [--seg N] [--login]
                    fetch one 6-min danmaku segment and print stats + a few samples
+                   (anonymous unless --login; logged-in segments are much fuller)
   logout           delete stored cookies
 
 Cookies are stored only in the Keychain (service "BiliKit"); they are never written to disk or printed.
@@ -46,6 +47,7 @@ let wantCodec = takeOption("--codec")?.lowercased()
 let wantBackup = takeFlag("--backup")
 let wantSeg = takeOption("--seg").flatMap(Int.init) ?? 1
 let wantCid = takeOption("--cid").flatMap(Int.init)
+let dmWithLogin = takeFlag("--login")
 
 guard let command = args.first else {
     print(usage)
@@ -53,9 +55,11 @@ guard let command = args.first else {
 }
 
 // Keychain only – login cookies must never land in a file (repo privacy rule).
-// `dm` needs no login: use an anonymous in-memory jar (no Keychain prompt).
-let client = command == "dm" ? BiliClient(persistence: MemoryCookiePersistence())
-                             : BiliClient(persistence: KeychainCookiePersistence())
+// `dm` (unless `--login`) and `browse related|season` need no login: use an anonymous in-memory
+// jar (no Keychain prompt).
+let anonymous = (command == "dm" && !dmWithLogin) || (command == "browse" && args.count >= 2 && ["related", "season"].contains(args[1]))
+let client = anonymous ? BiliClient(persistence: MemoryCookiePersistence())
+                       : BiliClient(persistence: KeychainCookiePersistence())
 
 // MARK: - QR rendering
 
@@ -198,6 +202,14 @@ func printAudio(_ s: DashStream, tag: String) {
     }
     switch what {
     case "home": show(try await client.recommended())
+    case "related": show(try await client.related(bvid: arg ?? "BV11f4y1K7Wx"))
+    case "season":
+        let v = try await client.view(bvid: arg ?? "BV11f4y1K7Wx")
+        print("  pages: \(v.pages?.count ?? 0)  \(v.pages?.map(\.part).prefix(4).joined(separator: " | ") ?? "")")
+        if let s = v.ugcSeason {
+            print("  合集 \(s.id) \(s.title): \(s.sections?.count ?? 0) sections, \(s.episodes.count) episodes (ep_count \(s.epCount ?? -1))")
+            show(s.episodes.map(\.card))
+        } else { print("  no ugc_season") }
     case "follow": let p = try await client.followedVideos(); show(p.cards); print("  next offset: \(p.nextOffset != nil)")
     case "search": let p = try await client.searchVideos(arg ?? "4K"); show(p.cards); print("  page \(p.page)/\(p.numPages)")
     case "history": let p = try await client.history(); show(p.cards); print("  more: \(p.next != nil)")
@@ -247,6 +259,13 @@ func printAudio(_ s: DashStream, tag: String) {
         // Read-only check of the refresh handshake: is the RSA path accepted and refresh_csrf returned?
         let r = try await client.checkRefreshHandshake()
         print("  refresh needed: \(r.needed)  refresh_csrf found: \(r.csrfFound)  refresh_token stored: \(await client.refreshToken != nil)")
+    case "dmfilter":
+        // Counts only: the blocklist itself is the user's private data.
+        let rules = try await client.danmakuFilterRules()
+        var kinds: [String: Int] = [:]
+        for r in rules { kinds["\(r.kind)", default: 0] += 1 }
+        print("  \(rules.count) rules: \(kinds.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))")
+        if let u = rules.first(where: { $0.kind == .user }) { print("  user rule looks like a midHash: \(u.filter.allSatisfy(\.isHexDigit)) (len \(u.filter.count))") }
     default: throw CLIError("browse home|follow|search <kw>|history|toview|relation <bv>|folders|comments <bv>|up <mid>")
     }
 }
@@ -259,6 +278,10 @@ func printAudio(_ s: DashStream, tag: String) {
     print("segment \(segment): \(list.count) danmaku in \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
     var modes: [Int32: Int] = [:]
     for d in list { modes[d.mode, default: 0] += 1 }
+    var weights: [Int32: Int] = [:]
+    for d in list { weights[d.weight, default: 0] += 1 }
+    print("  weights: \(weights.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))")
+    if let adv = list.first(where: { $0.mode == 7 }) { print("  first mode-7 content: \(adv.content.prefix(160))") }
     print("  modes: \(modes.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))")
     if let f = list.first, let l = list.last { print(String(format: "  span %.1f–%.1f s", f.seconds, l.seconds)) }
     for d in list.prefix(5) {
