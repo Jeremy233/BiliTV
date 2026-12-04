@@ -25,10 +25,10 @@ extension BiliTVTestCase {
     }
 
     /// In a menu that is open, presses Down until the item titled `label` has focus, then picks it.
-    /// The focused element is the item's cell; its title is a static text inside it, so this
-    /// compares frames.
+    /// Menu items are cells, not buttons, and the focused element inside one has no label of its
+    /// own, so this compares frames.
     func pickDiscoverMenuItem(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
-        let item = app.staticTexts.matching(NSPredicate(format: "label == %@", label)).firstMatch
+        let item = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 5), "the menu has no item \(label)", file: file, line: line)
         func isFocused() -> Bool {
             // One row of the menu, not the menu around it.
