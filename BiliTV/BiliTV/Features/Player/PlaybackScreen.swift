@@ -103,7 +103,13 @@ private struct LoadingCurtain: View {
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             Color.black
-            RemoteImage(url: session.cover, maxPixel: 1920)
+            // What the card was showing, which is in memory: there from the first frame, under the
+            // full-size artwork. The request's own cover is preferred to the one that arrives with
+            // the details, so the picture is not swapped half-way.
+            if let thumbnail = session.request.thumbnail.flatMap({ ImagePipeline.shared.cachedVariant(of: $0) }) {
+                Color.clear.overlay { Image(uiImage: thumbnail.image).resizable().scaledToFill() }.clipped()
+            }
+            RemoteImage(url: session.loading.cover ?? session.cover, maxPixel: 1920, showsPlaceholder: false)
                 .overlay {
                     LinearGradient(stops: [.init(color: .black.opacity(0.1), location: 0.35),
                                            .init(color: .black.opacity(0.85), location: 1)],

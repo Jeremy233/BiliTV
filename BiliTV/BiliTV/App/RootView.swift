@@ -43,13 +43,16 @@ struct RootView: View {
         .tabViewStyle(.sidebarAdaptable)
         .environment(\.playerSourceNamespace, playerSource)
         .fullScreenCover(item: $player.current) { request in
-            PlayerHost(request: request)
-                .zoomTransition(sourceID: request.sourceID, in: playerSource)
-                .overlay { ToastOverlay() }
-                // Replaces any `screen.<name>` the presented view sets on its root: inside the
-                // player there is one identifier, `player`.
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("player")
+            PlayerEntrance(request: request) {
+                PlayerHost(request: request)
+                    .overlay { ToastOverlay() }
+            }
+            // Replaces any `screen.<name>` the presented view sets on its root: inside the
+            // player there is one identifier, `player`.
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("player")
+            // The screen underneath shows around the player while it grows.
+            .presentationBackground(.clear)
         }
         .fullScreenCover(isPresented: $account.isShowingLogin) {
             LoginSheet()
@@ -109,9 +112,3 @@ struct RootView: View {
     }
 }
 
-private extension View {
-    /// The player grows out of the artwork that started it; without a source it uses the default cover transition.
-    @ViewBuilder func zoomTransition(sourceID: String?, in namespace: Namespace.ID) -> some View {
-        if let sourceID { navigationTransition(.zoom(sourceID: sourceID, in: namespace)) } else { self }
-    }
-}

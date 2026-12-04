@@ -16,6 +16,9 @@ struct PlayRequest: Identifiable, Hashable {
     var kind: Kind
     var title = ""
     var cover: URL? = nil
+    /// The artwork address the source was showing (a lockup's cover at lockup size). It is in memory
+    /// already, so the player draws it in its first frame while `cover` loads.
+    var thumbnail: URL? = nil
     /// Seconds to start from. Nil starts at the beginning.
     var startPosition: Double? = nil
     /// What plays after this, in order.
@@ -33,7 +36,9 @@ extension PlayRequest {
             if let duration = card.durationSeconds, progress >= duration - 10 { resume = nil } else { resume = Double(progress) }
         }
         return PlayRequest(kind: .video(bvid: card.bvid, page: card.page), title: card.title,
-                           cover: card.coverURL(width: 1344, height: 756), startPosition: resume,
+                           cover: card.coverURL(width: 1344, height: 756),
+                           // What `LockupModel(card)` shows.
+                           thumbnail: card.coverURL(width: 672, height: 378), startPosition: resume,
                            queue: queue.map { PlayRequest.video($0) }, sourceID: card.bvid)
     }
 
@@ -55,7 +60,13 @@ extension PlayRequest {
 final class PlayerCoordinator {
     var current: PlayRequest?
 
-    func play(_ request: PlayRequest) { current = request }
+    /// Presents the player at once: `PlayerEntrance` animates the way in, so the system's own
+    /// cross-fade is switched off.
+    func play(_ request: PlayRequest) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { current = request }
+    }
 
     func stop() { current = nil }
 

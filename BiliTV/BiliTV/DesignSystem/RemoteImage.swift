@@ -16,7 +16,11 @@ actor ImagePipeline {
 
     private final class Box { let value: LoadedImage; init(_ value: LoadedImage) { self.value = value } }
 
-    private let cache = NSCache<NSString, Box>()
+    // NSCache is safe to use from any thread, which lets `cached(for:maxPixel:)` answer at once.
+    private nonisolated(unsafe) let cache = NSCache<NSString, Box>()
+    /// The size each address was last decoded at, for `cachedVariant(of:)`.
+    private nonisolated(unsafe) var lastSize: [String: Int] = [:]
+    private nonisolated let lastSizeLock = NSLock()
     private var inFlight: [String: Task<LoadedImage?, Never>] = [:]
     private let session: URLSession
 
@@ -27,6 +31,19 @@ actor ImagePipeline {
         config.httpAdditionalHeaders = ["Referer": BiliClient.referer + "/", "User-Agent": BiliClient.userAgent]
         session = URLSession(configuration: config)
         cache.totalCostLimit = 96 << 20
+    }
+
+    /// The image if it is in memory already, without waiting. A view that is built again (a screen
+    /// coming back, a cover handed from a card to the player) draws its artwork in its first frame
+    /// with this, instead of a placeholder followed by a fade.
+    nonisolated func cached(for url: URL, maxPixel: Int) -> LoadedImage? {
+        cache.object(forKey: "\(url.absoluteString)#\(maxPixel)" as NSString)?.value
+    }
+
+    /// The image at `url` at whatever size it was last decoded, if that is still in memory.
+    nonisolated func cachedVariant(of url: URL) -> LoadedImage? {
+        let size = lastSizeLock.withLock { lastSize[url.absoluteString] }
+        return size.flatMap { cached(for: url, maxPixel: $0) }
     }
 
     /// The image at `url`, decoded so its longest side is at most `maxPixel` pixels.
@@ -46,6 +63,7 @@ actor ImagePipeline {
         if let result {
             let cost = Int(result.image.size.width * result.image.size.height * result.image.scale * result.image.scale * 4)
             cache.setObject(Box(result), forKey: key as NSString, cost: cost)
+            lastSizeLock.withLock { lastSize[url.absoluteString] = maxPixel }
         }
         return result
     }
@@ -88,15 +106,18 @@ struct RemoteImage: View {
     var maxPixel: Int = 840
     /// Called on the main actor when an image arrives.
     var onLoad: ((LoadedImage) -> Void)? = nil
+    /// False draws nothing until the image is in, for artwork laid over something of its own.
+    var showsPlaceholder = true
 
     @State private var loaded: LoadedImage?
     @State private var loadedURL: URL?
 
     var body: some View {
-        Theme.Palette.placeholder
+        let shown = current
+        (showsPlaceholder ? Theme.Palette.placeholder : Color.clear)
             .overlay {
-                if let loaded {
-                    Image(uiImage: loaded.image)
+                if let shown {
+                    Image(uiImage: shown.image)
                         .resizable()
                         .scaledToFill()
                         .transition(.opacity)
@@ -105,12 +126,19 @@ struct RemoteImage: View {
             .clipped()
             .task(id: url) {
                 guard let url else { loaded = nil; loadedURL = nil; return }
-                if loadedURL != url { loaded = nil }
                 let result = await ImagePipeline.shared.image(for: url, maxPixel: maxPixel)
                 guard !Task.isCancelled else { return }
                 withAnimation(.easeOut(duration: 0.25)) { loaded = result }
                 loadedURL = url
                 if let result { onLoad?(result) }
             }
+    }
+
+    /// What to draw now: the image this view loaded, or one that is already in memory, or, while a
+    /// new address loads, the picture it replaces (never a blank in between).
+    private var current: LoadedImage? {
+        if let loaded, loadedURL == url { return loaded }
+        guard let url else { return nil }
+        return ImagePipeline.shared.cached(for: url, maxPixel: maxPixel) ?? loaded
     }
 }

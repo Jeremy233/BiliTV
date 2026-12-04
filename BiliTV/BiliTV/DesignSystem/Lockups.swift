@@ -421,9 +421,31 @@ extension EnvironmentValues {
     }
 }
 
+/// Where each piece of artwork that can open the player sits on screen, by its transition id.
+/// `PlayerEntrance` reads it to grow the player out of the artwork that was selected.
+@MainActor
+final class PlayerSourceFrames {
+    static let shared = PlayerSourceFrames()
+    private var frames: [String: CGRect] = [:]
+
+    func set(_ frame: CGRect, for id: String) { frames[id] = frame }
+
+    /// The frame of the artwork with this id, if it is on screen.
+    func frame(for id: String) -> CGRect? {
+        guard let frame = frames[id], frame.width > 0,
+              frame.intersects(CGRect(x: 0, y: 0, width: Theme.Metrics.screenWidth, height: Theme.Metrics.screenWidth * 9 / 16))
+        else { return nil }
+        return frame
+    }
+}
+
 extension View {
-    /// Marks this view as the artwork a `PlayRequest` with the same `sourceID` zooms out of.
-    @ViewBuilder func transitionSource(id: String, in namespace: Namespace.ID?) -> some View {
-        if let namespace { matchedTransitionSource(id: id, in: namespace) } else { self }
+    /// Marks this view as the artwork a `PlayRequest` with the same `sourceID` grows out of. (The
+    /// system's zoom transition does nothing for a full-screen cover on tvOS, so the app does the
+    /// transition itself and only needs to know where the artwork is. `namespace` is unused.)
+    func transitionSource(id: String, in namespace: Namespace.ID?) -> some View {
+        onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+            PlayerSourceFrames.shared.set(frame, for: id)
+        }
     }
 }

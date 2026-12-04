@@ -177,6 +177,7 @@ struct HomeScreen: View {
             request.sourceID = item.id
         }
         if fromStart { request.startPosition = nil }
+        request.thumbnail = item.stageCoverURL
         player.play(request)
     }
 
