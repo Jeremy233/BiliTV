@@ -73,6 +73,9 @@ struct AmbientBackdrop: View {
                                    .init(color: .black.opacity(0.9), location: 0.78),
                                    .init(color: .black, location: 1)],
                            startPoint: .top, endPoint: .bottom)
+            // Fine grain over the whole room: texture, and it breaks up the colour steps a TV shows
+            // in a slow gradient.
+            Grain()
         }
         .onChange(of: light?.source, initial: true) { _, source in show(source) }
         .ignoresSafeArea()
@@ -95,14 +98,15 @@ struct AmbientBackdrop: View {
     }
 }
 
-/// One light: the artwork, blurred ahead of time, with its tint, opaque, fading in once it has
-/// arrived. It loads the artwork itself rather than through `RemoteImage`, whose placeholder would
-/// show as a grey flash.
+/// One light: the artwork, blurred and evened ahead of time (`ImagePipeline.backdrop(for:)`), with
+/// a soft wash of its colour, opaque, fading in once it has arrived. It loads the artwork itself
+/// rather than through `RemoteImage`, whose placeholder would show as a grey flash.
 private struct AmbientLayer: View {
     let source: AmbientLight.Source
     /// Called when the light has fully faded in.
     let onArrival: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var image: UIImage?
     @State private var isIn = false
 
@@ -110,8 +114,8 @@ private struct AmbientLayer: View {
         ZStack {
             // A base that is opaque for certain, so removing the covered lights changes nothing on screen.
             Color.black
-            if let image { StretchedImage(image: image) }
-            RadialGradient(colors: [source.tint.opacity(0.42), source.tint.opacity(0)],
+            if let image { StretchedImage(image: image, drifts: !reduceMotion) }
+            RadialGradient(colors: [Self.even(source.tint).opacity(0.28), .clear],
                            center: UnitPoint(x: 0.68, y: 0.3), startRadius: 0, endRadius: 760)
         }
         .clipped()
@@ -123,25 +127,102 @@ private struct AmbientLayer: View {
             withAnimation(Theme.Motion.ambient, completionCriteria: .removed) { isIn = true } completion: { onArrival() }
         }
     }
+
+    /// The tint at one brightness and a moderate saturation, like the backdrop under it, so the wash
+    /// changes colour from cover to cover but never how bright it is.
+    private static func even(_ tint: Color) -> Color {
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(tint).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        return Color(hue: h, saturation: min(max(s, 0.35), 0.55), brightness: 0.85)
+    }
 }
 
 /// A small picture stretched over the whole screen with linear filtering. SwiftUI's `Image` scaled
 /// that far draws each pixel as a square block, whatever its interpolation.
+///
+/// `drifts` moves the picture very slowly (a scale and a shift there and back over a minute), so a
+/// room that is not changing still feels alive. Core Animation runs it in the render server: it
+/// costs the main thread nothing. Every light shares one clock, so a light fading in over another
+/// is at the same point of the drift.
 private struct StretchedImage: UIViewRepresentable {
     let image: UIImage
+    let drifts: Bool
+
+    final class View: UIView {
+        let picture = CALayer()
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            clipsToBounds = true
+            picture.contentsGravity = .resizeAspectFill
+            picture.magnificationFilter = .linear
+            layer.addSublayer(picture)
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            picture.frame = bounds
+            CATransaction.commit()
+        }
+    }
+
+    /// The start of the drift's clock, shared by every light.
+    private static let epoch = CACurrentMediaTime()
+
+    func makeUIView(context: Context) -> View {
+        let view = View()
+        if drifts {
+            let drift = CABasicAnimation(keyPath: "transform")
+            drift.fromValue = CATransform3DIdentity
+            drift.toValue = CATransform3DConcat(CATransform3DMakeScale(1.08, 1.08, 1), CATransform3DMakeTranslation(-30, 12, 0))
+            drift.duration = 30
+            drift.autoreverses = true
+            drift.repeatCount = .infinity
+            drift.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            drift.beginTime = Self.epoch
+            drift.isRemovedOnCompletion = false
+            view.picture.add(drift, forKey: "drift")
+        }
+        return view
+    }
+
+    func updateUIView(_ view: View, context: Context) {
+        view.picture.contents = image.cgImage
+    }
+}
+
+/// Fine film grain over the ambient light: a small tile of noise repeated over the screen at 5 %.
+private struct Grain: UIViewRepresentable {
+    private static let tile: UIImage = {
+        let size = 128
+        var noise = [UInt8](repeating: 255, count: size * size * 4)
+        var seed: UInt64 = 0x9E3779B97F4A7C15
+        for i in 0..<(size * size) {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            let v = UInt8(truncatingIfNeeded: seed >> 56)
+            noise[i * 4] = v; noise[i * 4 + 1] = v; noise[i * 4 + 2] = v
+        }
+        let scale = UITraitCollection.current.displayScale
+        guard let context = CGContext(data: &noise, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let image = context.makeImage() else { return UIImage() }
+        return UIImage(cgImage: image, scale: max(scale, 1), orientation: .up)
+    }()
 
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
         view.isUserInteractionEnabled = false
-        view.layer.contentsGravity = .resizeAspectFill
-        view.layer.magnificationFilter = .linear
-        view.layer.masksToBounds = true
+        view.backgroundColor = UIColor(patternImage: Self.tile)
+        view.alpha = 0.05
         return view
     }
 
-    func updateUIView(_ view: UIView, context: Context) {
-        view.layer.contents = image.cgImage
-    }
+    func updateUIView(_ view: UIView, context: Context) {}
 }
 
 extension View {
