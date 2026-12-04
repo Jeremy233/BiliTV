@@ -83,7 +83,12 @@ struct PGCIndexScreen: View {
                 .padding(.trailing, 40)
                 .padding(.vertical, 24)
             }
-            .scrollClipDisabled()
+            // Clipped at its own edge, so filters scroll out of sight before the sort menu instead
+            // of under it; the vertical padding inside leaves room for the focus lift.
+            .mask {
+                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.95),
+                                       .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing)
+            }
             if !conditions.orders.isEmpty {
                 FilterMenuButton(title: "排序", selection: orderBinding(conditions),
                                  choices: conditions.orders.map { Choice($0.field, $0.name) }, systemImage: "arrow.up.arrow.down")
