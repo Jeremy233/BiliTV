@@ -204,16 +204,18 @@ final class PlaybackSession {
 
     func start() {
         // `-playerStart <s>` resumes the first item there, as watch progress would (tests, screenshots).
-        let startAt = LaunchOptions.value("-playerStart").flatMap(Double.init) ?? request.startPosition
-        // `-playerDelay <s>` holds the poster that long first, as a slow network would (screenshots).
-        let delay = LaunchOptions.value("-playerDelay").flatMap(Double.init) ?? 0
-        let target = self.target
-        loadTask = Task {
-            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
-            guard !Task.isCancelled else { return }
-            await load(target, startAt: startAt, inPlace: false)
-        }
+        play(target, startAt: LaunchOptions.value("-playerStart").flatMap(Double.init) ?? request.startPosition)
         loadBlocklist()
+    }
+
+    /// `-playerDelay <s>` keeps the first stream that long in coming, as a slow network would, so the
+    /// poster can be seen (tests, screenshots). The details that title the poster come as usual.
+    @ObservationIgnored private var streamHold = LaunchOptions.value("-playerDelay").flatMap(Double.init)
+
+    private func holdStreamIfAsked() async throws {
+        guard let hold = streamHold else { return }
+        streamHold = nil
+        try await Task.sleep(for: .seconds(hold))
     }
 
     /// 同步账号屏蔽词: the account's keywords and patterns hide matching danmaku.
@@ -271,6 +273,7 @@ final class PlaybackSession {
             switch next {
             case let .video(bvid, page):
                 if detail?.bvid != bvid { detail = nil; summary = nil; loadDetail(bvid) }
+                try await holdStreamIfAsked()
                 var playInfo = try await services.playURL.playInfo(bvid: bvid, quality: quality)
                 playInfo.page = page
                 try Task.checkCancellation()
@@ -284,6 +287,7 @@ final class PlaybackSession {
                 if let season, let reason = season.unavailableReason { throw reason }
                 if currentEpisode?.isRegionLimited == true { throw PGCPlaybackError.regionLocked }
                 Task { await loadActions() }
+                try await holdStreamIfAsked()
                 try Task.checkCancellation()
                 p = try await services.proxy.prepareEpisode(epID: epID, season: season, quality: quality,
                                                             startPosition: startPosition, configuration: settings.proxy)
