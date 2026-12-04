@@ -49,8 +49,10 @@ struct SearchResultsView: View {
         }
         // Down from the keyboard skips the control bar and lands on a result.
         .defaultFocus($focused, entryPoint, priority: .userInitiated)
-        .modifier(FocusChangeReader(focus: $focused) { _, new in
-            if let new { session.lastFocused[segment] = new }
+        // Remembered as focus leaves the results (for the control bar, a menu, the player), not at
+        // every move between them, which would rebuild the results each time.
+        .modifier(FocusChangeReader(focus: $focused) { old, new in
+            if new == nil, let old { session.lastFocused[segment] = old }
         })
     }
 

@@ -34,7 +34,7 @@ final class SearchSession {
     let films: SearchPagedList<SeasonResult, Int>
     let live: SearchPagedList<LiveRoomCard, Int>
     let users: SearchPagedList<SearchUser, Int>
-    /// Accessibility id of the result that last had focus, per segment.
+    /// Accessibility id of the result focus last left, per segment.
     var lastFocused: [SearchSegment: String] = [:]
 
     @ObservationIgnored private let service: any SearchService

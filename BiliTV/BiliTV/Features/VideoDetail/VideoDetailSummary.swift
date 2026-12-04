@@ -26,8 +26,9 @@ struct VideoDetailSummary: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .focusSection()
             }
+            // The whole width, so Down from 播放 on the left comes into the outline on the right.
+            .focusSection()
         }
         .padding(.horizontal, Theme.Metrics.safeH)
         .accessibilityElement(children: .contain)

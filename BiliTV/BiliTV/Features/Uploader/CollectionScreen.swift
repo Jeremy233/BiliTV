@@ -2,15 +2,15 @@ import SwiftUI
 import Observation
 import BiliKit
 
-/// The videos of one 合集 (in episode order) or 系列 (newest first), SPEC 6.6. The top is a hero:
-/// the collection's cover sharp at the top right, its title on the left and 播放全部, the page's
-/// one primary button, which plays the list in order. Below, the numbered grid.
+/// The videos of one 合集 (in episode order) or 系列 (newest first), SPEC 6.6. A pushed page with
+/// the skeleton of SPEC 3.6: its title on the leading side of the control bar, 播放全部 (the page's
+/// one primary button, which plays the list in order) on the right, then the numbered grid.
 struct CollectionScreen: View {
     let mid: Int
     let id: Int
     let title: String
     let isSeries: Bool
-    /// What the page that opens it knows already: the cover, the size and the introduction.
+    /// What the page that opens it knows already: the title, the cover and the size.
     var known: UploaderCollection? = nil
 
     private enum Focus: Hashable {
@@ -23,109 +23,92 @@ struct CollectionScreen: View {
     @Environment(AmbientLight.self) private var ambient
     @Environment(\.dismiss) private var dismiss
     @State private var model = CollectionModel()
-    /// Focus is on 播放全部: the cover's light is at full strength, and Back leaves the page.
-    @State private var heroLit = true
+    /// Focus is in the grid: Back goes to 播放全部 before it leaves the page.
+    @State private var inGrid = false
     @FocusState private var focus: Focus?
-
-    private static let heroHeight: CGFloat = 460
 
     private var collection: UploaderCollection {
         UploaderCollection(kind: isSeries ? .series : .season, collectionID: id, ownerMID: mid, title: title, cover: nil,
                            count: 0, intro: "")
     }
 
-    /// The cover, size and introduction, from the caller or looked up.
+    /// The title, cover and size, from the caller or looked up.
     private var info: UploaderCollection? { known ?? model.found }
 
     var body: some View {
         ScreenScroll {
-            VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
-                hero
+            VStack(alignment: .leading, spacing: 44) {
+                ControlBar {
+                    titleBlock
+                } trailing: {
+                    if canPlay {
+                        Button(action: playAll) { Label("播放全部", systemImage: "play.fill") }
+                            .primaryAction()
+                            .focused($focus, equals: .playAll)
+                            .accessibilityIdentifier("collection.playAll")
+                    }
+                }
                 if let videos = model.videos { grid(videos) }
             }
             .padding(.bottom, Theme.Metrics.safeV)
         }
-        .ambientBackground(intensity: heroLit ? 0.62 : 0.34)
+        .ambientBackground(intensity: 0.36)
         .defaultFocus($focus, .playAll)
         .modifier(FocusChangeReader(focus: $focus, changed: focusChanged))
         // Back from the grid goes to 播放全部 first (SPEC 4).
-        .onExitCommand(perform: heroLit ? nil : { focus = .playAll })
+        .onExitCommand(perform: inGrid ? { focus = .playAll } : nil)
         .screenID("collection")
         .task {
             await model.load(collection, service: services.uploader)
             // Coming back to the page, focus is where it was, and so is the light.
-            if heroLit { lightUpHero() }
+            if !inGrid { lightUpFirst() }
         }
         .task {
-            // The caller did not know the cover or the size (a route, a launch argument): look them up.
+            // The caller did not know the title or the size (a route, a launch argument): look them up.
             guard known == nil else { return }
             await model.lookUp(collection, service: services.uploader)
-            if heroLit { lightUpHero() }
         }
     }
 
-    // MARK: - Hero
+    // MARK: - Title
 
-    private var shownTitle: String { title.isEmpty ? (info?.title ?? "") : title }
+    /// The page's name where a root page has the sidebar's pill (SPEC 3.6), and how many videos it holds.
+    private var titleBlock: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 20) {
+            Text(shownTitle)
+                .font(.title3.weight(.bold))
+                .foregroundStyle(Theme.Palette.primaryText)
+                .lineLimit(1)
+            Text(note)
+                .font(Theme.Typography.meta)
+                .foregroundStyle(Theme.Palette.tertiaryText)
+                .lineLimit(1)
+                .layoutPriority(-1)
+        }
+    }
 
-    /// The collection's cover, or its first video's.
-    private var heroArt: URL? {
-        searchImageURL(info?.cover, width: 1600, height: 900) ?? model.videos?.items.first?.coverURL(width: 1600, height: 900)
+    private var shownTitle: String {
+        if !title.isEmpty { return title }
+        if let found = info?.title, !found.isEmpty { return found }
+        return isSeries ? "系列" : "合集"
     }
 
     /// "合集 · 共 12 个".
-    private var kicker: String {
+    private var note: String {
         [isSeries ? "系列" : "合集", info.map { "共 \($0.count) 个" }].compactMap { $0 }.joined(separator: " · ")
     }
 
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(kicker)
-                .font(Theme.Typography.meta)
-                .foregroundStyle(Theme.Palette.secondaryText)
-                .padding(.bottom, 12)
-            Text(shownTitle)
-                .font(Theme.Typography.heroTitle)
-                .foregroundStyle(Theme.Palette.primaryText)
-                .lineLimit(2)
-                .frame(maxWidth: VideoDetailHero.textWidth, alignment: .leading)
-            if let intro = info?.intro.trimmingCharacters(in: .whitespacesAndNewlines), !intro.isEmpty {
-                Text(intro)
-                    .font(.body)
-                    .foregroundStyle(Theme.Palette.secondaryText)
-                    .lineLimit(2)
-                    .frame(maxWidth: VideoDetailHero.textWidth, alignment: .leading)
-                    .padding(.top, 18)
-            }
-            if canPlay {
-                Button(action: playAll) { Label("播放全部", systemImage: "play.fill") }
-                    .primaryAction()
-                    .focused($focus, equals: .playAll)
-                    .accessibilityIdentifier("collection.playAll")
-                    .padding(.top, 40)
-            }
-        }
-        .padding(.horizontal, Theme.Metrics.safeH)
-        .frame(maxWidth: .infinity, minHeight: Self.heroHeight, alignment: .bottomLeading)
-        .background(alignment: .topTrailing) {
-            HeroBackdrop(url: heroArt)
-                // Over the top safe area, up to the edge of the screen.
-                .offset(y: -Theme.Metrics.safeV)
-        }
-        .focusSection()
-    }
-
-    private func lightUpHero() {
-        guard let art = heroArt else { return }
-        ambient.focus(imageURL: art, tint: nil)
+    /// While 播放全部 has focus, the room has the light of what it plays first.
+    private func lightUpFirst() {
+        guard let first = model.videos?.items.first else { return }
+        ambient.focus(imageURL: first.coverURL(width: 672, height: 378), tint: nil)
     }
 
     private func focusChanged(from old: Focus?, to new: Focus?) {
-        guard let new else { return }
-        let onHero = new == .playAll
-        guard onHero != heroLit else { return }
-        withAnimation(.easeInOut(duration: 0.6)) { heroLit = onHero }
-        if onHero { lightUpHero() }
+        // Nil while a menu or the player has focus: nothing moved on the page.
+        guard let new, (new != .playAll) != inGrid else { return }
+        inGrid = new != .playAll
+        if !inGrid { lightUpFirst() }
     }
 
     // MARK: - Grid

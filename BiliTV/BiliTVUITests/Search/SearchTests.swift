@@ -165,6 +165,9 @@ final class SearchTests: BiliTVTestCase {
         waitForDisappearance(of: "screen.collection")
         settle()
         assertFocused("collection.season-5000")
+        // Back walks up one level at a time: to the top of the uploader page, then out of it.
+        press(.menu)
+        assertFocused("uploader.follow")
         press(.menu)
         waitForDisappearance(of: "screen.uploader")
         settle()
