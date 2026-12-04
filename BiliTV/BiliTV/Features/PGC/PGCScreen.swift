@@ -32,6 +32,8 @@ struct PGCScreen: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ControlBar(leading: {
                         GlassSegmented(selection: $channel, choices: PGCChannel.allCases.map { Choice($0, $0.title) })
+                            // Its own width, not the bar's.
+                            .fixedSize()
                             .focused($focus, equals: .channels)
                             .accessibilityIdentifier("pgc.channels")
                     })

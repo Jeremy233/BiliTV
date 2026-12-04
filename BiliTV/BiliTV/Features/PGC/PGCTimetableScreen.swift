@@ -29,6 +29,7 @@ struct PGCTimetableScreen: View {
                 PGCPageTop(title: channel == .guochuang ? "国创时间表" : "新番时间表", note: "北京时间") {
                     if !week.isEmpty {
                         GlassSegmented(selection: $day, choices: week.map { Choice(Optional($0.date), label($0)) })
+                            .fixedSize()
                             .accessibilityIdentifier("timetable.days")
                     }
                 } trailing: {

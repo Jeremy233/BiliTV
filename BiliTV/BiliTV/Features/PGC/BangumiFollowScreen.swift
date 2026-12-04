@@ -35,6 +35,7 @@ struct BangumiFollowScreen: View {
                     VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
                         ControlBar {
                             GlassSegmented(selection: $kind, choices: PGCFollowKind.allCases.map { Choice($0, $0.title) })
+                                .fixedSize()
                                 .accessibilityIdentifier("bangumi.kind")
                         } trailing: {
                             FilterMenuButton(title: "状态", selection: $status,
