@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import AVFoundation
+import BiliKit
 
 /// Full-screen player: resolves the play URL, asks the proxy for a local HLS URL, then plays.
 struct PlayerScreen: View {
@@ -32,10 +33,23 @@ struct PlayerScreen: View {
                 PlayerView(player: player, monitor: session.monitor, danmaku: session.danmaku,
                            subtitles: session.subtitles,
                            menuItems: session.menuItems(), menuRevision: session.menuRevision,
-                           showStats: session.showStats)
+                           showStats: session.showStats,
+                           controlsHidden: session.overlay != nil,
+                           onDown: { session.openPanel() })
                     .ignoresSafeArea()
+                switch session.overlay {
+                case .panel(let page):
+                    PlayerPanelView(session: session, initialPage: page) { session.overlay = nil }
+                        .transition(.opacity)
+                case .end:
+                    PlayerEndView(session: session) { dismiss() }
+                        .transition(.opacity)
+                case nil:
+                    EmptyView()
+                }
             }
         }
+        .animation(.easeOut(duration: 0.25), value: session.overlay)
         .task {
             session.services = services
             await session.start(request, services: services)
@@ -55,11 +69,23 @@ final class PlayerSession: ObservableObject {
         case playing(AVPlayer)
     }
 
+    enum Overlay: Equatable {
+        enum Page: Equatable { case info, list }
+        case panel(Page)
+        case end
+    }
+
     @Published private(set) var state: State = .resolving("正在获取播放地址…")
     /// Bumped whenever the transport-bar menu (danmaku / quality / parts) must be rebuilt.
     @Published private(set) var menuRevision = 0
     /// Stats overlay on/off; toggled from the transport bar, remembered in settings.
     @Published private(set) var showStats = SettingsKeys.statsVisible()
+    /// The Down panel (简介 · 评论 | 播放列表 · 推荐) or the end screen, over the playing video.
+    @Published var overlay: Overlay?
+    /// `x/web-interface/view` of the playing video: title, description, parts, 合集.
+    @Published private(set) var info: VideoView?
+    @Published private(set) var related: [VideoCard] = []
+    private var infoTask: Task<Void, Never>?
     private(set) var request: PlayRequest?
     private(set) var prepared: PreparedPlayback?
     var services: AppServices?
@@ -107,6 +133,8 @@ final class PlayerSession: ObservableObject {
     func start(_ request: PlayRequest, services: AppServices) async {
         do {
             self.request = request
+            overlay = nil
+            loadInfo(for: request.bvid, services: services)
             state = .resolving("正在获取播放地址（\(request.quality.label)\(request.page > 1 ? " · P\(request.page)" : "")）…")
             var info = try await services.playURL.playInfo(bvid: request.bvid, quality: request.quality)
             info.page = request.page
@@ -145,9 +173,13 @@ final class PlayerSession: ObservableObject {
                 Task { @MainActor in self?.playbackEnded() }
             }
             menuRevision += 1
+            applyTitleMetadata()
             state = .playing(player)
             player.play()
             startKicker(player)
+            #if DEBUG
+            debugOpenOverlay()
+            #endif
         } catch is CancellationError {
         } catch {
             state = .failed(error.localizedDescription)
@@ -265,10 +297,148 @@ final class PlayerSession: ObservableObject {
         Task { await self.start(next, services: services) }
     }
 
+    /// 循环播放 → from the start again; else the next part (自动播放下一集); else the end screen.
     private func playbackEnded() {
-        guard let r = request, let p = prepared, r.page < p.pageCount, SettingsKeys.autoplayNext() else { return }
-        restart(quality: nil, page: r.page + 1, keepPosition: false)
+        if SettingsKeys.loopPlayback(), let player {
+            print("[Player] ended → loop")
+            player.seek(to: .zero) { [weak player] _ in
+                Task { @MainActor in player?.playImmediately(atRate: player?.defaultRate ?? 1) }
+            }
+            return
+        }
+        if let r = request, let p = prepared, r.page < p.pageCount, SettingsKeys.autoplayNext() {
+            print("[Player] ended → next part P\(r.page + 1)")
+            restart(quality: nil, page: r.page + 1, keepPosition: false)
+            return
+        }
+        print("[Player] ended → end screen")
+        overlay = .end
     }
+
+    /// ⏯ while our panel is up (AVKit's controls are hidden then).
+    func togglePause() {
+        guard let player else { return }
+        if player.rate > 0 { player.pause() } else { player.playImmediately(atRate: player.defaultRate > 0 ? player.defaultRate : 1) }
+    }
+
+    func replay() {
+        overlay = nil
+        guard let player else { return }
+        player.seek(to: .zero) { [weak player] _ in
+            Task { @MainActor in player?.playImmediately(atRate: player?.defaultRate ?? 1) }
+        }
+    }
+
+    // MARK: Video info, playlist, related
+
+    /// Down while the transport bar shows.
+    func openPanel() {
+        guard overlay == nil, case .playing = state else { return }
+        overlay = .panel(.info)
+    }
+
+    private func loadInfo(for bvid: String, services: AppServices) {
+        guard info?.bvid != bvid else { return }
+        info = nil
+        related = []
+        infoTask?.cancel()
+        let browse = services.browse
+        infoTask = Task { [weak self] in
+            async let detail = try? browse.detail(bvid: bvid)
+            async let rel = try? browse.related(bvid: bvid)
+            let (d, r) = await (detail, rel)
+            guard let self, !Task.isCancelled, self.request?.bvid == bvid else { return }
+            self.info = d
+            self.related = r ?? []
+            self.applyTitleMetadata()
+        }
+    }
+
+    /// Title (and part / uploader) shown by AVPlayerViewController above the progress bar.
+    private func applyTitleMetadata() {
+        guard let item = player?.currentItem, let info, let r = request, info.bvid == r.bvid else { return }
+        func meta(_ id: AVMetadataIdentifier, _ value: String) -> AVMetadataItem {
+            let m = AVMutableMetadataItem()
+            m.identifier = id
+            m.value = value as NSString
+            m.extendedLanguageTag = "und"
+            return m.copy() as! AVMetadataItem
+        }
+        var items = [meta(.commonIdentifierTitle, info.title)]
+        if let pages = info.pages, pages.count > 1, let p = pages.first(where: { $0.page == r.page }) {
+            items.append(meta(.iTunesMetadataTrackSubTitle, "P\(p.page) · \(p.part)"))
+        } else if let owner = info.owner?.name, !owner.isEmpty {
+            items.append(meta(.iTunesMetadataTrackSubTitle, owner))
+        }
+        item.externalMetadata = items
+    }
+
+    /// The parts of a multi-part video, else the episodes of its 合集; empty if neither.
+    var playlist: [PlaylistItem] {
+        guard let info, let r = request else { return [] }
+        if let pages = info.pages, pages.count > 1 {
+            return pages.map { p in
+                PlaylistItem(id: "p\(p.page)",
+                             card: VideoCard(bvid: info.bvid, title: p.part.isEmpty ? "P\(p.page)" : p.part,
+                                             cover: BiliFormat.imageURL(info.pic), ownerName: "P\(p.page)", ownerMID: 0,
+                                             durationText: BiliFormat.duration(p.duration), durationSeconds: p.duration,
+                                             viewsText: nil, published: nil),
+                             target: .page(p.page), isCurrent: p.page == r.page)
+            }
+        }
+        if let eps = info.ugcSeason?.episodes, eps.count > 1 {
+            return eps.map { PlaylistItem(id: "e\($0.id)", card: $0.card, target: .video($0.bvid), isCurrent: $0.bvid == r.bvid) }
+        }
+        return []
+    }
+
+    var playlistTitle: String {
+        if let pages = info?.pages, pages.count > 1 { return "分集（\(pages.count)）" }
+        if let s = info?.ugcSeason { return "合集 · \(s.title)（\(s.episodes.count)）" }
+        return "播放列表"
+    }
+
+    /// Plays a playlist entry or related video in place of the current one.
+    func play(_ target: PlaylistItem.Target) {
+        guard let services, let r = request else { return }
+        overlay = nil
+        switch target {
+        case .page(let n):
+            restart(quality: nil, page: n, keepPosition: false)
+        case .video(let bvid) where bvid == r.bvid:
+            restart(quality: nil, page: 1, keepPosition: false)
+        case .video(let bvid):
+            let q = VideoQuality(rawValue: UserDefaults.standard.integer(forKey: SettingsKeys.preferredQuality)) ?? r.quality
+            stop(services: services)
+            Task { await self.start(PlayRequest(bvid: bvid, quality: q), services: services) }
+        }
+    }
+
+    #if DEBUG
+    /// `-panel info|list [-pick p1|r0]` opens the Down panel 3 s after playback starts (screenshots without a remote).
+    private static var debugPanelShown = false
+    private func debugOpenOverlay() {
+        let args = ProcessInfo.processInfo.arguments
+        guard !Self.debugPanelShown, let i = args.firstIndex(of: "-panel"), i + 1 < args.count else { return }
+        Self.debugPanelShown = true
+        let page: Overlay.Page = args[i + 1] == "list" ? .list : .info
+        // `-pick p1|r0`: 3 s later, play that playlist / related entry (0-based) as if its card was pressed.
+        let pick = args.firstIndex(of: "-pick").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            if self?.overlay == nil { self?.overlay = .panel(page) }
+            guard let pick, let self, let n = Int(pick.dropFirst()) else { return }
+            try? await Task.sleep(for: .seconds(3))
+            if pick.hasPrefix("p"), n < playlist.count {
+                print("[Panel] debug pick playlist \(n): \(playlist[n].card.title)")
+                play(playlist[n].target)
+            } else if pick.hasPrefix("r"), n < related.count {
+                print("[Panel] debug pick related \(n): \(related[n].bvid)")
+                play(.video(related[n].bvid))
+            }
+        }
+    }
+    #endif
 
     func stop(services: AppServices) {
         reportFinalProgress(services: services)

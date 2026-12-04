@@ -323,17 +323,26 @@ struct ArchiveList: Decodable {
     let list: [Item]?
     let no_more: Bool?
 
-    var cards: [VideoCard] {
-        (list ?? []).compactMap { i in
-            guard let bv = i.bvid, !bv.isEmpty, let t = i.title else { return nil }
-            let d = i.duration?.value
-            return VideoCard(bvid: bv, title: t, cover: BiliFormat.imageURL(i.pic), ownerName: i.owner?.name ?? "",
-                             ownerMID: i.owner?.mid?.value ?? 0, ownerFace: BiliFormat.imageURL(i.owner?.face),
-                             durationText: d.map(BiliFormat.duration), durationSeconds: d,
-                             viewsText: i.stat?.view?.value.map(BiliFormat.count),
-                             published: i.pubdate?.value.map { Date(timeIntervalSince1970: TimeInterval($0)) })
-        }
+    var cards: [VideoCard] { (list ?? []).compactMap(\.card) }
+}
+
+extension ArchiveList.Item {
+    var card: VideoCard? {
+        guard let bv = bvid, !bv.isEmpty, let t = title else { return nil }
+        let d = duration?.value
+        return VideoCard(bvid: bv, title: t, cover: BiliFormat.imageURL(pic), ownerName: owner?.name ?? "",
+                         ownerMID: owner?.mid?.value ?? 0, ownerFace: BiliFormat.imageURL(owner?.face),
+                         durationText: d.map(BiliFormat.duration), durationSeconds: d,
+                         viewsText: stat?.view?.value.map(BiliFormat.count),
+                         published: pubdate?.value.map { Date(timeIntervalSince1970: TimeInterval($0)) })
     }
+}
+
+/// `x/web-interface/archive/related`: `data` is a plain array of archives (~40).
+struct RelatedList: Decodable {
+    let items: [ArchiveList.Item]
+    init(from decoder: Decoder) throws { items = try decoder.singleValueContainer().decode([ArchiveList.Item].self) }
+    var cards: [VideoCard] { items.compactMap(\.card) }
 }
 
 /// A ranking zone (`rid` of `x/web-interface/ranking/v2`); 0 = 全站.
@@ -401,6 +410,12 @@ extension BiliClient {
         let r = try await get(ArchiveList.self, "https://api.bilibili.com/x/web-interface/popular",
                               query: ["pn": String(page), "ps": String(pageSize)])
         return (r.cards, !(r.no_more ?? r.cards.isEmpty))
+    }
+
+    /// Videos Bilibili recommends next to this one (the web page's 相关推荐), no login needed.
+    public func related(bvid: String) async throws -> [VideoCard] {
+        try? await ensureBuvid()
+        return try await get(RelatedList.self, "https://api.bilibili.com/x/web-interface/archive/related", query: ["bvid": bvid]).cards
     }
 
     /// Top 100 of a zone over the last days.
