@@ -8,15 +8,17 @@ import XCTest
 /// - On a real Apple TV, `XCTHitchMetric` reports the frames that came late. Only device numbers mean
 ///   anything: the simulator draws with the Mac's GPU.
 ///
-/// Each walk ends where it started, so `measure` can repeat it.
+/// Each walk ends where it started, so `measure` can repeat it. With `TEST_RUNNER_BILITV_REAL_DATA=1`
+/// in xcodebuild's environment the app uses the real service and whatever account it is signed in to.
 final class MotionTests: BiliTVTestCase {
     /// Pause between presses when browsing.
     private let browsing: TimeInterval = 0.5
     /// Pause between presses when skimming a row with quick swipes.
     private let skimming: TimeInterval = 0.16
+    private let mocks = ProcessInfo.processInfo.environment["BILITV_REAL_DATA"] == nil
 
     func testBrowseHome() {
-        launch()
+        launch(mocks: mocks)
         waitFor("screen.home")
         enterContent()
         settle(2)
@@ -31,7 +33,7 @@ final class MotionTests: BiliTVTestCase {
     }
 
     func testOpenAndClosePlayer() {
-        launch()
+        launch(mocks: mocks)
         waitFor("screen.home")
         enterContent()
         settle(2)

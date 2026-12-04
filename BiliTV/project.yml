@@ -68,10 +68,14 @@ targets:
       - path: BiliTVUITests
     dependencies:
       - target: BiliTV
+    # The app's team and bundle id, so the tests can also run on a real Apple TV.
+    configFiles:
+      Debug: Config/Base.xcconfig
+      Release: Config/Base.xcconfig
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: com.example.bilitv.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: $(inherited).uitests
         TEST_TARGET_NAME: BiliTV
 
 schemes:
