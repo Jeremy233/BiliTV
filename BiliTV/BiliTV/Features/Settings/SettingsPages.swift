@@ -207,35 +207,45 @@ struct SettingsLicensesPage: View {
 }
 
 /// A paragraph that takes focus so the page can be read with the remote. It has no action, so it
-/// shows focus only by brightening its text.
+/// shows focus only by brightening its text. It is a button that does nothing: its style learns
+/// from inside it whether it has focus, with no focus state to read (see `FocusTracker`); the
+/// content of a `.focusable()` view does not.
 private struct SettingsReadingBlock: View {
     let text: String
     var isLegal = false
 
     var body: some View {
-        SettingsReadingText(text: text, isLegal: isLegal)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, SettingsMetrics.rowInset)
-            .padding(.vertical, 22)
-            .focusable()
+        Button {} label: {
+            Text(text)
+                .font(isLegal ? Theme.Typography.meta : .body)
+                .lineSpacing(isLegal ? 5 : 6)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, SettingsMetrics.rowInset)
+                .padding(.vertical, 22)
+        }
+        .buttonStyle(SettingsReadingStyle())
+        // It reads as text, not as a control.
+        .accessibilityRemoveTraits(.isButton)
     }
 }
 
-/// The paragraph's text. It learns from inside the focusable block whether the block has focus,
-/// with no focus state of its own to read (see `FocusTracker`).
-private struct SettingsReadingText: View {
-    let text: String
-    let isLegal: Bool
+/// The paragraph in its resting colour, brighter while it has focus.
+private struct SettingsReadingStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Paragraph(configuration: configuration)
+    }
 
-    @Environment(\.isFocused) private var isFocused
+    private struct Paragraph: View {
+        let configuration: Configuration
 
-    var body: some View {
-        Text(text)
-            .font(isLegal ? Theme.Typography.meta : .body)
-            .foregroundStyle(isFocused ? Theme.Palette.primaryText : Theme.Palette.secondaryText)
-            .lineSpacing(isLegal ? 5 : 6)
-            .fixedSize(horizontal: false, vertical: true)
-            .animation(Theme.Motion.fade, value: isFocused)
+        @Environment(\.isFocused) private var isFocused
+
+        var body: some View {
+            configuration.label
+                .foregroundStyle(isFocused ? Theme.Palette.primaryText : Theme.Palette.secondaryText)
+                .animation(Theme.Motion.fade, value: isFocused)
+        }
     }
 }
 
