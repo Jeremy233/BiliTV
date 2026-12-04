@@ -16,11 +16,12 @@ struct PGCScreen: View {
     @State private var models = Dictionary(uniqueKeysWithValues: PGCChannel.allCases.map { ($0, PGCChannelModel(channel: $0)) })
     /// False while another tab or a pushed page covers this one: the stage then holds still.
     @State private var isVisible = false
-    /// Focus is on the featured area or the picker above it: the light is at the hero's strength.
-    @State private var heroLit = true
     /// The safe area above the content, which the key art reaches into.
     @State private var topInset: CGFloat = 0
+    /// Moves focus; never read (see `FocusTracker`): `place` says where focus is.
     @FocusState private var focus: PGCFocus?
+    /// Where focus is, for the few views that change with it and for actions.
+    @State private var place = PGCChannelPlace()
 
     private var model: PGCChannelModel { models[channel]! }
 
@@ -32,12 +33,13 @@ struct PGCScreen: View {
                         // Its own width, not the bar's.
                         .fixedSize()
                         .focused($focus, equals: .channels)
+                        .focusedValue(\.pgcChannelFocus, .channels)
                         .accessibilityIdentifier("pgc.channels")
                 })
                 // Switching channel fades the page below the picker; nothing slides. The old and the
                 // new page overlap while they cross.
                 ZStack(alignment: .topLeading) {
-                    ChannelPage(model: model, focus: $focus, isVisible: isVisible) { backToTop() }
+                    ChannelPage(model: model, focus: $focus, place: place, isVisible: isVisible) { backToTop() }
                         .id(channel)
                         .transition(.pgcSwap)
                 }
@@ -53,7 +55,8 @@ struct PGCScreen: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
-        .ambientBackground(intensity: heroLit ? 0.62 : 0.36)
+        .modifier(PGCChannelLight(place: place))
+        .background { PGCFocusObserver(\.pgcChannelFocus) { focusMoved(to: $0) } }
         // Also when the user moves in from the sidebar, not only when focus arrives by itself.
         .defaultFocus($focus, heroDefault, priority: .userInitiated)
         .screenID("pgc")
@@ -76,14 +79,35 @@ struct PGCScreen: View {
         .task(id: FollowsKey(channel: channel, mid: account.profile?.mid)) {
             await model.syncFollows(services, mid: account.profile?.mid)
         }
-        .onChange(of: focus) { _, new in
-            // Nil while the sidebar has focus: the room stays as it is.
-            guard let new else { return }
-            let lit = new != .shelves
-            if lit != heroLit { withAnimation(.easeInOut(duration: 0.6)) { heroLit = lit } }
-            if lit { lightRoom() }
+        .onChange(of: model.currentArt) { if place.current != .shelves { lightRoom() } }
+    }
+
+    /// Focus moved on the page. Arriving on one of the featured area's invisible stops, it goes on
+    /// (see `PGCFocus`): from the picker to the primary button; beyond the first or last button, to the
+    /// neighbouring season's buttons, the first one going forward, the last one going back. The light
+    /// follows the part of the page focus is in.
+    private func focusMoved(to new: PGCFocus?) {
+        place.current = new
+        if place.region != new?.region { place.region = new?.region }
+        switch new {
+        case .entry?:
+            focus = heroDefault
+        case .next?:
+            withAnimation(Theme.Motion.fade) { model.advance(1) }
+            // Once the next season's buttons are drawn: its 播放 may be one that could not take focus
+            // a moment ago, when the season before would not play here.
+            Task { focus = heroDefault }
+        case .previous?:
+            withAnimation(Theme.Motion.fade) { model.advance(-1) }
+            focus = .info
+        default:
+            break
         }
-        .onChange(of: model.currentArt) { if focus != .shelves { lightRoom() } }
+        // Nil while the sidebar has focus: the room stays as it is.
+        guard let new else { return }
+        let lit = new != .shelves
+        if lit != place.lit { withAnimation(.easeInOut(duration: 0.6)) { place.lit = lit } }
+        if lit { lightRoom() }
     }
 
     /// 播放, or 追番 when the featured season will not play here; the state's button when the channel
@@ -135,6 +159,7 @@ struct PGCScreen: View {
 private struct ChannelPage: View {
     let model: PGCChannelModel
     var focus: FocusState<PGCFocus?>.Binding
+    let place: PGCChannelPlace
     let isVisible: Bool
     let backToTop: () -> Void
 
@@ -146,11 +171,12 @@ private struct ChannelPage: View {
             if isReady, model.hasContent {
                 VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
                     if model.currentBanner != nil {
-                        PGCFeaturedHero(model: model, focus: focus, isVisible: isVisible)
+                        PGCFeaturedHero(model: model, focus: focus, place: place, isVisible: isVisible)
                             .frame(height: PGCFeaturedHero.height)
                     }
                     ChannelShelves(model: model)
                         .focused(focus, equals: .shelves)
+                        .focusedValue(\.pgcChannelFocus, .shelves)
                         .onExitCommand(perform: backToTop)
                 }
                 .transition(.pgcSwap)
@@ -163,6 +189,7 @@ private struct ChannelPage: View {
                 case let .failed(message):
                     ErrorStateView(message: message) { Task { await model.reload(services, mid: account.profile?.mid) } }
                         .focused(focus, equals: .state)
+                        .focusedValue(\.pgcChannelFocus, .state)
                         .frame(height: PGCMetrics.stateHeight)
                 case .loaded:
                     ContentUnavailableView {
@@ -175,6 +202,7 @@ private struct ChannelPage: View {
                         }
                         .accessibilityIdentifier("pgc.reload")
                         .focused(focus, equals: .state)
+                        .focusedValue(\.pgcChannelFocus, .state)
                     }
                     .frame(maxWidth: .infinity)
                     .frame(height: PGCMetrics.stateHeight)
@@ -221,8 +249,9 @@ private struct ChannelShelves: View {
     @Environment(PlayerCoordinator.self) private var player
     /// Optional: SwiftUI also builds these views in a pass without the tab's navigator (a page pushed at launch).
     @Environment(Navigator.self) private var navigator: Navigator?
-    /// The poster with focus in 我的追番 and 今天更新, whose long-press menu opens the season.
-    @FocusState private var poster: String?
+    /// The poster with focus in 我的追番 and 今天更新, whose long-press menu opens the season once
+    /// focus is back on it.
+    @State private var posters = FocusTracker<String>()
 
     private var channel: PGCChannel { model.channel }
 
@@ -232,7 +261,7 @@ private struct ChannelShelves: View {
                 Shelf(PGCText.follow(channel) == "追番" ? "我的追番" : "我的追剧", name: "following",
                       note: "确认继续播放", items: model.follows) { item in
                     PosterLockup(model: posterModel(for: item)) { Task { await continueWatching(item.card.seasonID) } }
-                        .focused($poster, equals: "follow\(item.id)")
+                        .tracksFocus("follow\(item.id)", in: posters)
                         .contextMenu { detailItem(item.card.seasonID, poster: "follow\(item.id)") }
                 }
             }
@@ -285,7 +314,7 @@ private struct ChannelShelves: View {
                                                 badge: episode.time)) {
                     play(episode)
                 }
-                .focused($poster, equals: "today\(episode.id)")
+                .tracksFocus("today\(episode.id)", in: posters)
                 .contextMenu { detailItem(episode.seasonID, poster: "today\(episode.id)") }
             case .timetable:
                 PGCRowEndButton(title: "时间表", height: PGCMetrics.posterHeight, identifier: "pgc.timetable") {
@@ -305,7 +334,7 @@ private struct ChannelShelves: View {
 
     private func detailItem(_ seasonID: Int, poster key: String) -> some View {
         Button("查看详情", systemImage: "info.circle") {
-            PGCMenu.afterClosing(until: { poster == key }) { open(seasonID) }
+            PGCMenu.afterClosing(until: { posters.current == key }) { open(seasonID) }
         }
         .accessibilityIdentifier("menu.seasonDetail")
     }
@@ -334,4 +363,14 @@ private struct ChannelShelves: View {
 extension PGCTimelineEpisode {
     /// "已更新", "即将更新", or "本周停更".
     var pgcStatusText: String { isDelayed ? "本周停更" : (isPublished ? "已更新" : "即将更新") }
+}
+
+/// The room's light on the channel page: at the hero's strength while focus is on the featured area or
+/// the picker, quieter on the shelves. A modifier of its own, so that only it follows where focus is.
+private struct PGCChannelLight: ViewModifier {
+    let place: PGCChannelPlace
+
+    func body(content: Content) -> some View {
+        content.ambientBackground(intensity: place.lit ? 0.62 : 0.36)
+    }
 }

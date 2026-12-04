@@ -8,6 +8,9 @@ import BiliKit
 /// it. `entry` is an invisible strip across the top of the area that only takes focus while the
 /// picker has it: Down from any channel lands there and goes on to the primary button, instead of
 /// to whichever button happens to be below that channel.
+///
+/// The page's `@FocusState` only moves focus. Each place that takes focus also publishes where it is
+/// as `pgcChannelFocus`, which one small view of the page follows (`PGCFocusObserver`).
 enum PGCFocus: Hashable {
     case channels
     case entry
@@ -16,20 +19,47 @@ enum PGCFocus: Hashable {
     /// The button of an empty or failed page (重新加载, 重试).
     case state
 
-    var isInHero: Bool {
+    /// The part of the page this is in, for what changes on screen with focus; nil for a state's button.
+    var region: PGCRegion? {
         switch self {
-        case .previous, .play, .follow, .info, .next: true
-        case .channels, .entry, .shelves, .state: false
+        case .channels, .entry: .picker
+        case .previous, .play, .follow, .info, .next: .hero
+        case .shelves: .shelves
+        case .state: nil
         }
     }
 }
 
+/// The parts of the channel page that what is on screen changes with.
+enum PGCRegion { case picker, hero, shelves }
+
+extension FocusedValues {
+    /// Where focus is on the channel page (see `PGCFocus`).
+    @Entry var pgcChannelFocus: PGCFocus?
+}
+
+/// Where focus is on the channel page, as coarsely as the views that change with it need. The page
+/// sets it only when focus crosses from one part to another, and only small views and modifiers read
+/// it, so a move along a shelf rebuilds neither the page nor the featured area.
+@MainActor @Observable
+final class PGCChannelPlace {
+    /// The picker, the featured area, the shelves; nil on a state's button, in the sidebar, on another page.
+    var region: PGCRegion?
+    /// Focus is not on the shelves: the light is at the hero's strength.
+    var lit = true
+    /// Where focus is now, for actions; not observed.
+    @ObservationIgnored var current: PGCFocus?
+}
+
 /// The featured seasons of a channel (SPEC 6.12): title, tagline and tags at the lower left of the
 /// key art, with 播放, 追番 and 详情. It turns to the next season every eight seconds while focus is
-/// on the picker or in the sidebar; the art is the page's `HeroBackdrop`.
+/// on the picker or in the sidebar; the art is the page's `HeroBackdrop`. Focus arriving on its
+/// invisible stops is handled by the page (`PGCScreen`), which follows where focus is.
 struct PGCFeaturedHero: View {
     let model: PGCChannelModel
+    /// Moves focus; never read here (see `FocusTracker`).
     var focus: FocusState<PGCFocus?>.Binding
+    let place: PGCChannelPlace
     /// The stage only turns by itself while the page is on screen.
     let isVisible: Bool
 
@@ -41,12 +71,6 @@ struct PGCFeaturedHero: View {
     @Environment(PlayerCoordinator.self) private var player
     /// Optional: SwiftUI also builds these views in a pass without the tab's navigator (a page pushed at launch).
     @Environment(Navigator.self) private var navigator: Navigator?
-
-    /// The stage turns by itself only while nobody is using the page below it: focus on its buttons
-    /// holds it, and so does focus on a shelf, where it would move at the edge of the eye.
-    private var isPaused: Bool {
-        focus.wrappedValue?.isInHero == true || focus.wrappedValue == .shelves || player.current != nil || !isVisible
-    }
 
     var body: some View {
         if let banner = model.currentBanner {
@@ -65,22 +89,18 @@ struct PGCFeaturedHero: View {
             }
             .padding(.horizontal, Theme.Metrics.safeH)
             .overlay(alignment: .top) {
-                Color.clear
+                PGCFocusStop(which: .entry, takesFocusIn: .picker, focus: focus, place: place)
                     .frame(maxWidth: .infinity)
                     .frame(height: 4)
-                    .focusable(focus.wrappedValue == .channels)
-                    .focused(focus, equals: .entry)
-                    .accessibilityHidden(true)
             }
             .focusSection()
             // Coming down from the picker or up from any shelf: 播放 (追番 when it cannot play).
             .defaultFocus(focus, plan?.refusal == nil ? .play : .follow, priority: .userInitiated)
-            .onChange(of: focus.wrappedValue) { _, stop in arrive(at: stop) }
             .onChange(of: plan?.refusal) { _, refusal in
                 // The play button becomes unavailable when details arrive after a turn; focus moves on.
-                if refusal != nil, focus.wrappedValue == .play { focus.wrappedValue = .follow }
+                if refusal != nil, place.current == .play { focus.wrappedValue = .follow }
             }
-            .task(id: Cycle(featured: model.featured, paused: isPaused, count: model.banners.count)) { await autoAdvance() }
+            .modifier(PGCAutoAdvance(model: model, place: place, isVisible: isVisible))
             .task(id: banner.id) { await prefetch() }
         }
     }
@@ -90,67 +110,36 @@ struct PGCFeaturedHero: View {
             PGCPlayButton(title: plan.map { $0.isContinuing ? $0.title : "播放" } ?? "播放", refusal: plan?.refusal,
                           identifier: "pgc.play") { play(banner) }
                 .focused(focus, equals: .play)
+                .focusedValue(\.pgcChannelFocus, .play)
             PGCFollowButton(seasonID: season?.seasonID ?? banner.seasonID ?? 0, channel: model.channel,
                             state: followState(banner), identifier: "pgc.follow") { focus.wrappedValue = .follow }
                 .disabled(season == nil && banner.seasonID == nil)
                 .focused(focus, equals: .follow)
+                .focusedValue(\.pgcChannelFocus, .follow)
             Button { open(banner) } label: { Label("详情", systemImage: "info.circle").font(Theme.Typography.button) }
                 .buttonStyle(.glass)
                 .accessibilityIdentifier("pgc.info")
                 .focused(focus, equals: .info)
+                .focusedValue(\.pgcChannelFocus, .info)
         }
-        .overlay(alignment: .leading) { if model.banners.count > 1 { stop(.previous).offset(x: -64) } }
-        .overlay(alignment: .trailing) { if model.banners.count > 1 { stop(.next).offset(x: 64) } }
-    }
-
-    private func stop(_ which: PGCFocus) -> some View {
-        Color.clear
-            .frame(width: 4, height: PGCMetrics.buttonHeight)
-            .focusable(focus.wrappedValue?.isInHero == true)
-            .focused(focus, equals: which)
-            .accessibilityHidden(true)
+        .overlay(alignment: .leading) {
+            if model.banners.count > 1 {
+                PGCFocusStop(which: .previous, takesFocusIn: .hero, focus: focus, place: place)
+                    .frame(width: 4, height: PGCMetrics.buttonHeight)
+                    .offset(x: -64)
+            }
+        }
+        .overlay(alignment: .trailing) {
+            if model.banners.count > 1 {
+                PGCFocusStop(which: .next, takesFocusIn: .hero, focus: focus, place: place)
+                    .frame(width: 4, height: PGCMetrics.buttonHeight)
+                    .offset(x: 64)
+            }
+        }
     }
 
     private func followState(_ banner: PGCBanner) -> Binding<PGCFollowState> {
         Binding(get: { model.follow[banner.id] ?? PGCFollowState() }, set: { model.follow[banner.id] = $0 })
-    }
-
-    /// Focus reached an invisible stop. From the picker: on to the primary button. Beyond the first
-    /// or last button: turn the page and land on the neighbouring season's buttons, the first one
-    /// going forward, the last one going back.
-    private func arrive(at stop: PGCFocus?) {
-        switch stop {
-        case .entry:
-            focus.wrappedValue = primary
-        case .next:
-            withAnimation(Theme.Motion.fade) { model.advance(1) }
-            focus.wrappedValue = primary
-        case .previous:
-            withAnimation(Theme.Motion.fade) { model.advance(-1) }
-            focus.wrappedValue = .info
-        default:
-            break
-        }
-    }
-
-    /// 播放, or 追番 when the season on stage will not play here.
-    private var primary: PGCFocus {
-        let season = model.currentBanner.flatMap { model.details[$0.id] }
-        let playable = season.map { PGCSeasonPlan(season: $0, isLoggedIn: account.isLoggedIn).refusal == nil } ?? true
-        return playable ? .play : .follow
-    }
-
-    private struct Cycle: Hashable {
-        let featured: Int
-        let paused: Bool
-        let count: Int
-    }
-
-    private func autoAdvance() async {
-        guard !isPaused, model.banners.count > 1 else { return }
-        try? await Task.sleep(for: .seconds(8))
-        guard !Task.isCancelled else { return }
-        withAnimation(Theme.Motion.fade) { model.advance(1) }
     }
 
     /// Details and key art of the next season, so turning the page never waits.
@@ -174,6 +163,51 @@ struct PGCFeaturedHero: View {
 
     private func open(_ banner: PGCBanner) {
         navigator?.push(.season(banner.seasonID.map(SeasonRef.season) ?? .episode(banner.episodeID ?? 0)))
+    }
+}
+
+/// An invisible stop of the featured area (see `PGCFocus`). It takes focus only while focus is in
+/// `takesFocusIn`, which is also where it says focus is once it has it, so it keeps it until the page
+/// hands focus on.
+private struct PGCFocusStop: View {
+    let which: PGCFocus
+    let takesFocusIn: PGCRegion
+    var focus: FocusState<PGCFocus?>.Binding
+    let place: PGCChannelPlace
+
+    var body: some View {
+        Color.clear
+            .focusable(place.region == takesFocusIn)
+            .focused(focus, equals: which)
+            .focusedValue(\.pgcChannelFocus, which)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Turns the stage every eight seconds while focus is on the picker or in the sidebar: focus on its
+/// buttons holds it, and so does focus on a shelf, where it would move at the edge of the eye. A
+/// modifier of its own, so that only it, not the featured area, follows where focus is.
+private struct PGCAutoAdvance: ViewModifier {
+    let model: PGCChannelModel
+    let place: PGCChannelPlace
+    let isVisible: Bool
+
+    @Environment(PlayerCoordinator.self) private var player
+
+    private struct Cycle: Hashable {
+        let featured: Int
+        let paused: Bool
+        let count: Int
+    }
+
+    func body(content: Content) -> some View {
+        let paused = place.region == .hero || place.region == .shelves || player.current != nil || !isVisible
+        content.task(id: Cycle(featured: model.featured, paused: paused, count: model.banners.count)) {
+            guard !paused, model.banners.count > 1 else { return }
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled else { return }
+            withAnimation(Theme.Motion.fade) { model.advance(1) }
+        }
     }
 }
 

@@ -194,7 +194,7 @@ struct PGCFollowPosterLockup: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) { FollowPosterLabel(item: item) }
+        Button(action: action) { FollowPosterLabel(item: item).reportsFocus() }
             .buttonStyle(.borderless)
             .buttonBorderShape(.roundedRectangle(radius: Theme.Metrics.posterRadius))
             .accessibilityIdentifier("season.\(item.id)")
@@ -323,6 +323,29 @@ struct PGCRowEndButton: View {
             .frame(width: 220, height: height)
         }
         .accessibilityIdentifier(identifier)
+    }
+}
+
+// MARK: - Focus
+
+/// The one view of a page that follows where focus is, from the focused value the page's parts publish
+/// beside each `.focused(_:equals:)`, and the only one that runs again when it changes. The page's
+/// `@FocusState` only moves focus; reading it would run the page's body on every move (see
+/// `FocusTracker`). A focused value is published by any control, whatever its style: the system's
+/// segmented picker, which cannot report to a `FocusTracker`, too.
+struct PGCFocusObserver<Value: Equatable>: View {
+    @FocusedValue private var value: Value?
+    private let moved: (Value?) -> Void
+
+    init(_ key: KeyPath<FocusedValues, Value?>, moved: @escaping (Value?) -> Void) {
+        _value = FocusedValue(key)
+        self.moved = moved
+    }
+
+    var body: some View {
+        Color.clear
+            .onChange(of: value) { _, new in moved(new) }
+            .accessibilityHidden(true)
     }
 }
 
