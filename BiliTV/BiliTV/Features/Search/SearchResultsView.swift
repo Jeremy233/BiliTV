@@ -1,4 +1,5 @@
 import SwiftUI
+import Observation
 import BiliKit
 
 /// The results for one keyword (SPEC 6.5): the control bar (the kinds of result on the left; for 视频
@@ -19,6 +20,8 @@ struct SearchResultsView: View {
     /// Moves focus; never read (see `FocusTracker`): `tracker` says where focus is.
     @FocusState private var focused: String?
     @State private var tracker = FocusTracker<String>()
+    /// Whether focus is on a result. Read only by `SearchEntryFocus`, never by this body.
+    @State private var place = SearchResultsPlace()
 
     private static let durations: [Choice<VideoSearchDuration>] = [
         Choice(.all, "全部"), Choice(.under10, "10 分钟以下"), Choice(.from10To30, "10 到 30 分钟"),
@@ -49,16 +52,17 @@ struct SearchResultsView: View {
             }
             .animation(Theme.Motion.fade, value: segment)
             // Down from the control bar lands where this kind was left.
-            .defaultFocus($focused, entryPoint, priority: .userInitiated)
+            .modifier(SearchEntryFocus(place: place, focus: $focused, entry: entryPoint))
         }
         // Down from the keyboard skips the control bar and lands on a result.
-        .defaultFocus($focused, entryPoint, priority: .userInitiated)
+        .modifier(SearchEntryFocus(place: place, focus: $focused, entry: entryPoint))
         // Remembered as focus leaves the results (for the control bar, a menu, the player), not at
         // every move between them, which would rebuild the results each time. Set again for each
         // keyword: the reaction belongs to the session on screen.
         .onChange(of: ObjectIdentifier(session), initial: true) {
-            tracker.onMove = { [session] old, new in
+            tracker.onMove = { [session, place] old, new in
                 if new == nil, let old { session.lastFocused[segment] = old }
+                if place.isInResults != (new != nil) { place.isInResults = new != nil }
             }
         }
     }
@@ -258,4 +262,24 @@ struct SearchControlBar<Leading: View, Trailing: View>: View {
 enum SearchControlBarMetrics {
     /// Six kinds of result, each about as wide as the segments of the other pages.
     static let segmentedWidth: CGFloat = 960
+}
+
+/// Whether focus is on a result. The results view sets it as focus comes and goes, only when it
+/// changes; only `SearchEntryFocus` reads it.
+@MainActor @Observable
+final class SearchResultsPlace {
+    var isInResults = false
+}
+
+/// Where focus lands coming into the results (from the keyboard, from the control bar): on only
+/// while focus is outside them. Inside, it would also catch the system's move to the top of the
+/// results on Back, which lands on the kinds of result.
+private struct SearchEntryFocus: ViewModifier {
+    let place: SearchResultsPlace
+    var focus: FocusState<String?>.Binding
+    let entry: String?
+
+    func body(content: Content) -> some View {
+        content.defaultFocus(focus, place.isInResults ? nil : entry, priority: .userInitiated)
+    }
 }
