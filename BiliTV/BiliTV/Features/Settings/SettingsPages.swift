@@ -140,7 +140,7 @@ struct SettingsNetworkPage: View {
                 SettingsChoiceRow(title: "线路", selection: $store.proxy.cdnMode, choices: CDNMode.allCases.map { ($0, $0.label) },
                                   summary: "从哪些节点下载。\n在海外看，海外线路通常更快。")
                 if store.proxy.cdnMode == .custom {
-                    SettingsHostField(host: $store.proxy.customHost)
+                    SettingsTextField(prompt: "自定义节点，例如 upos-sz-mirrorali.bilivideo.com", text: $store.proxy.customHost)
                 }
                 SettingsChoiceRow(title: "每路线程数", selection: $store.proxy.threadCount, choices: Self.threadChoices,
                                   summary: "每个节点同时开几条连接。\n自动会按网络情况在 8 到 64 之间调整。")
@@ -149,19 +149,6 @@ struct SettingsNetworkPage: View {
                 SwitchRow(title: "音频也加速", isOn: $store.proxy.audioAcceleration)
             }
         }
-    }
-}
-
-/// The custom node's host name, typed with the system keyboard.
-private struct SettingsHostField: View {
-    @Binding var host: String
-
-    var body: some View {
-        TextField("自定义节点，例如 upos-sz-mirrorali.bilivideo.com", text: $host)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
     }
 }
 
@@ -269,11 +256,7 @@ struct SettingsDebugPlayPage: View {
             SettingsIntro(title: "调试播放", summary: "按 BV 号播放任意视频，检查画质和加速。\n画质在播放器的「画质」菜单里切换。")
         } sections: {
             SettingsSection {
-                TextField("BV 号", text: $bvid)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+                SettingsTextField(prompt: "BV 号", text: $bvid)
                     .accessibilityIdentifier("settings.debugPlay.bvid")
                 SettingsActionRow(title: "播放", value: bvid.trimmingCharacters(in: .whitespaces)) { play(bvid) }
                     .disabled(bvid.trimmingCharacters(in: .whitespaces).isEmpty)

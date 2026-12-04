@@ -207,7 +207,8 @@ struct LoginQRCard: View {
         case .loading: Note(systemImage: "qrcode", isPlaceholder: true)
         case .scanned: Note(systemImage: "checkmark.circle", text: "已扫码")
         case .expired: Note(systemImage: "arrow.clockwise", text: "正在刷新")
-        case .failed: Note(systemImage: "exclamationmark.triangle", text: "没有获取到二维码")
+        // The status line beside it says why.
+        case .failed: Note(systemImage: "exclamationmark.triangle")
         case .waiting, .succeeded: nil
         }
     }
@@ -284,7 +285,7 @@ struct LoginStatusLine: View {
                 Image(systemName: systemImage)
             }
             .font(Theme.Typography.section)
-            .foregroundStyle(phase.isFailed ? Theme.Palette.secondaryText : Theme.Palette.primaryText)
+            .foregroundStyle(Theme.Palette.primaryText)
             // Why it failed, with the code, on a line of its own so neither is cut off.
             if let detail {
                 Text(detail)

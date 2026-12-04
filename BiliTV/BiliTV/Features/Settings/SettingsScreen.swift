@@ -8,7 +8,7 @@ import BiliKit
 /// `-settingsPage <playback|sponsorSkip|danmaku|subtitles|network|about|licenses|debugPlay>` opens a
 /// page at launch, for screenshots.
 struct SettingsScreen: View {
-    private enum Focus: Hashable { case account }
+    private enum Focus: Hashable { case account, signOut }
 
     @Environment(AccountStore.self) private var account
     @Environment(Navigator.self) private var navigator: Navigator?
@@ -34,6 +34,7 @@ struct SettingsScreen: View {
                 .accessibilityIdentifier(account.isLoggedIn ? "settings.following" : "settings.signIn")
                 if account.isLoggedIn {
                     SettingsActionRow(title: "退出登录") { confirmsSignOut = true }
+                        .focused($focus, equals: .signOut)
                         .accessibilityIdentifier("settings.signOut")
                 }
             }
@@ -74,10 +75,18 @@ struct SettingsScreen: View {
     /// focus moves up to the account's first row, which stays; then the account goes.
     private func signOut() {
         Task {
-            try? await Task.sleep(for: .milliseconds(450))
+            await settle(on: .signOut)
             focus = .account
-            try? await Task.sleep(for: .milliseconds(150))
+            await settle(on: .account)
             await account.signOut()
+        }
+    }
+
+    /// Waits, a second at most, until focus is on `target`.
+    private func settle(on target: Focus) async {
+        let deadline = ContinuousClock.now + .seconds(1)
+        while focus != target, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
         }
     }
 

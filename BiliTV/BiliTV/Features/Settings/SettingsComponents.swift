@@ -137,10 +137,14 @@ struct SettingsRowStyle: ButtonStyle {
                 .padding(.vertical, 18)
                 .frame(maxWidth: .infinity, minHeight: SettingsMetrics.rowHeight, alignment: .leading)
                 .background {
-                    RoundedRectangle(cornerRadius: SettingsMetrics.rowRadius, style: .continuous)
-                        .fill(Color.white)
-                        .shadow(color: .black.opacity(0.35), radius: 18, y: 10)
-                        .opacity(isFocused ? 1 : 0)
+                    // Only the focused row has a platter: a page of rows does not keep a shadow
+                    // behind each one.
+                    if isFocused {
+                        RoundedRectangle(cornerRadius: SettingsMetrics.rowRadius, style: .continuous)
+                            .fill(Color.white)
+                            .shadow(color: .black.opacity(0.35), radius: 18, y: 10)
+                            .transition(.opacity)
+                    }
                 }
                 .scaleEffect(reduceMotion ? 1 : configuration.isPressed ? 0.99 : isFocused ? 1.02 : 1)
                 .animation(Theme.Motion.snap, value: isFocused)
@@ -242,6 +246,21 @@ struct SwitchRow: View {
             SettingsRowLabel(title: title, value: isOn ? "开" : "关")
         }
         .settingsRow()
+    }
+}
+
+/// A field on a panel, typed with the system keyboard: a node's host name, a BV id. Codes and
+/// names, so nothing is capitalised or corrected.
+struct SettingsTextField: View {
+    let prompt: String
+    @Binding var text: String
+
+    var body: some View {
+        TextField(prompt, text: $text)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
     }
 }
 
