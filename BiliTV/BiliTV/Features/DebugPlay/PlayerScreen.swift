@@ -33,7 +33,8 @@ struct PlayerScreen: View {
                 PlayerView(player: player, monitor: session.monitor, danmaku: session.danmaku,
                            subtitles: session.subtitles,
                            menuItems: session.menuItems(), menuRevision: session.menuRevision,
-                           showStats: session.showStats,
+                           // The panels and the end screen cover the video: no stats over them.
+                           showStats: session.showStats && session.overlay == nil,
                            controlsHidden: session.overlay != nil,
                            onDown: { session.openPanel() })
                     .ignoresSafeArea()
@@ -85,6 +86,9 @@ final class PlayerSession: ObservableObject {
     /// `x/web-interface/view` of the playing video: title, description, parts, 合集.
     @Published private(set) var info: VideoView?
     @Published private(set) var related: [VideoCard] = []
+    /// The uploader's latest videos.
+    @Published private(set) var recent: [VideoCard] = []
+    @Published private(set) var infoLoading = false
     private var infoTask: Task<Void, Never>?
     private(set) var request: PlayRequest?
     private(set) var prepared: PreparedPlayback?
@@ -341,16 +345,23 @@ final class PlayerSession: ObservableObject {
         guard info?.bvid != bvid else { return }
         info = nil
         related = []
+        recent = []
+        infoLoading = true
         infoTask?.cancel()
-        let browse = services.browse
+        let browse = services.browse, interact = services.interact
         infoTask = Task { [weak self] in
             async let detail = try? browse.detail(bvid: bvid)
             async let rel = try? browse.related(bvid: bvid)
-            let (d, r) = await (detail, rel)
+            let d = await detail
             guard let self, !Task.isCancelled, self.request?.bvid == bvid else { return }
             self.info = d
-            self.related = r ?? []
             self.applyTitleMetadata()
+            let ups = await VideoRowsLoader.recent(mid: d?.owner?.mid, interact: interact)
+            let r = await rel
+            guard !Task.isCancelled, self.request?.bvid == bvid else { return }
+            self.recent = ups
+            self.related = r ?? []
+            self.infoLoading = false
         }
     }
 
@@ -375,27 +386,14 @@ final class PlayerSession: ObservableObject {
 
     /// The parts of a multi-part video, else the episodes of its 合集; empty if neither.
     var playlist: [PlaylistItem] {
-        guard let info, let r = request else { return [] }
-        if let pages = info.pages, pages.count > 1 {
-            return pages.map { p in
-                PlaylistItem(id: "p\(p.page)",
-                             card: VideoCard(bvid: info.bvid, title: p.part.isEmpty ? "P\(p.page)" : p.part,
-                                             cover: BiliFormat.imageURL(info.pic), ownerName: "P\(p.page)", ownerMID: 0,
-                                             durationText: BiliFormat.duration(p.duration), durationSeconds: p.duration,
-                                             viewsText: nil, published: nil),
-                             target: .page(p.page), isCurrent: p.page == r.page)
-            }
-        }
-        if let eps = info.ugcSeason?.episodes, eps.count > 1 {
-            return eps.map { PlaylistItem(id: "e\($0.id)", card: $0.card, target: .video($0.bvid), isCurrent: $0.bvid == r.bvid) }
-        }
-        return []
+        guard let info, let r = request, info.bvid == r.bvid else { return [] }
+        return info.playlistItems(currentPage: r.page)
     }
 
-    var playlistTitle: String {
-        if let pages = info?.pages, pages.count > 1 { return "分集（\(pages.count)）" }
-        if let s = info?.ugcSeason { return "合集 · \(s.title)（\(s.episodes.count)）" }
-        return "播放列表"
+    /// 播放列表 / UP主最近投稿 / 相关推荐 for the Down panel and the end screen.
+    var rowsContent: VideoRowsContent {
+        VideoRowsContent(info: info?.bvid == request?.bvid ? info : nil, currentPage: request?.page,
+                         recent: recent, related: related, isLoading: infoLoading)
     }
 
     /// Plays a playlist entry or related video in place of the current one.
@@ -415,7 +413,7 @@ final class PlayerSession: ObservableObject {
     }
 
     #if DEBUG
-    /// `-panel info|list [-pick p1|r0]` opens the Down panel 3 s after playback starts (screenshots without a remote).
+    /// `-panel info|list [-pick p1|u0|r0] [-walk]` opens the Down panel 3 s after playback starts (screenshots without a remote).
     private static var debugPanelShown = false
     private func debugOpenOverlay() {
         let args = ProcessInfo.processInfo.arguments
@@ -432,6 +430,9 @@ final class PlayerSession: ObservableObject {
             if pick.hasPrefix("p"), n < playlist.count {
                 print("[Panel] debug pick playlist \(n): \(playlist[n].card.title)")
                 play(playlist[n].target)
+            } else if pick.hasPrefix("u"), n < recent.count {
+                print("[Panel] debug pick recent \(n): \(recent[n].bvid)")
+                play(.video(recent[n].bvid))
             } else if pick.hasPrefix("r"), n < related.count {
                 print("[Panel] debug pick related \(n): \(related[n].bvid)")
                 play(.video(related[n].bvid))

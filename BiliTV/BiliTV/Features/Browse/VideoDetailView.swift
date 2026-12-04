@@ -23,6 +23,12 @@ struct VideoDetailView: View {
     @State private var chosenQuality: VideoQuality?
     /// Land on 播放 (not the description card) when the page opens.
     @FocusState private var playFocused: Bool
+    @FocusState private var rowFocus: String?
+    @State private var related: [VideoCard] = []
+    @State private var recent: [VideoCard] = []
+    @State private var rowsLoading = true
+    /// Width of the page's content column (sizes the rows' cards).
+    @State private var contentWidth: CGFloat = 0
 
     var body: some View {
         ZStack {
@@ -71,12 +77,19 @@ struct VideoDetailView: View {
                     if let actionMessage { Text(actionMessage).font(.caption).foregroundStyle(.orange) }
                     if let loadError { Text(loadError).font(.caption).foregroundStyle(.red) }
 
-                    if let pages = detail?.pages, pages.count > 1 { partList(pages) }
-
                     if let desc = detail?.desc, !desc.isEmpty, desc != "-" { DescriptionCard(text: desc) }
+
+                    // 播放列表 / the uploader's latest videos / 相关推荐 (full width, cards scroll sideways).
+                    // As wide as the blocks above (the insets hang into the margins).
+                    VideoCardRows(content: rowsContent, focus: $rowFocus, currentLabel: "当前视频", navigatesToVideos: true,
+                                  rowWidth: contentWidth > 0 ? contentWidth + 2 * VideoCardRows.inset : VideoCardRows.width) { target in
+                        if case .page(let n) = target { play(page: n, from: nil) }
+                    }
+                    .padding(.horizontal, -VideoCardRows.inset)
 
                     if let aid = detail?.aid { CommentsSection(aid: aid) }
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
             }
             .scrollClipDisabled()
             .defaultFocus($playFocused, true)
@@ -114,6 +127,22 @@ struct VideoDetailView: View {
             catch { loadError = "详情加载失败：\(actionErrorText(error))" }
             if let r = try? await services.interact.relation(bvid: card.bvid) { relation = r }
             if let q = try? await services.browse.qualities(bvid: card.bvid, page: card.page ?? 1) { available = q }
+        }
+        .task {
+            // Rows load on their own, so a slow 相关推荐 never holds up the page.
+            async let rel = try? services.browse.related(bvid: card.bvid)
+            var mid = ownerMID
+            if mid == nil { mid = (try? await services.browse.detail(bvid: card.bvid))?.owner?.mid }
+            recent = await VideoRowsLoader.recent(mid: mid, interact: services.interact)
+            related = await rel ?? []
+            rowsLoading = false
+            #if DEBUG
+            // `-detailrows`: focus the first card of the rows (screenshots of them without a remote).
+            if ProcessInfo.processInfo.arguments.contains("-detailrows") {
+                try? await Task.sleep(for: .seconds(1))
+                rowFocus = rowsContent.initialFocus()
+            }
+            #endif
         }
     }
 
@@ -240,30 +269,8 @@ struct VideoDetailView: View {
         }
     }
 
-    // MARK: Parts
-
-    private func partList(_ pages: [VideoView.Page]) -> some View {
-        VStack(alignment: .leading, spacing: 20) {
-            Text("分集（\(pages.count)）").font(.headline)
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 32) {
-                    ForEach(pages, id: \.cid) { p in
-                        Button { play(page: p.page, from: nil) } label: {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("P\(p.page)").font(.caption.bold())
-                                Text(p.part).font(.callout).lineLimit(2, reservesSpace: true)
-                                Text(BiliFormat.duration(p.duration)).font(.caption2).foregroundStyle(.secondary)
-                            }
-                            .frame(width: 360, alignment: .leading)
-                            .padding(20)
-                        }
-                        .buttonStyle(BiliCardStyle())
-                    }
-                }
-                .padding(.vertical, 30)
-            }
-            .scrollClipDisabled()
-        }
+    private var rowsContent: VideoRowsContent {
+        VideoRowsContent(info: detail, currentPage: nil, recent: recent, related: related, isLoading: rowsLoading)
     }
 
     private var statsLine: String {
