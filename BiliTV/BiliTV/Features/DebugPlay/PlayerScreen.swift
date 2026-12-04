@@ -172,10 +172,11 @@ final class PlayerSession: ObservableObject {
     private func makeDanmaku(_ request: PlayRequest, services: AppServices, player: AVPlayer) -> DanmakuController {
         let service = services.danmaku
         let cid = Task { try await service.cid(bvid: request.bvid, page: request.page) }
-        let dm = DanmakuController(settings: .load()) { index in
+        let dm = DanmakuController(settings: .forPlayback()) { index in
             try await service.segment(cid: try await cid.value, index: index)
         }
         dm.attach(to: player)
+        dm.syncAccountRules(using: service)
         return dm
     }
 
@@ -207,12 +208,7 @@ final class PlayerSession: ObservableObject {
     func menuItems() -> [UIMenuElement] {
         var items: [UIMenuElement] = []
         if let danmaku {
-            items.append(UIAction(title: "弹幕", image: UIImage(systemName: danmaku.isEnabled ? "text.bubble.fill" : "text.bubble"),
-                                  state: danmaku.isEnabled ? .on : .off) { [weak self, weak danmaku] _ in
-                guard let danmaku else { return }
-                danmaku.setEnabled(!danmaku.isEnabled)
-                self?.menuRevision += 1
-            })
+            items.append(danmaku.transportMenu { [weak self] in self?.menuRevision += 1 })
         }
         items.append(UIAction(title: "统计", image: UIImage(systemName: "chart.bar.xaxis"),
                               state: showStats ? .on : .off) { [weak self] _ in

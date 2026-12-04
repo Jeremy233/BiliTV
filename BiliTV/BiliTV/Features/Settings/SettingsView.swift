@@ -68,13 +68,6 @@ struct SettingsView: View {
     @AppStorage(SettingsKeys.showStats) private var showStats = true
     @AppStorage(SettingsKeys.audioMode) private var audioMode: AudioMode = .dolby
 
-    @AppStorage(DanmakuSettings.Keys.enabled) private var danmakuEnabled = true
-    @AppStorage(DanmakuSettings.Keys.opacity) private var danmakuOpacity = 0.85
-    @AppStorage(DanmakuSettings.Keys.fontScale) private var danmakuFontScale = 1.0
-    @AppStorage(DanmakuSettings.Keys.maxOnScreen) private var danmakuMax = 100
-    @AppStorage(DanmakuSettings.Keys.area) private var danmakuArea: DanmakuSettings.Area = .full
-    @AppStorage(DanmakuSettings.Keys.speed) private var danmakuSpeed = 8.0
-
     /// BTR's choices; 0 = automatic.
     private let threadOptions = [0, 4, 8, 16, 32, 64, 128]
     private let bufferOptions: [Double] = [30, 45, 90, 180]
@@ -93,20 +86,7 @@ struct SettingsView: View {
                     Text("播放不高于首选画质的最好一档：杜比视界 → HDR → 4K → 1080P 60帧 → … 音轨：杜比 / Hi-Res 只在视频有时使用，设备不支持时自动用普通音轨。播放中下滑打开信息栏，可切换画质、倍速、字幕和分集。")
                 }
 
-                Section {
-                    SwitchRow(title: "弹幕", isOn: $danmakuEnabled)
-                    if danmakuEnabled {
-                        CycleRow(title: "透明度", selection: $danmakuOpacity, options: DanmakuSettings.opacityOptions) { "\(Int(($0 * 100).rounded()))%" }
-                        CycleRow(title: "字号", selection: $danmakuFontScale, options: DanmakuSettings.fontScaleOptions) { "\(Int(($0 * 100).rounded()))%" }
-                        CycleRow(title: "最多同屏", selection: $danmakuMax, options: DanmakuSettings.maxOnScreenOptions) { $0 == 0 ? "不限" : "\($0) 条" }
-                        CycleRow(title: "显示区域", selection: $danmakuArea, options: DanmakuSettings.Area.allCases) { $0.label }
-                        CycleRow(title: "滚动速度", selection: $danmakuSpeed, options: DanmakuSettings.speedOptions) { "\(Int($0)) 秒/屏" }
-                    }
-                } header: {
-                    Text("弹幕")
-                } footer: {
-                    Text("播放中下滑打开信息栏，可用「弹幕」按钮快速开关。")
-                }
+                DanmakuSettingsSections()
 
                 Section {
                     SwitchRow(title: "BTR 多线程加速", isOn: $btrEnabled)

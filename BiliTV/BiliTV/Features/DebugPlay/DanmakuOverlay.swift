@@ -17,6 +17,9 @@ final class DanmakuView: UIView {
         isUserInteractionEnabled = false
         backgroundColor = .clear
         container.masksToBounds = false
+        // Multiply each comment's opacity instead of compositing the whole overlay off-screen
+        // (cheaper at 4K; each comment is a single bitmap, so it looks the same).
+        container.allowsGroupOpacity = false
         layer.addSublayer(container)
     }
 
@@ -42,6 +45,8 @@ final class DanmakuController {
 
     let view = DanmakuView()
     private(set) var settings: DanmakuSettings
+    private var accountRules: [DanmakuFilterRule]
+    private var filter: DanmakuFilter
     private let loadSegment: @Sendable (Int) async throws -> [Danmaku]
 
     private weak var player: AVPlayer?
@@ -59,6 +64,7 @@ final class DanmakuController {
     private var active: [Active] = []
     /// Per lane: (start, width) of the last scrolling comment / end time of the last fixed one.
     private var scrollLanes: [(start: Double, width: CGFloat, speed: Double)?] = []
+    private var reverseLanes: [(start: Double, width: CGFloat, speed: Double)?] = []
     private var topLanes: [Double] = []
     private var bottomLanes: [Double] = []
     private var laneHeight: CGFloat = 0
@@ -74,6 +80,8 @@ final class DanmakuController {
     init(settings: DanmakuSettings, loadSegment: @escaping @Sendable (Int) async throws -> [Danmaku]) {
         self.settings = settings
         self.loadSegment = loadSegment
+        accountRules = DanmakuAccountRules.load()
+        filter = DanmakuFilter(settings, accountRules: accountRules)
         view.container.opacity = Float(settings.opacity)
         view.isHidden = !settings.enabled
     }
@@ -81,11 +89,50 @@ final class DanmakuController {
     var isEnabled: Bool { settings.enabled }
 
     func setEnabled(_ on: Bool) {
-        settings.enabled = on
-        UserDefaults.standard.set(on, forKey: DanmakuSettings.Keys.enabled)
-        view.isHidden = !on
+        var s = settings
+        s.enabled = on
+        apply(s)
+    }
+
+    /// Saves `new` and applies it live. Opacity / on-off are instant; anything that changes
+    /// layout or filtering clears the screen and re-places the last few seconds of comments.
+    func apply(_ new: DanmakuSettings) {
+        let old = settings
+        guard new != old else { return }
+        settings = new
+        new.save()
+        view.container.opacity = Float(new.opacity)
+        view.isHidden = !new.enabled
+        var relayout = new
+        relayout.opacity = old.opacity
+        relayout.enabled = old.enabled
+        if relayout != old || new.enabled != old.enabled {
+            filter = DanmakuFilter(new, accountRules: accountRules)
+            layoutSize = .zero   // lane height / count depend on font size and area
+            refresh()
+        }
+    }
+
+    /// Fetches the account's web blocklist in the background (if enabled) and applies it.
+    func syncAccountRules(using service: any DanmakuService) {
+        guard settings.syncAccount else { return }
+        Task { [weak self] in
+            guard let rules = await DanmakuAccountRules.sync(using: service) else { return }
+            guard let self, rules != self.accountRules else { return }
+            self.accountRules = rules
+            self.filter = DanmakuFilter(self.settings, accountRules: rules)
+            self.refresh()
+        }
+    }
+
+    /// Clears the screen and re-places what should be visible now under the current settings.
+    private func refresh() {
         clearAll()
-        if on, let player { emittedUntil = player.currentTime().seconds - 2; tick() }
+        guard let player else { return }
+        let now = player.currentTime().seconds
+        guard now.isFinite else { return }
+        emittedUntil = now - 3
+        tick()
     }
 
     // MARK: - Player binding
@@ -235,6 +282,7 @@ final class DanmakuController {
         laneHeight = (baseFontSize * 1.0 * settings.fontScale).rounded() * 1.3
         let lanes = max(1, Int((size.height * settings.area.fraction) / laneHeight))
         scrollLanes = Array(repeating: nil, count: lanes)
+        reverseLanes = Array(repeating: nil, count: lanes)
         topLanes = Array(repeating: -1, count: lanes)
         bottomLanes = Array(repeating: -1, count: lanes)
         clearAll()
@@ -244,15 +292,24 @@ final class DanmakuController {
     private var baseFontSize: CGFloat { 44 * max(0.5, layoutSize.width / 1920) }
 
     private func place(_ d: Danmaku, now: Double) {
-        guard let mode = d.displayMode else { return }
+        guard let mode = d.displayMode, !filter.hides(d) else { return }
         let start = d.seconds
+        let advanced = mode == .advanced ? AdvancedDanmaku.parse(d.content) : nil
         // Too old to be worth showing (a fixed comment that is almost over, etc.).
-        if mode != .scroll, start + Self.fixedDuration - 0.5 < now { return }
-        if mode == .scroll, start + settings.scrollDuration - 1 < now { return }
+        switch mode {
+        case .scroll, .reverse: if start + settings.scrollDuration - 1 < now { return }
+        case .advanced:
+            guard let advanced, start + advanced.duration - 0.3 >= now else { return }
+        default: if start + Self.fixedDuration - 0.5 < now { return }
+        }
         if settings.maxOnScreen > 0, active.count >= settings.maxOnScreen { droppedCount += 1; return }
 
         let fontSize = (baseFontSize * CGFloat(d.fontSize) / 25 * settings.fontScale).rounded()
-        let image = DanmakuRenderer.render(d.content, fontSize: fontSize, color: d.color, scale: view.traitCollection.displayScale)
+        let style = DanmakuRenderer.Style(bold: settings.bold,
+                                          outline: advanced.map { $0.stroke ? settings.outline : nil } ?? settings.outline)
+        let image = DanmakuRenderer.render(advanced?.text ?? d.content, fontSize: fontSize, color: d.color,
+                                           scale: view.traitCollection.displayScale, style: style,
+                                           multiline: advanced != nil)
         guard let image else { return }
         let w = image.size.width, h = image.size.height
         let W = layoutSize.width
@@ -265,16 +322,18 @@ final class DanmakuController {
         layer.anchorPoint = CGPoint(x: 0, y: 0)
 
         switch mode {
-        case .scroll:
+        case .scroll, .reverse:
             // Speed so that the whole travel (W + w) takes `dur`.
             let speed = Double(W + w) / dur
-            guard let lane = freeScrollLane(start: start, width: w, speed: speed) else { droppedCount += 1; return }
-            scrollLanes[lane] = (start, w, speed)
+            let reverse = mode == .reverse
+            guard let lane = freeScrollLane(reverse ? reverseLanes : scrollLanes, start: start, width: w, speed: speed)
+            else { droppedCount += 1; return }
+            if reverse { reverseLanes[lane] = (start, w, speed) } else { scrollLanes[lane] = (start, w, speed) }
             let y = CGFloat(lane) * laneHeight + (laneHeight - h) / 2
-            layer.position = CGPoint(x: W, y: y)   // model value: parked off-screen right
+            layer.position = CGPoint(x: reverse ? -w : W, y: y)   // model value: parked off-screen
             let anim = CABasicAnimation(keyPath: "position.x")
-            anim.fromValue = W
-            anim.toValue = -w
+            anim.fromValue = reverse ? -w : W
+            anim.toValue = reverse ? W : -w
             anim.beginTime = start
             anim.duration = dur
             anim.fillMode = .both
@@ -283,7 +342,12 @@ final class DanmakuController {
             add(layer, anim: anim, mode: mode, lane: lane, start: start, end: start + dur)
         case .top, .bottom:
             let lanes = mode == .top ? topLanes : bottomLanes
-            guard let lane = lanes.firstIndex(where: { $0 <= start }) else { droppedCount += 1; return }
+            var lane = lanes.firstIndex(where: { $0 <= start })
+            if lane == nil, !settings.preventOverlap {
+                // 防重叠 off: reuse the lane that frees up first.
+                lane = lanes.indices.min { lanes[$0] < lanes[$1] }
+            }
+            guard let lane else { droppedCount += 1; return }
             if mode == .top { topLanes[lane] = start + Self.fixedDuration } else { bottomLanes[lane] = start + Self.fixedDuration }
             let areaH = layoutSize.height * settings.area.fraction
             let rowY = mode == .top ? CGFloat(lane) * laneHeight : areaH - CGFloat(lane + 1) * laneHeight
@@ -297,6 +361,41 @@ final class DanmakuController {
             anim.fillMode = .removed
             anim.isRemovedOnCompletion = false
             add(layer, anim: anim, mode: mode, lane: lane, start: start, end: start + Self.fixedDuration)
+        case .advanced:
+            guard let a = advanced else { return }
+            let p = a.points(width: Double(W), height: Double(layoutSize.height))
+            let from = CGPoint(x: p.start.x, y: p.start.y), to = CGPoint(x: p.end.x, y: p.end.y)
+            layer.position = from
+            layer.opacity = 0
+            if a.rotateZ != 0 || a.rotateY != 0 {
+                var t = CATransform3DIdentity
+                t.m34 = -1 / 1000
+                t = CATransform3DRotate(t, CGFloat(a.rotateZ * .pi / 180), 0, 0, 1)
+                t = CATransform3DRotate(t, CGFloat(a.rotateY * .pi / 180), 0, 1, 0)
+                layer.transform = t
+            }
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = a.alphaFrom
+            fade.toValue = a.alphaTo
+            fade.duration = a.duration
+            var parts: [CAAnimation] = [fade]
+            if from != to {
+                let move = CABasicAnimation(keyPath: "position")
+                move.fromValue = from
+                move.toValue = to
+                move.beginTime = a.moveDelay
+                move.duration = max(0.01, a.moveDuration)
+                move.fillMode = .both
+                move.timingFunction = CAMediaTimingFunction(name: a.linear ? .linear : .easeOut)
+                parts.append(move)
+            }
+            let group = CAAnimationGroup()
+            group.animations = parts
+            group.beginTime = start
+            group.duration = a.duration
+            group.fillMode = .removed
+            group.isRemovedOnCompletion = false
+            add(layer, anim: group, mode: mode, lane: -1, start: start, end: start + a.duration)
         default:
             return
         }
@@ -313,10 +412,13 @@ final class DanmakuController {
 
     /// A lane is free when the previous comment's tail has fully entered the screen by `start`
     /// and the new one (maybe faster) can't catch up with it before it leaves on the left.
-    private func freeScrollLane(start: Double, width: CGFloat, speed: Double) -> Int? {
+    /// With 防重叠 off, a full screen reuses the lane whose last comment started longest ago.
+    private func freeScrollLane(_ lanes: [(start: Double, width: CGFloat, speed: Double)?],
+                                start: Double, width: CGFloat, speed: Double) -> Int? {
         let W = Double(layoutSize.width)
         let gap = 24.0
-        for (i, prev) in scrollLanes.enumerated() {
+        var oldest: (lane: Int, start: Double)?
+        for (i, prev) in lanes.enumerated() {
             guard let p = prev else { return i }
             let elapsed = start - p.start
             if elapsed < 0 { continue }
@@ -324,8 +426,9 @@ final class DanmakuController {
             let prevExit = p.start + (W + Double(p.width)) / p.speed
             let newReachesLeft = start + W / speed
             if tailEntered && newReachesLeft >= prevExit { return i }
+            if oldest == nil || p.start < oldest!.start { oldest = (i, p.start) }
         }
-        return nil
+        return settings.preventOverlap ? nil : oldest?.lane
     }
 
     private func removeExpired(now: Double) {
@@ -344,39 +447,71 @@ final class DanmakuController {
         CATransaction.commit()
         active.removeAll()
         for i in scrollLanes.indices { scrollLanes[i] = nil }
+        for i in reverseLanes.indices { reverseLanes[i] = nil }
         for i in topLanes.indices { topLanes[i] = -1 }
         for i in bottomLanes.indices { bottomLanes[i] = -1 }
     }
 }
 
-/// Draws one comment into a bitmap: a dark outline under the coloured fill, so text stays
-/// readable on bright HDR / Dolby Vision highlights without a costly CALayer shadow.
+/// Draws one comment into a bitmap with the chosen 描边类型, so text stays readable on bright
+/// HDR / Dolby Vision highlights without a costly CALayer shadow.
 enum DanmakuRenderer {
-    static func render(_ text: String, fontSize: CGFloat, color: UInt32, scale: CGFloat) -> UIImage? {
-        let s = text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+    struct Style {
+        var bold = true
+        /// nil = plain text (advanced comments with stroke off).
+        var outline: DanmakuSettings.Outline? = .heavy
+    }
+
+    static func render(_ text: String, fontSize: CGFloat, color: UInt32, scale: CGFloat,
+                       style: Style = Style(), multiline: Bool = false) -> UIImage? {
+        var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !multiline { s = s.replacingOccurrences(of: "\n", with: " ") }
         guard !s.isEmpty else { return nil }
-        let font = UIFont.systemFont(ofSize: fontSize, weight: .semibold)
+        let font = UIFont.systemFont(ofSize: fontSize, weight: style.bold ? .bold : .regular)
         let fill = UIColor(red: CGFloat((color >> 16) & 0xFF) / 255,
                            green: CGFloat((color >> 8) & 0xFF) / 255,
                            blue: CGFloat(color & 0xFF) / 255, alpha: 1)
         // Dark text gets a light outline.
         let luma = 0.299 * Double((color >> 16) & 0xFF) + 0.587 * Double((color >> 8) & 0xFF) + 0.114 * Double(color & 0xFF)
         let outline = luma < 60 ? UIColor(white: 1, alpha: 0.8) : UIColor(white: 0, alpha: 0.85)
-        let stroke = max(2, fontSize / 14)
-        let size = (s as NSString).size(withAttributes: [.font: font])
-        let pad = ceil(stroke)
+
+        let str = s as NSString
+        let size: CGSize
+        if multiline {
+            size = str.boundingRect(with: CGSize(width: 10_000, height: 10_000), options: [.usesLineFragmentOrigin],
+                                    attributes: [.font: font], context: nil).size
+        } else {
+            size = str.size(withAttributes: [.font: font])
+        }
+        let stroke: CGFloat, shadow: CGFloat
+        switch style.outline {
+        case .heavy?: stroke = max(2, fontSize / 14); shadow = 0
+        case .stroke?: stroke = max(1, fontSize / 30); shadow = 0
+        case .shadow?: stroke = 0; shadow = max(1.5, fontSize / 18)
+        case nil: stroke = 0; shadow = 0
+        }
+        let pad = ceil(max(stroke, shadow))
         let canvas = CGSize(width: ceil(size.width) + pad * 2, height: ceil(size.height) + pad * 2)
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
         format.opaque = false
         return UIGraphicsImageRenderer(size: canvas, format: format).image { ctx in
-            let p = CGPoint(x: pad, y: pad)
-            ctx.cgContext.setLineJoin(.round)
-            (s as NSString).draw(at: p, withAttributes: [
-                .font: font, .foregroundColor: outline,
-                .strokeColor: outline, .strokeWidth: stroke * 2 / fontSize * 100,   // positive = stroke only, in % of size
-            ])
-            (s as NSString).draw(at: p, withAttributes: [.font: font, .foregroundColor: fill])
+            let rect = CGRect(origin: CGPoint(x: pad, y: pad), size: CGSize(width: ceil(size.width), height: ceil(size.height)))
+            func draw(_ attrs: [NSAttributedString.Key: Any]) {
+                if multiline { str.draw(with: rect, options: [.usesLineFragmentOrigin], attributes: attrs, context: nil) }
+                else { str.draw(at: rect.origin, withAttributes: attrs) }
+            }
+            let cg = ctx.cgContext
+            cg.setLineJoin(.round)
+            if stroke > 0 {
+                draw([.font: font, .foregroundColor: outline,
+                      .strokeColor: outline, .strokeWidth: stroke * 2 / fontSize * 100])   // positive = stroke only, in % of size
+            }
+            if shadow > 0 {
+                // 45°: down and to the right, hard edged.
+                cg.setShadow(offset: CGSize(width: shadow, height: shadow), blur: shadow / 3, color: outline.cgColor)
+            }
+            draw([.font: font, .foregroundColor: fill])
         }
     }
 }

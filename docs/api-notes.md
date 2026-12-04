@@ -150,6 +150,7 @@ part, duration, dimension{width,height,rotate}}`. Errors: 62002 invisible, 62004
 | search | `GET x/web-interface/wbi/search/all/v2`, `…/wbi/search/type` | WBI **and** `buvid3` cookie, Referer `.bilibili.com`; `keyword`, `search_type` (video, media_bangumi, media_ft, …), `page` (`search/search_request.md`) |
 | history | `GET x/web-interface/history/cursor` | Cookie; `max`, `business`, `view_at`, `type`, `ps` ≤30. Old `x/v2/history` deprecated (`historytoview/history.md`) |
 | danmaku | `GET x/v2/dm/web/seg.so` **or new `x/v2/dm/wbi/web/seg.so` (WBI)** | protobuf; `type=1`, `oid=cid`, `pid=avid`, `segment_index` (6-min segments). APP: `x/v2/dm/list/seg.so` (`danmaku/danmaku_proto.md`) |
+| danmaku blocklist | `GET x/dm/filter/user` | Cookie (-101 without). `data.rule[]` = `{id, mid, type (0 keyword / 1 regex / 2 user midHash), filter, comment, ctime, mtime}`; `rule` is `null` when empty (verified live 2026-12). Elem field 6 `midHash` = CRC32(uid) hex |
 
 All hosts are `https://api.bilibili.com/` unless stated.
 
