@@ -22,39 +22,33 @@ struct HomeScreen: View {
     @FocusState private var focus: HomeFocus?
 
     var body: some View {
-        ScrollViewReader { page in
-            ScreenScroll {
-                VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
-                    if let model {
-                        stage(model).id(HomeRow.stage)
-                        shelves(model)
-                        recommendations(model).id(HomeRow.grid)
-                    } else {
-                        HomeStageSkeleton()
-                    }
-                }
-                .padding(.bottom, Theme.Metrics.safeV)
-            }
-            .onChange(of: focus) { old, new in
-                // The stage is where a video is most likely to be played: its play information is
-                // fetched while focus rests on a cover (SPEC 6.18).
-                if case let .stage(id)? = old, let request = stageVideoRequest(id) { player.cancelPrewarm(request) }
-                if case let .stage(id)? = new, let request = stageVideoRequest(id) { player.prewarm(request) }
-                guard let new else { return }
-                if case let .stage(id) = new { front = id }
-                let onStage = new.row == .stage
-                if onStage != stageLit {
-                    withAnimation(.easeInOut(duration: 0.6)) { stageLit = onStage }
-                }
-                // A row that takes focus comes up to the top of the screen, so the eye always finds
-                // focus in the same place; inside the grid the page just follows focus.
-                if new.row != old?.row, old != nil || onStage {
-                    withAnimation(Theme.Motion.soft) { page.scrollTo(new.row, anchor: .top) }
+        ScreenScroll {
+            VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+                if let model {
+                    stage(model)
+                    shelves(model)
+                    recommendations(model)
+                } else {
+                    HomeStageSkeleton()
                 }
             }
+            .padding(.bottom, Theme.Metrics.safeV)
         }
-        // Rows that scroll away pass under a dark edge instead of being cut off. It is gone by the top
-        // of the safe area, where a row that takes focus comes to rest.
+        .modifier(FocusChanges(focus: $focus) { old, new in
+            // The stage is where a video is most likely to be played: its play information is
+            // fetched while focus rests on a cover (SPEC 6.18).
+            if case let .stage(id)? = old, let request = stageVideoRequest(id) { player.cancelPrewarm(request) }
+            if case let .stage(id)? = new, let request = stageVideoRequest(id) { player.prewarm(request) }
+            guard let new else { return }
+            if case let .stage(id) = new { front = id }
+            let onStage = new.row == .stage
+            if onStage != stageLit {
+                withAnimation(.easeInOut(duration: 0.6)) { stageLit = onStage }
+            }
+            // The page scrolls by focus alone. Scrolling it again here, to bring each row to the
+            // top, ran a second animation over the system's and the page lurched at its start.
+        })
+        // Rows that scroll away pass under a dark edge instead of being cut off.
         .overlay(alignment: .top) {
             LinearGradient(stops: [.init(color: .black.opacity(0.98), location: 0),
                                    .init(color: .black.opacity(0.9), location: 0.5),
@@ -206,7 +200,6 @@ struct HomeScreen: View {
                         .accessibilityIdentifier("home.followingAll")
                 }
             }
-            .id(HomeRow.following)
         }
         if !model.watchLater.isEmpty {
             Shelf("稍后再看", name: "watchLater", items: HomeShelfSlot.slots(model.watchLater)) { slot in
@@ -220,7 +213,6 @@ struct HomeScreen: View {
                         .accessibilityIdentifier("home.watchLaterAll")
                 }
             }
-            .id(HomeRow.watchLater)
         }
         if !model.live.isEmpty {
             Shelf("正在直播", name: "live", note: "\(model.live.count) 位关注的主播", items: HomeShelfSlot.slots(model.live)) { slot in
@@ -237,7 +229,6 @@ struct HomeScreen: View {
                         .accessibilityIdentifier("home.liveAll")
                 }
             }
-            .id(HomeRow.live)
         }
     }
 
@@ -249,7 +240,11 @@ struct HomeScreen: View {
             VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
                 SectionHeader(title: model.resume.isEmpty ? "更多推荐" : "为你推荐",
                               note: stageLit ? "按播放键换一批" : "按播放键回到顶部")
-                grid(model)
+                HomeGrid(model: model) { card in
+                    VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { player.play(.video(card)) }
+                        .videoContextMenu(card, extra: [notInterested(card, model: model)])
+                        .focused($focus, equals: .grid(card.bvid))
+                }
             }
             .padding(.horizontal, Theme.Metrics.safeH)
             .accessibilityElement(children: .contain)
@@ -262,23 +257,6 @@ struct HomeScreen: View {
             .padding(.horizontal, Theme.Metrics.safeH)
         case .empty, .failed:
             EmptyView()
-        }
-    }
-
-    @ViewBuilder private func grid(_ model: HomeModel) -> some View {
-        let cards = model.gridCards
-        if !cards.isEmpty {
-            LockupGrid(items: cards) { card in
-                VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { player.play(.video(card)) }
-                    .videoContextMenu(card, extra: [notInterested(card, model: model)])
-                    .focused($focus, equals: .grid(card.bvid))
-                    .onAppear { Task { await model.feed.loadMore(after: card) } }
-            }
-            if model.feed.isLoadingMore { GridSkeleton(rows: 1) }
-        } else if case let .failed(message) = model.feed.phase {
-            ErrorStateView(message: message) { Task { await model.feed.reload() } }
-        } else if model.feed.phase == .loading || !model.resumeLoaded {
-            GridSkeleton()
         }
     }
 
@@ -351,6 +329,38 @@ struct HomeScreen: View {
     /// Avatars from Bilibili's image service at the size they are shown.
     private static func avatar(_ url: URL) -> URL? {
         URL(string: "\(url.absoluteString)@320w_320h_1c.webp")
+    }
+}
+
+/// The recommendation grid in a view of its own, so more recommendations arriving rebuild the grid
+/// and not the whole page.
+private struct HomeGrid<Cell: View>: View {
+    let model: HomeModel
+    @ViewBuilder let cell: (VideoCard) -> Cell
+
+    var body: some View {
+        let cards = model.gridCards
+        if !cards.isEmpty {
+            LockupGrid(items: cards) { card in
+                cell(card).onAppear { Task { await model.feed.loadMore(after: card) } }
+            }
+            if model.feed.isLoadingMore { GridSkeleton(rows: 1) }
+        } else if case let .failed(message) = model.feed.phase {
+            ErrorStateView(message: message) { Task { await model.feed.reload() } }
+        } else if model.feed.phase == .loading || !model.resumeLoaded {
+            GridSkeleton()
+        }
+    }
+}
+
+/// Calls `action` when focus moves on the home screen. Reading focus here instead of in the screen's
+/// body keeps a move of focus from rebuilding the whole page: only this modifier depends on it.
+private struct FocusChanges: ViewModifier {
+    let focus: FocusState<HomeFocus?>.Binding
+    let action: (HomeFocus?, HomeFocus?) -> Void
+
+    func body(content: Content) -> some View {
+        content.onChange(of: focus.wrappedValue) { old, new in action(old, new) }
     }
 }
 
