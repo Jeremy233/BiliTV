@@ -1,6 +1,6 @@
 import XCTest
 
-/// 分区 (SPEC 6.4): the tiles, a zone's feed and the 超高清 and 视频播客 pages.
+/// 分区 (SPEC 6.4): the tiles, a zone's feed with its two orders, and the 超高清 and 视频播客 pages.
 final class ZonesTests: BiliTVTestCase {
     private func openTiles() {
         launch(tab: "zones")
@@ -32,6 +32,18 @@ final class ZonesTests: BiliTVTestCase {
         assertFocused("zone.hd")
         openSidebar()
         assertFocused("tab.zones")
+    }
+
+    /// SPEC 4: further down the tiles, Back first goes to the first tile; from there it opens the
+    /// sidebar.
+    func testBackGoesToTheTopFirst() {
+        openTiles()
+        press(.down, times: 3)
+        assertFocused("zone.1014")
+        press(.menu)
+        assertFocused("zone.hd")
+        press(.menu)
+        XCTAssertTrue(focusedIdentifier.hasPrefix("tab."), "Back at the top does not open the sidebar")
     }
 
     /// A zone opens its feed; Menu comes back to the tile.
@@ -108,6 +120,37 @@ final class ZonesTests: BiliTVTestCase {
         longPressSelect()
         waitFor("menu.detail", timeout: 5)
         attachScreenshot("menu")
+    }
+
+    /// 排序 at the right of the bar: 最热 is the zone's ranking, and Down lands in it.
+    func testZonePageOrder() {
+        launch(tab: "zones", route: "zone:1005")
+        waitFor("screen.zone")
+        enterContent()
+        XCTAssertEqual(discoverMenuTitle("zone.order"), "排序：推荐")
+        press(.right, times: 3)
+        press(.up)
+        assertDiscoverMenuFocused("zone.order")
+        press(.select)
+        settle(1)
+        attachScreenshot("order-menu")
+        for _ in 0..<4 where discoverFocusedLabel != "最热" { press(.down) }
+        XCTAssertEqual(discoverFocusedLabel, "最热")
+        press(.select)
+        settle(1)
+        XCTAssertEqual(discoverMenuTitle("zone.order"), "排序：最热")
+        press(.down)
+        assertDiscoverFocus(startsWith: "video.")
+        XCTAssertTrue(focusedIdentifier.contains("rank-zone1005"), "Down did not land in the ranking: \(focusedIdentifier)")
+        attachScreenshot("hottest")
+    }
+
+    /// A special page keeps its own order: no 排序 menu.
+    func testSpecialPageHasNoOrder() {
+        launch(tab: "zones", extra: ["-zoneSpecial", "hd"])
+        waitFor("screen.zone")
+        enterContent()
+        XCTAssertFalse(element("zone.order").exists)
     }
 
     /// The feed goes on: pressing Down past the first page loads the next.

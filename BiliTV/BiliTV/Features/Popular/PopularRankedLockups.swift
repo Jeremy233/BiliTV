@@ -55,8 +55,9 @@ struct PopularRankNumeral: View {
                 .alignmentGuide(.bottom) { $0[.lastTextBaseline] }
                 // Lifted artwork grows about 20pt to the side; the numeral stays clear of it.
                 .padding(.trailing, 30)
+                // The lockup says its rank ("第 1 名").
+                .accessibilityHidden(true)
         }
-        .accessibilityHidden(true)
     }
 }
 

@@ -61,12 +61,19 @@ struct PopularScreen: View {
             // Focus came in before the list did and waited on the bar: it goes to the first item.
             if let first, entry.isWaiting, focus == Self.segmentsFocus { focus = first }
         }
+        .discoverBackToTop(isBelowTheTop) { focus = store.flatMap(firstItem) }
         .task { if store == nil { store = PopularStore(services) } }
     }
 
     private var entryFocus: String? {
         guard let store else { return nil }
         return lastFocus[listKey(store)] ?? firstItem(store)
+    }
+
+    /// Focus is on a lockup past the first row: the page has scrolled.
+    private var isBelowTheTop: Bool {
+        guard let focus, focus != Self.segmentsFocus, let store else { return false }
+        return !firstRow(store).contains(focus)
     }
 
     // MARK: - Segments
@@ -185,6 +192,18 @@ struct PopularScreen: View {
         case .mustWatch: "mustWatch"
         case .ranking: "ranking.\(store.ranking.tab.route)"
         case .music: "music.\(store.music.selected?.id ?? 0)"
+        }
+    }
+
+    /// The lockups of the first row of the list on screen.
+    private func firstRow(_ store: PopularStore) -> [String] {
+        switch segment {
+        case .hot: store.hot.items.prefix(4).map(\.id)
+        case .weekly: (store.weekly.items?.items ?? []).prefix(4).map(\.id)
+        case .mustWatch: store.mustWatch.items.prefix(4).map(\.id)
+        case .ranking: store.ranking.entries.items.prefix(store.ranking.ranksSeasons ? PopularRankLayout.posters.columns
+                                                                                    : PopularRankLayout.videos.columns).map(\.id)
+        case .music: (store.music.items?.items ?? []).prefix(PopularRankLayout.videos.columns).map(\.id)
         }
     }
 

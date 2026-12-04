@@ -10,21 +10,28 @@ import BiliKit
 struct ZonesScreen: View {
     @Environment(Navigator.self) private var navigator: Navigator?
     @Environment(AmbientLight.self) private var ambient: AmbientLight?
+    @FocusState private var focus: String?
+
+    private static let columns = 5
 
     var body: some View {
         ScreenScroll {
             // Tiles have no captions, so they stand as far apart down as across.
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(ZonesTile.size.width), spacing: Theme.Metrics.gutter),
-                                     count: 5),
+                                     count: Self.columns),
                       alignment: .leading, spacing: Theme.Metrics.gutter) {
                 ForEach(ZonesEntry.all) { entry in
                     ZonesTile(entry: entry) { navigator?.push(ZoneRoute(entry: entry)) }
+                        .focused($focus, equals: entry.id)
                 }
             }
             .focusSection()
             .padding(.horizontal, Theme.Metrics.safeH)
             .padding(.top, Theme.Metrics.controlBarTop)
             .padding(.bottom, Theme.Metrics.safeV)
+        }
+        .discoverBackToTop(focus.map { id in !ZonesEntry.all.prefix(Self.columns).contains { $0.id == id } } ?? false) {
+            focus = ZonesEntry.all.first?.id
         }
         .ambientBackground(intensity: 0)
         .screenID("zones")
@@ -59,16 +66,27 @@ struct ZonesScreen: View {
 }
 
 /// One zone's feed, or a special page's list: the name in the control bar's place, then four
-/// columns of videos that go on as the user scrolls. There are no sub-zones (SPEC 6.4).
+/// columns of videos that go on as the user scrolls. A zone sorts by 推荐 (its feed, endless) or 最热
+/// (its ranking, the hundred hottest videos of the last days): the menu at the right of the bar,
+/// and changing it cross-fades the grid. The site has hidden the sub-zones and the feed refuses
+/// their ids, so there is no sub-zone choice (SPEC 6.4); nor is there a 最新, which no endpoint
+/// answers for the new zone ids. A special page keeps its own order.
+///
+/// Launch argument: `-zoneOrder hottest` opens a zone sorted by 最热.
 struct ZoneScreen: View {
     let id: Int
     let name: String
     private var special: ZoneSpecial?
 
+    enum Order: String, Hashable {
+        case recommended, hottest
+    }
+
     @Environment(\.services) private var services
     @Environment(PlayerCoordinator.self) private var player
     @Environment(FollowStore.self) private var follows
-    @State private var list: DiscoverPagedList<VideoCard, Int>?
+    @State private var order = LaunchOptions.value("-zoneOrder").flatMap(Order.init) ?? .recommended
+    @State private var lists: [Order: DiscoverPagedList<VideoCard, Int>] = [:]
     @FocusState private var focus: String?
 
     init(id: Int, name: String) {
@@ -95,38 +113,56 @@ struct ZoneScreen: View {
         return nil
     }
 
+    private static let orders = [Choice(Order.recommended, "推荐"), Choice(.hottest, "最热")]
+
     var body: some View {
         ScreenScroll {
             VStack(alignment: .leading, spacing: DiscoverLayout.belowControlBar) {
-                ControlBar(leading: {
+                ControlBar {
                     DiscoverPageTitle(title: title, systemImage: entry?.systemImage ?? "square.grid.2x2", note: note)
-                })
-                if let list {
-                    DiscoverListState(list: list, emptyTitle: "这里暂时没有视频", holdsFocusWhileLoading: true) {
-                        DiscoverVideoGrid(items: list.items, card: { $0 }, focus: $focus, onNearEnd: { Task { await list.loadMore() } },
-                                          model: { LockupModel($0, isFollowed: follows.isFollowed($0.ownerMID)) }, play: play)
+                } trailing: {
+                    if special == nil {
+                        FilterMenuButton(title: "排序", selection: $order, choices: Self.orders, systemImage: "arrow.up.arrow.down")
+                            .accessibilityIdentifier("zone.order")
                     }
-                } else {
-                    DiscoverLoadingGrid(holdsFocus: true).padding(.horizontal, Theme.Metrics.safeH)
+                }
+                DiscoverCrossFade(key: order) {
+                    if let list = lists[order] {
+                        DiscoverListState(list: list, emptyTitle: "这里暂时没有视频", holdsFocusWhileLoading: true) {
+                            DiscoverVideoGrid(items: list.items, card: { $0 }, focus: $focus, onNearEnd: { Task { await list.loadMore() } },
+                                              model: { LockupModel($0, isFollowed: follows.isFollowed($0.ownerMID)) }, play: play)
+                        }
+                    } else {
+                        DiscoverLoadingGrid(holdsFocus: true).padding(.horizontal, Theme.Metrics.safeH)
+                    }
                 }
             }
             .padding(.bottom, Theme.Metrics.safeV)
         }
         .ambientBackground(intensity: 0.4)
         .screenID("zone")
-        .task {
-            if list == nil {
-                let services = services, special = special, id = id
-                list = DiscoverPagedList { page in
-                    let result = if let special {
-                        try await services.zones.videos(special: special, page: page ?? 1)
-                    } else {
-                        try await services.zones.videos(zone: id, page: page ?? 1)
-                    }
-                    return (result.cards, result.nextPage)
-                }
+        .task(id: order) {
+            if lists[order] == nil { lists[order] = makeList(order) }
+            await lists[order]?.loadIfNeeded()
+        }
+    }
+
+    private func makeList(_ order: Order) -> DiscoverPagedList<VideoCard, Int> {
+        let services = services, special = special, tid = id, ranking = RankingTab(name: title, route: "zone\(id)", kind: .videos(tid: id))
+        return DiscoverPagedList { page in
+            if let special {
+                let result = try await services.zones.videos(special: special, page: page ?? 1)
+                return (result.cards, result.nextPage)
             }
-            await list?.loadIfNeeded()
+            switch order {
+            case .recommended:
+                let result = try await services.zones.videos(zone: tid, page: page ?? 1)
+                return (result.cards, result.nextPage)
+            case .hottest:
+                // The ranking of the zone (x/web-interface/ranking/v2 answers for every zone id).
+                guard case let .videos(cards) = try await services.popular.ranking(ranking) else { return ([], nil) }
+                return (cards, nil)
+            }
         }
     }
 

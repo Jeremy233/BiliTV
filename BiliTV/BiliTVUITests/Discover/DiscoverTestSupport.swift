@@ -15,6 +15,20 @@ extension BiliTVTestCase {
                       file: file, line: line)
     }
 
+    /// Fails unless the menu button `identifier` has focus. Focus is on an element inside the button,
+    /// which has no identifier of its own, so this compares frames.
+    func assertDiscoverMenuFocused(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
+        let menu = element(identifier)
+        XCTAssertTrue(menu.exists, "no menu \(identifier)", file: file, line: line)
+        XCTAssertEqual(focusedElement.frame, menu.frame, "focus is on \"\(focusedIdentifier)\" (\(discoverFocusedLabel)), not on the menu \(identifier)",
+                       file: file, line: line)
+    }
+
+    /// The title a menu button shows ("期数：第 401 期"): a static text inside the button.
+    func discoverMenuTitle(_ identifier: String) -> String {
+        element(identifier).staticTexts.firstMatch.label
+    }
+
     /// Fails unless a segment of a picker titled `title` has focus.
     func assertDiscoverSegment(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertEqual(discoverFocusedLabel, title, "focus is on \"\(focusedIdentifier)\" (\(discoverFocusedLabel)), not on the segment \(title)",

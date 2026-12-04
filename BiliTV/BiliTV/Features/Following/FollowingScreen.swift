@@ -66,6 +66,8 @@ struct FollowingScreen: View {
             // Focus came in before the content did and waited on the bar: it goes to the first item.
             if let first, entry.isWaiting, focus == Self.segmentsFocus { focus = first }
         }
+        // Pushed from 首页, Back goes back there instead.
+        .discoverBackToTop(!isPushed && isBelowTheTop) { focus = store.flatMap { firstItem($0) } }
         .task(id: account.isLoggedIn) {
             guard account.isLoggedIn else { store = nil; lastFocus = [:]; return }
             if store == nil { store = FollowingFeedStore(services) }
@@ -92,6 +94,14 @@ struct FollowingScreen: View {
 
     private var entryFocus: String? {
         lastFocus[segment] ?? store.flatMap { firstItem($0) }
+    }
+
+    /// Focus is on a lockup past the first row under the bar: the page has scrolled.
+    private var isBelowTheTop: Bool {
+        guard let focus, focus != Self.segmentsFocus, let store else { return false }
+        let firstRow = segment == .all && !store.people.isEmpty ? store.people.map(\.id)
+            : store.feed(segment).items.prefix(4).map(\.followingFocusID)
+        return !firstRow.contains(focus)
     }
 
     /// The first lockup under the bar: in 全部 the first person of the row, otherwise the newest item.

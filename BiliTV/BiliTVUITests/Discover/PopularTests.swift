@@ -112,7 +112,7 @@ final class PopularTests: BiliTVTestCase {
         attachScreenshot("weekly")
         press(.right, times: 3)
         press(.up)
-        assertFocused("popular.issues")
+        assertDiscoverMenuFocused("popular.issues")
         press(.select)
         // Menu items are cells, not buttons, in the accessibility tree.
         let older = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "第 400 期")).firstMatch
@@ -120,7 +120,7 @@ final class PopularTests: BiliTVTestCase {
         attachScreenshot("issue-menu")
         pickMenuItem(older.label)
         settle(1)
-        XCTAssertTrue(element("popular.issues").label.contains("第 400 期"), "the menu does not show issue 400")
+        XCTAssertEqual(discoverMenuTitle("popular.issues"), "期数：第 400 期")
         press(.down)
         assertDiscoverFocus(startsWith: "video.BV1mock")
         XCTAssertTrue(focusedIdentifier.contains("w400-"), "Down did not land in issue 400: \(focusedIdentifier)")
@@ -141,7 +141,7 @@ final class PopularTests: BiliTVTestCase {
         assertDiscoverFocus(startsWith: "video.")
         XCTAssertEqual(focusedElement.value as? String, "第 1 名")
         waitForDiscoverText("海边的信")
-        XCTAssertTrue(element("popular.issues").label.contains("第 233 期"), "the control bar does not name the issue")
+        XCTAssertEqual(discoverMenuTitle("popular.issues"), "期数：第 233 期")
         attachScreenshot("music")
     }
 
@@ -154,13 +154,13 @@ final class PopularTests: BiliTVTestCase {
         attachScreenshot("ranking")
         press(.right, times: 2)
         press(.up)
-        assertFocused("popular.ranking")
+        assertDiscoverMenuFocused("popular.ranking")
         press(.select)
         settle(1)
         attachScreenshot("ranking-menu")
         pickMenuItem("电影")
         settle(1)
-        XCTAssertTrue(element("popular.ranking").label.contains("电影"), "the menu does not show the film ranking")
+        XCTAssertEqual(discoverMenuTitle("popular.ranking"), "分类：电影")
         press(.down)
         assertDiscoverFocus(startsWith: "season.")
         let poster = focusedIdentifier

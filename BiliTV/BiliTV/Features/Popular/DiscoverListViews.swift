@@ -244,6 +244,14 @@ func discoverSizedImage(_ url: URL?, _ width: Int, _ height: Int) -> URL? {
 }
 
 extension View {
+    /// Back on a top-level page (SPEC 4, rule 3): while focus is below the page's first row, Back
+    /// brings it to the first item at the top, and the focus engine scrolls the page there. From the
+    /// first row or the control bar it goes on to the system, which opens the sidebar. (Left alone,
+    /// the system scrolls to the top but leaves focus on the control bar.)
+    func discoverBackToTop(_ isBelowTheTop: Bool, _ toTop: @escaping () -> Void) -> some View {
+        onExitCommand(perform: isBelowTheTop ? toTop : nil)
+    }
+
     /// A `.task` that starts once the view has stayed on screen for a moment, so a segment passed
     /// over while focus runs along a picker does not start loading.
     func discoverSettledTask(_ action: @escaping () async -> Void) -> some View {
