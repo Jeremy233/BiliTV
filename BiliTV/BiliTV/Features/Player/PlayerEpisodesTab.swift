@@ -61,7 +61,7 @@ struct PlayerEpisodesTab: View {
     let session: PlaybackSession
 
     var body: some View {
-        PlayerPanelCard(height: nil) {
+        PlayerPanelCard {
             if let list = session.episodeList {
                 PlayerEpisodeRow(title: list.title, note: list.note, items: list.items, cardWidth: PlayerPanelMetrics.lockupWidth,
                                  inset: PlayerPanelMetrics.inset) {
@@ -105,7 +105,8 @@ struct PlayerEpisodeRow: View {
                 }
                 .scrollClipDisabled()
                 .onAppear {
-                    if let current = items.first(where: \.isCurrent) { proxy.scrollTo(current.id, anchor: .leading) }
+                    // Into the middle: an item near the start stays where it is, at the inset.
+                    if let current = items.first(where: \.isCurrent) { proxy.scrollTo(current.id, anchor: .center) }
                 }
             }
             .defaultFocus($focused, items.first(where: \.isCurrent)?.id, priority: .userInitiated)
@@ -127,7 +128,7 @@ struct PlayerRelatedTab: View {
     let session: PlaybackSession
 
     var body: some View {
-        PlayerPanelCard(height: nil) {
+        PlayerPanelCard {
             if let related = session.detail?.related, !related.isEmpty {
                 PlayerVideoRow(cards: Array(related.prefix(20)), width: PlayerPanelMetrics.lockupWidth, inset: PlayerPanelMetrics.inset) {
                     session.play(.video(bvid: $0.bvid, page: 1), title: $0.title, cover: $0.cover)

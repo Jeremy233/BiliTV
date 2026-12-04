@@ -62,11 +62,10 @@ struct PlayerCommentsTab: View {
 
     var body: some View {
         PlayerPanelCard {
-            ScrollView {
+            PlayerPanelScroll {
                 PlayerCommentsSection(model: session.comments, columns: 1, requireLogin: { showsLogin = true }) { opened = $0 }
                     .padding(PlayerPanelMetrics.inset)
             }
-            .scrollClipDisabled()
         }
         .playerLogin(isPresented: $showsLogin)
         .fullScreenCover(item: $opened) { entry in

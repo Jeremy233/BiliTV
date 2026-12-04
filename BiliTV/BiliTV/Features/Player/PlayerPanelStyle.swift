@@ -27,7 +27,7 @@ enum PlayerPanelMetrics {
     /// tabs sit right under the tab row.
     static let areaHeight: CGFloat = 817
     static let top: CGFloat = 213
-    /// The card of a tab that scrolls: 简介 and 评论. A row of videos takes the height it needs.
+    /// The tallest a card gets: 简介 and 评论 scroll inside it beyond this.
     static let listHeight: CGFloat = 760
     /// Inset of the content from the card's edges.
     static let inset: CGFloat = 60
@@ -41,18 +41,31 @@ enum PlayerPanelMetrics {
     static let dim: CGFloat = 0.5
 }
 
-/// The card a tab of the info panel draws: one glass surface right under the system's tab row.
-/// `height` nil fits the content.
+/// The card a tab of the info panel draws: one glass surface right under the system's tab row,
+/// as tall as its content.
 struct PlayerPanelCard<Content: View>: View {
-    var height: CGFloat? = PlayerPanelMetrics.listHeight
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         content()
-            .frame(width: PlayerPanelMetrics.width, height: height, alignment: .topLeading)
+            .frame(width: PlayerPanelMetrics.width, alignment: .topLeading)
             .clipShape(.rect(cornerRadius: PlayerPanelMetrics.radius, style: .continuous))
             .glassEffect(.regular, in: .rect(cornerRadius: PlayerPanelMetrics.radius, style: .continuous))
             .frame(width: PlayerPanelMetrics.width, height: PlayerPanelMetrics.areaHeight, alignment: .top)
+    }
+}
+
+/// The content of a card that scrolls once it is taller than `PlayerPanelMetrics.listHeight`:
+/// shorter, the card keeps to the content (the scroll view takes its ideal height, its content's,
+/// up to the limit).
+struct PlayerPanelScroll<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ScrollView { content() }
+            .scrollClipDisabled()
+            .frame(maxHeight: PlayerPanelMetrics.listHeight)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

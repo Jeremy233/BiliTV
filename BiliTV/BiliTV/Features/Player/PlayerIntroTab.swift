@@ -10,7 +10,7 @@ struct PlayerIntroTab: View {
 
     var body: some View {
         PlayerPanelCard {
-            ScrollView {
+            PlayerPanelScroll {
                 Group {
                     if let season = session.season, let episode = session.currentEpisode {
                         EpisodeIntro(season: season, episode: episode, actions: session.actions, session: session)
@@ -33,7 +33,6 @@ struct PlayerIntroTab: View {
                 .padding(PlayerPanelMetrics.inset)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .scrollClipDisabled()
         }
     }
 

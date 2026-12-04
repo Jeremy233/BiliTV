@@ -343,10 +343,14 @@ final class PlayerTests: BiliTVTestCase {
 
     // MARK: - The end of a video
 
+    /// 自动连播 on for the run, whatever another test left in the shared simulator's settings: the
+    /// argument domain of UserDefaults overrides the stored value without changing it.
+    private let autoplay = ["-settings.autoplayNext", "<true/>"]
+
     /// 接下来播放 shows in the last seconds while the video plays on; Back turns it down, and the
     /// video ends on 播放结束 with 重播 focused.
     func testNextUpCardThenFinished() {
-        play(extra: ["-playerSeek", "end"])
+        play(extra: ["-playerSeek", "end"] + autoplay)
         waitFor("player.nextUp", timeout: 25)
         settle(1)
         attachScreenshot("next-up")
@@ -360,7 +364,7 @@ final class PlayerTests: BiliTVTestCase {
     }
 
     func testNextUpPlaysTheNextVideo() {
-        play(extra: ["-playerSeek", "end"])
+        play(extra: ["-playerSeek", "end"] + autoplay)
         waitFor("player.nextUp", timeout: 25)
         press(.select)
         waitForDisappearance(of: "player.nextUp")
@@ -373,7 +377,7 @@ final class PlayerTests: BiliTVTestCase {
 
     /// A "播放全部" list handed in with the request comes before the 合集's next video.
     func testQueueComesBeforeTheCollection() {
-        play(extra: ["-playerSeek", "end", "-playerQueue", "BV1mock0003"])
+        play(extra: ["-playerSeek", "end", "-playerQueue", "BV1mock0003"] + autoplay)
         let card = waitFor("player.nextUp", timeout: 25)
         XCTAssertTrue(card.label.contains("把一碗面拆开讲"), "the card offers \(card.label)")
         attachScreenshot("next-up-queue")
@@ -544,7 +548,7 @@ final class PlayerTests: BiliTVTestCase {
 
     /// From 播放结束, 返回 closes the player and focus is back on the card.
     func testLeavingFromTheEndReturnsToTheCard() {
-        launch(extra: ["-playerSeek", "end"])
+        launch(extra: ["-playerSeek", "end"] + autoplay)
         waitFor("screen.home")
         enterContent()
         let card = focusedIdentifier
