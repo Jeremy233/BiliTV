@@ -1,11 +1,43 @@
 import SwiftUI
 import BiliKit
 
-// Shared by 动态, 热门 and 分区: a list's states around its content, and a grid of videos.
+// Shared by 动态, 热门 and 分区: a list's states around its content, a grid of videos, the title of a
+// pushed page, and the cross-fade between segments.
 
-/// What a list shows besides its items (SPEC 5.3): skeletons in the shape of what is coming while
-/// the first page loads, one line and 刷新 when there is nothing, the reason and its code with 重试
-/// when loading failed, and the login prompt when the list needs an account.
+enum DiscoverLayout {
+    /// Between the control bar and the content under it.
+    static let belowControlBar: CGFloat = 48
+}
+
+/// Content that changes with `key` (a segment, an issue, a ranking): the old fades out as the new
+/// fades in, in place, over 0.35 s. Nothing slides (SPEC 3.5).
+struct DiscoverCrossFade<Key: Hashable, Content: View>: View {
+    let key: Key
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            content()
+                .id(key)
+                .transition(.opacity)
+        }
+        .animation(Theme.Motion.fade, value: key)
+    }
+}
+
+/// Whether focus came into a page before its content and has stayed where it landed (the control
+/// bar, the only thing there was to focus). The page then hands focus to its first item when the
+/// content arrives; once the user has moved, it leaves focus alone.
+struct DiscoverEntryFocus {
+    private(set) var isWaiting = true
+
+    mutating func userMoved() { isWaiting = false }
+}
+
+/// What a list shows besides its items (SPEC 5.3): still skeletons in the shape of what is coming
+/// while the first page loads, one line and 刷新 when there is nothing, the reason and its code with
+/// 重试 when loading failed, and the login prompt when the list needs an account. Whatever replaces
+/// what fades over 0.35 s (SPEC 3.5).
 struct DiscoverListState<Item: Identifiable, Token, Content: View>: View {
     let list: DiscoverPagedList<Item, Token>
     let emptyTitle: String
@@ -17,15 +49,29 @@ struct DiscoverListState<Item: Identifiable, Token, Content: View>: View {
     var holdsFocusWhileLoading = false
     @ViewBuilder let content: () -> Content
 
+    private enum Shown: Hashable { case items, loading, empty, login, failed }
+
+    private var shown: Shown {
+        if !list.items.isEmpty { return .items }
+        switch list.phase {
+        case .idle, .loading: return .loading
+        case .loaded: return .empty
+        case .needsLogin: return .login
+        case .failed: return .failed
+        }
+    }
+
     var body: some View {
-        if !list.items.isEmpty {
-            content()
-        } else {
-            Group {
-                switch list.phase {
-                case .idle, .loading:
-                    DiscoverLoadingGrid(shape: skeleton, holdsFocus: holdsFocusWhileLoading)
-                case .loaded:
+        ZStack(alignment: .top) {
+            switch shown {
+            case .items:
+                content().transition(.opacity)
+            case .loading:
+                DiscoverLoadingGrid(shape: skeleton, holdsFocus: holdsFocusWhileLoading)
+                    .padding(.horizontal, Theme.Metrics.safeH)
+                    .transition(.opacity)
+            case .empty:
+                DiscoverStateFrame {
                     // EmptyStateView has no action; SPEC 5.3 asks for one.
                     ContentUnavailableView {
                         Label(emptyTitle, systemImage: "tray")
@@ -34,27 +80,40 @@ struct DiscoverListState<Item: Identifiable, Token, Content: View>: View {
                     } actions: {
                         Button("刷新") { Task { await list.reload() } }
                     }
-                    .frame(maxWidth: .infinity, minHeight: 420)
-                case .needsLogin:
-                    LoginRequiredView(message: loginMessage)
-                case let .failed(failure):
-                    ErrorStateView(message: failure.message) { Task { await list.reload() } }
+                }
+            case .login:
+                DiscoverStateFrame { LoginRequiredView(message: loginMessage) }
+            case .failed:
+                DiscoverStateFrame {
+                    if case let .failed(failure) = list.phase {
+                        ErrorStateView(message: failure.message) { Task { await list.reload() } }
+                    }
                 }
             }
-            .padding(.horizontal, Theme.Metrics.safeH)
-            // The state's button sits in the middle; a full-width section lets Down reach it from
-            // any column above.
-            .frame(maxWidth: .infinity)
-            .focusSection()
         }
+        .animation(Theme.Motion.fade, value: shown)
     }
 }
 
-/// The skeleton of a grid. On a pushed screen whose only content is the grid, it can hold focus
-/// while it loads: with nothing focused, Menu does not leave a pushed screen, and a slow network
-/// would trap the user.
+/// Places an empty, failed or login state in the space below a page's controls: centred, and as
+/// wide as the screen, so Down reaches its button from any column above.
+struct DiscoverStateFrame<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        content()
+            .padding(.horizontal, Theme.Metrics.safeH)
+            .frame(maxWidth: .infinity, minHeight: 600)
+            .focusSection()
+            .transition(.opacity)
+    }
+}
+
+/// The still skeleton of a grid. On a pushed screen whose only content is the grid, it can hold
+/// focus while it loads: with nothing focused, Menu does not leave a pushed screen, and a slow
+/// network would trap the user.
 struct DiscoverLoadingGrid: View {
-    enum Shape { case videos, posters, avatars }
+    enum Shape { case videos, posters, avatars, rankedVideos, rankedPosters }
 
     var shape = Shape.videos
     var holdsFocus = false
@@ -75,13 +134,43 @@ struct DiscoverLoadingGrid: View {
         switch shape {
         case .videos: GridSkeleton()
         case .posters: GridSkeleton(columns: 6, aspect: 1.5)
-        case .avatars: DiscoverAvatarSkeleton(columns: 6, rows: 2, size: 160, cellWidth: Theme.Metrics.columnWidth(6))
+        case .avatars: DiscoverAvatarSkeleton(columns: 6, rows: 2, size: FollowingListScreen.avatarSize, cellWidth: Theme.Metrics.columnWidth(6))
+        case .rankedVideos: RankedSkeleton(layout: .videos)
+        case .rankedPosters: RankedSkeleton(layout: .posters)
         }
     }
 }
 
-/// A four-column grid of videos. Select and Play/Pause play the focused one, with the videos after
-/// it queued; holding Select opens the video menu. Each lockup binds `focus` to its bvid.
+/// Round placeholders, each with a bar for the name, in rows. SkeletonLockup only draws 16:9 and
+/// 2:3 artwork. Still, like every skeleton (SPEC 3.5).
+struct DiscoverAvatarSkeleton: View {
+    var columns = 8
+    var rows = 1
+    var size: CGFloat = 150
+    /// Width of one cell: an avatar lockup is 26pt wider than its avatar; a grid column may be wider.
+    var cellWidth: CGFloat?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+            ForEach(0..<rows, id: \.self) { _ in
+                HStack(spacing: Theme.Metrics.gutter) {
+                    ForEach(0..<columns, id: \.self) { _ in
+                        VStack(spacing: 22) {
+                            Circle().fill(Theme.Palette.placeholder).frame(width: size, height: size)
+                            RoundedRectangle(cornerRadius: 8).fill(Theme.Palette.placeholder).frame(width: size * 0.62, height: 26)
+                        }
+                        .frame(width: cellWidth ?? size + 26)
+                    }
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A four-column grid of videos whose covers load two rows ahead. Select and Play/Pause play the
+/// focused one, with the videos after it queued; holding Select opens the video menu. Each lockup
+/// binds `focus` to its bvid.
 struct DiscoverVideoGrid<Item: Identifiable>: View {
     let items: [Item]
     let card: (Item) -> VideoCard
@@ -92,7 +181,7 @@ struct DiscoverVideoGrid<Item: Identifiable>: View {
 
     var body: some View {
         let cards = items.map(card)
-        LockupGrid(items: items, onNearEnd: onNearEnd) { item in
+        LockupGrid(items: items, onNearEnd: onNearEnd, prefetch: { model($0).coverURL }) { item in
             let video = card(item)
             VideoLockup(model: model(item)) { play(video, cards) }
                 .videoContextMenu(video)
@@ -103,21 +192,37 @@ struct DiscoverVideoGrid<Item: Identifiable>: View {
     }
 }
 
-/// The title of a pushed screen, drawn as the first item of its scroll content (a navigation
-/// title would let content pass under it), with an optional symbol before it and a note after.
-struct DiscoverScreenTitle: View {
+/// The name of a pushed page, which has no sidebar pill to name it, in the control bar's leading
+/// place: the title in the detail-page style (SPEC 3.2), an optional symbol before it and a quiet
+/// note after it.
+///
+///     ControlBar { DiscoverPageTitle(title: "关注列表", note: "共 128 位") }
+struct DiscoverPageTitle: View {
     let title: String
     var systemImage: String? = nil
     var note: String? = nil
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 18) {
-            if let systemImage { Image(systemName: systemImage).font(.title3).foregroundStyle(.secondary) }
-            Text(title).font(.title2.weight(.semibold))
-            if let note { Text(note).font(.callout).monospacedDigit().foregroundStyle(.secondary) }
+        HStack(alignment: .firstTextBaseline, spacing: 20) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .font(Theme.Typography.section)
+                    .foregroundStyle(Theme.Palette.secondaryText)
+                    .accessibilityHidden(true)
+            }
+            Text(title)
+                .font(Theme.Typography.heroTitle)
+                .foregroundStyle(Theme.Palette.primaryText)
+                .lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+            if let note {
+                Text(note)
+                    .font(Theme.Typography.meta)
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.Palette.secondaryText)
+                    .padding(.leading, 4)
+            }
         }
-        .padding(.horizontal, Theme.Metrics.safeH)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

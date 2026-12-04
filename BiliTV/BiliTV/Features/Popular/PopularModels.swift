@@ -32,60 +32,61 @@ final class PopularStore {
         return (result.videos, result.nextPage)
     }
 
-    lazy var weekly = PopularWeeklyModel(services)
-    lazy var mustWatch = PopularMustWatchModel(services)
+    lazy var weekly = PopularIssuesModel<WeeklyIssue, PopularVideo>(
+        issues: { [services] in try await services.popular.weeklyIssues() },
+        asked: { issues in LaunchOptions.value("-weeklyIssue").flatMap(Int.init).flatMap { n in issues.first { $0.number == n } } },
+        items: { [services] issue in try await services.popular.weekly(issue: issue.number) })
+
+    lazy var mustWatch = DiscoverPagedList<PopularVideo, Int> { [services] _ in (try await services.popular.mustWatch().videos, nil) }
+
     lazy var ranking = PopularRankingModel(services)
-    lazy var music = PopularMusicChartModel(services)
+
+    /// 全站音乐榜: an issue's songs that link to a video (a song without one cannot be played here).
+    lazy var music = PopularIssuesModel<MusicChartIssue, PopularRankedVideo>(
+        issues: { [services] in try await services.popular.musicChartIssues() },
+        asked: { _ in nil },
+        items: { [services] issue in
+            try await services.popular.musicChart(issueID: issue.id).compactMap { entry in
+                entry.video.map { PopularRankedVideo(rank: entry.rank, card: $0, title: entry.title, meta: entry.singer) }
+            }
+        })
 }
 
-/// 每周必看: the list of issues, and the videos of the issues looked at.
+/// A list published in issues (每周必看, 全站音乐榜): every issue, newest first, and the items of the
+/// issues looked at, each loaded once.
 @MainActor @Observable
-final class PopularWeeklyModel {
-    let issues: DiscoverPagedList<WeeklyIssue, Int>
-    /// The issue on screen; `load()` fetches its videos.
-    var selected: WeeklyIssue?
-    @ObservationIgnored private var lists: [Int: DiscoverPagedList<PopularVideo, Int>] = [:]
-    @ObservationIgnored private let services: AppServices
+final class PopularIssuesModel<Issue: Identifiable & Hashable, Item: Identifiable> {
+    let issues: DiscoverPagedList<Issue, Int>
+    /// The issue on screen; `load()` fetches its items.
+    var selected: Issue?
+    @ObservationIgnored private var lists: [Issue.ID: DiscoverPagedList<Item, Int>] = [:]
+    @ObservationIgnored private let asked: ([Issue]) -> Issue?
+    @ObservationIgnored private let fetch: (Issue) async throws -> [Item]
 
-    init(_ services: AppServices) {
-        self.services = services
-        issues = DiscoverPagedList { _ in (try await services.popular.weeklyIssues(), nil) }
+    /// `asked` picks the issue to open first (a launch argument); without one, the newest opens.
+    init(issues: @escaping () async throws -> [Issue], asked: @escaping ([Issue]) -> Issue?,
+         items: @escaping (Issue) async throws -> [Item]) {
+        self.issues = DiscoverPagedList { _ in (try await issues(), nil) }
+        self.asked = asked
+        fetch = items
     }
 
-    /// The selected issue's videos.
-    var videos: DiscoverPagedList<PopularVideo, Int>? { selected.map(list) }
+    /// The selected issue's items.
+    var items: DiscoverPagedList<Item, Int>? { selected.map(list) }
 
-    /// Loads the issues and opens the newest, or the one `-weeklyIssue <number>` asks for.
+    /// Loads the issues, opens the first one, then its items.
     func load() async {
         await issues.loadIfNeeded()
-        if selected == nil, let first = issues.items.first {
-            let asked = LaunchOptions.value("-weeklyIssue").flatMap(Int.init)
-            selected = issues.items.first { $0.number == asked } ?? first
-        }
-        await videos?.loadIfNeeded()
+        if selected == nil, let first = issues.items.first { selected = asked(issues.items) ?? first }
+        await items?.loadIfNeeded()
     }
 
-    private func list(_ issue: WeeklyIssue) -> DiscoverPagedList<PopularVideo, Int> {
-        if let list = lists[issue.number] { return list }
-        let services = services
-        let list = DiscoverPagedList<PopularVideo, Int> { _ in (try await services.popular.weekly(issue: issue.number), nil) }
-        lists[issue.number] = list
+    private func list(_ issue: Issue) -> DiscoverPagedList<Item, Int> {
+        if let list = lists[issue.id] { return list }
+        let fetch = fetch
+        let list = DiscoverPagedList<Item, Int> { _ in (try await fetch(issue), nil) }
+        lists[issue.id] = list
         return list
-    }
-}
-
-/// 入站必刷: one list and the page's summary line.
-@MainActor @Observable
-final class PopularMustWatchModel {
-    private(set) var summary = ""
-    @ObservationIgnored private let services: AppServices
-
-    init(_ services: AppServices) { self.services = services }
-
-    @ObservationIgnored lazy var videos = DiscoverPagedList<PopularVideo, Int> { [weak self, services] _ in
-        let result = try await services.popular.mustWatch()
-        self?.summary = result.summary
-        return (result.videos, nil)
     }
 }
 
@@ -118,6 +119,15 @@ final class PopularRankingModel {
 
     var entries: DiscoverPagedList<PopularRankEntry, Int> { list(tab) }
 
+    /// The anime and film tabs rank seasons, shown as posters.
+    var ranksSeasons: Bool {
+        if case .seasons = tab.kind { return true }
+        return false
+    }
+
+    /// The tabs as the menu lists them: the site calls the first one 全站.
+    static let choices = RankingTab.all.map { Choice($0, $0.route == "all" ? "全站" : $0.name) }
+
     private func list(_ tab: RankingTab) -> DiscoverPagedList<PopularRankEntry, Int> {
         if let list = lists[tab.route] { return list }
         let services = services
@@ -134,21 +144,21 @@ final class PopularRankingModel {
     }
 }
 
-/// 全站音乐榜: the newest issue's songs that link to a video.
-@MainActor @Observable
-final class PopularMusicChartModel {
-    private(set) var issue: MusicChartIssue?
-    @ObservationIgnored private let services: AppServices
-
-    init(_ services: AppServices) { self.services = services }
-
-    @ObservationIgnored lazy var songs = DiscoverPagedList<PopularRankedVideo, Int> { [weak self, services] _ in
-        guard let latest = try await services.popular.musicChartIssues().first else { return ([], nil) }
-        self?.issue = latest
-        let entries = try await services.popular.musicChart(issueID: latest.id)
-        // A song without a video cannot be played here.
-        return (entries.compactMap { entry in
-            entry.video.map { PopularRankedVideo(rank: entry.rank, card: $0, title: entry.title, meta: entry.singer) }
-        }, nil)
+extension WeeklyIssue {
+    /// "11.20 – 11.26", from a period such as "2026第401期 11.20 - 11.26".
+    var popularDates: String? {
+        guard let range = period.range(of: "期") else { return nil }
+        let text = period[range.upperBound...].trimmingCharacters(in: .whitespaces)
+        return text.isEmpty ? nil : text.replacingOccurrences(of: " - ", with: " – ")
     }
+
+    /// The year the issue's period starts in.
+    var popularYear: Int? { Int(period.prefix(4)) }
+}
+
+extension MusicChartIssue {
+    /// "12月3日", the day the issue came out.
+    var popularDate: String { published.formatted(.dateTime.month().day().locale(Locale(identifier: "zh_CN"))) }
+
+    var popularYear: Int { Calendar(identifier: .gregorian).component(.year, from: published) }
 }

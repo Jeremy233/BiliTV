@@ -13,6 +13,15 @@ extension DynamicItem {
         case let .live(room): "live\(room.roomID)"
         }
     }
+
+    /// The cover its lockup shows, at the size it asks for, so the grid can load it ahead.
+    var followingCoverURL: URL? {
+        switch content {
+        case let .video(card): LockupModel(card).coverURL
+        case let .episode(episode): discoverSizedImage(episode.cover, 672, 378)
+        case .live: nil
+        }
+    }
 }
 
 fileprivate extension DynamicEpisode {
@@ -30,6 +39,7 @@ fileprivate extension DynamicEpisode {
 }
 
 /// A new episode of a followed season: a 16:9 lockup titled "剧名 第 N 话" that plays the episode.
+/// Its menu opens the season.
 struct FollowingEpisodeLockup: View {
     let item: DynamicItem
     let episode: DynamicEpisode
@@ -54,14 +64,15 @@ struct FollowingEpisodeLockup: View {
         case (false, nil): season
         case (true, _): [number, name].compactMap { $0 }.joined(separator: " ")
         }
-        return LockupModel(id: item.followingFocusID, title: title, coverURL: discoverSizedImage(episode.cover, 672, 378),
+        return LockupModel(id: item.followingFocusID, title: title, coverURL: item.followingCoverURL,
                            ownerName: season.isEmpty ? nil : name, meta: item.publishedText.discoverNonEmpty?.discoverSpacedNumbers,
                            badge: episode.badge, identifier: "episode.\(episode.episodeID)")
     }
 }
 
-/// The accent dot on the avatar of an uploader who posted something new. It sits on the avatar's
-/// rim, at one o'clock, and moves out with the avatar when the system lifts it.
+/// The dot on the avatar of an uploader who posted something new: white, ringed in black so it
+/// reads on any picture, on the avatar's rim at one o'clock. It moves out with the avatar when the
+/// system lifts it, with the caption's timing, so the lifted avatar never covers it.
 struct FollowingUpdateDot: View {
     /// The `AvatarLockup` size.
     let avatarSize: CGFloat
@@ -74,94 +85,19 @@ struct FollowingUpdateDot: View {
         let radius = avatarSize / 2
         let along = radius * 0.72 * (isLifted ? Self.lift : 1)
         Circle()
-            .fill(Theme.Palette.accent)
+            .fill(Theme.Palette.primaryText)
             .frame(width: 22, height: 22)
             .overlay { Circle().strokeBorder(.black, lineWidth: 4) }
             // AvatarLockup centres the avatar in a frame 26pt wider than it.
             .position(x: 13 + radius + along, y: radius - along)
             .frame(width: avatarSize + 26, height: avatarSize, alignment: .topLeading)
-            .animation(Theme.Motion.spring, value: isLifted)
+            .animation(Theme.Motion.focus, value: isLifted)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 }
 
-/// 动态 for someone signed out: what the page will hold, drawn with the page's own signs (a row of
-/// people, one live, one with something new), and the QR login as the one action.
-struct FollowingSignedOutView: View {
-    let message: String
-
-    @Environment(AccountStore.self) private var account: AccountStore?
-
-    var body: some View {
-        VStack(spacing: 34) {
-            PeopleCluster()
-            VStack(spacing: 16) {
-                Text("登录后查看动态").font(.title2.weight(.semibold))
-                Text(message)
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 1240)
-                Text("用手机上的哔哩哔哩扫码就能登录，不用在电视上输入密码。")
-                    .font(.callout)
-                    .foregroundStyle(.tertiary)
-            }
-            Button("扫码登录") { account?.requireLogin() }
-                .primaryAction()
-                .padding(.top, 10)
-        }
-        .frame(maxWidth: .infinity)
-    }
-}
-
-/// Five overlapping discs: the people the user follows. The middle one is live, the last has
-/// posted something new.
-private struct PeopleCluster: View {
-    private let size: CGFloat = 96
-
-    var body: some View {
-        HStack(spacing: -26) {
-            ForEach(0..<5, id: \.self) { index in
-                disc(index)
-                    .overlay(alignment: .topTrailing) {
-                        if index == 4 {
-                            Circle().fill(Theme.Palette.accent).frame(width: 22, height: 22)
-                                .overlay { Circle().strokeBorder(.black, lineWidth: 4) }
-                                .offset(x: -6, y: 6)
-                        }
-                    }
-                    .zIndex(index == 2 ? 1 : 0)
-            }
-        }
-        .accessibilityHidden(true)
-    }
-
-    private func disc(_ index: Int) -> some View {
-        let live = index == 2
-        return Circle()
-            .fill(LinearGradient(colors: [.white.opacity(0.30 - Double(abs(index - 2)) * 0.05), .white.opacity(0.08)],
-                                 startPoint: .topLeading, endPoint: .bottomTrailing))
-            .overlay {
-                Image(systemName: "person.fill")
-                    .resizable()
-                    .scaledToFit()
-                    .padding(size * 0.27)
-                    .foregroundStyle(.white.opacity(0.55))
-            }
-            .padding(live ? 9 : 0)
-            .overlay {
-                if live {
-                    Circle().strokeBorder(AngularGradient(colors: [Theme.Palette.accent, .orange, Theme.Palette.accent], center: .center),
-                                          lineWidth: 5)
-                }
-            }
-            .background(Circle().fill(.black).padding(-4))
-            .frame(width: live ? size + 18 : size, height: live ? size + 18 : size)
-    }
-}
-
-/// A row of round placeholders with names, while the avatar shelves load.
+/// A shelf title over a row of still round placeholders, while the avatar rows load.
 struct FollowingAvatarRowSkeleton: View {
     let title: String
 
@@ -173,37 +109,3 @@ struct FollowingAvatarRowSkeleton: View {
         .padding(.horizontal, Theme.Metrics.safeH)
     }
 }
-
-/// Round placeholders, each with a bar for the name, in rows. SkeletonLockup only draws 16:9 and
-/// 2:3 artwork.
-struct DiscoverAvatarSkeleton: View {
-    var columns = 8
-    var rows = 1
-    var size: CGFloat = 150
-    /// Width of one cell: an avatar lockup is 26pt wider than its avatar; a grid column may be wider.
-    var cellWidth: CGFloat?
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        // Pulses like SkeletonLockup, from the clock (never a repeat-forever animation).
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { timeline in
-            VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
-                ForEach(0..<rows, id: \.self) { _ in
-                    HStack(spacing: Theme.Metrics.gutter) {
-                        ForEach(0..<columns, id: \.self) { _ in
-                            VStack(spacing: 22) {
-                                Circle().fill(Theme.Palette.placeholder).frame(width: size, height: size)
-                                RoundedRectangle(cornerRadius: 8).fill(Theme.Palette.placeholder).frame(width: size * 0.7, height: 24)
-                            }
-                            .frame(width: cellWidth ?? size + 26)
-                        }
-                    }
-                }
-            }
-            .opacity(reduceMotion ? 1 : 0.725 + 0.275 * cos(timeline.date.timeIntervalSinceReferenceDate * .pi / 0.9))
-        }
-        .accessibilityHidden(true)
-    }
-}
-
