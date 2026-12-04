@@ -1,20 +1,415 @@
 import SwiftUI
 import BiliKit
 
-// A first version that keeps what the app could already do. The library agent replaces it.
-
-/// 历史记录.
+/// 历史记录 (SPEC 6.7): what the user watched on any device, grouped into 今天, 昨天 and 更早, each
+/// card showing the device and the position. Select resumes where it stopped.
 struct HistoryScreen: View {
+    enum Focus: Hashable { case entry(String), type, clear }
+
+    @Environment(\.services) private var services
+    @Environment(AccountStore.self) private var account
+    @Environment(PlayerCoordinator.self) private var player
+    @State private var model = LibraryHistoryModel()
+    @State private var isConfirmingClear = false
+    @State private var hasAppeared = false
+    @FocusState private var focus: Focus?
+
     var body: some View {
-        VideoFeedScreen(title: "历史记录", meta: { card in
-            guard let progress = card.progress else { return nil }
-            return progress < 0 ? "已看完" : "看到 \(BiliFormat.duration(progress))"
-        }) { services in
-            { token in
-                let page = try await services.browse.history(after: token?.historyCursor)
-                return (page.cards, page.next.map(PageToken.history))
+        ScreenScroll {
+            content
+        }
+        .ambientBackground(intensity: 0.35)
+        .screenID("history")
+        .task(id: account.isLoggedIn) { await model.load(services.library) }
+        .onAppear {
+            // Back from another tab: bring the list up to date (see `refresh`).
+            if hasAppeared { Task { await model.refresh(services.library, reorder: focus == nil) } }
+            hasAppeared = true
+        }
+        .onChange(of: player.current == nil) { _, closed in
+            // The player reports its last position as it closes; read it back once it has landed.
+            guard closed else { return }
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                await model.refresh(services.library, reorder: focus == nil)
             }
         }
-        .screenID("history")
+        .confirmationDialog("清空所有历史记录？", isPresented: $isConfirmingClear, titleVisibility: .visible) {
+            Button("清空", role: .destructive) { clear() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("手机、电脑和电视上的观看历史都会被清空，无法恢复。")
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch model.phase {
+        case .loading:
+            HistorySkeleton()
+                .padding(.vertical, Theme.Metrics.safeV)
+        case .needsLogin:
+            LoginRequiredView(message: "登录后，这里会显示你在手机、电脑和电视上看过的视频，按一下就能接着看。")
+                .libraryTestID("history.loginRequired")
+                .libraryCenteredOnScreen()
+        case .failed(let message):
+            ErrorStateView(message: message) { Task { await model.load(services.library) } }
+                .libraryTestID("history.error")
+                .libraryCenteredOnScreen()
+        case .loaded where model.entries.isEmpty:
+            VStack(spacing: 0) {
+                // Only a filtered list needs the type menu to get back to everything.
+                if model.filter != .all {
+                    HStack { Spacer(); controls }
+                        .padding(.horizontal, Theme.Metrics.safeH)
+                        .focusSection()
+                }
+                emptyState
+                    .libraryTestID("history.empty")
+                    .frame(maxHeight: .infinity)
+            }
+            .padding(.vertical, Theme.Metrics.safeV)
+            .containerRelativeFrame(.vertical)
+        case .loaded:
+            groups
+                .padding(.vertical, Theme.Metrics.safeV)
+        }
+    }
+
+    // MARK: - Loaded
+
+    private var groups: some View {
+        LazyVStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+            ForEach(Array(model.groups.enumerated()), id: \.element.id) { index, group in
+                VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
+                    if index == 0 {
+                        HStack(alignment: .center) {
+                            SectionHeader(title: group.title)
+                            controls
+                        }
+                        .focusSection()
+                        // Up from the cards lands on the first control, whichever card it starts from.
+                        .defaultFocus($focus, .type, priority: .userInitiated)
+                    } else {
+                        SectionHeader(title: group.title)
+                    }
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(Theme.Metrics.columnWidth(4)), spacing: Theme.Metrics.gutter,
+                                                                 alignment: .top), count: 4),
+                              alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+                        ForEach(group.entries) { entry in
+                            lockup(entry)
+                                .transition(LibraryMotion.removal)
+                                .onAppear { if model.isNearEnd(entry) { Task { await model.loadMore(services.library) } } }
+                        }
+                    }
+                    .focusSection()
+                }
+                .padding(.horizontal, Theme.Metrics.safeH)
+                .transition(.opacity)
+            }
+            if model.isLoadingMore {
+                ProgressView().frame(maxWidth: .infinity).padding(.top, 20)
+            }
+        }
+        .defaultFocus($focus, model.entries.first.map { .entry($0.id) })
+    }
+
+    @ViewBuilder private func lockup(_ entry: HistoryEntry) -> some View {
+        let lockup = VideoLockup(model: entry.lockup) { play(entry) }
+            .focused($focus, equals: .entry(entry.id))
+        let remove = MenuAction(id: "removeHistory", title: "从历史中移除", systemImage: "trash", isDestructive: true) {
+            remove(entry)
+        }
+        if let card = entry.card {
+            lockup.videoContextMenu(card, extra: [remove])
+        } else {
+            // Episodes and live rooms have no video card, so the video items do not apply to them.
+            lockup.contextMenu {
+                Button(remove.title, systemImage: remove.systemImage, role: .destructive, action: remove.perform)
+                    .accessibilityIdentifier("menu.\(remove.id)")
+            }
+        }
+    }
+
+    /// 类型 and 清空, at the top right.
+    private var controls: some View {
+        HStack(spacing: 24) {
+            FilterMenuButton(title: "类型", selection: Binding(get: { model.filter }, set: { filter in
+                Task { await model.load(services.library, filter: filter) }
+            }), choices: HistoryFilter.menuOrder.map { Choice($0, $0.title) })
+            .focused($focus, equals: .type)
+            .accessibilityIdentifier("history.type")
+            Button { isConfirmingClear = true } label: { Label("清空", systemImage: "trash") }
+                .focused($focus, equals: .clear)
+                .accessibilityIdentifier("history.clear")
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder private var emptyState: some View {
+        if model.filter == .all {
+            LibraryEmptyState(title: "还没有观看记录", message: "在手机、电脑或电视上看过的视频，都会出现在这里。",
+                              systemImage: "clock", actionTitle: "刷新") {
+                Task { await model.load(services.library) }
+            }
+        } else {
+            LibraryEmptyState(title: "没有\(model.filter.title)的观看记录", message: "换个类型看看。",
+                              systemImage: "clock", actionTitle: "查看全部") {
+                Task { await model.load(services.library, filter: .all) }
+            }
+        }
+    }
+
+    // MARK: - Actions
+
+    private func play(_ entry: HistoryEntry) {
+        let resume = entry.resumePosition
+        switch entry.target {
+        case .video:
+            if let card = entry.card { player.play(.video(card)) }
+        case .episode(let epid):
+            var request = PlayRequest.episode(epID: epid, title: entry.title, cover: entry.cover)
+            request.startPosition = resume
+            request.sourceID = entry.lockup.id
+            player.play(request)
+        case .liveRoom(let room):
+            var request = PlayRequest.live(roomID: room, title: entry.title, cover: entry.cover)
+            request.sourceID = entry.lockup.id
+            player.play(request)
+        case .other:
+            break
+        }
+    }
+
+    private func remove(_ entry: HistoryEntry) {
+        Task {
+            let started = ContinuousClock.now
+            do {
+                try await services.library.removeFromHistory(entry)
+            } catch {
+                report(error)
+                return
+            }
+            let cardHasFocus = await LibraryMotion.menuHasClosed(since: started) { focus == .entry(entry.id) }
+            let next = model.successor(of: entry)
+            withAnimation(LibraryMotion.fill) {
+                model.remove(entry)
+                if cardHasFocus { focus = next.map { .entry($0.id) } ?? .type }
+            }
+            ToastCenter.shared.show("已从历史中移除")
+        }
+    }
+
+    private func clear() {
+        Task {
+            do {
+                try await services.library.clearHistory()
+            } catch {
+                report(error)
+                return
+            }
+            withAnimation(Theme.Motion.soft) { model.removeAll() }
+            ToastCenter.shared.show("已清空历史记录")
+        }
+    }
+
+    private func report(_ error: Error) {
+        if let bili = error as? BiliError, bili.isNotLoggedIn {
+            account.requireLogin()
+        } else {
+            ToastCenter.shared.show(actionErrorText(error), systemImage: "exclamationmark.triangle")
+        }
+    }
+}
+
+// MARK: - Model
+
+/// The loaded history, its filter and paging.
+@MainActor @Observable
+final class LibraryHistoryModel {
+    struct Group: Identifiable {
+        let id: String
+        let title: String
+        let entries: [HistoryEntry]
+    }
+
+    private(set) var entries: [HistoryEntry] = []
+    private(set) var phase: LibraryPhase = .loading
+    private(set) var filter: HistoryFilter = .all
+    private(set) var isLoadingMore = false
+    private var next: HistoryEntryCursor?
+
+    /// 今天, 昨天, 更早, leaving out the empty ones.
+    var groups: [Group] {
+        let calendar = Calendar.current
+        var today: [HistoryEntry] = [], yesterday: [HistoryEntry] = [], earlier: [HistoryEntry] = []
+        for entry in entries {
+            if calendar.isDateInToday(entry.viewedAt) { today.append(entry) }
+            else if calendar.isDateInYesterday(entry.viewedAt) { yesterday.append(entry) }
+            else { earlier.append(entry) }
+        }
+        return [Group(id: "today", title: "今天", entries: today), Group(id: "yesterday", title: "昨天", entries: yesterday),
+                Group(id: "earlier", title: "更早", entries: earlier)].filter { !$0.entries.isEmpty }
+    }
+
+    /// The first page, for `filter` if given. Shows the skeleton only when nothing is on screen yet.
+    func load(_ service: any LibraryService, filter: HistoryFilter? = nil) async {
+        if let filter, filter != self.filter {
+            self.filter = filter
+            entries = []
+        }
+        if entries.isEmpty || phase != .loaded { phase = .loading }
+        do {
+            let page = try await service.history(self.filter, after: nil)
+            withAnimation(Theme.Motion.quick) {
+                entries = page.entries
+                next = page.next
+                phase = .loaded
+            }
+            await fillScreen(service)
+        } catch is CancellationError {
+        } catch {
+            entries = []
+            phase = LibraryPhase(error)
+        }
+    }
+
+    /// Reloads quietly. With `reorder` (focus is not on the list) the fresh list replaces the old
+    /// one; otherwise only the positions of the entries already shown change, so nothing moves under
+    /// the focused card.
+    func refresh(_ service: any LibraryService, reorder: Bool) async {
+        guard phase == .loaded, let page = try? await service.history(filter, after: nil) else { return }
+        if reorder {
+            withAnimation(LibraryMotion.fill) {
+                entries = page.entries
+                next = page.next
+            }
+        } else {
+            let fresh = Dictionary(page.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            entries = entries.map { old in fresh[old.id].map { old.updatingPosition(from: $0) } ?? old }
+        }
+    }
+
+    func isNearEnd(_ entry: HistoryEntry) -> Bool {
+        guard next != nil, let index = entries.firstIndex(where: { $0.id == entry.id }) else { return false }
+        return index >= entries.count - 8
+    }
+
+    func loadMore(_ service: any LibraryService) async {
+        guard let cursor = next, !isLoadingMore, phase == .loaded else { return }
+        isLoadingMore = true
+        defer { isLoadingMore = false }
+        guard let page = try? await service.history(filter, after: cursor) else { return }
+        let known = Set(entries.map(\.id))
+        entries += page.entries.filter { !known.contains($0.id) }
+        next = page.next
+    }
+
+    /// A first page that holds only a few entries (the rest were articles) is topped up, so the
+    /// screen is not half empty while more history exists.
+    private func fillScreen(_ service: any LibraryService) async {
+        for _ in 0..<3 where entries.count < 8 && next != nil {
+            await loadMore(service)
+        }
+    }
+
+    /// The entry that takes focus once `entry` is gone: the next one in its group, the one before
+    /// it, or the nearest in the groups around it.
+    func successor(of entry: HistoryEntry) -> HistoryEntry? {
+        let groups = self.groups
+        guard let group = groups.firstIndex(where: { $0.entries.contains { $0.id == entry.id } }) else { return nil }
+        if let id = LibraryMotion.successor(of: entry.id, in: groups[group].entries.map(\.id)) {
+            return entries.first { $0.id == id }
+        }
+        if group + 1 < groups.count { return groups[group + 1].entries.first }
+        return group > 0 ? groups[group - 1].entries.last : nil
+    }
+
+    func remove(_ entry: HistoryEntry) { entries.removeAll { $0.id == entry.id } }
+
+    func removeAll() {
+        entries = []
+        next = nil
+    }
+}
+
+// MARK: - Cards
+
+private extension HistoryFilter {
+    /// SPEC 6.7 lists the types in this order.
+    static let menuOrder: [HistoryFilter] = [.all, .video, .bangumi, .live]
+}
+
+private extension HistoryEntry {
+    /// Seconds to resume from: past the first five and short of the end, as the player does for videos.
+    var resumePosition: Double? {
+        guard let progress, progress > 5 else { return nil }
+        if let duration = durationSeconds, Double(progress) >= Double(duration) * 0.95 { return nil }
+        return Double(progress)
+    }
+
+    /// The same entry with the position and card of a fresher copy, keeping when it was watched so
+    /// it stays where it is in the list.
+    func updatingPosition(from fresh: HistoryEntry) -> HistoryEntry {
+        HistoryEntry(id: id, target: target, title: title, subtitle: subtitle, cover: cover, ownerName: ownerName, ownerMID: ownerMID,
+                     ownerFace: ownerFace, badge: badge, device: fresh.device, viewedAt: viewedAt, progress: fresh.progress,
+                     durationSeconds: fresh.durationSeconds, card: fresh.card)
+    }
+
+    /// "电脑 · P2 · 看到 2:00", "手机 · 已看完", "平板 · 深夜单机馆".
+    var infoLine: String {
+        var parts = [device.title]
+        switch target {
+        case .liveRoom:
+            if !ownerName.isEmpty { parts.append(ownerName) }
+        default:
+            if let page = card?.page, page > 1 { parts.append("P\(page)") }
+            if let progress {
+                parts.append(progress < 0 ? "已看完" : progress == 0 ? "刚开始看" : "看到 \(BiliFormat.duration(progress))")
+            }
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    var lockup: LockupModel {
+        var fraction: Double?
+        if let progress, let duration = durationSeconds, duration > 0 {
+            fraction = progress < 0 ? 1 : min(1, Double(progress) / Double(duration))
+        }
+        // The info line is what a history card is for, so it takes the lockup's brighter secondary line
+        // (where the uploader usually goes) rather than the dim meta after it (SPEC 3.1, 3.2).
+        var model = LockupModel(id: card?.bvid ?? id, title: subtitle.map { "\(title)\n\($0)" } ?? title,
+                                coverURL: cover.flatMap { URL(string: "\($0.absoluteString)@672w_378h_1c.webp") },
+                                durationText: durationSeconds.flatMap { $0 > 0 ? BiliFormat.duration($0) : nil },
+                                progress: fraction, ownerName: infoLine)
+        switch target {
+        case .video:
+            break
+        case .episode(let epid):
+            model.badge = badge
+            model.identifier = "episode.\(epid)"
+        case .liveRoom(let room):
+            let isLive = badge == "直播中"
+            model.badge = isLive ? "直播中" : "直播"
+            model.badgeIsLive = isLive
+            model.identifier = "live.\(room)"
+            model.title = title
+        case .other:
+            model.badge = badge
+        }
+        return model
+    }
+}
+
+// MARK: - Loading
+
+/// A group title and two rows, the shape of what is coming.
+private struct HistorySkeleton: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
+            RoundedRectangle(cornerRadius: 10).fill(Theme.Palette.placeholder).frame(width: 110, height: 44)
+            GridSkeleton(columns: 4, rows: 2)
+        }
+        .padding(.horizontal, Theme.Metrics.safeH)
+        .libraryTestID("history.loading")
     }
 }

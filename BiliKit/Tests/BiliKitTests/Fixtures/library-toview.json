@@ -1,0 +1,20 @@
+{
+ "code": 0,
+ "message": "0",
+ "ttl": 1,
+ "data": {
+  "count": 5,
+  "list": [
+   {"aid": 900000101, "bvid": "BV1fx411c7a1", "videos": 1, "title": "示例稍后再看", "pic": "http://i0.hdslb.com/bfs/fixture/tv-1.jpg",
+    "pubdate": 1700000000, "duration": 754, "owner": {"mid": 10001, "name": "示例用户1", "face": "https://i0.hdslb.com/bfs/fixture/face-1.jpg"},
+    "stat": {"view": 12345}, "cid": 800000101, "progress": 0, "add_at": 1700000500, "viewed": false},
+   {"aid": "900000102", "bvid": "BV1fx411c7a2", "videos": 3, "title": "示例看了一半", "pic": "//i1.hdslb.com/bfs/fixture/tv-2.jpg",
+    "pubdate": "1700000100", "duration": "600", "owner": {"mid": "10002", "name": "示例用户2", "face": ""},
+    "stat": {"view": "98"}, "progress": 300},
+   {"aid": 900000103, "bvid": "BV1fx411c7a3", "title": "示例已看完", "pic": "", "duration": 95,
+    "owner": {"mid": 10003, "name": "示例用户3"}, "stat": {"view": 1}, "progress": -1, "viewed": true},
+   {"aid": null, "bvid": "BV1fx411c7a4", "title": "没有 aid 的条目会被跳过"},
+   {"aid": 900000105, "bvid": "", "title": "没有 bvid 的条目会被跳过"}
+  ]
+ }
+}
