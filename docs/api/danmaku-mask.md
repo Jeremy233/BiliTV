@@ -150,6 +150,13 @@ frames, 336 389 path elements):
 | inflate and parse one 10 s segment (300 frames) | worker | 12–40 ms |
 | draw one frame, 320×180 / 480×270 / 640×360 | worker | 0.19 / 0.27 / 0.37 ms |
 
+In the tvOS simulator (debug build, the synthetic mask of the mock videos, 25 fps), from the debug
+build's own timing during `DanmakuMaskTests`: the display link's work on the main thread (clock,
+lookup, contents swap) 0.03 ms per refresh on average and 0.56 ms at most; drawing 0.22–0.25 ms per
+frame and decoding 37–39 ms per segment on the worker. Reading the clock through `AVPlayerItem`'s
+getters instead of the timebase's CoreMedia calls had cost 0.6 ms per refresh on average and
+218 ms at worst.
+
 An A12 is roughly 1.5–1.7 times slower on one core, so at 30 fps drawing takes about 14 ms of one
 background core per second of video, and a segment 20–70 ms once every 10 s. Memory: the frames
 drawn ahead (0.6 s, 130 KB each) about 2.3 MB, twice that at 2×; a decoded segment about 1.6 MB
@@ -170,3 +177,8 @@ drawn ahead (0.6 s, 130 KB each) about 2.3 MB, twice that at 2×; a decoded segm
 - 番剧 and other PGC episodes, portrait videos, `plat` other than 0, the meaning of `time` and of the
   last number in the file name.
 - Whether the CDN needs the Referer (it was always sent).
+- The mask over a real video in the app: on 2026-12-03 the app's anonymous play URL request for
+  BV1AM4y1M71p answered HTTP 412 twice, so the mask was only seen over the mock videos. How closely
+  real frames line up with the picture, and whether the web player's extra lead is needed after
+  all, is therefore not checked.
+- The GPU cost on an Apple TV: a masked layer is rendered offscreen each frame.
