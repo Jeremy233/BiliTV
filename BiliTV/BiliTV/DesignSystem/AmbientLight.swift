@@ -95,9 +95,9 @@ struct AmbientBackdrop: View {
     }
 }
 
-/// One light: the blurred artwork with its tint, opaque, fading in once its artwork has arrived.
-/// It loads the artwork itself rather than through `RemoteImage`, whose placeholder, blurred and
-/// saturated, would show as a grey flash.
+/// One light: the artwork, blurred ahead of time, with its tint, opaque, fading in once it has
+/// arrived. It loads the artwork itself rather than through `RemoteImage`, whose placeholder would
+/// show as a grey flash.
 private struct AmbientLayer: View {
     let source: AmbientLight.Source
     /// Called when the light has fully faded in.
@@ -108,25 +108,22 @@ private struct AmbientLayer: View {
 
     var body: some View {
         ZStack {
-            // A base that is opaque for certain: whatever the blur leaves see-through shows black,
-            // not the light underneath, so removing the covered lights changes nothing on screen.
+            // A base that is opaque for certain, so removing the covered lights changes nothing on screen.
             Color.black
-            Color.black
-                .overlay {
-                    if let image { Image(uiImage: image).resizable().scaledToFill() }
-                }
-                .clipped()
-                // A tiny decode scaled up is already a blur; the blur on top only smooths the blocks.
-                .scaleEffect(1.25)
-                .blur(radius: 70, opaque: true)
-                .saturation(1.7)
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .interpolation(.medium)
+                    .scaledToFill()
+            }
             RadialGradient(colors: [source.tint.opacity(0.42), source.tint.opacity(0)],
                            center: UnitPoint(x: 0.68, y: 0.3), startRadius: 0, endRadius: 760)
         }
+        .clipped()
         .opacity(isIn ? 1 : 0)
         .task {
             if let url = source.imageURL {
-                image = await ImagePipeline.shared.image(for: url, maxPixel: 64)?.image
+                image = await ImagePipeline.shared.backdrop(for: url)
             }
             withAnimation(Theme.Motion.ambient, completionCriteria: .removed) { isIn = true } completion: { onArrival() }
         }

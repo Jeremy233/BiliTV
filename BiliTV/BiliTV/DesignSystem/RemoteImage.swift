@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import ImageIO
+import CoreImage
 import BiliKit
 
 /// A decoded, downsampled image and the colour it casts on the room.
@@ -18,6 +19,9 @@ actor ImagePipeline {
 
     // NSCache is safe to use from any thread, which lets `cached(for:maxPixel:)` answer at once.
     private nonisolated(unsafe) let cache = NSCache<NSString, Box>()
+    private let backdrops = NSCache<NSString, UIImage>()
+    // CIContext is thread-safe.
+    private nonisolated(unsafe) static let context = CIContext(options: [.cacheIntermediates: false])
     /// The size each address was last decoded at, for `cachedVariant(of:)`.
     private nonisolated(unsafe) var lastSize: [String: Int] = [:]
     private nonisolated let lastSizeLock = NSLock()
@@ -66,6 +70,29 @@ actor ImagePipeline {
             lastSizeLock.withLock { lastSize[url.absoluteString] = maxPixel }
         }
         return result
+    }
+
+    /// The artwork as light for the whole room: small, blurred and saturated once, here, so the
+    /// screen only has to stretch a picture while it cross-fades. (A live full-screen blur cost the
+    /// Apple TV frames on every move of focus: it draws the interface at 4K.)
+    func backdrop(for url: URL) async -> UIImage? {
+        let key = url.absoluteString as NSString
+        if let hit = backdrops.object(forKey: key) { return hit }
+        guard let source = await image(for: url, maxPixel: 160)?.image.cgImage else { return nil }
+        let made = await Task.detached(priority: .userInitiated) { Self.makeBackdrop(source) }.value
+        if let made { backdrops.setObject(made, forKey: key) }
+        return made
+    }
+
+    private static func makeBackdrop(_ image: CGImage) -> UIImage? {
+        let input = CIImage(cgImage: image)
+        // About 70pt of blur on a 1920pt-wide screen, whatever the size of the picture.
+        let sigma = input.extent.width * 70 / 1920
+        let output = input.clampedToExtent()
+            .applyingGaussianBlur(sigma: sigma)
+            .applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.7])
+            .cropped(to: input.extent)
+        return context.createCGImage(output, from: input.extent).map { UIImage(cgImage: $0) }
     }
 
     static func decode(_ data: Data, maxPixel: Int) -> LoadedImage? {

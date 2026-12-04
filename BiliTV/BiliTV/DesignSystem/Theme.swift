@@ -51,11 +51,15 @@ enum Theme {
         static let spring = Animation.spring(response: 0.5, dampingFraction: 0.7)
         /// Large surfaces: panels and sheets.
         static let soft = Animation.spring(response: 0.5, dampingFraction: 0.9)
-        /// The ambient light changing with focus.
-        static let ambient = Animation.easeInOut(duration: 0.9)
+        /// The ambient light changing with focus: slow, so the room never flickers.
+        static let ambient = Animation.easeInOut(duration: 1.1)
         /// Small state changes: colour, opacity.
         static let quick = Animation.easeOut(duration: 0.3)
-        /// How long focus must rest on an item before the ambient light follows it.
-        static let ambientDelay: Duration = .milliseconds(110)
+        /// What moves with focus beside the system's own lift (a caption making room under lifted
+        /// artwork): close to the lift's own timing, so the two read as one movement.
+        static let focus = Animation.spring(response: 0.28, dampingFraction: 0.92)
+        /// How long focus must rest on an item before the ambient light follows it. Skimming along a
+        /// row leaves the room as it is; it changes once the eye settles.
+        static let ambientDelay: Duration = .milliseconds(300)
     }
 }
