@@ -40,6 +40,12 @@ enum PGCText {
         return head.trimmingCharacters(in: .whitespaces) + "\n" + tail.trimmingCharacters(in: .whitespaces)
     }
 
+    /// Banners write film titles in book-title marks, 《欢迎来龙餐馆》; a title on its own needs none.
+    static func plainTitle(_ title: String) -> String {
+        guard title.hasPrefix("《"), title.hasSuffix("》"), title.count > 2 else { return title }
+        return String(title.dropFirst().dropLast())
+    }
+
     /// "2019" from "2019年10月13日23:30".
     static func year(_ text: String?) -> String? {
         guard let text, let range = text.range(of: "(19|20)[0-9]{2}", options: .regularExpression) else { return nil }

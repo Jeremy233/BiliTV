@@ -400,7 +400,7 @@ private struct FeaturedBackdrop: View {
     static let height: CGFloat = 860
 
     var body: some View {
-        CrossfadeImage(url: url, maxPixel: 1920, onLoad: onTint)
+        CrossfadeImage(url: url, maxPixel: 1920, showsWideArtWhole: true, onLoad: onTint)
             .frame(width: Theme.Metrics.screenWidth, height: Self.height)
             .overlay {
                 // Text sits on the lower left; the sidebar's pill and the picker on the top.
@@ -428,6 +428,9 @@ private struct FeaturedBackdrop: View {
 struct CrossfadeImage: View {
     let url: URL?
     var maxPixel = 1920
+    /// Banners of 电影, 电视剧, 纪录片 and 综艺 are about 4:1 and often carry their title on one side:
+    /// rather than cropping them, show them whole across the top over a blurred fill of themselves.
+    var showsWideArtWhole = false
     var onLoad: ((Color) -> Void)? = nil
 
     private struct Layer: Identifiable {
@@ -438,13 +441,13 @@ struct CrossfadeImage: View {
     @State private var layers: [Layer] = []
 
     var body: some View {
-        ZStack {
-            ForEach(layers) { layer in
-                Image(uiImage: layer.image)
-                    .resizable()
-                    .scaledToFill()
-                    .transition(.opacity)
+        GeometryReader { proxy in
+            ZStack(alignment: .top) {
+                ForEach(layers) { layer in
+                    picture(layer.image, in: proxy.size).transition(.opacity)
+                }
             }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
         }
         .clipped()
         .task(id: url) {
@@ -464,6 +467,26 @@ struct CrossfadeImage: View {
                 guard layers.last?.id == layer.id else { return }
                 layers.removeAll { $0.id != layer.id }
             }
+        }
+    }
+
+    @ViewBuilder private func picture(_ image: UIImage, in size: CGSize) -> some View {
+        let aspect = image.size.width / max(1, image.size.height)
+        if showsWideArtWhole, size.height > 0, aspect > size.width / size.height * 1.3 {
+            ZStack(alignment: .top) {
+                Image(uiImage: image).resizable().scaledToFill()
+                    .frame(width: size.width, height: size.height)
+                    .blur(radius: 60, opaque: true)
+                    .overlay(Color.black.opacity(0.3))
+                Image(uiImage: image).resizable().scaledToFit()
+                    .frame(width: size.width)
+                    .mask {
+                        LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)],
+                                       startPoint: .top, endPoint: .bottom)
+                    }
+            }
+        } else {
+            Image(uiImage: image).resizable().scaledToFill().frame(width: size.width, height: size.height)
         }
     }
 }

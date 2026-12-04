@@ -159,7 +159,7 @@ private struct FeaturedText: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(PGCText.stageTitle(banner.title))
+            Text(PGCText.stageTitle(PGCText.plainTitle(banner.title)))
                 .font(.title.weight(.semibold))
                 .lineLimit(2)
                 .stageRise(0, shown: shown, reduceMotion: reduceMotion)
