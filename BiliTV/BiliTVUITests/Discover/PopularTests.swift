@@ -29,6 +29,9 @@ final class PopularTests: BiliTVTestCase {
         assertFocused(firstHot)
         press(.up)
         assertSegmentFocused("综合热门")
+        press(.down)
+        assertFocused(firstHot)
+        // The picker keeps Left to itself; the first column opens the sidebar.
         openSidebar()
         assertFocused("tab.popular")
     }
@@ -53,13 +56,16 @@ final class PopularTests: BiliTVTestCase {
         assertFocused(firstHot)
     }
 
-    /// A segment keeps its place: after looking at two others, Down lands where the user left it.
+    /// A segment keeps its place: after looking at two others, Down lands on the item focus left
+    /// from, not on the item nearest the picker.
     func testSegmentKeepsItsPlace() {
         open()
         press(.down)
         press(.right)
+        press(.up)
         let left = focusedIdentifier
-        press(.up, times: 2)
+        XCTAssertEqual(left, "video.BV1mock0001hot1")
+        press(.up)
         assertSegmentFocused("综合热门")
         press(.right)
         assertSegmentFocused("每周必看")
@@ -81,7 +87,7 @@ final class PopularTests: BiliTVTestCase {
         waitForText("第 401 期")
         attachScreenshot("weekly")
         press(.up)
-        assertFocused("popular.issues")
+        XCTAssertEqual(focusedLabel, "往期", "focus is on \(focusedIdentifier)")
         press(.select)
         settle(1)
         attachScreenshot("issue-menu")
@@ -142,15 +148,16 @@ final class PopularTests: BiliTVTestCase {
     func testLoadingState() {
         launch(tab: "popular", extra: ["-state", "loading"])
         waitFor("screen.popular")
-        settle(2)
-        attachScreenshot("loading")
         enterContent()
         assertSegmentFocused("综合热门")
+        attachScreenshot("loading")
     }
 
     func testEmptyState() {
         open(nil, ["-state", "empty"])
         waitForText("暂时没有热门视频")
+        assertSegmentFocused("综合热门")
+        press(.down)
         XCTAssertEqual(focusedLabel, "刷新")
         attachScreenshot("empty")
     }
@@ -158,6 +165,8 @@ final class PopularTests: BiliTVTestCase {
     func testErrorState() {
         open(nil, ["-state", "error"])
         waitForText(containing: "错误码 -500")
+        assertSegmentFocused("综合热门")
+        press(.down)
         XCTAssertEqual(focusedLabel, "重试")
         attachScreenshot("error")
     }

@@ -155,7 +155,11 @@ private struct WeeklySection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 34) {
             if let issue = model.selected {
-                header(issue).padding(.horizontal, Theme.Metrics.safeH).focusSection()
+                // As wide as the screen, so Up from any column of the grid reaches the menu.
+                header(issue)
+                    .padding(.horizontal, Theme.Metrics.safeH)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .focusSection()
             }
             if let videos = model.videos {
                 ListStateView(list: videos, emptyTitle: "这一期还没有视频") {
@@ -315,5 +319,7 @@ private struct RankingTabRow: View {
         .scrollClipDisabled()
         .padding(.vertical, -20)
         .focusSection()
+        // Coming into the row lands on the chosen tab, not on whichever is nearest.
+        .defaultFocus(focus, RankingSection.tabFocusID(selected), priority: .userInitiated)
     }
 }

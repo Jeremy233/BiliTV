@@ -20,11 +20,11 @@ struct FollowingScreen: View {
     @State private var shown = Self.launchSegment
     @State private var direction: CGFloat = 1
     @State private var lastFocus: [DynamicFeedType: String] = [:]
-    @State private var openedLaunchList = false
     @State private var scrolled = false
     @FocusState private var focus: String?
 
     private static let launchSegment = LaunchOptions.value("-followingSegment").flatMap(DynamicFeedType.init) ?? .all
+    @MainActor private static var openedLaunchList = false
     private static let segments = [Choice(DynamicFeedType.all, "全部"), Choice(.video, "视频"), Choice(.pgc, "追番追剧")]
 
     var body: some View {
@@ -63,11 +63,13 @@ struct FollowingScreen: View {
             await store?.loadPortal()
         }
         .task {
-            if LaunchOptions.flag("-followingList"), !openedLaunchList {
-                openedLaunchList = true
-                navigator?.push(.followingList)
+            // Once per launch: the root's state does not survive the tab view re-creating it.
+            if LaunchOptions.flag("-followingList"), !Self.openedLaunchList {
+                Self.openedLaunchList = true
+                navigator?.push(ListRoute())
             }
         }
+        .navigationDestination(for: ListRoute.self) { _ in FollowingListScreen().environment(navigator) }
     }
 
     // MARK: - Signed in
@@ -131,8 +133,14 @@ struct FollowingScreen: View {
         }
     }
 
+    /// 关注列表, pushed with this tab's navigator handed over. A view pushed for a shared `Route`
+    /// does not see the navigator the shell sets on the stack, so from the list nothing could be
+    /// opened; a destination registered here passes it on. `Route.followingList` still works for
+    /// opening the list (设置 uses it).
+    struct ListRoute: Hashable {}
+
     private var listButton: some View {
-        Button { navigator?.push(.followingList) } label: {
+        Button { navigator?.push(ListRoute()) } label: {
             Label("关注列表", systemImage: "person.2")
         }
         .accessibilityIdentifier("following.list")

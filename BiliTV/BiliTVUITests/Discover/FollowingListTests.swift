@@ -45,6 +45,31 @@ final class FollowingListTests: BiliTVTestCase {
         attachScreenshot("page-2")
     }
 
+    /// A push from a pushed screen, the way the user gets there: 动态, its 关注列表 button, an
+    /// account, the uploader's page; Menu twice comes back to the button.
+    func testOpensAnUploaderFromTheListPushedByFollowing() {
+        launch(tab: "following")
+        waitFor("screen.following")
+        enterContent()
+        press(.up, times: 4)
+        assertFocused("following.list")
+        press(.select)
+        waitFor("screen.followingList")
+        assertFocused("user.101")
+        press(.right)
+        press(.select)
+        waitFor("screen.uploader")
+        attachScreenshot("uploader")
+        press(.menu)
+        waitForDisappearance(of: "screen.uploader")
+        settle()
+        assertFocused("user.102")
+        press(.menu)
+        waitForDisappearance(of: "screen.followingList")
+        settle()
+        assertFocused("following.list")
+    }
+
     /// Menu goes back to 动态, to the button that opened the list.
     func testMenuGoesBack() {
         open()

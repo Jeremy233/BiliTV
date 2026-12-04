@@ -50,6 +50,25 @@ final class ZonesTests: BiliTVTestCase {
         assertFocused("zone.1005")
     }
 
+    /// A push from the pushed zone page: the video menu's UP 主页 opens the uploader.
+    func testZonePageMenuOpensTheUploader() {
+        openTiles()
+        press(.right, times: 2)
+        press(.select)
+        waitFor("screen.zone")
+        assertFocus(startsWith: "video.")
+        let video = focusedIdentifier
+        longPressSelect()
+        waitFor("menu.uploader", timeout: 5)
+        press(.down, times: 2)
+        press(.select)
+        waitFor("screen.uploader")
+        press(.menu)
+        waitForDisappearance(of: "screen.uploader")
+        settle()
+        assertFocused(video)
+    }
+
     func testUltraHDPage() {
         openTiles()
         press(.select)

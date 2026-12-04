@@ -8,7 +8,6 @@ import BiliKit
 /// `-route zone:<tid>`.
 struct ZonesScreen: View {
     @Environment(Navigator.self) private var navigator: Navigator?
-    @State private var openedLaunchSpecial = false
     @State private var light: Color?
     @State private var scrolled = false
 
@@ -16,10 +15,7 @@ struct ZonesScreen: View {
         ScreenScroll {
             LockupGrid(items: ZoneEntry.all, columns: 5) { entry in
                 ZoneTile(entry: entry, onFocus: { light = entry.tint }) {
-                    switch entry {
-                    case let .special(special): navigator?.push(SpecialRoute(special: special))
-                    case let .zone(zone): navigator?.push(.zone(id: zone.tid, name: zone.name))
-                    }
+                    navigator?.push(ZoneRoute(entry: entry))
                 }
             }
             .padding(.horizontal, Theme.Metrics.safeH)
@@ -29,18 +25,31 @@ struct ZonesScreen: View {
         .topEdgeShade(scrolled)
         .background { ZoneRoomLight(tint: light) }
         .screenID("zones")
-        .navigationDestination(for: SpecialRoute.self) { ZoneScreen(special: $0.special) }
+        .navigationDestination(for: ZoneRoute.self) { route in
+            Group {
+                switch route.entry {
+                case let .special(special): ZoneScreen(special: special)
+                case let .zone(zone): ZoneScreen(id: zone.tid, name: zone.name)
+                }
+            }
+            .environment(navigator)
+        }
         .task {
-            guard !openedLaunchSpecial, let route = LaunchOptions.value("-zoneSpecial"),
+            // Once per launch: the root's state does not survive the tab view re-creating it.
+            guard !Self.openedLaunchSpecial, let route = LaunchOptions.value("-zoneSpecial"),
                   let special = ZoneSpecial.all.first(where: { $0.route == route }) else { return }
-            openedLaunchSpecial = true
-            navigator?.push(SpecialRoute(special: special))
+            Self.openedLaunchSpecial = true
+            navigator?.push(ZoneRoute(entry: .special(special)))
         }
     }
 
-    /// A special page; only 分区 opens these.
-    struct SpecialRoute: Hashable {
-        let special: ZoneSpecial
+    @MainActor private static var openedLaunchSpecial = false
+
+    /// A tile's page, pushed with this tab's navigator handed over: a view pushed for a shared
+    /// `Route` does not see the navigator the shell sets on the stack, so its video menu could
+    /// not open an uploader or a detail page. `Route.zone` still opens a zone from elsewhere.
+    struct ZoneRoute: Hashable {
+        let entry: ZoneEntry
     }
 }
 

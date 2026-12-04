@@ -187,10 +187,9 @@ final class FollowingTests: BiliTVTestCase {
     func testLoadingState() {
         launch(tab: "following", extra: ["-state", "loading"])
         waitFor("screen.following")
-        settle(2)
-        attachScreenshot("loading")
         enterContent()
         assertSegmentFocused("全部")
+        attachScreenshot("loading")
     }
 
     func testEmptyState() {
