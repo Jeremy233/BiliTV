@@ -21,11 +21,15 @@ struct FollowingScreen: View {
     @State private var direction: CGFloat = 1
     @State private var lastFocus: [DynamicFeedType: String] = [:]
     @State private var scrolled = false
+    /// True from the moment focus enters the screen until the user moves: if the feed was not
+    /// there yet, focus waits on the picker and goes to the newest item when it arrives.
+    @State private var awaitingFeed = true
     @FocusState private var focus: String?
 
     private static let launchSegment = LaunchOptions.value("-followingSegment").flatMap(DynamicFeedType.init) ?? .all
     @MainActor private static var openedLaunchList = false
     private static let segments = [Choice(DynamicFeedType.all, "全部"), Choice(.video, "视频"), Choice(.pgc, "追番追剧")]
+    private static let pickerFocus = "following.picker"
 
     var body: some View {
         ScreenScroll {
@@ -53,14 +57,28 @@ struct FollowingScreen: View {
             let order = Self.segments.map(\.value)
             direction = (order.firstIndex(of: new) ?? 0) >= (order.firstIndex(of: old) ?? 0) ? 1 : -1
             withAnimation(.timingCurve(0.16, 1, 0.3, 1, duration: 0.6)) { shown = new }
+            awaitingFeed = false
         }
         .onChange(of: focus) { _, id in
             if let id, store?.feed(shown).items.contains(where: { $0.followingFocusID == id }) == true { lastFocus[shown] = id }
+            if id != nil && id != Self.pickerFocus { awaitingFeed = false }
+        }
+        .onChange(of: store?.feed(shown).items.first?.followingFocusID) { _, newest in
+            if awaitingFeed, focus == Self.pickerFocus, let newest {
+                focus = newest
+                awaitingFeed = false
+            }
         }
         .task(id: account.isLoggedIn) {
             guard account.isLoggedIn else { store = nil; lastFocus = [:]; return }
             if store == nil { store = FollowingFeedStore(services) }
-            await store?.loadPortal()
+            guard let store else { return }
+            // The feed loads at once, beside the rows, not after the settle delay: focus waits for it.
+            let feed = store.feed(shown)
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { await feed.loadIfNeeded() }
+                group.addTask { await store.loadPortal() }
+            }
         }
         .task {
             // Once per launch: the root's state does not survive the tab view re-creating it.
@@ -79,7 +97,9 @@ struct FollowingScreen: View {
         return VStack(alignment: .leading, spacing: 48) {
             rows(store)
             HStack {
-                GlassSegmented(selection: $segment, choices: Self.segments).fixedSize()
+                GlassSegmented(selection: $segment, choices: Self.segments)
+                    .fixedSize()
+                    .focused($focus, equals: Self.pickerFocus)
                 Spacer()
                 // Without the uploader row the button joins the picker's row, still at the right.
                 if !uploaderRow && !store.isLoadingPortal { listButton }
