@@ -42,6 +42,10 @@ struct DiscoverListState<Item: Identifiable, Token, Content: View>: View {
                 }
             }
             .padding(.horizontal, Theme.Metrics.safeH)
+            // The state's button sits in the middle; a full-width section lets Down reach it from
+            // any column above.
+            .frame(maxWidth: .infinity)
+            .focusSection()
         }
     }
 }
@@ -56,15 +60,23 @@ struct DiscoverLoadingGrid: View {
     var holdsFocus = false
 
     var body: some View {
-        Group {
-            switch shape {
-            case .videos: GridSkeleton()
-            case .posters: GridSkeleton(columns: 6, aspect: 1.5)
-            case .avatars: DiscoverAvatarSkeleton(columns: 6, rows: 2, size: 160, cellWidth: Theme.Metrics.columnWidth(6))
-            }
+        if holdsFocus {
+            // A control, because a plain view made `.focusable()` is not given focus here. It does
+            // nothing and, being borderless, shows no focus effect.
+            Button {} label: { skeleton }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("正在加载")
+        } else {
+            skeleton
         }
-        .focusable(holdsFocus)
-        .accessibilityLabel("正在加载")
+    }
+
+    @ViewBuilder private var skeleton: some View {
+        switch shape {
+        case .videos: GridSkeleton()
+        case .posters: GridSkeleton(columns: 6, aspect: 1.5)
+        case .avatars: DiscoverAvatarSkeleton(columns: 6, rows: 2, size: 160, cellWidth: Theme.Metrics.columnWidth(6))
+        }
     }
 }
 

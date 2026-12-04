@@ -87,10 +87,11 @@ final class PopularTests: BiliTVTestCase {
         assertDiscoverFocus(startsWith: "video.")
         waitForDiscoverText("第 401 期")
         attachScreenshot("weekly")
+        // Up reaches the 往期 menu beside the title; its items are the latest issues first.
         press(.up)
-        XCTAssertEqual(discoverFocusedLabel, "往期", "focus is on \(focusedIdentifier)")
         press(.select)
-        settle(1)
+        let older = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "第 400 期")).firstMatch
+        XCTAssertTrue(older.waitForExistence(timeout: 5), "the issue menu did not open")
         attachScreenshot("issue-menu")
         press(.down)
         press(.select)
