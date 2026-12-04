@@ -25,20 +25,19 @@ func libraryLoadErrorText(_ error: Error) -> String {
     }
 }
 
-/// Removing an item from a grid: the item shrinks away while the items after it slide back one
-/// place, and focus lands on the one that moved into the gap (SPEC 5.2, prototype `.card.gone`).
+/// Removing a card (SPEC 3.5, 5.2): it fades out where it is, the cards after it glide back one
+/// place, and focus lands on the one that moved into the gap.
 enum LibraryMotion {
-    /// The slide of the items that fill the gap: the prototype's `--ease`, 0.5 s.
-    static let fill = Animation.timingCurve(0.16, 1, 0.3, 1, duration: 0.5)
-    /// How the removed lockup leaves.
-    static let removal = AnyTransition.asymmetric(
-        insertion: .opacity.animation(Theme.Motion.quick),
-        removal: .scale(scale: 0.82).combined(with: .opacity).animation(.easeOut(duration: 0.3)))
-    /// The long-press menu closes before the item collapses, as in the prototype.
+    /// The cards after a removed one closing the gap.
+    static let fill = Theme.Motion.glide
+    /// A card arriving fades in; a card leaving fades out in place, quicker than the others move in.
+    static let card = AnyTransition.asymmetric(insertion: .opacity.animation(Theme.Motion.fade),
+                                               removal: .opacity.animation(.easeOut(duration: 0.2)))
+    /// The long-press menu closes before the card leaves.
     static let menuDismissal: Duration = .milliseconds(380)
 
     /// The long-press menu hands focus back to the card it opened on as it finishes closing. Waits
-    /// for that (a second at most) and for `menuDismissal` since `start`, so the card collapses only
+    /// for that (a second at most) and for `menuDismissal` since `start`, so the card leaves only
     /// once the menu is gone and moving focus off it cannot be undone by the menu. True when the card
     /// has focus; false when the user has moved on, and focus should be left alone.
     @MainActor static func menuHasClosed(since start: ContinuousClock.Instant, cardHasFocus: () -> Bool) async -> Bool {
@@ -77,6 +76,39 @@ struct LibraryEmptyState: View {
             Button(actionTitle, action: action)
         }
         .frame(maxWidth: .infinity, minHeight: 420)
+    }
+}
+
+/// The text of 播放全部. While it has focus the room takes the light of the video it starts with, as
+/// a lockup's would.
+struct LibraryPlayAllLabel: View {
+    /// The first video's cover, at the size its lockup shows it (so its colour is in memory already).
+    let cover: URL?
+
+    @Environment(\.isFocused) private var isFocused
+    @Environment(AmbientLight.self) private var ambient: AmbientLight?
+
+    var body: some View {
+        Label("播放全部", systemImage: "play.fill")
+            .onChange(of: isFocused) { _, focused in
+                guard focused, let cover else { return }
+                Task {
+                    let tint = await ImagePipeline.shared.image(for: cover, maxPixel: 840)?.tint
+                    ambient?.focus(imageURL: cover, tint: tint)
+                }
+            }
+    }
+}
+
+/// A static bar in the place of a title that is still loading.
+struct LibraryTitleSkeleton: View {
+    var width: CGFloat = 150
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(Theme.Palette.placeholder)
+            .frame(width: width, height: 44)
+            .accessibilityHidden(true)
     }
 }
 

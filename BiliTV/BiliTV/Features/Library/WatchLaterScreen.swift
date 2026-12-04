@@ -1,7 +1,12 @@
 import SwiftUI
 import BiliKit
 
-/// 稍后再看 (SPEC 6.8): the videos the user saved for later. 播放全部 plays the list in order.
+/// 稍后再看 (SPEC 6.8): the videos the user saved for later. The ControlBar holds the count and
+/// running time on the left; the filter, 清除已看完 and 播放全部, the one primary button, on the
+/// right. 播放全部 has focus first and plays the list in order.
+///
+/// Also pushed from the home page's 稍后再看 shelf, where no sidebar pill names the page: there the
+/// count follows a title.
 struct WatchLaterScreen: View {
     enum Focus: Hashable { case playAll, filter, clearWatched, video(String) }
     enum Filter: Hashable { case all, unwatched }
@@ -10,7 +15,8 @@ struct WatchLaterScreen: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlayerCoordinator.self) private var player
     @Environment(FollowStore.self) private var follows
-    @Environment(AmbientLight.self) private var ambient
+    /// Optional: SwiftUI resolves navigation destinations in a pass where the tab's navigator is missing.
+    @Environment(Navigator.self) private var navigator: Navigator?
     @State private var videos: [LibraryVideo] = []
     @State private var phase: LibraryPhase = .loading
     @State private var filter: Filter = .all
@@ -21,25 +27,29 @@ struct WatchLaterScreen: View {
     /// What the filter lets through, in list order.
     private var shown: [LibraryVideo] { filter == .all ? videos : videos.filter { !$0.card.isWatched } }
 
+    /// Opened from another tab's page rather than from the sidebar.
+    private var isPushed: Bool { navigator.map { $0.tab != .watchLater } ?? false }
+
     var body: some View {
+        let shown = shown
         ScreenScroll {
-            content
+            VStack(alignment: .leading, spacing: 0) {
+                if showsControls { controls(shown) }
+                content(shown)
+            }
+            .padding(.bottom, Theme.Metrics.safeV)
         }
         .ambientBackground(intensity: 0.35)
+        .defaultFocus($focus, .playAll)
         .screenID("watchLater")
-        .task(id: account.isLoggedIn) { await load() }
+        .task(id: account.isLoggedIn) {
+            await load()
+            // While the list loaded, the filter was the one thing to focus. The page starts on 播放全部.
+            if focus == .filter, !self.shown.isEmpty { focus = .playAll }
+        }
         .onAppear {
             if hasAppeared { Task { await refresh() } }
             hasAppeared = true
-        }
-        .onChange(of: focus) { _, focus in
-            // 播放全部 lights the room with the video it starts with.
-            guard focus == .playAll, let url = shown.first?.card.coverURL(width: 672, height: 378) else { return }
-            Task {
-                // The lockup has decoded this cover already, so its colour comes from the cache.
-                let tint = await ImagePipeline.shared.image(for: url, maxPixel: 840)?.tint
-                ambient.focus(imageURL: url, tint: tint)
-            }
         }
         .onChange(of: player.current == nil) { _, closed in
             guard closed else { return }
@@ -56,11 +66,64 @@ struct WatchLaterScreen: View {
         }
     }
 
-    @ViewBuilder private var content: some View {
+    /// Without an account, after a failure, or with nothing saved, the controls have nothing to act on.
+    private var showsControls: Bool {
+        switch phase {
+        case .loading: true
+        case .loaded: !videos.isEmpty
+        case .needsLogin, .failed: false
+        }
+    }
+
+    // MARK: - Controls
+
+    private func controls(_ shown: [LibraryVideo]) -> some View {
+        ControlBar {
+            if phase == .loading {
+                LibraryTitleSkeleton(width: isPushed ? 420 : 300)
+            } else if isPushed {
+                SectionHeader(title: "稍后再看", note: summary(shown))
+            } else {
+                Text(summary(shown))
+                    .font(Theme.Typography.meta)
+                    .foregroundStyle(Theme.Palette.secondaryText)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(Theme.Motion.fade, value: shown.count)
+            }
+        } trailing: {
+            FilterMenuButton(title: "筛选", selection: Binding(get: { filter }, set: { value in
+                withAnimation(Theme.Motion.fade) { filter = value }
+            }), choices: [Choice(.all, "全部"), Choice(.unwatched, "未看完")])
+            .focused($focus, equals: .filter)
+            .accessibilityIdentifier("watchLater.filter")
+            Button("清除已看完", systemImage: "checkmark.circle") { isConfirmingClear = true }
+                .disabled(!videos.contains { $0.card.isWatched })
+                .focused($focus, equals: .clearWatched)
+                .accessibilityIdentifier("watchLater.clearWatched")
+            Button(action: playAll) { LibraryPlayAllLabel(cover: shown.first?.card.coverURL(width: 672, height: 378)) }
+                .primaryAction()
+                .disabled(shown.isEmpty)
+                .focused($focus, equals: .playAll)
+                .accessibilityIdentifier("watchLater.playAll")
+        }
+    }
+
+    /// "14 个视频 · 共 5 小时 12 分".
+    private func summary(_ shown: [LibraryVideo]) -> String {
+        let seconds = shown.reduce(0) { $0 + ($1.card.durationSeconds ?? 0) }
+        return ["\(shown.count) 个视频", totalDurationText(seconds).map { "共 \($0)" }].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    // MARK: - Content
+
+    @ViewBuilder private func content(_ shown: [LibraryVideo]) -> some View {
         switch phase {
         case .loading:
-            WatchLaterSkeleton()
-                .padding(.vertical, Theme.Metrics.safeV)
+            GridSkeleton(columns: 4, rows: 2)
+                .padding(.top, Theme.Metrics.headerSpacing)
+                .padding(.horizontal, Theme.Metrics.safeH)
+                .libraryTestID("watchLater.loading")
         case .needsLogin:
             LoginRequiredView(message: "登录后，你在手机和电脑上加入稍后再看的视频会出现在这里，可以一口气连着看完。")
                 .libraryTestID("watchLater.loginRequired")
@@ -75,56 +138,26 @@ struct WatchLaterScreen: View {
                 .libraryTestID("watchLater.empty")
                 .libraryCenteredOnScreen()
         case .loaded:
-            VStack(alignment: .leading, spacing: 44) {
-                header
-                if shown.isEmpty {
-                    LibraryEmptyState(title: "都看完了", message: "稍后再看里的视频都已经看完。", systemImage: "checkmark.circle",
-                                      actionTitle: "查看全部") { filter = .all }
-                        .libraryTestID("watchLater.empty")
-                } else {
-                    grid
+            // The other filter cross-fades in over the old grid, in place.
+            ZStack(alignment: .topLeading) {
+                Group {
+                    if shown.isEmpty {
+                        LibraryEmptyState(title: "都看完了", message: "稍后再看里的视频都已经看完。", systemImage: "checkmark.circle",
+                                          actionTitle: "查看全部") { withAnimation(Theme.Motion.fade) { filter = .all } }
+                            .libraryTestID("watchLater.empty")
+                            .frame(minHeight: 600)
+                    } else {
+                        grid(shown)
+                    }
                 }
+                .id(filter)
+                .transition(.opacity)
             }
-            .padding(.horizontal, Theme.Metrics.safeH)
-            .padding(.vertical, Theme.Metrics.safeV)
-            .defaultFocus($focus, .playAll)
         }
     }
 
-    /// 播放全部, the filter and 清除已看完 on the left; the count and the running time on the right.
-    private var header: some View {
-        HStack(spacing: 24) {
-            Button(action: playAll) { Label("播放全部", systemImage: "play.fill") }
-                .primaryAction()
-                .focused($focus, equals: .playAll)
-                .accessibilityIdentifier("watchLater.playAll")
-            FilterMenuButton(title: "筛选", selection: Binding(get: { filter }, set: { value in
-                withAnimation(LibraryMotion.fill) { filter = value }
-            }), choices: [Choice(.all, "全部"), Choice(.unwatched, "未看完")])
-            .focused($focus, equals: .filter)
-            .accessibilityIdentifier("watchLater.filter")
-            Button { isConfirmingClear = true } label: { Label("清除已看完", systemImage: "checkmark.circle") }
-                .focused($focus, equals: .clearWatched)
-                .accessibilityIdentifier("watchLater.clearWatched")
-            Spacer(minLength: 24)
-            Text(summary)
-                .font(.callout)
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .contentTransition(.numericText())
-                .animation(Theme.Motion.quick, value: summary)
-        }
-        .focusSection()
-    }
-
-    /// "14 个视频 · 共 5 小时 12 分".
-    private var summary: String {
-        let seconds = shown.reduce(0) { $0 + ($1.card.durationSeconds ?? 0) }
-        return ["\(shown.count) 个视频", totalDurationText(seconds).map { "共 \($0)" }].compactMap { $0 }.joined(separator: " · ")
-    }
-
-    private var grid: some View {
-        LockupGrid(items: shown) { video in
+    private func grid(_ shown: [LibraryVideo]) -> some View {
+        LockupGrid(items: shown, prefetch: { $0.card.coverURL(width: 672, height: 378) }) { video in
             VideoLockup(model: LockupModel(video.card, meta: Self.meta(video.card), isFollowed: follows.isFollowed(video.card.ownerMID))) {
                 player.play(.video(video.card))
             }
@@ -132,8 +165,10 @@ struct WatchLaterScreen: View {
             .videoContextMenu(video.card, extra: [
                 MenuAction(id: "removeWatchLater", title: "移除", systemImage: "trash", isDestructive: true) { remove(video) },
             ])
-            .transition(LibraryMotion.removal)
+            .transition(LibraryMotion.card)
         }
+        .padding(.top, Theme.Metrics.headerSpacing)
+        .padding(.horizontal, Theme.Metrics.safeH)
     }
 
     /// The position for a video started, else the play count.
@@ -146,10 +181,10 @@ struct WatchLaterScreen: View {
     // MARK: - Loading
 
     private func load() async {
-        if videos.isEmpty || phase != .loaded { phase = .loading }
+        if phase != .loaded { phase = .loading }
         do {
             let fresh = try await services.library.watchLater()
-            withAnimation(Theme.Motion.quick) {
+            withAnimation(Theme.Motion.fade) {
                 videos = fresh
                 phase = .loaded
             }
@@ -237,20 +272,4 @@ private func totalDurationText(_ seconds: Int) -> String? {
     let hours = seconds / 3600, minutes = seconds % 3600 / 60
     if hours == 0 { return "\(minutes) 分钟" }
     return minutes == 0 ? "\(hours) 小时" : "\(hours) 小时 \(minutes) 分"
-}
-
-/// The header buttons and two rows of the grid.
-private struct WatchLaterSkeleton: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 44) {
-            HStack(spacing: 24) {
-                ForEach([240, 220, 250], id: \.self) { width in
-                    Capsule().fill(Theme.Palette.placeholder).frame(width: CGFloat(width), height: 66)
-                }
-            }
-            GridSkeleton(columns: 4, rows: 2)
-        }
-        .padding(.horizontal, Theme.Metrics.safeH)
-        .libraryTestID("watchLater.loading")
-    }
 }
