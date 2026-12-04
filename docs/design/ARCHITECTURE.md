@@ -48,7 +48,7 @@ initialisers and screen identifiers are the contract; replace the bodies, keep t
 `RootView` (`App/RootView.swift`) owns everything that is shared between screens:
 
 - the sidebar, a `TabView` with `.tabViewStyle(.sidebarAdaptable)`;
-- one `NavigationStack` per tab, each with its own `Navigator`;
+- one `NavigationStack` per tab, all driven by the app's one `Navigator`;
 - the player, presented full screen for `PlayerCoordinator.current`;
 - the QR login, presented full screen for `AccountStore.isShowingLogin`;
 - the toast overlay.
@@ -81,8 +81,8 @@ enum AppTab: String, CaseIterable, Hashable, Identifiable {
 | `settings` | `SettingsScreen()` | `screen.settings` |
 
 Root screens take no arguments and read what they need from the environment. They must not create
-their own `NavigationStack`: `RootView` wraps each one in `TabRoot`, which provides the stack, the
-shared destinations and the tab's `Navigator`.
+their own `NavigationStack`: `RootView` wraps each one in `TabRoot`, which provides the stack and
+the shared destinations.
 
 ### Navigation
 
@@ -101,31 +101,33 @@ enum Route: Hashable {
 }
 
 @MainActor @Observable final class Navigator {
-    var path: NavigationPath
+    var tab: AppTab                              // the tab on screen; set it to switch tabs
+    var path: NavigationPath                     // the stack of the tab on screen
     func push(_ route: Route)
     func push<Value: Hashable>(_ value: Value)   // a feature's private destination type
     func popToRoot()
 }
 ```
 
-Push from any screen inside a tab. Read the navigator as an optional:
+There is one `Navigator` for the whole app, set in the environment at the app's root, and a push goes
+onto the stack of the tab that is showing. It is at the root for a reason: an object set on a tab's
+own `NavigationStack` does not reach the screens pushed onto that stack, so a pushed screen could
+not push again.
+
+Push from any screen, pushed ones included. Feature code reads the navigator as an optional, which
+also keeps previews and views built outside the app working:
 
 ```swift
 @Environment(Navigator.self) private var navigator: Navigator?
 navigator?.push(.uploader(mid: card.ownerMID, name: card.ownerName))
 ```
 
-SwiftUI builds a navigation destination once in a pass where the tab's environment is not there
-yet, and a non-optional read of an `@Observable` from the environment traps when it is missing: a
-pushed screen that declares `private var navigator` without the `?` crashes the app as it is
-pushed. By the time the user can act, the navigator is there.
-
 `Route` holds the destinations that more than one feature opens. A destination only one feature
 uses stays private to it: declare a `Hashable` type, register it with `navigationDestination(for:)`
 on the feature's root screen, and push it with `navigator.push(value)`.
 
-Views presented over the tabs (the player, a sheet) are outside every tab's stack, so the navigator
-is nil there for good.
+Views presented over the tabs (the player, a sheet) reach the same navigator. A push from there lands
+on the tab underneath and shows once the cover closes.
 
 ### Playback
 
@@ -204,7 +206,7 @@ follows, for the "followed" dot on lockups.
 | player | `@Environment(PlayerCoordinator.self) private var player` |
 | follows | `@Environment(FollowStore.self) private var follows` |
 | ambient light | `@Environment(AmbientLight.self) private var ambient` |
-| navigator | `@Environment(Navigator.self) private var navigator: Navigator?` (always optional; nil outside a tab) |
+| navigator | `@Environment(Navigator.self) private var navigator: Navigator?` |
 
 ## Services
 

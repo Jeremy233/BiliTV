@@ -3,23 +3,23 @@ import SwiftUI
 /// The app shell: the sidebar, one navigation stack per tab, and the things presented over
 /// everything (player, login, toasts).
 struct RootView: View {
-    @State private var tab: AppTab = LaunchOptions.initialTab ?? .home
-    @State private var navigators = Dictionary(uniqueKeysWithValues: AppTab.allCases.map { ($0, Navigator()) })
     @State private var appliedLaunchRoute = false
     @Namespace private var playerSource
 
     @Environment(\.services) private var services
+    @Environment(Navigator.self) private var navigator
     @Environment(PlayerCoordinator.self) private var player
     @Environment(AccountStore.self) private var account
     @Environment(FollowStore.self) private var follows
 
     var body: some View {
+        @Bindable var navigator = navigator
         @Bindable var player = player
         @Bindable var account = account
 
-        TabView(selection: $tab) {
+        TabView(selection: $navigator.tab) {
             Tab(value: AppTab.search, role: .search) {
-                TabRoot(navigator: navigators[.search]!) { SearchScreen() }
+                TabRoot(tab: .search) { SearchScreen() }
             }
             .accessibilityIdentifier("tab.search")
             item(.home) { HomeScreen() }
@@ -68,7 +68,7 @@ struct RootView: View {
 
     private func item<Content: View>(_ tab: AppTab, @ViewBuilder content: @escaping () -> Content) -> some TabContent<AppTab> {
         Tab(tab.title, systemImage: tab.systemImage, value: tab) {
-            TabRoot(navigator: navigators[tab]!, content: content)
+            TabRoot(tab: tab, content: content)
         }
         .accessibilityIdentifier("tab.\(tab.rawValue)")
     }
@@ -77,7 +77,6 @@ struct RootView: View {
     private func applyLaunchRoute() {
         guard !appliedLaunchRoute else { return }
         appliedLaunchRoute = true
-        let navigator = navigators[tab]!
         switch LaunchOptions.route {
         case .gallery: navigator.push(GalleryRoute())
         case .uploader(let mid): navigator.push(.uploader(mid: mid, name: ""))

@@ -34,9 +34,17 @@ private struct VideoContextMenu: ViewModifier {
     @Environment(Navigator.self) private var navigator: Navigator?
     @Environment(AccountStore.self) private var account: AccountStore?
     @State private var favouriteTarget: FavouriteTarget?
+    /// Follows focus on the card itself, not on its menu.
+    @FocusState private var cardHasFocus: Bool
+    /// A push chosen in the menu, waiting for the menu to close.
+    @State private var pendingRoute: Route?
 
     func body(content: Content) -> some View {
         content
+            .focused($cardHasFocus)
+            .onChange(of: cardHasFocus) { _, focused in
+                if focused { pushPending() }
+            }
             .contextMenu {
                 Button("稍后再看", systemImage: "text.badge.plus") { addToWatchLater() }
                     .accessibilityIdentifier("menu.watchLater")
@@ -44,11 +52,11 @@ private struct VideoContextMenu: ViewModifier {
                     .accessibilityIdentifier("menu.favorite")
                 if card.ownerMID > 0 {
                     Button("UP 主页", systemImage: "person.crop.circle") {
-                        navigator?.push(.uploader(mid: card.ownerMID, name: card.ownerName))
+                        pushAfterTheMenuCloses(.uploader(mid: card.ownerMID, name: card.ownerName))
                     }
                     .accessibilityIdentifier("menu.uploader")
                 }
-                Button("查看详情", systemImage: "info.circle") { navigator?.push(.videoDetail(bvid: card.bvid)) }
+                Button("查看详情", systemImage: "info.circle") { pushAfterTheMenuCloses(.videoDetail(bvid: card.bvid)) }
                     .accessibilityIdentifier("menu.detail")
                 ForEach(extra) { action in
                     Button(action.title, systemImage: action.systemImage, role: action.isDestructive ? .destructive : nil, action: action.perform)
@@ -60,6 +68,23 @@ private struct VideoContextMenu: ViewModifier {
                     ToastCenter.shared.show(isFavourite ? "已收藏" : "已取消收藏")
                 }
             }
+    }
+
+    /// The menu hands focus back to the card as it closes. Pushing only once the card has it lets
+    /// the screen remember the card, so coming back lands on it and not on the screen's default
+    /// focus. If focus never comes back (the card scrolled away), the push still happens.
+    private func pushAfterTheMenuCloses(_ route: Route) {
+        pendingRoute = route
+        Task {
+            try? await Task.sleep(for: .milliseconds(1200))
+            pushPending()
+        }
+    }
+
+    private func pushPending() {
+        guard let route = pendingRoute else { return }
+        pendingRoute = nil
+        navigator?.push(route)
     }
 
     private func addToWatchLater() {

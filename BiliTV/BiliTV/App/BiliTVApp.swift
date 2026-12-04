@@ -8,6 +8,7 @@ struct BiliTVApp: App {
     @State private var services = AppServices.makeDefault()
     @State private var follows = FollowStore()
     @State private var account = AccountStore()
+    @State private var navigator = Navigator(tab: LaunchOptions.initialTab ?? .home)
     @State private var player = PlayerCoordinator()
     @State private var ambient = AmbientLight()
 
@@ -24,6 +25,7 @@ struct BiliTVApp: App {
                 .environment(\.services, services)
                 .environment(follows)
                 .environment(account)
+                .environment(navigator)
                 .environment(player)
                 .environment(ambient)
                 // A cinema, not a document: the app is dark whatever the system appearance is.

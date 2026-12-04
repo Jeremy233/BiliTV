@@ -44,14 +44,26 @@ extension View {
     }
 }
 
-/// One tab's navigation stack. Read it from the environment to push, always as an optional: a
-/// pushed screen is first built in a pass where it is missing, and a non-optional read traps there.
+/// The app's navigation: which tab is showing, and every tab's stack. There is one, set in the
+/// environment at the app's root, so every screen reaches it, pushed screens included. (An object
+/// set on a tab's own stack does not reach the screens pushed onto that stack.) A push goes onto the
+/// stack of the tab that is showing.
 ///
 ///     @Environment(Navigator.self) private var navigator: Navigator?
 ///     navigator?.push(.uploader(mid: card.ownerMID, name: card.ownerName))
 @MainActor @Observable
 final class Navigator {
-    var path = NavigationPath()
+    /// The tab on screen. Set it to switch tabs.
+    var tab: AppTab
+    private var paths: [AppTab: NavigationPath] = [:]
+
+    init(tab: AppTab = .home) { self.tab = tab }
+
+    /// The stack of the tab on screen.
+    var path: NavigationPath {
+        get { paths[tab, default: NavigationPath()] }
+        set { paths[tab] = newValue }
+    }
 
     func push(_ route: Route) { path.append(route) }
 
@@ -59,18 +71,24 @@ final class Navigator {
     func push<Value: Hashable>(_ value: Value) { path.append(value) }
 
     func popToRoot() { path = NavigationPath() }
+
+    /// One tab's stack, for its `NavigationStack`.
+    func path(of tab: AppTab) -> Binding<NavigationPath> {
+        Binding(get: { self.paths[tab, default: NavigationPath()] }, set: { self.paths[tab] = $0 })
+    }
 }
 
 /// Wraps a tab's root screen in its own navigation stack with the shared destinations.
 struct TabRoot<Content: View>: View {
-    @Bindable var navigator: Navigator
+    let tab: AppTab
     @ViewBuilder let content: () -> Content
 
+    @Environment(Navigator.self) private var navigator
+
     var body: some View {
-        NavigationStack(path: $navigator.path) {
+        NavigationStack(path: navigator.path(of: tab)) {
             content().routeDestinations()
         }
-        .environment(navigator)
     }
 }
 
