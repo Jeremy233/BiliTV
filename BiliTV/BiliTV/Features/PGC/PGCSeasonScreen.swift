@@ -317,7 +317,6 @@ private struct SeasonHeader: View {
                 .defaultFocus(focus, plan?.refusal == nil ? .play : .follow, priority: .userInitiated)
             }
             .frame(maxWidth: 1000, alignment: .leading)
-            .shadow(color: .black.opacity(0.35), radius: 12, y: 1)
             Spacer(minLength: 0)
             if season.horizontalCover == nil {
                 // Only a poster to show: it stands on the right, in its own light.
@@ -335,10 +334,13 @@ private struct SeasonHeader: View {
     }
 
     /// A line of the text block; a sibling season's line fades in after this one's fades out.
+    /// A soft dark shadow keeps the line readable where it reaches over the art. Only on these still
+    /// lines: on the synopsis and the buttons it would be drawn again on every move of focus.
     private func line<Content: View>(_ order: Int, @ViewBuilder _ content: () -> Content) -> some View {
         ZStack(alignment: .bottomLeading) {
             content().id(season.seasonID).transition(.pgcHeroLine(order))
         }
+        .shadow(color: .black.opacity(0.35), radius: 12, y: 1)
     }
 }
 
