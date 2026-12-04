@@ -197,6 +197,7 @@ struct SettingsRowLabel: View {
                 .font(Theme.Typography.cardTitle)
                 .foregroundStyle(isFocused ? SettingsMetrics.ink : Theme.Palette.primaryText)
                 .lineLimit(1)
+                .contentTransition(.opacity)
             Spacer(minLength: 24)
             if let value {
                 Text(value)
