@@ -25,7 +25,7 @@ struct UploaderScreen: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlayerCoordinator.self) private var player
     @Environment(AmbientLight.self) private var ambient
-    @State private var model: UploaderModel?
+    @State private var model: UploaderModel
     @State private var section: Section = .videos
     @State private var isConfirmingUnfollow = false
     /// The collection page on top of this one.
@@ -34,18 +34,24 @@ struct UploaderScreen: View {
     @State private var headerLit = true
     @FocusState private var focus: UploaderFocus?
 
+    init(mid: Int, name: String) {
+        self.mid = mid
+        self.name = name
+        _model = State(initialValue: UploaderModel(mid: mid))
+    }
+
     var body: some View {
         ScreenScroll {
             VStack(alignment: .leading, spacing: 0) {
-                if let model, case .failed(let message) = model.phase {
-                    ErrorStateView(message: message) { Task { await load(model) } }
+                if case .failed(let message) = model.phase {
+                    ErrorStateView(message: message) { Task { await load() } }
                         .containerRelativeFrame(.vertical)
                 } else {
                     // One header for loading and loaded, so 关注 keeps focus when the profile arrives.
-                    header(model?.profile)
-                    if let model, model.profile != nil {
-                        controlBar(model)
-                        sectionContent(model)
+                    header(model.profile)
+                    if model.profile != nil, let videos = model.videos, let collections = model.collections {
+                        controlBar
+                        sectionContent(videos: videos, collections: collections)
                             .padding(.top, 44)
                     } else {
                         GridSkeleton()
@@ -63,21 +69,23 @@ struct UploaderScreen: View {
         .onExitCommand(perform: headerLit ? nil : { focus = .follow })
         .navigationDestination(item: $openCollection) { collection in
             CollectionScreen(mid: collection.ownerMID, id: collection.collectionID, title: collection.title,
-                             isSeries: collection.kind == .series, cover: collection.cover)
+                             isSeries: collection.kind == .series, known: collection.title.isEmpty ? nil : collection)
         }
         .screenID("uploader")
         .task {
-            if model == nil { model = UploaderModel(mid: mid, service: services.uploader) }
-            if let model { await load(model) }
+            await load()
             openLaunchCollection()
         }
     }
 
-    private func load(_ model: UploaderModel) async {
-        await model.loadIfNeeded()
+    /// Loads the profile once. Coming back to the page (from a collection, a video's detail) keeps
+    /// what is there, the follow state as the user left it, and the light of whatever has focus.
+    private func load() async {
+        guard model.profile == nil else { return }
+        await model.loadIfNeeded(service: services.uploader)
         guard let profile = model.profile else { return }
         if account.isLoggedIn { follows.set(profile.mid, followed: profile.isFollowing) }
-        lightUpHeader()
+        if headerLit { lightUpHeader() }
     }
 
     // MARK: - Header
@@ -145,7 +153,7 @@ struct UploaderScreen: View {
                 .padding(.top, 12)
         }
         HStack(alignment: .firstTextBaseline, spacing: 40) {
-            stat(max(0, profile.followers + (model?.followerChange ?? 0)), "粉丝")
+            stat(max(0, profile.followers + model.followerChange), "粉丝")
             if profile.following > 0 { stat(profile.following, "关注") }
             if profile.likes > 0 { stat(profile.likes, "获赞") }
         }
@@ -206,7 +214,7 @@ struct UploaderScreen: View {
             do {
                 try await services.interact.setFollow(mid: mid, on)
                 follows.set(mid, followed: on)
-                model?.followerChange += on ? 1 : -1
+                model.followerChange += on ? 1 : -1
                 ToastCenter.shared.show(on ? "已关注" : "已取消关注")
             } catch {
                 if let bili = error as? BiliError, bili.isNotLoggedIn {
@@ -231,13 +239,13 @@ struct UploaderScreen: View {
 
     /// The header is lit by the banner, as covers light the rest of the page.
     private func lightUpHeader() {
-        guard let profile = model?.profile else { return }
+        guard let profile = model.profile else { return }
         ambient.focus(imageURL: searchImageURL(profile.banner ?? profile.face, width: 640, height: 360), tint: nil)
     }
 
     // MARK: - 投稿, 合集和系列
 
-    private func controlBar(_ model: UploaderModel) -> some View {
+    private var controlBar: some View {
         ControlBar {
             GlassSegmented(selection: $section, choices: [Choice(.videos, "投稿"), Choice(.collections, "合集和系列")])
                 .frame(width: 520)
@@ -250,11 +258,12 @@ struct UploaderScreen: View {
     }
 
     /// The chosen section; switching fades one into the other (SPEC 3.5).
-    private func sectionContent(_ model: UploaderModel) -> some View {
+    private func sectionContent(videos: SearchPagedList<VideoCard, SpaceVideoCursor>,
+                                collections: SearchPagedList<UploaderCollection, Int>) -> some View {
         ZStack(alignment: .topLeading) {
             switch section {
             case .videos:
-                list(model.videos, empty: "还没有投稿", other: ("看看合集和系列", .collections),
+                list(videos, empty: "还没有投稿", other: ("看看合集和系列", .collections),
                      prefetch: { $0.coverURL(width: 672, height: 378) }) { card in
                     VideoLockup(model: Self.lockup(card)) { player.play(.video(card)) }
                         .onPlayPauseCommand { player.play(.video(card)) }
@@ -263,7 +272,7 @@ struct UploaderScreen: View {
                 }
                 .transition(.opacity)
             case .collections:
-                list(model.collections, empty: "还没有合集和系列", other: ("看看投稿", .videos),
+                list(collections, empty: "还没有合集和系列", other: ("看看投稿", .videos),
                      prefetch: { Self.coverURL($0) }) { collection in
                     VideoLockup(model: Self.lockup(collection)) { openCollection = collection }
                         .focused($focus, equals: .item(collection.id))

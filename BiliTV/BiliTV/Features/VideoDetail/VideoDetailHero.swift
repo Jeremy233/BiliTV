@@ -185,7 +185,7 @@ private struct VideoDetailUploaderLabel: View {
     private static let size: CGFloat = 72
 
     var body: some View {
-        HStack(spacing: 22) {
+        HStack(spacing: 30) {
             AvatarImage(url: searchImageURL(owner.face, width: 216, height: 216), size: Self.size)
                 .hoverEffect(.highlight)
             VStack(alignment: .leading, spacing: 4) {
@@ -200,7 +200,9 @@ private struct VideoDetailUploaderLabel: View {
                         .foregroundStyle(Theme.Palette.secondaryText)
                 }
             }
-            .animation(Theme.Motion.snap, value: isFocused)
+            // Steps aside while the avatar is lifted, as captions step down under lifted covers.
+            .offset(x: isFocused ? Theme.Metrics.liftOffset(Self.size * 3) : 0)
+            .animation(Theme.Motion.focus, value: isFocused)
         }
     }
 }

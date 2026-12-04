@@ -3,6 +3,9 @@ import Observation
 import BiliKit
 
 /// One uploader's page: the profile, 投稿 in the chosen order, and 合集和系列.
+///
+/// Made with the page, and handed the service by its first load: a state value assigned at the
+/// start of a pushed page's `.task` can be lost, and the page then shows nothing.
 @MainActor @Observable
 final class UploaderModel {
     enum Phase {
@@ -16,26 +19,27 @@ final class UploaderModel {
     /// Added to the follower count after following or unfollowing here.
     var followerChange = 0
     private(set) var order: SpaceVideoOrder = .newest
-    private(set) var videos: SearchPagedList<VideoCard, SpaceVideoCursor>
-    let collections: SearchPagedList<UploaderCollection, Int>
+    /// Nil until the first load.
+    private(set) var videos: SearchPagedList<VideoCard, SpaceVideoCursor>?
+    private(set) var collections: SearchPagedList<UploaderCollection, Int>?
 
-    @ObservationIgnored private let service: any UploaderService
+    @ObservationIgnored private var service: (any UploaderService)?
 
-    init(mid: Int, service: any UploaderService) {
-        self.mid = mid
-        self.service = service
-        videos = Self.videoList(mid: mid, order: .newest, service: service)
-        collections = SearchPagedList { page in
-            let result = try await service.collections(mid: mid, page: page ?? 1)
-            return (result.collections, result.nextPage)
-        }
-    }
+    init(mid: Int) { self.mid = mid }
 
     var profile: UploaderProfile? {
         if case .loaded(let profile) = phase { profile } else { nil }
     }
 
-    func loadIfNeeded() async {
+    func loadIfNeeded(service: any UploaderService) async {
+        if self.service == nil {
+            self.service = service
+            videos = Self.videoList(mid: mid, order: order, service: service)
+            collections = SearchPagedList { [mid] page in
+                let result = try await service.collections(mid: mid, page: page ?? 1)
+                return (result.collections, result.nextPage)
+            }
+        }
         guard profile == nil else { return }
         phase = .loading
         do {
@@ -47,7 +51,7 @@ final class UploaderModel {
 
     /// Changes the order of 投稿 and starts the list over.
     func sort(by order: SpaceVideoOrder) {
-        guard order != self.order else { return }
+        guard order != self.order, let service else { return }
         self.order = order
         videos = Self.videoList(mid: mid, order: order, service: service)
     }

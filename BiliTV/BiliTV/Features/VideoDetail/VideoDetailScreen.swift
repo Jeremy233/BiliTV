@@ -32,8 +32,10 @@ struct VideoDetailScreen: View {
     @Environment(FollowStore.self) private var follows
     @Environment(PlayerCoordinator.self) private var player
     @Environment(AmbientLight.self) private var ambient
+    // Everything the page shows lives in these two objects, made with the page. A state value
+    // assigned at the start of `.task` could be lost when the page was pushed: the page then had
+    // its detail but no actions, and showed nothing.
     @State private var model = VideoDetailModel()
-    @State private var actions: PlayerVideoActions?
     @State private var comments = PlayerCommentsModel()
     @State private var openedComment: CommentEntry?
     /// Focus is in the hero: the light is at its strongest, and Back leaves the page.
@@ -55,6 +57,14 @@ struct VideoDetailScreen: View {
             if let aid = model.detail?.aid { PlayerCommentDetail(entry: entry, aid: aid, seek: nil) }
         }
         .task { await load() }
+        // Signed in from here (an action asked for it): what the account sees, without reloading the page.
+        .onChange(of: account.isLoggedIn) { _, isLoggedIn in
+            guard isLoggedIn else { return }
+            Task {
+                await model.refreshForAccount(bvid: bvid, services: services)
+                await comments.reload(services: services)
+            }
+        }
         .screenID("videoDetail")
     }
 
@@ -66,7 +76,7 @@ struct VideoDetailScreen: View {
             ErrorStateView(message: message) { Task { await load(again: true) } }
                 .containerRelativeFrame(.vertical)
         case .loaded:
-            if let detail = model.detail, let actions { loaded(detail, actions: actions) }
+            if let detail = model.detail, let actions = model.actions { loaded(detail, actions: actions) }
         }
     }
 
@@ -154,13 +164,8 @@ struct VideoDetailScreen: View {
 
     /// Loads once; coming back to the page (from the player, or from a page pushed over it) keeps what is there.
     private func load(again: Bool = false) async {
-        if actions == nil {
-            actions = PlayerVideoActions(bvid: bvid, services: services, account: account, follows: follows) { [account] in
-                account.requireLogin()
-            }
-        }
-        guard again || model.detail == nil, let actions else { return }
-        await model.load(bvid: bvid, services: services, actions: actions, loggedIn: account.isLoggedIn)
+        guard again || model.detail == nil else { return }
+        await model.load(bvid: bvid, services: services, account: account, follows: follows)
         if model.detail != nil { lightUpHero() }
     }
 }
@@ -184,6 +189,8 @@ private final class VideoDetailModel {
 
     private(set) var phase = Phase.loading
     private(set) var detail: VideoDetail?
+    /// Like, coin, favourite, watch later and follow, with the account's state for the video.
+    private(set) var actions: PlayerVideoActions?
     private(set) var resumeSeconds: Double?
     private(set) var resumePage: Int?
     private(set) var summary: AISummary?
@@ -192,8 +199,13 @@ private final class VideoDetailModel {
 
     /// Shows the page once the detail, the resume point, the account's likes and coins and the AI
     /// summary are in, so nothing on it changes under the viewer's eyes a moment later.
-    func load(bvid: String, services: AppServices, actions: PlayerVideoActions, loggedIn: Bool) async {
+    func load(bvid: String, services: AppServices, account: AccountStore, follows: FollowStore) async {
         if case .failed = phase { withAnimation(Theme.Motion.fade) { phase = .loading } }
+        let actions = self.actions ?? PlayerVideoActions(bvid: bvid, services: services, account: account, follows: follows) { [account] in
+            account.requireLogin()
+        }
+        self.actions = actions
+        let loggedIn = account.isLoggedIn
         do {
             let detail = try await services.browse.videoDetail(bvid: bvid)
             async let resume: Void = loadResume(detail, services: services, loggedIn: loggedIn)
@@ -209,6 +221,17 @@ private final class VideoDetailModel {
             guard !Task.isCancelled else { return }
             withAnimation(Theme.Motion.fade) { phase = .failed(actionErrorText(error)) }
         }
+    }
+
+    /// After signing in: the account's likes and coins, its place in the video and the AI summary.
+    func refreshForAccount(bvid: String, services: AppServices) async {
+        guard let detail, let actions else { return }
+        async let resume: Void = loadResume(detail, services: services, loggedIn: true)
+        async let relation: Void = actions.load(bvid: bvid, aid: detail.aid, likes: detail.stats.likes, uploader: detail.owner)
+        async let summary = try? await services.interact.aiSummary(bvid: bvid, cid: detail.cid, uploaderMID: detail.owner.mid)
+        _ = await (resume, relation)
+        let arrived = await summary
+        withAnimation(Theme.Motion.fade) { self.summary = arrived }
     }
 
     /// The account's last position (signed in only), between 5 s and 95 % of the part.

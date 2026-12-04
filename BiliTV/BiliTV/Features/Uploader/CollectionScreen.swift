@@ -1,4 +1,5 @@
 import SwiftUI
+import Observation
 import BiliKit
 
 /// The videos of one 合集 (in episode order) or 系列 (newest first), SPEC 6.6. The top is a hero:
@@ -9,8 +10,8 @@ struct CollectionScreen: View {
     let id: Int
     let title: String
     let isSeries: Bool
-    /// The collection's cover, when the page that opens it knows it.
-    var cover: URL? = nil
+    /// What the page that opens it knows already: the cover, the size and the introduction.
+    var known: UploaderCollection? = nil
 
     private enum Focus: Hashable {
         case playAll
@@ -21,9 +22,7 @@ struct CollectionScreen: View {
     @Environment(PlayerCoordinator.self) private var player
     @Environment(AmbientLight.self) private var ambient
     @Environment(\.dismiss) private var dismiss
-    @State private var videos: SearchPagedList<VideoCard, Int>?
-    /// The name, cover and size, looked up when the caller did not know them (a launch argument).
-    @State private var found: UploaderCollection?
+    @State private var model = CollectionModel()
     /// Focus is on 播放全部: the cover's light is at full strength, and Back leaves the page.
     @State private var heroLit = true
     @FocusState private var focus: Focus?
@@ -31,15 +30,18 @@ struct CollectionScreen: View {
     private static let heroHeight: CGFloat = 460
 
     private var collection: UploaderCollection {
-        UploaderCollection(kind: isSeries ? .series : .season, collectionID: id, ownerMID: mid, title: title, cover: cover,
+        UploaderCollection(kind: isSeries ? .series : .season, collectionID: id, ownerMID: mid, title: title, cover: nil,
                            count: 0, intro: "")
     }
+
+    /// The cover, size and introduction, from the caller or looked up.
+    private var info: UploaderCollection? { known ?? model.found }
 
     var body: some View {
         ScreenScroll {
             VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
                 hero
-                if let videos { grid(videos) }
+                if let videos = model.videos { grid(videos) }
             }
             .padding(.bottom, Theme.Metrics.safeV)
         }
@@ -50,35 +52,30 @@ struct CollectionScreen: View {
         .onExitCommand(perform: heroLit ? nil : { focus = .playAll })
         .screenID("collection")
         .task {
-            if videos == nil {
-                videos = SearchPagedList { [service = services.uploader, collection] page in
-                    let result = try await service.collectionVideos(collection, page: page ?? 1)
-                    return (result.cards, result.nextPage)
-                }
-            }
-            await videos?.loadIfNeeded()
-            lightUpHero()
+            await model.load(collection, service: services.uploader)
+            // Coming back to the page, focus is where it was, and so is the light.
+            if heroLit { lightUpHero() }
         }
         .task {
-            if found == nil {
-                found = try? await services.uploader.collections(mid: mid, page: 1).collections.first { $0.id == collection.id }
-                lightUpHero()
-            }
+            // The caller did not know the cover or the size (a route, a launch argument): look them up.
+            guard known == nil else { return }
+            await model.lookUp(collection, service: services.uploader)
+            if heroLit { lightUpHero() }
         }
     }
 
     // MARK: - Hero
 
-    private var shownTitle: String { title.isEmpty ? (found?.title ?? "") : title }
+    private var shownTitle: String { title.isEmpty ? (info?.title ?? "") : title }
 
     /// The collection's cover, or its first video's.
     private var heroArt: URL? {
-        searchImageURL(cover ?? found?.cover, width: 1600, height: 900) ?? videos?.items.first?.coverURL(width: 1600, height: 900)
+        searchImageURL(info?.cover, width: 1600, height: 900) ?? model.videos?.items.first?.coverURL(width: 1600, height: 900)
     }
 
     /// "合集 · 共 12 个".
     private var kicker: String {
-        [isSeries ? "系列" : "合集", found.map { "共 \($0.count) 个" }].compactMap { $0 }.joined(separator: " · ")
+        [isSeries ? "系列" : "合集", info.map { "共 \($0.count) 个" }].compactMap { $0 }.joined(separator: " · ")
     }
 
     private var hero: some View {
@@ -92,7 +89,7 @@ struct CollectionScreen: View {
                 .foregroundStyle(Theme.Palette.primaryText)
                 .lineLimit(2)
                 .frame(maxWidth: VideoDetailHero.textWidth, alignment: .leading)
-            if let intro = found?.intro.trimmingCharacters(in: .whitespacesAndNewlines), !intro.isEmpty {
+            if let intro = info?.intro.trimmingCharacters(in: .whitespacesAndNewlines), !intro.isEmpty {
                 Text(intro)
                     .font(.body)
                     .foregroundStyle(Theme.Palette.secondaryText)
@@ -174,21 +171,45 @@ struct CollectionScreen: View {
 
     /// False once the list turned out empty or failed; those states bring their own button.
     private var canPlay: Bool {
-        switch videos?.phase {
+        switch model.videos?.phase {
         case .failed: false
-        case .loaded: !(videos?.items.isEmpty ?? true)
+        case .loaded: !(model.videos?.items.isEmpty ?? true)
         default: true
         }
     }
 
     private func playAll() {
-        guard let first = videos?.items.first else { return }
+        guard let first = model.videos?.items.first else { return }
         play(from: first)
     }
 
     /// Plays `card`, then the rest of the collection in order.
     private func play(from card: VideoCard) {
-        guard let items = videos?.items, let index = items.firstIndex(of: card) else { return }
+        guard let items = model.videos?.items, let index = items.firstIndex(of: card) else { return }
         player.play(.video(card, queue: Array(items[(index + 1)...])))
+    }
+}
+
+/// The collection's videos and what was looked up about it. Made with the page: a state value
+/// assigned at the start of a pushed page's `.task` can be lost, and the page then shows nothing.
+@MainActor @Observable
+private final class CollectionModel {
+    private(set) var videos: SearchPagedList<VideoCard, Int>?
+    /// The name, cover and size, when the caller did not know them.
+    private(set) var found: UploaderCollection?
+
+    func load(_ collection: UploaderCollection, service: any UploaderService) async {
+        if videos == nil {
+            videos = SearchPagedList { page in
+                let result = try await service.collectionVideos(collection, page: page ?? 1)
+                return (result.cards, result.nextPage)
+            }
+        }
+        await videos?.loadIfNeeded()
+    }
+
+    func lookUp(_ collection: UploaderCollection, service: any UploaderService) async {
+        guard found == nil else { return }
+        found = try? await service.collections(mid: collection.ownerMID, page: 1).collections.first { $0.id == collection.id }
     }
 }

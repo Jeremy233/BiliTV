@@ -1,4 +1,5 @@
 import SwiftUI
+import Observation
 import BiliKit
 
 /// 搜索 (SPEC 6.5), on the system search experience: tvOS draws the search field and the keyboard,
@@ -15,7 +16,7 @@ struct SearchScreen: View {
     @State private var segment = Self.launchSegment ?? .all
     @State private var session: SearchSession?
     @State private var history = SearchHistory()
-    @State private var trending: SearchPagedList<SearchTrendingWord, Int>?
+    @State private var trending = SearchTrending()
     @State private var suggestions: [String] = []
     /// The word was picked from a list, not typed: search without waiting for typing to settle.
     @State private var searchAtOnce = Self.launchQuery != nil
@@ -29,7 +30,7 @@ struct SearchScreen: View {
         ScreenScroll {
             ZStack(alignment: .topLeading) {
                 if keyword.isEmpty {
-                    if let trending { SearchHome(trending: trending, history: history, onPick: pick).transition(.opacity) }
+                    if let list = trending.list { SearchHome(trending: list, history: history, onPick: pick).transition(.opacity) }
                 } else if let session {
                     SearchResultsView(session: session, segment: $segment, onOpen: { history.record(session.keyword) }, onPick: pick)
                         // The previous word's results stay, dimmed, until the new ones arrive.
@@ -52,12 +53,7 @@ struct SearchScreen: View {
         .ambientBackground(intensity: 0.36)
         // The system lays out the search field, the keyboard and the results area.
         .screenID("search", fullBleed: false)
-        .task {
-            if trending == nil {
-                trending = SearchPagedList { [service = services.search] _ in (try await service.trending(), nil) }
-            }
-            await trending?.loadIfNeeded()
-        }
+        .task { await trending.load(services.search) }
         .task(id: keyword) { await search() }
         .task(id: keyword) { await suggest() }
         // The keyboard, 热搜 and the history have no artwork: the room stays dark (SPEC 3.4).
@@ -108,5 +104,17 @@ struct SearchScreen: View {
         searchAtOnce = !word.isEmpty && word != keyword
         query = word
         history.record(word)
+    }
+}
+
+/// 热搜, loaded once. Made with the screen and handed the service by its first load, so the list
+/// never hangs on a state value assigned at the start of `.task`, which can be lost.
+@MainActor @Observable
+private final class SearchTrending {
+    private(set) var list: SearchPagedList<SearchTrendingWord, Int>?
+
+    func load(_ service: any SearchService) async {
+        if list == nil { list = SearchPagedList { _ in (try await service.trending(), nil) } }
+        await list?.loadIfNeeded()
     }
 }

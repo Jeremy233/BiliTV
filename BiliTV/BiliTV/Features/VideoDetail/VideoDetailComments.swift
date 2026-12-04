@@ -83,8 +83,7 @@ struct VideoDetailComments: View {
     }
 }
 
-/// One comment: the writer, the likes, and up to four lines of text on a quiet surface. The system's
-/// card focus lifts it.
+/// One comment: the writer, the likes, and up to four lines of text.
 private struct VideoDetailCommentCard: View {
     let entry: CommentEntry
     let action: () -> Void
@@ -119,8 +118,8 @@ private struct VideoDetailCommentCard: View {
             }
             .padding(30)
             .frame(maxWidth: .infinity, minHeight: 230, alignment: .topLeading)
-            .background(Theme.Palette.surface, in: .rect(cornerRadius: 28, style: .continuous))
         }
+        // The system's card: a quiet platter at rest, lifted when focused.
         .buttonStyle(.card)
         .accessibilityIdentifier("videoDetail.comment.\(entry.id)")
     }
