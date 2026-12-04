@@ -129,7 +129,7 @@ private struct VideoLockupLabel: View {
                     HStack(spacing: 10) {
                         if let name = model.ownerName {
                             if model.ownerFace != nil { AvatarImage(url: model.ownerFace, size: 30) }
-                            if model.isFollowed { Circle().fill(Theme.Palette.accent).frame(width: 8, height: 8) }
+                            if model.isFollowed { Circle().fill(Theme.Palette.primaryText).frame(width: 8, height: 8) }
                             Text(name).foregroundStyle(Theme.Palette.secondaryText)
                         }
                         if let meta = model.meta {
@@ -249,8 +249,8 @@ private struct AvatarLockupLabel: View {
                     .clipShape(.circle)
                 if model.isLive {
                     // Still: a turning ring had to be redrawn by the app 30 times a second, and stuttered.
-                    Circle()
-                        .strokeBorder(AngularGradient(colors: [Theme.Palette.accent, .orange, Theme.Palette.accent], center: .center), lineWidth: 5)
+                    // One flat accent, as everywhere "直播中" is shown (SPEC 3.1).
+                    Circle().strokeBorder(Theme.Palette.accent, lineWidth: 5)
                 }
             }
             .frame(width: size, height: size)

@@ -47,7 +47,7 @@ struct SettingsPageLayout<Intro: View, Sections: View>: View {
             VStack(alignment: .leading, spacing: SettingsMetrics.titleSpacing) {
                 if let title {
                     Text(title)
-                        .font(.system(.title3, weight: .bold))
+                        .font(Theme.Typography.pageTitle)
                         .foregroundStyle(Theme.Palette.primaryText)
                         .accessibilityAddTraits(.isHeader)
                 }

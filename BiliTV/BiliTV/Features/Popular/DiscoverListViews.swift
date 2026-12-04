@@ -246,7 +246,7 @@ struct DiscoverPageTitle: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 24) {
             Text(title)
-                .font(.system(.title3, weight: .bold))
+                .font(Theme.Typography.pageTitle)
                 .foregroundStyle(Theme.Palette.primaryText)
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
