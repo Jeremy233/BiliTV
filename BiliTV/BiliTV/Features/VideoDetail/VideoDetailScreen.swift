@@ -3,7 +3,7 @@ import Observation
 import BiliKit
 
 /// Where focus is on the detail page: the controls of the hero and the items of the rows below.
-/// The page reacts to it in `DetailFocusChanges` and never reads it in its body, so a move of focus
+/// The page reacts to it in `FocusChangeReader` and never reads it in its body, so a move of focus
 /// does not rebuild the page.
 enum VideoDetailFocus: Hashable {
     case play, restart, like, coin, favorite, watchLater, uploader, follow
@@ -47,7 +47,7 @@ struct VideoDetailScreen: View {
         }
         .ambientBackground(intensity: heroLit ? 0.62 : 0.34)
         .defaultFocus($focus, .play)
-        .modifier(DetailFocusChanges(focus: $focus, changed: focusChanged))
+        .modifier(FocusChangeReader(focus: $focus, changed: focusChanged))
         .onExitCommand(perform: heroLit ? nil : { focus = .play })
         // ⏯ plays (or resumes) at once.
         .onPlayPauseCommand { play() }
@@ -162,9 +162,10 @@ struct VideoDetailScreen: View {
     }
 }
 
-/// Calls `changed` when focus moves, for the detail pages (a video, an uploader, a collection). A
-/// modifier of its own, so a page's body never reads its focus and a move of focus does not rebuild it.
-struct DetailFocusChanges<Value: Hashable>: ViewModifier {
+/// Calls `changed` when focus moves. A modifier of its own, so the page that owns the focus state
+/// never reads it in its body, and a move of focus does not rebuild the page. Used by search and the
+/// detail pages (a video, an uploader, a collection).
+struct FocusChangeReader<Value: Hashable>: ViewModifier {
     let focus: FocusState<Value?>.Binding
     let changed: (Value?, Value?) -> Void
 

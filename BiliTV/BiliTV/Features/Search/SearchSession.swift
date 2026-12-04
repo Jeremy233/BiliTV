@@ -92,18 +92,6 @@ final class SearchSession {
         }
     }
 
-    /// True once the segment's first load has finished, whatever its outcome.
-    func hasSettled(_ segment: SearchSegment) -> Bool {
-        switch segment {
-        case .all: overview.isSettled
-        case .video: videos.isSettled
-        case .bangumi: bangumi.isSettled
-        case .film: films.isSettled
-        case .live: live.isSettled
-        case .user: users.isSettled
-        }
-    }
-
     private static func videoList(_ keyword: String, order: VideoSearchOrder, duration: VideoSearchDuration,
                                   service: any SearchService) -> SearchPagedList<VideoCard, Int> {
         SearchPagedList { page in

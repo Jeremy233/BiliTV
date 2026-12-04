@@ -2,7 +2,7 @@ import SwiftUI
 import BiliKit
 
 /// Where focus is on the uploader page: the header's buttons, or an item of the grid. Read only in
-/// `DetailFocusChanges`, so a move of focus does not rebuild the page.
+/// `FocusChangeReader`, so a move of focus does not rebuild the page.
 enum UploaderFocus: Hashable {
     case follow, live
     case item(String)
@@ -58,7 +58,7 @@ struct UploaderScreen: View {
         }
         .ambientBackground(intensity: headerLit ? 0.62 : 0.34)
         .defaultFocus($focus, .follow)
-        .modifier(DetailFocusChanges(focus: $focus, changed: focusChanged))
+        .modifier(FocusChangeReader(focus: $focus, changed: focusChanged))
         // Back from the grid goes to the header first (SPEC 4).
         .onExitCommand(perform: headerLit ? nil : { focus = .follow })
         .navigationDestination(item: $openCollection) { collection in

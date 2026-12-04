@@ -45,7 +45,7 @@ struct CollectionScreen: View {
         }
         .ambientBackground(intensity: heroLit ? 0.62 : 0.34)
         .defaultFocus($focus, .playAll)
-        .modifier(DetailFocusChanges(focus: $focus, changed: focusChanged))
+        .modifier(FocusChangeReader(focus: $focus, changed: focusChanged))
         // Back from the grid goes to 播放全部 first (SPEC 4).
         .onExitCommand(perform: heroLit ? nil : { focus = .playAll })
         .screenID("collection")

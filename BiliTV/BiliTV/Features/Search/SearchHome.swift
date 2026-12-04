@@ -1,13 +1,16 @@
 import SwiftUI
 
-/// What search shows before anything is typed: 热搜 on the left, ranked 1 to 10 in two columns,
-/// and 搜索历史 on the right. Selecting a word searches for it.
+/// What search shows before anything is typed (SPEC 6.5): 热搜 on the left, ranked 1 to 10 in two
+/// columns read top to bottom, and 搜索历史 on the right with 清除 last. Selecting a word searches
+/// for it. Nothing here has artwork, so the room stays dark (SPEC 3.4).
 struct SearchHome: View {
     let trending: SearchPagedList<SearchTrendingWord, Int>
     let history: SearchHistory
     let onPick: (String) -> Void
 
     @FocusState private var focused: String?
+
+    private static let rowSpacing: CGFloat = 18
 
     var body: some View {
         HStack(alignment: .top, spacing: 80) {
@@ -27,8 +30,9 @@ struct SearchHome: View {
         }
         .padding(.horizontal, Theme.Metrics.safeH)
         .padding(.top, 44)
-        // Down from the keyboard goes to 热搜 #1, not to whatever sits highest (the 清除 button).
+        // Down from the keyboard goes to 热搜 #1, not to whatever sits highest.
         .defaultFocus($focused, entryPoint, priority: .userInitiated)
+        .animation(Theme.Motion.fade, value: trending.phase)
     }
 
     private var entryPoint: String? {
@@ -39,12 +43,16 @@ struct SearchHome: View {
     @ViewBuilder private var trendingList: some View {
         switch trending.phase {
         case .idle, .loading:
-            columns(of: Array(0..<10)) { _ in SearchTrendingRowSkeleton() }
+            columns(of: Array(0..<10)) { _ in
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(Theme.Palette.placeholder)
+                    .frame(height: 76)
+                    .accessibilityHidden(true)
+            }
         case .failed(let message):
             ErrorStateView(message: message) { Task { await trending.reload() } }
-                .frame(maxWidth: .infinity, minHeight: 0)
         case .loaded where trending.items.isEmpty:
-            Text("暂时没有热搜").font(.callout).foregroundStyle(.tertiary).padding(.vertical, 24)
+            quiet("暂时没有热搜")
         case .loaded:
             columns(of: Array(trending.items.prefix(10).enumerated())) { index, word in
                 Button { onPick(word.keyword) } label: { SearchTrendingRow(word: word) }
@@ -60,7 +68,7 @@ struct SearchHome: View {
         let halves = [Array(items.prefix(half)), Array(items.dropFirst(half))]
         return HStack(alignment: .top, spacing: Theme.Metrics.gutter) {
             ForEach(0..<2, id: \.self) { column in
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: Self.rowSpacing) {
                     ForEach(halves[column].indices, id: \.self) { row(halves[column][$0]) }
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -70,13 +78,10 @@ struct SearchHome: View {
 
     @ViewBuilder private var historyList: some View {
         if history.words.isEmpty {
-            Text("搜索过的内容会出现在这里")
-                .font(.callout)
-                .foregroundStyle(.tertiary)
-                .padding(.vertical, 24)
+            quiet("搜索过的词会留在这里")
         } else {
             VStack(alignment: .leading, spacing: 40) {
-                SearchFlowLayout(spacing: 20, lineSpacing: 22) {
+                SearchFlowLayout(spacing: 20, lineSpacing: Self.rowSpacing) {
                     ForEach(Array(history.words.enumerated()), id: \.element) { index, word in
                         Button(word) { onPick(word) }
                             .lineLimit(1)
@@ -86,78 +91,71 @@ struct SearchHome: View {
                 }
                 // Last: clearing is rare and should not be the first thing focus reaches.
                 Button {
-                    history.clear()
+                    withAnimation(Theme.Motion.fade) { history.clear() }
                     ToastCenter.shared.show("已清除搜索历史")
                 } label: {
-                    Label("清除搜索历史", systemImage: "trash").font(.callout)
+                    Label("清除搜索历史", systemImage: "trash")
                 }
                 .accessibilityIdentifier("search.clearHistory")
             }
         }
     }
+
+    private func quiet(_ text: String) -> some View {
+        Text(text)
+            .font(.body)
+            .foregroundStyle(Theme.Palette.secondaryText)
+            .padding(.vertical, 22)
+    }
 }
 
-/// One 热搜 entry: rank, word, and the site's badge (热, 新, 首发, 直播).
+/// One 热搜 entry: the rank, the word, and the site's mark (热, 新, 首发, 直播). Inside a system
+/// button, so its colours are hierarchical and follow the button into its focused look.
 private struct SearchTrendingRow: View {
     let word: SearchTrendingWord
 
     var body: some View {
-        HStack(spacing: 18) {
+        HStack(spacing: 20) {
             Group {
                 if let rank = word.rank {
                     Text("\(rank)")
-                        .foregroundStyle(rank <= 3 ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+                        .foregroundStyle(rank <= 3 ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                 } else {
                     Image(systemName: "pin.fill").foregroundStyle(.secondary)
                 }
             }
-            .font(.headline.monospacedDigit())
+            .font(Theme.Typography.section.monospacedDigit())
             .lineLimit(1)
-            .frame(width: 58, alignment: .leading)
+            .frame(width: 56, alignment: .leading)
 
             Text(word.title)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let mark = word.mark { SearchMarkChip(mark: mark) }
+            if let mark = word.mark { SearchMarkTag(mark: mark) }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// The small badge after a trending word. Neutral, except "直播", which is the accent like every live marker.
-private struct SearchMarkChip: View {
+/// The small tag after a trending word: neutral, except 直播, which is the accent like every live marker.
+private struct SearchMarkTag: View {
     let mark: SearchTrendingWord.Mark
 
     var body: some View {
         Text(mark.title)
-            .font(.caption2.weight(.semibold))
-            .padding(.horizontal, 10)
-            .frame(height: 32)
+            .font(Theme.Typography.chip)
             .foregroundStyle(mark == .live ? AnyShapeStyle(Theme.Palette.onAccent) : AnyShapeStyle(.secondary))
+            .padding(.horizontal, 12)
+            .frame(height: 34)
             .background {
                 if mark == .live {
                     Capsule().fill(Theme.Palette.accent)
                 } else {
-                    Capsule().strokeBorder(.secondary, lineWidth: 1.5)
+                    Capsule().fill(.quaternary)
                 }
             }
-    }
-}
-
-/// Placeholder for a trending row while the list loads.
-private struct SearchTrendingRowSkeleton: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { timeline in
-            RoundedRectangle(cornerRadius: 33, style: .continuous)
-                .fill(Theme.Palette.placeholder)
-                .frame(height: 66)
-                .opacity(reduceMotion ? 1 : 0.725 + 0.275 * cos(timeline.date.timeIntervalSinceReferenceDate * .pi / 0.9))
-        }
-        .accessibilityHidden(true)
     }
 }
 
