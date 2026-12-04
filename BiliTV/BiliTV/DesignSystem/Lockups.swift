@@ -149,6 +149,7 @@ private struct VideoLockupLabel: View {
             if focused { ambient?.focus(imageURL: model.coverURL, tint: tint) }
             prewarm(focused)
         }
+        .reportsFocus()
     }
 
     /// While focus rests on a video its play information is fetched, so Select starts it sooner
@@ -213,6 +214,7 @@ private struct PosterLockupLabel: View {
         .onChange(of: isFocused) { _, focused in
             if focused { ambient?.focus(imageURL: model.posterURL, tint: tint) }
         }
+        .reportsFocus()
     }
 }
 
@@ -276,6 +278,7 @@ private struct AvatarLockupLabel: View {
         .onChange(of: isFocused) { _, focused in
             if focused { ambient?.focus(imageURL: model.avatarURL, tint: model.isLive ? Theme.Palette.accent : tint) }
         }
+        .reportsFocus()
     }
 }
 

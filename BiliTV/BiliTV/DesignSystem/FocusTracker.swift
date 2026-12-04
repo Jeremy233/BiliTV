@@ -7,8 +7,8 @@ import SwiftUI
 /// every lockup and menu on the page. On the Apple TV that cost the home screen about 11 ms of every
 /// move: a frame lost each time. So a page keeps its `@FocusState` only to move focus (with
 /// `.focused(_:equals:)`, and by setting it) and never reads it. Each item the page cares about
-/// reports focus landing on it through a focus state of its own (`.tracksFocus(_:in:)`), which runs
-/// nothing but that item's modifier, and the page reacts in `onMove`, in plain code.
+/// reports focus landing on it (`.tracksFocus(_:in:)`), and the page reacts in `onMove`, in plain
+/// code.
 ///
 ///     @State private var tracker = FocusTracker<HomeFocus>()
 ///     …
@@ -18,6 +18,8 @@ import SwiftUI
 ///     …
 ///     .onAppear { tracker.onMove = { old, new in … } }
 ///
+/// The report comes from inside the item, where focus is known without a focus state of its own: the
+/// lockups report by themselves; a button of a page's own reports with `.reportsFocus()` on its label.
 /// Views that must change with focus (a light that is brighter while focus is in the first row) read
 /// an `@Observable` property the page sets in `onMove`, and only when it changes.
 @MainActor
@@ -46,26 +48,55 @@ final class FocusTracker<Value: Hashable> {
     }
 }
 
+/// What a focusable view calls when focus lands on it (`true`) or leaves it (`false`).
+struct FocusReport {
+    let changed: (Bool) -> Void
+}
+
+extension EnvironmentValues {
+    /// Set by `.onFocusReport(_:)` and `.tracksFocus(_:in:)` on an item, called from inside it (the
+    /// lockups, `.reportsFocus()`).
+    @Entry var focusReport: FocusReport? = nil
+}
+
 extension View {
-    /// Tells `tracker` when focus lands on this view and when it leaves, as `value`. Put it on each
-    /// focusable item whose focus the page reacts to, beside its `.focused(_:equals:)`.
+    /// Tells `tracker` when focus lands on this item and when it leaves, as `value`. Put it on each
+    /// focusable item whose focus the page reacts to, beside its `.focused(_:equals:)`. The lockups
+    /// report by themselves; a button of the page's own needs `.reportsFocus()` on its label.
     func tracksFocus<Value: Hashable>(_ value: Value, in tracker: FocusTracker<Value>) -> some View {
-        modifier(TracksFocus(value: value, tracker: tracker))
+        onFocusReport { focused in
+            if focused { tracker.gained(value) } else { tracker.lost(value) }
+        }
+    }
+
+    /// Calls `changed` when focus lands on this item (`true`) and leaves it (`false`), for something
+    /// beside the item that moves with it, such as a line under an avatar that steps down while the
+    /// avatar is lifted: keep the flag in the view that draws both. Reports add up: an item can carry
+    /// this, `.tracksFocus(_:in:)` and a menu's at once.
+    func onFocusReport(_ changed: @escaping (Bool) -> Void) -> some View {
+        transformEnvironment(\.focusReport) { report in
+            let outer = report
+            report = FocusReport { focused in
+                changed(focused)
+                outer?.changed(focused)
+            }
+        }
+    }
+
+    /// Reports the focus of the button this label is in to `.tracksFocus(_:in:)` and the video menu.
+    /// Inside a button, where its focus is known: `Button { … } label: { Label(…).reportsFocus() }`.
+    func reportsFocus() -> some View {
+        modifier(ReportsFocus())
     }
 }
 
-/// The item's own focus state: a move of focus runs this modifier for the two items involved, and
-/// nothing else on the page.
-private struct TracksFocus<Value: Hashable>: ViewModifier {
-    let value: Value
-    let tracker: FocusTracker<Value>
-    @FocusState private var isFocused: Bool
+/// Reads the focus of the button it is in through the environment, which costs nothing more: a move
+/// of focus already redraws the label of the button it leaves and of the one it lands on.
+private struct ReportsFocus: ViewModifier {
+    @Environment(\.isFocused) private var isFocused
+    @Environment(\.focusReport) private var report
 
     func body(content: Content) -> some View {
-        content
-            .focused($isFocused)
-            .onChange(of: isFocused) { _, focused in
-                if focused { tracker.gained(value) } else { tracker.lost(value) }
-            }
+        content.onChange(of: isFocused) { _, focused in report?.changed(focused) }
     }
 }

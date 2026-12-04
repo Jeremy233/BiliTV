@@ -124,7 +124,7 @@ struct HomeHero: View {
                 HeroText(items: items, kind: kind, showsHint: !showsLogin, model: model, hero: hero)
                 if showsLogin {
                     HStack(spacing: 32) {
-                        Button("扫码登录", systemImage: "qrcode", action: login)
+                        Button(action: login) { Label("扫码登录", systemImage: "qrcode").reportsFocus() }
                             .primaryAction()
                             .focused(focus, equals: .login)
                             .tracksFocus(.login, in: tracker)

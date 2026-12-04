@@ -397,6 +397,7 @@ struct HomeShowAllCard: View {
             }
             .font(.callout)
             .frame(width: round ? 150 : 220, height: round ? 150 : (Theme.Metrics.columnWidth(4) * 9 / 16).rounded())
+            .reportsFocus()
         }
         .buttonBorderShape(round ? .circle : .roundedRectangle)
     }

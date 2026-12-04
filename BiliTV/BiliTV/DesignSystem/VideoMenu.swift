@@ -34,17 +34,14 @@ private struct VideoContextMenu: ViewModifier {
     @Environment(Navigator.self) private var navigator: Navigator?
     @Environment(AccountStore.self) private var account: AccountStore?
     @State private var favouriteTarget: FavouriteTarget?
-    /// Follows focus on the card itself, not on its menu.
-    @FocusState private var cardHasFocus: Bool
     /// A push chosen in the menu, waiting for the menu to close.
     @State private var pendingRoute: Route?
 
     func body(content: Content) -> some View {
         content
-            .focused($cardHasFocus)
-            // Reads the card's focus only while a push waits for it: read always, every move of focus
-            // onto or off a card ran this modifier and rebuilt its menu (see `FocusTracker`).
-            .onChange(of: pendingRoute != nil && cardHasFocus) { _, focused in
+            // While a push waits, the card's label says when focus is back on it (`reportsFocus()`).
+            // A focus state of the card's own, as before, was one more for every card on the page.
+            .onFocusReport { focused in
                 if focused { pushPending() }
             }
             .contextMenu {
