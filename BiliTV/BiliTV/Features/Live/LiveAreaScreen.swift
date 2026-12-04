@@ -1,7 +1,9 @@
 import SwiftUI
 import BiliKit
 
-/// The rooms of one live area (SPEC 6.13): its sub-areas in a row and a 4-column grid.
+/// The rooms of one live area (SPEC 6.13) on the page skeleton of SPEC 3.6: the area's name and the
+/// sub-area filter in the control bar, then a 4-column grid. Parent areas have up to a hundred
+/// sub-areas on the real service, more than a segmented control holds, so the filter is a menu.
 ///
 /// Bilibili's risk control refuses area lists to logged-out viewers (code -352). The page then says
 /// so, with the code, instead of showing an empty grid; nothing here tries to get around it.
@@ -14,109 +16,119 @@ struct LiveAreaScreen: View {
     @Environment(PlayerCoordinator.self) private var player
     @Environment(AccountStore.self) private var account
     @State private var area: LiveArea?
-    @State private var selected: Int?
+    /// The sub-area on show; 0 is the whole parent area.
+    @State private var subArea: Int
     @State private var feed: LiveRoomFeed?
-    @FocusState private var focusedChip: Int?
+    @FocusState private var focusedRoom: Int?
 
-    private var current: Int { selected ?? areaID }
+    init(parentID: Int, areaID: Int, name: String) {
+        self.parentID = parentID
+        self.areaID = areaID
+        self.name = name
+        _subArea = State(initialValue: areaID)
+        _area = State(initialValue: LiveDirectory.areas?.first { $0.id == parentID })
+    }
+
+    private var title: String { area?.name ?? (name.isEmpty ? "直播分区" : name) }
+
+    private var choices: [Choice<Int>] {
+        [Choice(0, "全部")] + (area?.subAreas ?? []).map { Choice($0.id, $0.name) }
+    }
 
     var body: some View {
         ScreenScroll {
-            VStack(alignment: .leading, spacing: 44) {
-                Text(area?.name ?? (name.isEmpty ? "直播分区" : name))
-                    .font(.title2.weight(.semibold))
-                    .padding(.horizontal, Theme.Metrics.safeH)
-                subAreaRow
+            VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+                ControlBar {
+                    Text(title)
+                        .font(Theme.Typography.heroTitle)
+                        .lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+                } trailing: {
+                    if area?.subAreas.isEmpty == false {
+                        FilterMenuButton(title: "子分区", selection: $subArea, choices: choices, systemImage: "square.grid.2x2")
+                            .accessibilityIdentifier("liveArea.subArea")
+                    }
+                }
                 content
                     .padding(.horizontal, Theme.Metrics.safeH)
-                    // So Down from the chips reaches a state's button, wherever it sits.
+                    // So Up from the grid or a state's button reaches the filter, wherever it sits.
                     .focusSection()
             }
-            .padding(.vertical, Theme.Metrics.safeV)
+            .padding(.bottom, Theme.Metrics.safeV)
+            .defaultFocus($focusedRoom, feed?.rooms.first?.roomID)
         }
-        .ambientBackground(intensity: 0.35)
-        .screenID("liveArea")
+        .ambientBackground(intensity: 0.38)
+        .onChange(of: subArea) { _, id in select(id) }
         .onPlayPauseCommand { Task { await feed?.reload() } }
         .task {
-            if area == nil { area = try? await services.live.areas().first { $0.id == parentID } }
-            if feed == nil { select(current) }
-            await feed?.loadIfNeeded()
-        }
-    }
-
-    // MARK: - Sub-areas
-
-    private var subAreaRow: some View {
-        ScrollView(.horizontal) {
-            LazyHStack(spacing: 22) {
-                chip(id: 0, title: "全部", icon: nil)
-                ForEach(area?.subAreas ?? []) { sub in chip(id: sub.id, title: sub.name, icon: sub.icon) }
-            }
-            .padding(.horizontal, Theme.Metrics.safeH)
-            .padding(.vertical, 24)
-        }
-        .scrollClipDisabled()
-        .padding(.vertical, -24)
-        .focusSection()
-        // Focus comes into the row on the chosen sub-area: on entry, and on the way up from the grid,
-        // where only that chip takes focus until focus is in the row.
-        .defaultFocus($focusedChip, current)
-    }
-
-    private func chip(id: Int, title: String, icon: URL?) -> some View {
-        Button { select(id) } label: {
-            HStack(spacing: 14) {
-                if let icon {
-                    RemoteImage(url: icon, maxPixel: 96)
-                        .frame(width: 36, height: 36)
-                        .clipShape(.rect(cornerRadius: 9, style: .continuous))
-                }
-                Text(title)
+            if feed == nil { select(subArea) }
+            if area == nil {
+                let list = try? await services.live.areas()
+                if let list { LiveDirectory.areas = list }
+                area = list?.first { $0.id == parentID }
             }
         }
-        .buttonStyle(LiveChipStyle(isSelected: id == current))
-        .focused($focusedChip, equals: id)
-        .disabled(focusedChip == nil && id != current)
-        .accessibilityIdentifier("liveArea.sub.\(id)")
-        .accessibilityAddTraits(id == current ? .isSelected : [])
+        .screenID("liveArea")
     }
 
+    /// Shows a sub-area: a new list, which fades in over the old one (SPEC 3.5).
     private func select(_ id: Int) {
-        guard feed == nil || id != current else { return }
-        selected = id
         let live = services.live
         let parent = parentID
         let next = LiveRoomFeed { page in try await live.rooms(parentAreaID: parent, areaID: id, page: page) }
-        feed = next
+        withAnimation(Theme.Motion.fade) { feed = next }
         Task { await next.loadIfNeeded() }
     }
 
     // MARK: - Rooms
 
     @ViewBuilder private var content: some View {
-        if let feed {
-            switch feed.phase {
-            case let .refused(code):
-                LiveStateView(title: "分区列表暂时无法获取", message: refusalText(code), systemImage: "hand.raised",
-                              actionTitle: "重试") { Task { await feed.reload() } }
-            case let .failed(message):
-                ErrorStateView(message: message) { Task { await feed.reload() } }
-            case .loaded where feed.rooms.isEmpty:
-                LiveStateView(title: "这个分区现在没有直播", message: "换一个分区看看，或者过一会儿再来。", actionTitle: "刷新") {
-                    Task { await feed.reload() }
+        Group {
+            if let feed {
+                switch feed.phase {
+                case let .refused(code):
+                    LiveStateView(title: "分区列表暂时无法获取", message: refusalText(code), systemImage: "hand.raised",
+                                  actionTitle: "重试") { Task { await feed.reload() } }
+                case let .failed(message):
+                    ErrorStateView(message: message) { Task { await feed.reload() } }
+                case .loaded where feed.rooms.isEmpty:
+                    emptyState
+                case _ where !feed.rooms.isEmpty:
+                    grid(feed)
+                default:
+                    GridSkeleton()
                 }
-            case .loaded:
-                LockupGrid(items: feed.rooms, onNearEnd: { Task { await feed.loadMore() } }) { card in
-                    LiveRoomLockup(card: card, section: "area") {
-                        player.play(LiveDirectory.playRequest(for: card, in: feed.rooms, sourceID: "area.\(card.roomID)"))
-                    }
-                }
-                if feed.isLoadingMore { ProgressView().frame(maxWidth: .infinity).padding(40) }
-            case .idle, .loading:
+            } else {
                 GridSkeleton()
             }
+        }
+        // One list replacing another fades; it does not slide.
+        .id(feed.map(ObjectIdentifier.init))
+        .transition(.opacity)
+    }
+
+    private func grid(_ feed: LiveRoomFeed) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+            LockupGrid(items: feed.rooms, onNearEnd: { Task { await feed.loadMore() } }, prefetch: { $0.lockupCover }) { card in
+                LiveRoomLockup(card: card, section: "area") {
+                    player.play(LiveDirectory.playRequest(for: card, in: feed.rooms, sourceID: "area.\(card.roomID)"))
+                }
+                .focused($focusedRoom, equals: card.roomID)
+            }
+            if feed.isLoadingMore { GridSkeleton(rows: 1) }
+        }
+    }
+
+    /// Nothing live here now. In a sub-area the one thing to do is to look at the whole area.
+    @ViewBuilder private var emptyState: some View {
+        if subArea != 0 {
+            LiveStateView(title: "这个分区现在没有直播", message: "换一个子分区看看，或者过一会儿再来。", actionTitle: "看全部") {
+                subArea = 0
+            }
         } else {
-            GridSkeleton()
+            LiveStateView(title: "这个分区现在没有直播", message: "过一会儿再来看看。", actionTitle: "刷新") {
+                Task { await feed?.reload() }
+            }
         }
     }
 

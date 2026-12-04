@@ -9,6 +9,9 @@ import BiliKit
 @MainActor
 enum LiveDirectory {
     private static var cards: [Int: LiveRoomCard] = [:]
+    /// The parent areas, once a page has loaded them: an area page opened from the live home names
+    /// its sub-areas at once.
+    static var areas: [LiveArea]?
 
     static func remember(_ list: some Sequence<LiveRoomCard>) {
         for card in list { cards[card.roomID] = card }
@@ -20,17 +23,26 @@ enum LiveDirectory {
     static func playRequest(for card: LiveRoomCard, in list: [LiveRoomCard], sourceID: String) -> PlayRequest {
         remember(list)
         return PlayRequest(kind: .live(roomID: card.roomID), title: card.title, cover: card.cover,
+                           thumbnail: card.lockupCover,
                            queue: list.map { .live(roomID: $0.roomID, title: $0.title, cover: $0.cover) },
                            sourceID: sourceID)
     }
 }
 
-/// What is known about a room before its detail loads: enough for the banner and the first picture.
+extension LiveRoomCard {
+    /// The cover at the size a live card draws it: in memory once the card has been on screen, so the
+    /// room's curtain can show it in its first frame.
+    var lockupCover: URL? { coverURL(width: 672, height: 378) }
+}
+
+/// What is known about a room before its detail loads: enough for the banner and the curtain.
 struct LiveEntry: Hashable, Identifiable {
     var id: Int { roomID }
     let roomID: Int
     var title: String
     var cover: URL?
+    /// The cover as a card showed it, which is likely in memory.
+    var thumbnail: URL?
     var streamerUID = 0
     var streamerName: String?
     var streamerFace: URL?
@@ -41,6 +53,7 @@ struct LiveEntry: Hashable, Identifiable {
         roomID = card.roomID
         title = card.title
         cover = card.cover
+        thumbnail = card.lockupCover
         streamerUID = card.streamerUID
         streamerName = card.streamerName.isEmpty ? nil : card.streamerName
         streamerFace = card.streamerFace
@@ -48,10 +61,11 @@ struct LiveEntry: Hashable, Identifiable {
         viewersText = card.viewersText
     }
 
-    init(roomID: Int, title: String, cover: URL?) {
+    init(roomID: Int, title: String, cover: URL?, thumbnail: URL? = nil) {
         self.roomID = roomID
         self.title = title
         self.cover = cover
+        self.thumbnail = thumbnail
     }
 
     /// The room a play request opens, completed from the directory when a list showed it.
@@ -60,7 +74,7 @@ struct LiveEntry: Hashable, Identifiable {
         if let card = LiveDirectory.card(roomID) {
             self.init(card)
         } else {
-            self.init(roomID: roomID, title: request.title, cover: request.cover)
+            self.init(roomID: roomID, title: request.title, cover: request.cover, thumbnail: request.thumbnail)
         }
     }
 }
@@ -68,23 +82,25 @@ struct LiveEntry: Hashable, Identifiable {
 // MARK: - The live card
 
 fileprivate extension LockupModel {
-    /// A live room as a video lockup: viewers bottom right, the streamer and the area under the
-    /// title. No "直播中" tag: on the live pages every card is live, and a page of accent tags says
-    /// nothing. `section` keeps the zoom source unique when a room shows twice on a screen.
+    /// A live room as a video lockup: viewers on the cover, the streamer and the area under the title.
+    /// No "直播中" tag: on the live pages every card is live (SPEC 6.13). `section` keeps the lockup's
+    /// id unique when a room shows twice on a screen.
     init(live card: LiveRoomCard, section: String, isFollowed: Bool = false) {
-        self.init(id: "\(section).\(card.roomID)", title: card.title, coverURL: card.coverURL(width: 672, height: 378),
+        self.init(id: "\(section).\(card.roomID)", title: card.title, coverURL: card.lockupCover,
                   durationText: card.viewersText, ownerName: card.streamerName.isEmpty ? nil : card.streamerName,
                   ownerFace: card.streamerFace.flatMap { URL(string: "\($0.absoluteString)@96w_96h_1c.webp") },
                   meta: card.areaName, isFollowed: isFollowed, identifier: "live.\(card.roomID)")
     }
 }
 
-/// The live card of SPEC 6.13: 16:9 cover, title, streamer avatar and name, area and
-/// viewer count. Holding Select offers the streamer's page and the room's area.
+/// The live card of SPEC 6.13: 16:9 cover with the viewer count, title, streamer avatar and name,
+/// and area. Holding Select offers the streamer's page and the room's area.
 struct LiveRoomLockup: View {
     let card: LiveRoomCard
     let section: String
     var width: CGFloat = Theme.Metrics.columnWidth(4)
+    /// False inside the player: a page pushed from there would open under it, out of sight.
+    var showsMenu = true
     let action: () -> Void
 
     @Environment(FollowStore.self) private var follows
@@ -92,19 +108,19 @@ struct LiveRoomLockup: View {
     var body: some View {
         VideoLockup(model: LockupModel(live: card, section: section, isFollowed: follows.isFollowed(card.streamerUID)),
                     width: width, action: action)
-            .modifier(LiveContextMenu(card: card))
+            .modifier(LiveContextMenu(card: card, isOffered: showsMenu))
     }
 }
 
-/// The long-press menu of a live card: 主播主页 and the room's area. Not offered inside the player,
-/// where there is no navigation stack.
+/// The long-press menu of a live card: 主播主页 and the room's area.
 private struct LiveContextMenu: ViewModifier {
     let card: LiveRoomCard
+    let isOffered: Bool
 
     @Environment(Navigator.self) private var navigator: Navigator?
 
     func body(content: Content) -> some View {
-        if let navigator {
+        if isOffered, let navigator {
             content.contextMenu {
                 if card.streamerUID > 0 {
                     Button("主播主页", systemImage: "person.crop.circle") {
@@ -125,126 +141,7 @@ private struct LiveContextMenu: ViewModifier {
     }
 }
 
-// MARK: - Chips and buttons
-
-/// A filter chip on the screen's background: an area, a sub-area. Not glass, since it does not float
-/// over a picture. Focus lifts it into the white lens of the prototype; the chosen one carries the
-/// accent dot.
-struct LiveChipStyle: ButtonStyle {
-    var isSelected = false
-
-    func makeBody(configuration: Configuration) -> some View { Chip(configuration: configuration, isSelected: isSelected) }
-
-    private struct Chip: View {
-        let configuration: Configuration
-        let isSelected: Bool
-
-        @Environment(\.isFocused) private var isFocused
-
-        var body: some View {
-            HStack(spacing: 12) {
-                if isSelected {
-                    Circle().fill(Theme.Palette.accent).frame(width: 10, height: 10)
-                        .shadow(color: Theme.Palette.accent.opacity(isFocused ? 0 : 0.9), radius: 7)
-                }
-                configuration.label
-            }
-            .font(.callout.weight(.semibold))
-            .foregroundStyle(isFocused ? LiveInk.lens : (isSelected ? Color.white : Color.white.opacity(0.72)))
-            .padding(.horizontal, 30)
-            .frame(height: 66)
-            .background(Capsule().fill(isFocused ? LiveInk.lensFill : Color.white.opacity(isSelected ? 0.2 : 0.08)))
-            .scaleEffect(isFocused ? 1.08 : (configuration.isPressed ? 0.97 : 1))
-            .shadow(color: .black.opacity(isFocused ? 0.4 : 0), radius: 17, y: 14)
-            .animation(Theme.Motion.spring, value: isFocused)
-        }
-    }
-}
-
-/// A control floating over the live picture: glass at rest, the white lens with dark ink in focus
-/// (as the prototype's player buttons). `onGlass` is for a button inside a glass panel, which takes a
-/// translucent fill instead, because glass does not go on glass.
-struct LiveGlassButtonStyle: ButtonStyle {
-    var onGlass = false
-    var height: CGFloat = 72
-    /// Fill at rest instead of the glass, for the one call to action ("关注").
-    var prominent = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        GlassButton(configuration: configuration, onGlass: onGlass, height: height, prominent: prominent)
-    }
-
-    private struct GlassButton: View {
-        let configuration: Configuration
-        let onGlass: Bool
-        let height: CGFloat
-        let prominent: Bool
-
-        @Environment(\.isFocused) private var isFocused
-
-        var body: some View {
-            configuration.label
-                .font(.callout.weight(.semibold))
-                .monospacedDigit()
-                .lineLimit(1)
-                // Control labels are short and must never truncate: the quality button was offered
-                // less than its label's width in the control row and showed "…".
-                .fixedSize()
-                .foregroundStyle(isFocused ? LiveInk.lens : (prominent ? Theme.Palette.onAccent : Color.white))
-                .padding(.horizontal, height * 0.38)
-                .frame(minWidth: height, minHeight: height)
-                .background { background }
-                .scaleEffect(isFocused ? 1.1 : (configuration.isPressed ? 0.96 : 1))
-                .shadow(color: .black.opacity(isFocused ? 0.5 : 0), radius: 23, y: 20)
-                .animation(Theme.Motion.spring, value: isFocused)
-        }
-
-        @ViewBuilder private var background: some View {
-            if isFocused {
-                Capsule().fill(LiveInk.lensFill)
-            } else if prominent {
-                Capsule().fill(Theme.Palette.accent)
-            } else if onGlass {
-                Capsule().fill(Color.white.opacity(0.14))
-            } else {
-                Capsule().fill(.clear).glassEffect(.regular, in: .capsule)
-            }
-        }
-    }
-}
-
-/// An item of a picker panel, which is glass: no fill at rest, the white lens in focus, dimmed when it
-/// cannot be picked.
-struct LiveChoiceStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Item(configuration: configuration) }
-
-    private struct Item: View {
-        let configuration: Configuration
-
-        @Environment(\.isFocused) private var isFocused
-        @Environment(\.isEnabled) private var isEnabled
-
-        var body: some View {
-            configuration.label
-                .font(.callout.weight(.medium))
-                .foregroundStyle(isFocused ? LiveInk.lens : Color.white)
-                .padding(.horizontal, 24)
-                .frame(maxWidth: .infinity, minHeight: 70, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(isFocused ? LiveInk.lensFill : .clear))
-                .opacity(isEnabled ? 1 : 0.45)
-                .scaleEffect(configuration.isPressed ? 0.98 : 1)
-                .animation(Theme.Motion.spring, value: isFocused)
-        }
-    }
-}
-
-/// The prototype's focus lens: white at 93 % with near-black ink (SPEC 3.1).
-enum LiveInk {
-    static let lensFill = Color.white.opacity(0.93)
-    static let lens = Color(red: 11 / 255, green: 11 / 255, blue: 14 / 255)
-}
-
-/// The icon of a parent area. The API has none for parent areas, so they are matched by name.
+/// The symbol of a parent area. The API has none for parent areas, so they are matched by name.
 func liveAreaSymbol(_ name: String) -> String {
     switch name {
     case "娱乐": "sparkles"
@@ -265,8 +162,8 @@ func liveAreaSymbol(_ name: String) -> String {
 
 // MARK: - States
 
-/// A state with one sentence and one thing to do (SPEC 5.3), for the cases the shared state views do
-/// not word: nothing live right now, an area list the service refused.
+/// A state with one sentence and one thing to do (SPEC 3.6, 5.3), for the cases the shared state
+/// views do not word: nothing live right now, an area list the service refused.
 struct LiveStateView: View {
     let title: String
     let message: String
@@ -325,7 +222,10 @@ final class LiveRoomFeed {
         if phase == .idle { await reload() }
     }
 
+    /// Loads the first page again. The rooms on screen stay until the new ones arrive; when a refresh
+    /// fails they stay too, and a toast says why.
     func reload() async {
+        let hadRooms = !rooms.isEmpty
         phase = .loading
         needsLoginForMore = false
         do {
@@ -335,11 +235,16 @@ final class LiveRoomFeed {
             phase = .loaded
             LiveDirectory.remember(rooms)
         } catch is CancellationError {
-            if phase == .loading { phase = .idle }
-        } catch let BiliError.api(code, _) where code == -352 || code == -412 {
-            phase = .refused(code: code)
+            if phase == .loading { phase = hadRooms ? .loaded : .idle }
         } catch {
-            phase = .failed(liveErrorText(error))
+            if hadRooms {
+                phase = .loaded
+                ToastCenter.shared.show("刷新失败：\(liveErrorText(error))", systemImage: "exclamationmark.triangle")
+            } else if case let BiliError.api(code, _) = error, code == -352 || code == -412 {
+                phase = .refused(code: code)
+            } else {
+                phase = .failed(liveErrorText(error))
+            }
         }
     }
 

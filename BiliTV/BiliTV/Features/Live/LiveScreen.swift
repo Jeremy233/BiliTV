@@ -1,8 +1,13 @@
 import SwiftUI
 import BiliKit
 
-/// 直播 (SPEC 6.13): the followed streamers who are live, the parent areas, and the endless
-/// recommended grid. A room opens full screen and surfs through the row or grid it came from.
+/// 直播 (SPEC 6.13) on the page skeleton of SPEC 3.6: the followed streamers who are live, the parent
+/// areas, and the endless recommended grid. A room opens in the player and surfs through the row or
+/// grid it came from.
+///
+/// Back walks up one level at a time (SPEC 4): scrolled down, it brings focus back to the first room
+/// at the top; at the top, the system opens the sidebar. ⏯ refreshes at the top and, further down,
+/// goes back to the top first.
 ///
 /// `-liveArea <parentID>[:<areaID>]` opens an area page on launch (with `-tab live`).
 struct LiveScreen: View {
@@ -16,7 +21,9 @@ struct LiveScreen: View {
     @State private var followed: Followed = .hidden
     @State private var areas: Areas = .loading
     @State private var openedLaunchArea = false
-    @FocusState private var focusedCard: String?
+    /// The top of the page is on screen.
+    @State private var isAtTop = true
+    @FocusState private var focus: String?
 
     private enum Followed: Equatable {
         case hidden, loading
@@ -35,32 +42,42 @@ struct LiveScreen: View {
             VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
                 if case let .failed(message) = feed?.phase {
                     ErrorStateView(message: message) { Task { await reloadAll() } }
-                        .containerRelativeFrame(.vertical) { height, _ in height * 0.8 }
+                        .containerRelativeFrame(.vertical) { height, _ in height * 0.7 }
                 } else {
                     followedShelf
                     areaRow
                     recommended
                 }
             }
-            .padding(.vertical, Theme.Metrics.safeV)
-            // Watching first: focus starts on a room, not on the area chips above the grid.
-            .defaultFocus($focusedCard, defaultCard)
+            // The first row starts where a page's control bar sits (SPEC 3.6): this page has none.
+            .padding(.top, Theme.Metrics.controlBarTop)
+            .padding(.bottom, Theme.Metrics.safeV)
+            .background(alignment: .top) {
+                Color.clear.frame(height: 1).onScrollVisibilityChange(threshold: 0.5) { isAtTop = $0 }
+            }
+            // Watching first: focus starts on a room, not on the areas.
+            .defaultFocus($focus, defaultCard)
         }
-        .ambientBackground()
-        .screenID("live")
-        // ⏯ refreshes, as in the rest of the app.
-        .onPlayPauseCommand { Task { await reloadAll() } }
+        .ambientBackground(intensity: 0.38)
+        .onExitCommand(perform: isScrolledDown ? { focus = defaultCard } : nil)
+        .onPlayPauseCommand {
+            if isScrolledDown { focus = defaultCard } else { Task { await refresh() } }
+        }
         .task {
             openLaunchArea()
-            if feed == nil {
-                let live = services.live
-                feed = LiveRoomFeed { page in try await live.recommended(page: page) }
-            }
-            await feed?.loadIfNeeded()
-            if areas == .loading { await loadAreas() }
+            let feed = self.feed ?? LiveRoomFeed { [live = services.live] page in try await live.recommended(page: page) }
+            self.feed = feed
+            async let rooms: Void = feed.loadIfNeeded()
+            async let list: Void = loadAreasIfNeeded()
+            _ = await (rooms, list)
         }
         .task(id: account.isLoggedIn) { await loadFollowed() }
+        .screenID("live")
     }
+
+    /// Back and ⏯ first bring focus to the top. Focus on the first room counts as the top even when
+    /// the focus engine left the page a few points short of it, so the next Back reaches the sidebar.
+    private var isScrolledDown: Bool { !isAtTop && defaultCard != nil && focus != defaultCard }
 
     // MARK: - Followed
 
@@ -74,23 +91,14 @@ struct LiveScreen: View {
             if !rooms.isEmpty {
                 Shelf("我关注的", name: "liveFollowed", note: "\(rooms.count) 位主播正在直播", items: rooms) { card in
                     LiveRoomLockup(card: card, section: "followed") { open(card, in: rooms, section: "followed") }
-                        .focused($focusedCard, equals: "followed.\(card.roomID)")
+                        .focused($focus, equals: "followed.\(card.roomID)")
                 }
             }
         case let .failed(message):
             // The followed list's shape is unverified: when it fails, say so here and keep the rest.
-            VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
-                SectionHeader(title: "我关注的")
-                HStack(spacing: 30) {
-                    Label("关注的直播加载失败：\(message)", systemImage: "exclamationmark.triangle")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                    Button("重试") { Task { await loadFollowed() } }
-                        .accessibilityIdentifier("live.followedRetry")
-                }
+            inlineProblem(title: "我关注的", message: "关注的直播没有加载出来：\(message)", retryID: "live.followedRetry") {
+                Task { await loadFollowed() }
             }
-            .padding(.horizontal, Theme.Metrics.safeH)
-            .focusSection()
         }
     }
 
@@ -111,49 +119,63 @@ struct LiveScreen: View {
 
     // MARK: - Areas
 
+    /// The parent areas, each opening its area page. Entries, not a filter: they go to a page of their
+    /// own, so they sit in the page as a titled row, with the system's button style.
     @ViewBuilder private var areaRow: some View {
         switch areas {
         case .loading:
-            HStack(spacing: 22) {
-                ForEach(0..<7, id: \.self) { _ in Capsule().fill(Theme.Palette.placeholder).frame(width: 170, height: 66) }
+            VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
+                SectionHeader(title: "分区")
+                HStack(spacing: Self.areaSpacing) {
+                    ForEach(0..<7, id: \.self) { _ in
+                        Capsule().fill(Theme.Palette.placeholder).frame(width: 190, height: Self.areaHeight)
+                    }
+                }
             }
             .padding(.horizontal, Theme.Metrics.safeH)
             .accessibilityHidden(true)
         case let .loaded(list):
             if !list.isEmpty {
-                ScrollView(.horizontal) {
-                    LazyHStack(spacing: 22) {
-                        ForEach(list) { area in
-                            Button {
-                                navigator?.push(.liveArea(parentID: area.id, areaID: 0, name: area.name))
-                            } label: {
-                                Label(area.name, systemImage: liveAreaSymbol(area.name))
+                VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
+                    SectionHeader(title: "分区")
+                        .padding(.horizontal, Theme.Metrics.safeH)
+                    ScrollView(.horizontal) {
+                        HStack(spacing: Self.areaSpacing) {
+                            ForEach(list) { area in
+                                Button {
+                                    navigator?.push(.liveArea(parentID: area.id, areaID: 0, name: area.name))
+                                } label: {
+                                    Label(area.name, systemImage: liveAreaSymbol(area.name))
+                                        .font(Theme.Typography.button)
+                                }
+                                .accessibilityIdentifier("live.area.\(area.id)")
                             }
-                            .buttonStyle(LiveChipStyle())
-                            .accessibilityIdentifier("live.area.\(area.id)")
                         }
+                        .padding(.horizontal, Theme.Metrics.safeH)
+                        // Room for the system's lift of the focused button.
+                        .padding(.vertical, 30)
                     }
-                    .padding(.horizontal, Theme.Metrics.safeH)
-                    // Room for the focused chip to grow.
-                    .padding(.vertical, 24)
+                    .scrollClipDisabled()
+                    .padding(.vertical, -30)
                 }
-                .scrollClipDisabled()
-                .padding(.vertical, -24)
                 .focusSection()
             }
         case let .failed(message):
-            HStack(spacing: 30) {
-                Label("分区加载失败：\(message)", systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.secondary)
-                Button("重试") { Task { areas = .loading; await loadAreas() } }
+            inlineProblem(title: "分区", message: "分区没有加载出来：\(message)", retryID: "live.areasRetry") {
+                Task { areas = .loading; await loadAreasIfNeeded() }
             }
-            .padding(.horizontal, Theme.Metrics.safeH)
-            .focusSection()
         }
     }
 
-    private func loadAreas() async {
+    private static let areaSpacing: CGFloat = 24
+    private static let areaHeight: CGFloat = 86
+
+    private func loadAreasIfNeeded() async {
+        guard areas == .loading else { return }
         do {
-            areas = .loaded(try await services.live.areas())
+            let list = try await services.live.areas()
+            LiveDirectory.areas = list
+            areas = .loaded(list)
         } catch is CancellationError {
         } catch {
             areas = .failed(liveErrorText(error))
@@ -164,21 +186,16 @@ struct LiveScreen: View {
 
     private var recommended: some View {
         VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
-            SectionHeader(title: "推荐", note: "按播放键刷新")
+            SectionHeader(title: "推荐", note: "按播放键换一批")
             if let feed, !feed.rooms.isEmpty {
-                LockupGrid(items: feed.rooms, onNearEnd: { Task { await feed.loadMore() } }) { card in
-                    LiveRoomLockup(card: card, section: "recommended") { open(card, in: feed.rooms, section: "recommended") }
-                        .focused($focusedCard, equals: "recommended.\(card.roomID)")
-                }
-                if feed.isLoadingMore { ProgressView().frame(maxWidth: .infinity).padding(40) }
-                if feed.needsLoginForMore {
-                    HStack(spacing: 30) {
-                        Text("扫码登录后可以看到更多直播").font(.callout).foregroundStyle(.secondary)
-                        Button("扫码登录") { account.requireLogin() }.primaryAction()
+                VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+                    LockupGrid(items: feed.rooms, onNearEnd: { Task { await feed.loadMore() } },
+                               prefetch: { $0.lockupCover }) { card in
+                        LiveRoomLockup(card: card, section: "recommended") { open(card, in: feed.rooms, section: "recommended") }
+                            .focused($focus, equals: "recommended.\(card.roomID)")
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 24)
-                    .focusSection()
+                    if feed.isLoadingMore { GridSkeleton(rows: 1) }
+                    if feed.needsLoginForMore { loginInvitation }
                 }
             } else if feed?.phase == .loaded {
                 LiveStateView(title: "现在没有推荐的直播", message: "过一会儿再来看看。", actionTitle: "刷新") {
@@ -191,10 +208,43 @@ struct LiveScreen: View {
         .padding(.horizontal, Theme.Metrics.safeH)
     }
 
+    /// A logged-out viewer sees two pages; the service keeps the rest for signed-in viewers.
+    private var loginInvitation: some View {
+        HStack(spacing: 32) {
+            Text("扫码登录后可以看到更多直播")
+                .font(.body)
+                .foregroundStyle(Theme.Palette.secondaryText)
+            Button("扫码登录") { account.requireLogin() }
+                .primaryAction()
+                .accessibilityIdentifier("live.login")
+        }
+        .frame(maxWidth: .infinity)
+        .focusSection()
+    }
+
     /// The first followed room, or else the first recommended one.
     private var defaultCard: String? {
         if case let .loaded(rooms) = followed, let first = rooms.first { return "followed.\(first.roomID)" }
         return feed?.rooms.first.map { "recommended.\($0.roomID)" }
+    }
+
+    // MARK: - Parts
+
+    /// A row that could not load, in place of its content: what failed, with its code, and 重试.
+    private func inlineProblem(title: String, message: String, retryID: String, retry: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
+            SectionHeader(title: title)
+            HStack(spacing: 32) {
+                Text(message)
+                    .font(.body)
+                    .foregroundStyle(Theme.Palette.secondaryText)
+                    .lineLimit(2)
+                Button("重试", action: retry)
+                    .accessibilityIdentifier(retryID)
+            }
+        }
+        .padding(.horizontal, Theme.Metrics.safeH)
+        .focusSection()
     }
 
     // MARK: - Actions
@@ -203,10 +253,18 @@ struct LiveScreen: View {
         player.play(LiveDirectory.playRequest(for: card, in: list, sourceID: "\(section).\(card.roomID)"))
     }
 
+    /// ⏯ at the top: a new batch of recommendations, and the followed rooms again.
+    private func refresh() async {
+        await reloadAll()
+        focus = defaultCard
+    }
+
     private func reloadAll() async {
+        if case .failed = areas { areas = .loading }
+        async let following: Void = loadFollowed()
+        async let list: Void = loadAreasIfNeeded()
         await feed?.reload()
-        if case .failed = areas { areas = .loading; await loadAreas() }
-        await loadFollowed()
+        _ = await (following, list)
     }
 
     private func openLaunchArea() {
