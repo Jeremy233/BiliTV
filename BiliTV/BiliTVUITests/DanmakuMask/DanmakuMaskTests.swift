@@ -12,7 +12,7 @@ final class DanmakuMaskTests: BiliTVTestCase {
     /// Plays a mock video with danmaku on (the shared simulators remember the switch) and waits
     /// for its first frame.
     private func play(showingTheMask: Bool = false) {
-        launch(route: "play:BV1mock0000", extra: ["-danmaku", "on", "-playerSeek", "18"] + (showingTheMask ? ["-danmakuMaskShow"] : []))
+        launch(route: "play:BV1mock0000", extra: ["-danmaku", "on", "-playerSeek", "18"] + (showingTheMask ? ["-danmakuMaskShow", "-subtitles", "on"] : []))
         waitFor("player")
         waitForDisappearance(of: "player.loading", timeout: 30)
         settle(2)
@@ -43,7 +43,8 @@ final class DanmakuMaskTests: BiliTVTestCase {
     private var menuItemIsOn: Bool { focusedElement.label.hasPrefix("已选择") }
 
     /// With `-danmakuMaskShow` a light veil covers the picture except where the mask's people are, so
-    /// the screenshots show the shapes the danmaku are cut around.
+    /// the screenshots show the shapes the danmaku are cut around; the subtitles, which are not
+    /// masked, run across the people whole.
     func testDanmakuPassBehindThePeople() {
         play(showingTheMask: true)
         waitForMask("masking")
