@@ -128,7 +128,6 @@ private struct ZonesTileLabel: View {
         .frame(width: ZonesTile.size.width, height: ZonesTile.size.height)
         .clipShape(.rect(cornerRadius: Theme.Metrics.coverRadius, style: .continuous))
         .hoverEffect(.highlight)
-        .background { FocusGlow(tint: tint, isOn: isFocused, cornerRadius: Theme.Metrics.coverRadius) }
         .animation(Theme.Motion.quick, value: isFocused)
         .onChange(of: isFocused) { _, focused in
             if focused { onFocus() }
@@ -155,8 +154,8 @@ struct ZonesRoomLight: View {
                                    .init(color: .black, location: 1)],
                            startPoint: .top, endPoint: .bottom)
         }
-        // SPEC 3.4: the light follows focus after 0.1 s and fades over 0.9 s.
-        .animation(Theme.Motion.ambient.delay(0.1), value: tint)
+        // SPEC 3.4: the light follows focus once it rests, and fades slowly.
+        .animation(Theme.Motion.ambient.delay(0.3), value: tint)
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)

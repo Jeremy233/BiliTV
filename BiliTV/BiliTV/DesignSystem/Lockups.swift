@@ -2,8 +2,9 @@ import SwiftUI
 import BiliKit
 
 // A lockup is artwork plus its caption, focusable as one item. Artwork is never boxed or bordered:
-// focus is shown by the system lift and highlight on the artwork, plus a glow in the artwork's own
-// colour. Every lockup reports to `AmbientLight` when it gains focus.
+// focus is the system's lift, tilt and highlight on the artwork and nothing else, drawn by the system
+// at full frame rate and following the thumb on the remote. The caption steps down out of the way
+// with the same timing. Every lockup reports to `AmbientLight` when it gains focus.
 
 // MARK: - Models
 
@@ -116,12 +117,10 @@ private struct VideoLockupLabel: View {
             .overlay(alignment: .topLeading) { if let badge = model.badge { TagLabel(text: badge, prominent: model.badgeIsLive).padding(12) } }
             .overlay(alignment: .bottomTrailing) { if let text = model.durationText { TagLabel(text: text).padding(12) } }
             .overlay(alignment: .bottom) { if let progress = model.progress { ProgressLine(value: progress) } }
-            .focusLight(isFocused, width: width)
             .clipShape(.rect(cornerRadius: Theme.Metrics.coverRadius, style: .continuous))
             // Inside the hover effect: a transition source clips to its bounds, which would cut the lift.
-            .transitionSource(id: model.id, in: namespace)
+            .transitionSource(id: model.id, in: namespace, while: isFocused)
             .hoverEffect(.highlight)
-            .background { FocusGlow(tint: tint, isOn: isFocused, cornerRadius: Theme.Metrics.coverRadius) }
 
             VStack(alignment: .leading, spacing: 10) {
                 Text(model.title)
@@ -146,9 +145,9 @@ private struct VideoLockupLabel: View {
             }
             .padding(.horizontal, 6)
             .offset(y: isFocused ? Theme.Metrics.liftOffset(width * 9 / 16) : 0)
+            .animation(Theme.Motion.focus, value: isFocused)
         }
         .frame(width: width, alignment: .leading)
-        .animation(Theme.Motion.quick, value: isFocused)
         .onChange(of: isFocused) { _, focused in
             if focused { ambient?.focus(imageURL: model.coverURL, tint: tint) }
             prewarm(focused)
@@ -197,10 +196,8 @@ private struct PosterLockupLabel: View {
             .frame(width: width, height: (width * 1.5).rounded())
             .overlay(alignment: .topTrailing) { if let badge = model.badge { TagLabel(text: badge).padding(10) } }
             .overlay(alignment: .bottom) { if let progress = model.progress { ProgressLine(value: progress) } }
-            .focusLight(isFocused, width: width)
             .clipShape(.rect(cornerRadius: Theme.Metrics.posterRadius, style: .continuous))
             .hoverEffect(.highlight)
-            .background { FocusGlow(tint: tint, isOn: isFocused, cornerRadius: Theme.Metrics.posterRadius) }
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(model.title)
@@ -213,9 +210,9 @@ private struct PosterLockupLabel: View {
             }
             .padding(.horizontal, 4)
             .offset(y: isFocused ? Theme.Metrics.liftOffset(width * 1.5) : 0)
+            .animation(Theme.Motion.focus, value: isFocused)
         }
         .frame(width: width, alignment: .leading)
-        .animation(Theme.Motion.quick, value: isFocused)
         .onChange(of: isFocused) { _, focused in
             if focused { ambient?.focus(imageURL: model.posterURL, tint: tint) }
         }
@@ -245,33 +242,26 @@ private struct AvatarLockupLabel: View {
 
     @Environment(\.isFocused) private var isFocused
     @Environment(AmbientLight.self) private var ambient: AmbientLight?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tint: Color?
 
     var body: some View {
         VStack(spacing: 22) {
             ZStack {
-                if model.isLive {
-                    // Turned by the clock (one turn in five seconds), not by a repeat-forever animation:
-                    // those leak into neighbouring views that appear in the same update.
-                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { timeline in
-                        Circle()
-                            .strokeBorder(AngularGradient(colors: [Theme.Palette.accent, .orange, Theme.Palette.accent], center: .center), lineWidth: 5)
-                            .rotationEffect(.degrees(reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 5) * 72))
-                    }
-                    // Grows with the lifted avatar, so the ring stays around it.
-                    .scaleEffect(isFocused ? 1.28 : 1)
-                }
                 RemoteImage(url: model.avatarURL, maxPixel: 320) { tint = $0.tint }
                     .frame(width: size - (model.isLive ? 22 : 0), height: size - (model.isLive ? 22 : 0))
                     .clipShape(.circle)
-                    .hoverEffect(.highlight)
+                if model.isLive {
+                    // Still: a turning ring had to be redrawn by the app 30 times a second, and stuttered.
+                    Circle()
+                        .strokeBorder(AngularGradient(colors: [Theme.Palette.accent, .orange, Theme.Palette.accent], center: .center), lineWidth: 5)
+                }
             }
             .frame(width: size, height: size)
+            // The ring lifts with the avatar it surrounds.
+            .hoverEffect(.highlight)
             .overlay(alignment: .bottom) {
                 if model.isLive { TagLabel(text: "直播中", prominent: true).offset(y: 12) }
             }
-            .background { FocusGlow(tint: model.isLive ? Theme.Palette.accent : tint, isOn: isFocused, cornerRadius: size / 2) }
 
             VStack(spacing: 4) {
                 Text(model.name)
@@ -283,9 +273,9 @@ private struct AvatarLockupLabel: View {
                 }
             }
             .offset(y: isFocused ? Theme.Metrics.liftOffset(size) : 0)
+            .animation(Theme.Motion.focus, value: isFocused)
         }
         .frame(width: size + 26)
-        .animation(Theme.Motion.quick, value: isFocused)
         .onChange(of: isFocused) { _, focused in
             if focused { ambient?.focus(imageURL: model.avatarURL, tint: model.isLive ? Theme.Palette.accent : tint) }
         }
@@ -338,7 +328,8 @@ struct ProgressLine: View {
     }
 }
 
-/// The light a focused piece of artwork throws behind itself, in its own colour.
+/// A soft light in a colour behind something, such as the account avatar on the login screen.
+/// Not for focus: a blur that animates with every move of focus costs the Apple TV frames.
 struct FocusGlow: View {
     let tint: Color?
     let isOn: Bool
@@ -352,58 +343,6 @@ struct FocusGlow: View {
             .offset(y: 30)
             .opacity(isOn ? 0.75 : 0)
             .animation(.easeOut(duration: 0.5), value: isOn)
-    }
-}
-
-// MARK: - Light on artwork
-
-/// SPEC 3.4 on a piece of artwork: without focus it sits at 80 % brightness, and when it takes
-/// focus a diagonal highlight crosses it once, left to right, in about a second.
-private struct FocusLight: ViewModifier {
-    let isFocused: Bool
-    /// Width of the artwork, which the highlight travels.
-    let width: CGFloat
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var sweeps = 0
-
-    func body(content: Content) -> some View {
-        content
-            .overlay { Color.black.opacity(isFocused ? 0 : 0.2).allowsHitTesting(false) }
-            .overlay {
-                FocusSheen().keyframeAnimator(initialValue: -1.3, trigger: sweeps) { sheen, offset in
-                    sheen.offset(x: offset * width)
-                } keyframes: { _ in
-                    KeyframeTrack {
-                        MoveKeyframe(-1.3)
-                        LinearKeyframe(-1.3, duration: 0.06)
-                        LinearKeyframe(1.3, duration: 1.05, timingCurve: .bezier(startControlPoint: UnitPoint(x: 0.16, y: 1),
-                                                                                endControlPoint: UnitPoint(x: 0.3, y: 1)))
-                    }
-                }
-            }
-            .onChange(of: isFocused) { _, focused in
-                if focused, !reduceMotion { sweeps += 1 }
-            }
-    }
-}
-
-/// The diagonal highlight that crosses artwork once when it takes focus.
-private struct FocusSheen: View {
-    var body: some View {
-        LinearGradient(stops: [.init(color: .white.opacity(0), location: 0.32),
-                               .init(color: .white.opacity(0.36), location: 0.48),
-                               .init(color: .white.opacity(0), location: 0.64)],
-                       startPoint: UnitPoint(x: 0, y: 0.18), endPoint: UnitPoint(x: 1, y: 0.82))
-            .allowsHitTesting(false)
-    }
-}
-
-extension View {
-    /// The light every piece of focusable artwork carries (SPEC 3.4). Apply it before clipping the
-    /// artwork to its shape.
-    func focusLight(_ isFocused: Bool, width: CGFloat) -> some View {
-        modifier(FocusLight(isFocused: isFocused, width: width))
     }
 }
 
@@ -443,9 +382,12 @@ extension View {
     /// Marks this view as the artwork a `PlayRequest` with the same `sourceID` grows out of. (The
     /// system's zoom transition does nothing for a full-screen cover on tvOS, so the app does the
     /// transition itself and only needs to know where the artwork is. `namespace` is unused.)
-    func transitionSource(id: String, in namespace: Namespace.ID?) -> some View {
-        onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
-            PlayerSourceFrames.shared.set(frame, for: id)
+    ///
+    /// `active` false stops the tracking: a lockup passes its focus, so only the artwork that can be
+    /// selected reports where it is, instead of every lockup on every frame of a scroll.
+    func transitionSource(id: String, in namespace: Namespace.ID?, while active: Bool = true) -> some View {
+        onGeometryChange(for: CGRect?.self) { active ? $0.frame(in: .global) : nil } action: { frame in
+            if let frame { PlayerSourceFrames.shared.set(frame, for: id) }
         }
     }
 }

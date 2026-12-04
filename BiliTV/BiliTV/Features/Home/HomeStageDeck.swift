@@ -34,10 +34,6 @@ struct HomeStageDeck: View {
                             let x = proxy.frame(in: .scrollView(axis: .horizontal)).minX
                             let pose = HomeDeckPose(place: x / HomeStageMetrics.card.width)
                             return content
-                                // Multiplies the colours by `brightness`: contrast pivots on mid grey,
-                                // the brightness shift moves the pivot back to black.
-                                .contrast(pose.brightness)
-                                .brightness((pose.brightness - 1) / 2)
                                 .scaleEffect(pose.scale)
                                 .offset(x: pose.x - x)
                                 .opacity(pose.opacity)
@@ -149,9 +145,7 @@ private struct HomeStageCardLabel: View {
     @Environment(\.isFocused) private var isFocused
     @Environment(AmbientLight.self) private var ambient: AmbientLight?
     @Environment(\.playerSourceNamespace) private var namespace
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tint: Color?
-    @State private var sweeps = 0
 
     var body: some View {
         RemoteImage(url: item.stageCoverURL, maxPixel: 1280) { loaded in
@@ -168,44 +162,28 @@ private struct HomeStageCardLabel: View {
         .overlay(alignment: .bottom) {
             if let fraction = item.fraction { ProgressLine(value: fraction).opacity(isFront ? 1 : 0) }
         }
-        .overlay {
-            Sheen().keyframeAnimator(initialValue: -1.3, trigger: sweeps) { content, offset in
-                content.offset(x: offset * HomeStageMetrics.card.width)
-            } keyframes: { _ in
-                KeyframeTrack {
-                    MoveKeyframe(-1.3)
-                    LinearKeyframe(-1.3, duration: 0.06)
-                    LinearKeyframe(1.3, duration: 1.05, timingCurve: .bezier(startControlPoint: UnitPoint(x: 0.16, y: 1),
-                                                                            endControlPoint: UnitPoint(x: 0.3, y: 1)))
-                }
-            }
-        }
+        .overlay { DeckShade() }
         .clipShape(.rect(cornerRadius: HomeStageMetrics.cardRadius, style: .continuous))
         // Inside the hover effect: a transition source clips to its bounds, which would cut the lift.
-        .transitionSource(id: item.id, in: namespace)
+        .transitionSource(id: item.id, in: namespace, while: isFocused)
         .hoverEffect(.highlight)
-        // A stage cover throws its light further than a lockup: lower and softer, as in the prototype.
-        .background {
-            FocusGlow(tint: tint, isOn: isFocused, cornerRadius: HomeStageMetrics.cardRadius)
-                .offset(y: 40)
-                .blur(radius: 40)
-        }
         .animation(.easeOut(duration: 0.4), value: isFront)
         .onChange(of: isFocused) { _, focused in
-            guard focused else { return }
-            ambient?.focus(imageURL: item.stageCoverURL, tint: tint)
-            if !reduceMotion { sweeps += 1 }
+            if focused { ambient?.focus(imageURL: item.stageCoverURL, tint: tint) }
         }
     }
 }
 
-/// The diagonal highlight that crosses a cover once when it takes focus.
-private struct Sheen: View {
+/// Darkens a cover by its place in the deck: the ones behind the front cover recede. Black laid over
+/// the cover, computed from the same scroll position as the deck's pose, so it moves with the deck;
+/// cheaper than colour filters on every cover in every frame of the deck's motion.
+private struct DeckShade: View {
     var body: some View {
-        LinearGradient(stops: [.init(color: .white.opacity(0), location: 0.32),
-                               .init(color: .white.opacity(0.36), location: 0.48),
-                               .init(color: .white.opacity(0), location: 0.64)],
-                       startPoint: UnitPoint(x: 0, y: 0.18), endPoint: UnitPoint(x: 1, y: 0.82))
+        Color.black
+            .visualEffect { content, proxy in
+                let x = proxy.frame(in: .scrollView(axis: .horizontal)).minX
+                return content.opacity(1 - HomeDeckPose(place: x / HomeStageMetrics.card.width).brightness)
+            }
             .allowsHitTesting(false)
     }
 }

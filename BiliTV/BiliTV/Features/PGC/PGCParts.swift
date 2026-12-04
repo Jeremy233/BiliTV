@@ -240,7 +240,6 @@ private struct FollowPosterLabel: View {
             .overlay(alignment: .bottom) { if let fraction = item.pgcWatchedFraction { ProgressLine(value: fraction) } }
             .clipShape(.rect(cornerRadius: Theme.Metrics.posterRadius, style: .continuous))
             .hoverEffect(.highlight)
-            .background { FocusGlow(tint: tint, isOn: isFocused, cornerRadius: Theme.Metrics.posterRadius) }
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(item.card.title)
@@ -256,9 +255,9 @@ private struct FollowPosterLabel: View {
             .lineLimit(1)
             .padding(.horizontal, 4)
             .offset(y: isFocused ? Theme.Metrics.liftOffset(width * 1.5) : 0)
+            .animation(Theme.Motion.focus, value: isFocused)
         }
         .frame(width: width, alignment: .leading)
-        .animation(Theme.Motion.quick, value: isFocused)
         .onChange(of: isFocused) { _, focused in
             if focused { ambient?.focus(imageURL: url, tint: tint) }
         }
