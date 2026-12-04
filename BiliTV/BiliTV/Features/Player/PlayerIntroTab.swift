@@ -5,17 +5,21 @@ import BiliKit
 /// the AI summary as a section under them when the video has one (SPEC 6.14).
 struct PlayerIntroTab: View {
     let session: PlaybackSession
+    /// Down from the tab row lands on the first action, not on the description above it.
+    @FocusState private var firstActionFocused: Bool
 
     var body: some View {
         PlayerPanelCard {
             ScrollView {
                 Group {
                     if let season = session.season, let episode = session.currentEpisode {
-                        EpisodeIntro(season: season, episode: episode, actions: session.actions, session: session)
+                        EpisodeIntro(season: season, episode: episode, actions: session.actions, session: session,
+                                     firstActionFocused: $firstActionFocused)
                     } else if let detail = session.detail {
                         VStack(alignment: .leading, spacing: 44) {
                             PlayerIntroHeader(detail: detail, watching: session.watching, actions: session.actions)
-                            PlayerActionRow(actions: session.actions, aid: detail.aid, shareTitle: detail.title, shareURL: shareURL(detail))
+                            PlayerActionRow(actions: session.actions, aid: detail.aid, shareTitle: detail.title, shareURL: shareURL(detail),
+                                            likeFocused: $firstActionFocused)
                             if let summary = session.summary {
                                 PlayerSummarySection(summary: summary) { session.seek(to: Double($0)) }
                                     .padding(.top, 12)
@@ -29,6 +33,8 @@ struct PlayerIntroTab: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollClipDisabled()
+            .focusSection()
+            .defaultFocus($firstActionFocused, true, priority: .userInitiated)
         }
     }
 
@@ -158,6 +164,8 @@ struct PlayerActionRow: View {
     let aid: Int
     let shareTitle: String
     let shareURL: String
+    /// Bound to 点赞's focus, for a screen that starts focus there.
+    var likeFocused: FocusState<Bool>.Binding? = nil
 
     @Environment(AccountStore.self) private var account
     @State private var ringStart: Date?
@@ -166,14 +174,19 @@ struct PlayerActionRow: View {
     @State private var heldLong = false
     @State private var confirmCoins = false
     @State private var sheet: ActionSheet?
-    @FocusState private var focused: Action?
 
     private enum ActionSheet: String, Identifiable {
         case favourite, share
         var id: String { rawValue }
     }
 
-    private enum Action { case like, coin, favourite, watchLater, share }
+    /// `.focused(binding)` when there is a binding.
+    private struct OptionalFocus: ViewModifier {
+        let binding: FocusState<Bool>.Binding?
+        func body(content: Content) -> some View {
+            if let binding { content.focused(binding) } else { content }
+        }
+    }
 
     /// The ring starts after this long and closes `PlayerTripleRing.duration` later.
     static let ringDelay = Duration.milliseconds(240)
@@ -186,7 +199,7 @@ struct PlayerActionRow: View {
                 Label(likeTitle, systemImage: actions.relation.like ? "hand.thumbsup.fill" : "hand.thumbsup")
             }
             .buttonStyle(PlayerPanelButtonStyle(ringStart: ringStart, onPress: pressChanged))
-            .focused($focused, equals: .like)
+            .modifier(OptionalFocus(binding: likeFocused))
             .accessibilityIdentifier("player.like")
 
             Button {
@@ -204,7 +217,6 @@ struct PlayerActionRow: View {
                       systemImage: actions.relation.coin > 0 ? "bitcoinsign.circle.fill" : "bitcoinsign.circle")
             }
             .buttonStyle(PlayerPanelButtonStyle(ringStart: ringStart))
-            .focused($focused, equals: .coin)
             .accessibilityIdentifier("player.coin")
             .confirmationDialog("投币", isPresented: $confirmCoins, titleVisibility: .visible) {
                 Button("投 1 个硬币") { actions.coin(1) }
@@ -220,22 +232,17 @@ struct PlayerActionRow: View {
                 Label(actions.relation.favorite ? "已收藏" : "收藏", systemImage: actions.relation.favorite ? "star.fill" : "star")
             }
             .buttonStyle(PlayerPanelButtonStyle(ringStart: ringStart))
-            .focused($focused, equals: .favourite)
             .accessibilityIdentifier("player.favorite")
 
             Button { actions.addToWatchLater() } label: { Label("稍后再看", systemImage: "text.badge.plus") }
                 .buttonStyle(PlayerPanelButtonStyle())
-                .focused($focused, equals: .watchLater)
                 .accessibilityIdentifier("player.watchLater")
 
             Button { sheet = .share } label: { Label("分享", systemImage: "qrcode") }
                 .buttonStyle(PlayerPanelButtonStyle())
-                .focused($focused, equals: .share)
                 .accessibilityIdentifier("player.share")
         }
         .focusSection()
-        // Down from the tab row lands on 点赞, the first action.
-        .defaultFocus($focused, .like, priority: .userInitiated)
         .fullScreenCover(item: $sheet) { sheet in
             switch sheet {
             case .favourite: FavFolderSheet(aid: aid) { actions.favouriteChanged($0) }
@@ -284,6 +291,7 @@ private struct EpisodeIntro: View {
     let episode: PGCEpisode
     let actions: PlayerVideoActions
     let session: PlaybackSession
+    let firstActionFocused: FocusState<Bool>.Binding
     @State private var sharing = false
 
     var body: some View {
@@ -314,6 +322,7 @@ private struct EpisodeIntro: View {
                     Label(session.seasonFollowed ? "已追番" : "追番", systemImage: session.seasonFollowed ? "heart.fill" : "heart")
                 }
                 .buttonStyle(PlayerPanelButtonStyle())
+                .focused(firstActionFocused)
                 .accessibilityIdentifier("player.follow")
                 Button { actions.toggleLike() } label: {
                     Label(actions.relation.like ? "已点赞" : "点赞", systemImage: actions.relation.like ? "hand.thumbsup.fill" : "hand.thumbsup")

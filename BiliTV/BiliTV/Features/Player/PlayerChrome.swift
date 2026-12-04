@@ -52,8 +52,10 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         // Lets tvOS switch the display mode (frame rate + SDR/HDR10/Dolby Vision) to match the
         // asset's `preferredDisplayCriteria` when the user has Match Content enabled.
         controller.appliesPreferredDisplayCriteriaAutomatically = !LaunchOptions.flag("-noMatchContent")
-        // 倍速 is in 更多: no control of the system's own beside the three items.
+        // 倍速 and 字幕 are in 更多: no controls of the system's own for them beside the three items.
+        // (The app draws Bilibili's subtitles itself; a track inside the stream stays off.)
         controller.speeds = []
+        controller.allowedSubtitleOptionLanguages = []
         guard let overlay = controller.contentOverlayView else { return }
 
         // Darkens the picture while one of the app's info tabs is open.
@@ -276,14 +278,18 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
 
     // MARK: - Transport bar: 弹幕, 画质, 更多
 
+    /// The three items (SPEC 6.14). tvOS 26 draws a transport-bar item as a round button that shows
+    /// its image and nothing else (an item without one is left out), so each item's name is drawn
+    /// as its image: words the user can read, where the system would put a symbol.
     func refreshMenus() {
         controller.transportBarCustomMenuItems = [danmakuToggle(), qualityMenu(), moreMenu()].compactMap { $0 }
     }
 
-    /// 弹幕: one press turns danmaku on or off; the icon shows which.
+    /// 弹幕: one press turns danmaku on or off; struck through while they are off.
     private func danmakuToggle() -> UIAction {
         let on = session.settings.danmaku.enabled
-        return UIAction(title: "弹幕", image: UIImage(systemName: on ? "text.bubble.fill" : "text.bubble"), state: on ? .on : .off) { [weak self] _ in
+        return UIAction(title: on ? "弹幕：开" : "弹幕：关", image: TransportLabel.image("弹幕", struckThrough: !on),
+                        state: on ? .on : .off) { [weak self] _ in
             self?.session.setDanmaku { $0.enabled.toggle() }
         }
     }
@@ -295,7 +301,7 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         let current = p.quality.flatMap(VideoQuality.init(rawValue:)) ?? session.quality
         guard !options.isEmpty else { return nil }
         let session = self.session
-        return UIMenu(title: current.label, children: options.map { q in
+        return UIMenu(title: "画质：\(current.label)", image: TransportLabel.image("画质"), children: options.map { q in
             UIAction(title: q.label, state: q == current ? .on : .off) { _ in session.switchQuality(q) }
         })
     }
@@ -307,7 +313,7 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
                              state: session.settings.showStats ? .on : .off) { _ in session.setShowStats(!session.settings.showStats) }
         let items: [UIMenuElement?] = [speedMenu(), subtitleMenu(), playModeMenu(), danmakuSettingsMenu(), sponsorSkipMenu(),
                                        DanmakuMaskMenu.toggle(session), stats]
-        return UIMenu(title: "更多", image: UIImage(systemName: "ellipsis"), children: items.compactMap { $0 })
+        return UIMenu(title: "更多", image: TransportLabel.image("更多"), children: items.compactMap { $0 })
     }
 
     /// A submenu that picks one value; its subtitle says which.
@@ -415,6 +421,33 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
 
     nonisolated func playerViewControllerDidStopPictureInPicture(_ playerViewController: AVPlayerViewController) {
         MainActor.assumeIsolated { session.pictureInPictureStopped() }
+    }
+}
+
+/// The name of a transport-bar item drawn as its image: two characters in the system font, sized
+/// like the symbols of the system's own items. A template, so the system tints it as it tints its
+/// symbols, light at rest and dark on the focused button.
+private enum TransportLabel {
+    static func image(_ text: String, struckThrough: Bool = false) -> UIImage {
+        let font = UIFont.systemFont(ofSize: 24, weight: .semibold)
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.white]
+        let size = (text as NSString).size(withAttributes: attributes)
+        let canvas = CGSize(width: ceil(size.width), height: ceil(size.height))
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: canvas, format: format).image { ctx in
+            (text as NSString).draw(at: .zero, withAttributes: attributes)
+            guard struckThrough else { return }
+            // A diagonal line across the word, as a crossed-out symbol says "off".
+            let cg = ctx.cgContext
+            cg.setStrokeColor(UIColor.white.cgColor)
+            cg.setLineWidth(2.5)
+            cg.setLineCap(.round)
+            cg.move(to: CGPoint(x: 1, y: canvas.height - 2))
+            cg.addLine(to: CGPoint(x: canvas.width - 1, y: 2))
+            cg.strokePath()
+        }
+        .withRenderingMode(.alwaysTemplate)
     }
 }
 

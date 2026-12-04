@@ -1,8 +1,8 @@
 import XCTest
 
-/// The player with mock data: the system player's controls, the info tabs, the triple, the sheets,
-/// the end of a video, episodes, and the error states. Mock playback streams Apple's public HLS
-/// sample (98 s), so these tests need the network.
+/// The player with mock data (SPEC 6.14): the poster, the three transport items, the info tabs, the
+/// triple, the sheets, the end of a video, episodes, the error states, and where Back and focus go.
+/// Mock playback streams Apple's public HLS sample (98 s), so these tests need the network.
 final class PlayerTests: BiliTVTestCase {
     /// Plays a video and waits for its first frame.
     @discardableResult
@@ -23,8 +23,13 @@ final class PlayerTests: BiliTVTestCase {
         player.staticTexts.matching(NSPredicate(format: "label MATCHES %@", #"^\d{2}:\d{2}$"#)).firstMatch
     }
 
+    /// A text of the player that starts with `prefix`: the title area's subtitle ends with the picture.
+    private func text(startingWith prefix: String) -> XCUIElement {
+        player.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+    }
+
     /// The system shows the transport bar when playback starts and hides it a few seconds later;
-    /// contextual actions (从头播放, 跳过片头) show only once it is gone.
+    /// contextual actions (从头播放, 跳过片头, 下一集) show only once it is gone.
     private func waitForTheBarToHide(file: StaticString = #filePath, line: UInt = #line) {
         let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: barClock)
         XCTAssertEqual(XCTWaiter().wait(for: [hidden], timeout: 15), .completed, "the transport bar did not hide", file: file, line: line)
@@ -38,21 +43,56 @@ final class PlayerTests: BiliTVTestCase {
         press(.down)
         press(.down)
         settle(1.5)
-        for _ in 0..<7 where !element(marker).exists {
+        for _ in 0..<6 where !element(marker).exists {
             press(.right)
             settle(1.2)
         }
         XCTAssertTrue(element(marker).exists, "the tab with \(marker) did not open", file: file, line: line)
     }
 
-    func testPlaysWithTheControlBarAndFormatTag() {
+    /// Shows the transport bar and moves right along its items until the one called `title` has focus.
+    private func focusTransportItem(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
+        press(.up)
+        settle(1)
+        for _ in 0..<4 where !focusedElement.label.contains(title) { press(.right) }
+        XCTAssertTrue(focusedElement.label.contains(title), "focus is on \(focusedElement.label), not on \(title)", file: file, line: line)
+    }
+
+    // MARK: - The way in
+
+    /// The poster (SPEC 3.5): the cover a little darkened, the title where the transport bar will
+    /// show it; "正在加载" joins it when loading takes a while. Then the picture fades in.
+    func testThePosterWhileLoading() {
+        launch(route: "play:BV1mock0000", extra: ["-playerDelay", "6"])
+        waitFor("player.loading", timeout: 10)
+        settle(0.5)
+        attachScreenshot("poster")
+        XCTAssertTrue(element("player.loading").staticTexts["在世界尽头的火山岛住七天"].waitForExistence(timeout: 4), "the poster has no title")
+        settle(2)
+        XCTAssertTrue(element("player.loading").staticTexts["正在加载"].exists, "the poster does not say it is loading")
+        attachScreenshot("poster-waiting")
+        waitForDisappearance(of: "player.loading", timeout: 40)
+        settle(1)
+        attachScreenshot("first-frame")
+    }
+
+    // MARK: - Transport bar
+
+    /// Three labelled items (SPEC 6.14): 弹幕, the quality playing, 更多; the title area's subtitle
+    /// ends with the picture.
+    func testPlaysWithTheControlBar() {
         play()
         press(.up)
         settle(1)
-        XCTAssertTrue(player.staticTexts["杜比视界 · 4K · 60 帧"].exists, "the format tag is missing")
         XCTAssertTrue(player.staticTexts["在世界尽头的火山岛住七天"].exists, "the title is missing from the transport bar")
-        XCTAssertTrue(player.staticTexts["去地球的尽头 · 第 1 集"].exists, "the 合集 subtitle is missing")
+        XCTAssertTrue(text(startingWith: "去地球的尽头 · 第 1 集 · 4K 60 · 杜比视界").exists, "the subtitle with the picture is missing")
         attachScreenshot("control-bar")
+        focusTransportItem("弹幕")
+        press(.right)
+        XCTAssertTrue(focusedElement.label.contains("杜比视界"), "the second item is \(focusedElement.label), not the quality playing")
+        press(.right)
+        XCTAssertTrue(focusedElement.label.contains("更多"), "the third item is \(focusedElement.label), not 更多")
+        attachScreenshot("control-bar-more")
     }
 
     /// The system's 章节 tab comes first when the video has chapters; the 高能 moments are its second group.
@@ -75,16 +115,62 @@ final class PlayerTests: BiliTVTestCase {
         attachScreenshot("subtitles-with-bar")
     }
 
+    /// 弹幕 is a switch: one press turns danmaku off, the next on again; the item shows which.
     func testDanmakuMenu() {
-        play()
-        press(.up)
-        settle(1)
+        play(extra: ["-danmaku", "on"])
+        attachScreenshot("danmaku")
+        focusTransportItem("弹幕")
+        XCTAssertEqual(focusedElement.label, "弹幕：开")
         press(.select)
         settle(1.5)
-        XCTAssertTrue(app.buttons["显示弹幕"].exists || app.staticTexts["显示弹幕"].exists, "the danmaku menu did not open")
-        attachScreenshot("danmaku-menu")
+        XCTAssertEqual(focusedElement.label, "弹幕：关", "the switch did not turn danmaku off")
+        attachScreenshot("danmaku-off")
+        press(.select)
+        settle(1)
+        XCTAssertEqual(focusedElement.label, "弹幕：开", "the switch did not turn danmaku on again")
+    }
+
+    /// 画质 is titled with the quality playing and lists the others with a tick on it.
+    func testQualityMenu() {
+        play()
+        focusTransportItem("杜比视界")
+        press(.select)
+        settle(1.5)
+        XCTAssertTrue(app.staticTexts["1080P 60帧"].waitForExistence(timeout: 5), "the quality menu did not open")
+        attachScreenshot("quality-menu")
         press(.menu)
     }
+
+    /// 更多 holds, in order, 倍速, 字幕, 播放方式, 弹幕设置, 空降助手, 人像防挡, 统计信息; 倍速 changes the speed.
+    func testMoreMenu() {
+        play()
+        focusTransportItem("更多")
+        press(.select)
+        settle(1.5)
+        for item in ["倍速", "字幕", "播放方式", "弹幕设置", "空降助手", "人像防挡", "统计信息"] {
+            XCTAssertTrue(app.staticTexts[item].exists, "更多 has no \(item)")
+        }
+        attachScreenshot("more-menu")
+        XCTAssertTrue(focusedElement.label.contains("倍速"), "focus is on \(focusedElement.label)")
+        press(.select)
+        settle(1.2)
+        attachScreenshot("speed-menu")
+        for _ in 0..<5 where !focusedElement.label.contains("1.5×") { press(.down) }
+        press(.select)
+        settle(1)
+        focusTransportItem("更多")
+        press(.select)
+        settle(1.5)
+        XCTAssertTrue(app.staticTexts["1.5×"].exists, "倍速 does not say 1.5×")
+        for _ in 0..<4 where !focusedElement.label.contains("空降助手") { press(.down) }
+        press(.select)
+        settle(1.2)
+        attachScreenshot("sponsor-skip-menu")
+        press(.menu)
+        press(.menu)
+    }
+
+    // MARK: - Info panel
 
     func testIntroTabAndTripleRing() {
         play()
@@ -114,6 +200,36 @@ final class PlayerTests: BiliTVTestCase {
         assertFocused("player.like")
     }
 
+    /// The description folds out on Select, and back.
+    func testDescriptionExpands() {
+        play()
+        openInfoTab(showing: "player.like")
+        press(.down)
+        press(.up)
+        assertFocused("player.description")
+        press(.select)
+        settle(1)
+        attachScreenshot("description-expanded")
+        press(.select)
+        settle(1)
+        assertFocused("player.description")
+    }
+
+    /// 投币 asks how many, and says how many coins the account has.
+    func testCoinDialog() {
+        play()
+        openInfoTab(showing: "player.like")
+        press(.down)
+        press(.right)
+        assertFocused("player.coin")
+        press(.select)
+        XCTAssertTrue(app.staticTexts["你现在有 233.5 个硬币。投出后不能撤回。"].waitForExistence(timeout: 5), "the dialog does not show the coins")
+        attachScreenshot("coin-dialog")
+        press(.menu)
+        settle(1)
+        assertFocused("player.coin")
+    }
+
     func testFavouriteFolderPicker() {
         play()
         openInfoTab(showing: "player.like")
@@ -132,6 +248,34 @@ final class PlayerTests: BiliTVTestCase {
         assertFocused("player.favorite")
     }
 
+    /// 分享 shows the short link as a QR code; 完成 comes back to 分享.
+    func testShareCode() {
+        play()
+        openInfoTab(showing: "player.like")
+        press(.down)
+        press(.right, times: 4)
+        assertFocused("player.share")
+        press(.select)
+        waitFor("share.sheet", timeout: 6)
+        settle(1.5)
+        attachScreenshot("share")
+        press(.select)
+        waitForDisappearance(of: "share.sheet")
+        assertFocused("player.share")
+    }
+
+    /// The AI summary is a section of 简介 (SPEC 6.14), under the actions: its points jump the video.
+    func testSummaryTab() {
+        play()
+        openInfoTab(showing: "player.like")
+        XCTAssertTrue(element("player.summary").exists, "简介 has no AI 总结")
+        press(.down)
+        press(.down)
+        XCTAssertTrue(focusedIdentifier.hasPrefix("player.summary."), "focus is on \(focusedIdentifier), not on a point of the summary")
+        settle(1)
+        attachScreenshot("summary")
+    }
+
     func testEpisodesTabStartsOnTheCurrentVideo() {
         play()
         openInfoTab(showing: "player.episode.BV1mock0000")
@@ -142,6 +286,17 @@ final class PlayerTests: BiliTVTestCase {
         assertFocused("player.episode.BV1mock0011")
         press(.left)
         assertFocused("player.episode.BV1mock0000")
+    }
+
+    /// A video without a 合集 or parts has no 选集 tab: 简介 is followed by 推荐.
+    func testNoEpisodesTabWithoutAList() {
+        play("play:BV1mock0001")
+        openInfoTab(showing: "player.like")
+        press(.right)
+        settle(1.2)
+        XCTAssertTrue(element("player.related").exists, "the tab after 简介 is not 推荐")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'player.episode.'")).firstMatch.exists,
+                       "a 选集 tab is there")
     }
 
     func testRelatedTab() {
@@ -155,11 +310,11 @@ final class PlayerTests: BiliTVTestCase {
 
     func testCommentsTabAndADetail() {
         play()
-        openInfoTab(showing: "player.comments.hot")
+        openInfoTab(showing: "player.comments.sort")
         attachScreenshot("comments")
         press(.down)
         settle(1)
-        XCTAssertTrue(focusedIdentifier.hasPrefix("player.comment"), "focus is on \(focusedIdentifier)")
+        XCTAssertTrue(focusedIdentifier.hasPrefix("player.comment."), "focus is on \(focusedIdentifier), not on a comment")
         press(.down)
         let comment = focusedIdentifier
         XCTAssertTrue(comment.hasPrefix("player.comment."), "focus is on \(comment), not on a comment")
@@ -170,21 +325,26 @@ final class PlayerTests: BiliTVTestCase {
         attachScreenshot("comment-detail")
         press(.menu)
         waitForDisappearance(of: "comment.detail")
+        assertFocused(comment)
+        // Up from the comments reaches 最热 · 最新; moving onto 最新 shows the newest first.
+        press(.up, times: 2)
+        press(.right)
+        settle(2)
+        XCTAssertTrue(app.staticTexts["晚风"].exists, "最新 does not start with the newest comment")
+        attachScreenshot("comments-newest")
     }
 
-    func testSummaryTab() {
-        play()
-        openInfoTab(showing: "player.summary")
-        attachScreenshot("summary")
-    }
+    // MARK: - The end of a video
 
+    /// 接下来播放 shows in the last seconds while the video plays on; Back turns it down, and the
+    /// video ends on 播放结束 with 重播 focused.
     func testNextUpCardThenFinished() {
         play(extra: ["-playerSeek", "end"])
         waitFor("player.nextUp", timeout: 25)
-        settle(1.5)
+        settle(1)
         attachScreenshot("next-up")
         press(.menu)
-        waitFor("player.finished", timeout: 6)
+        waitFor("player.finished", timeout: 10)
         settle(1)
         attachScreenshot("finished")
         assertFocused("player.replay")
@@ -200,7 +360,7 @@ final class PlayerTests: BiliTVTestCase {
         waitForDisappearance(of: "player.loading", timeout: 30)
         press(.up)
         settle(1)
-        XCTAssertTrue(app.staticTexts["去地球的尽头 · 第 2 集"].exists, "the next video of the 合集 did not start")
+        XCTAssertTrue(text(startingWith: "去地球的尽头 · 第 2 集").exists, "the next video of the 合集 did not start")
         attachScreenshot("next-playing")
     }
 
@@ -218,6 +378,18 @@ final class PlayerTests: BiliTVTestCase {
         XCTAssertTrue(player.staticTexts["把一碗面拆开讲：汤头、碱水和火候"].exists, "the list's first video did not start")
     }
 
+    /// In the last fifteen seconds, 下一集 plays the 合集's next video at once.
+    func testNextEpisodeButton() {
+        play(extra: ["-playerSeek", "80"])
+        waitForTheBarToHide()
+        attachScreenshot("next-episode")
+        press(.select)              // the contextual action has focus while it shows
+        waitForDisappearance(of: "player.loading", timeout: 30)
+        press(.up)
+        settle(1)
+        XCTAssertTrue(text(startingWith: "去地球的尽头 · 第 2 集").exists, "下一集 did not play the next video of the 合集")
+    }
+
     /// The elapsed time the transport bar shows ("00:24"), in seconds.
     private func elapsedSeconds() -> Int? {
         let clock = barClock
@@ -227,8 +399,8 @@ final class PlayerTests: BiliTVTestCase {
         return parts[0] * 60 + parts[1]
     }
 
-    // Contextual actions (从头播放, 跳过片头) are drawn by the system and are not in the element
-    // tree: these tests look at them in screenshots and check what Select on them does.
+    // Contextual actions (从头播放, 跳过片头, 下一集) are drawn by the system and are not in the
+    // element tree: these tests look at them in screenshots and check what Select on them does.
 
     func testResumeOffersRestart() {
         play(extra: ["-playerStart", "40"])
@@ -253,7 +425,7 @@ final class PlayerTests: BiliTVTestCase {
         press(.up)
         settle(1)
         XCTAssertTrue(player.staticTexts["星海旅人 第二季"].exists, "the season title is missing from the transport bar")
-        XCTAssertTrue(player.staticTexts["第1话 启航"].exists, "the episode is missing from the transport bar")
+        XCTAssertTrue(text(startingWith: "第1话 启航").exists, "the episode is missing from the transport bar")
         let elapsed = elapsedSeconds()
         XCTAssertNotNil(elapsed, "no elapsed time on the transport bar")
         XCTAssertGreaterThanOrEqual(elapsed ?? 0, 20, "跳过片头 did not skip to the end of the intro")
@@ -270,11 +442,13 @@ final class PlayerTests: BiliTVTestCase {
         attachScreenshot("episode-list")
     }
 
+    // MARK: - Logged out
+
     /// Logged out, the video plays; 点赞 asks for the QR login inside the player, and the comments end
     /// with the note that the rest needs login.
     func testLoggedOut() {
         play(extra: ["-loggedOut"])
-        openInfoTab(showing: "player.comments.hot")
+        openInfoTab(showing: "player.comments.sort")
         settle(1)
         XCTAssertTrue(app.staticTexts["扫码登录后查看全部评论"].exists, "the login note is missing under the comments")
         attachScreenshot("comments-logged-out")
@@ -286,16 +460,19 @@ final class PlayerTests: BiliTVTestCase {
         attachScreenshot("login-in-player")
         press(.menu)
         waitForDisappearance(of: "screen.login")
+        assertFocused("player.like")
     }
 
-    /// The AI 总结 needs login: logged out, 评论 is the last tab and Right finds nothing after it.
+    /// The AI 总结 needs login: logged out, 简介 has no summary section.
     func testLoggedOutHasNoSummary() {
         play(extra: ["-loggedOut"])
-        openInfoTab(showing: "player.comments.hot")
-        press(.right)
-        settle(1.5)
+        openInfoTab(showing: "player.like")
+        settle(1)
         XCTAssertFalse(element("player.summary").exists, "AI 总结 shows while logged out")
+        attachScreenshot("intro-logged-out")
     }
+
+    // MARK: - Problems
 
     func testEpisodeThatCannotPlayHere() {
         launch(route: "play:ep90021")
@@ -317,5 +494,62 @@ final class PlayerTests: BiliTVTestCase {
         waitForDisappearance(of: "player.retry")
         waitForDisappearance(of: "player.loading", timeout: 30)
         attachScreenshot("retried")
+    }
+
+    // MARK: - Back, and where focus goes
+
+    /// Back walks out one level at a time (SPEC 4): the info panel, then the controls, then the
+    /// player, and focus is back on the card that opened it, never in the sidebar. Also when the
+    /// player is left while it loads.
+    func testBackReturnsToTheCardThatOpenedThePlayer() {
+        launch()
+        waitFor("screen.home")
+        enterContent()
+        press(.right)
+        let card = focusedIdentifier
+        XCTAssertTrue(card.hasPrefix("video."), "focus is on \(card), not on a video")
+        press(.select)
+        waitFor("player")
+        waitForDisappearance(of: "player.loading", timeout: 30)
+        settle(2)
+        press(.up)
+        press(.down)
+        press(.down)
+        settle(1.5)
+        press(.menu)                // closes the panel
+        settle(1)
+        XCTAssertTrue(player.exists, "Back on the info panel left the player")
+        for _ in 0..<2 where player.exists { press(.menu); settle(1) }
+        waitForDisappearance(of: "player", timeout: 3)
+        XCTAssertEqual(app.state, .runningForeground)
+        assertFocused(card)
+        attachScreenshot("back-on-the-card")
+
+        // Leaving while it loads.
+        press(.right)
+        let next = focusedIdentifier
+        press(.select)
+        waitFor("player.loading")
+        press(.menu)
+        waitForDisappearance(of: "player", timeout: 3)
+        assertFocused(next)
+    }
+
+    /// From 播放结束, 返回 closes the player and focus is back on the card.
+    func testLeavingFromTheEndReturnsToTheCard() {
+        launch(extra: ["-playerSeek", "end"])
+        waitFor("screen.home")
+        enterContent()
+        let card = focusedIdentifier
+        press(.select)
+        waitFor("player.nextUp", timeout: 30)
+        press(.menu)
+        waitFor("player.finished", timeout: 10)
+        press(.right)
+        assertFocused("player.exit")
+        press(.select)
+        waitForDisappearance(of: "player", timeout: 3)
+        assertFocused(card)
+        attachScreenshot("back-from-the-end")
     }
 }

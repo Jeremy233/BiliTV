@@ -93,14 +93,15 @@ struct PlayerEpisodeRow: View {
                 .padding(.horizontal, inset)
             ScrollViewReader { proxy in
                 ScrollView(.horizontal) {
-                    LazyHStack(alignment: .top, spacing: Theme.Metrics.gutter) {
-                        ForEach(items) { item in
-                            VideoLockup(model: item.lockup(isPlaying: isPlaying), width: cardWidth) { select(item) }
-                                .focused($focused, equals: item.id)
-                                .id(item.id)
-                        }
+                    // Built whole up to two dozen, so every cover loads before it scrolls into view
+                    // (as `Shelf`); a long season stays lazy.
+                    if items.count <= 24 {
+                        HStack(alignment: .top, spacing: Theme.Metrics.gutter) { lockups }
+                            .padding(.horizontal, inset)
+                    } else {
+                        LazyHStack(alignment: .top, spacing: Theme.Metrics.gutter) { lockups }
+                            .padding(.horizontal, inset)
                     }
-                    .padding(.horizontal, inset)
                 }
                 .scrollClipDisabled()
                 .onAppear {
@@ -109,6 +110,14 @@ struct PlayerEpisodeRow: View {
             }
             .defaultFocus($focused, items.first(where: \.isCurrent)?.id, priority: .userInitiated)
             .focusSection()
+        }
+    }
+
+    private var lockups: some View {
+        ForEach(items) { item in
+            VideoLockup(model: item.lockup(isPlaying: isPlaying), width: cardWidth) { select(item) }
+                .focused($focused, equals: item.id)
+                .id(item.id)
         }
     }
 }
@@ -131,7 +140,7 @@ struct PlayerRelatedTab: View {
     }
 }
 
-/// A horizontal row of video lockups inside the player.
+/// A horizontal row of video lockups inside the player: two dozen at most.
 struct PlayerVideoRow: View {
     let cards: [VideoCard]
     var width: CGFloat = Theme.Metrics.columnWidth(4)
@@ -140,7 +149,8 @@ struct PlayerVideoRow: View {
 
     var body: some View {
         ScrollView(.horizontal) {
-            LazyHStack(alignment: .top, spacing: Theme.Metrics.gutter) {
+            // A short row, built whole so its covers load ahead (as `Shelf`).
+            HStack(alignment: .top, spacing: Theme.Metrics.gutter) {
                 ForEach(cards) { card in
                     VideoLockup(model: LockupModel(card), width: width) { select(card) }
                 }

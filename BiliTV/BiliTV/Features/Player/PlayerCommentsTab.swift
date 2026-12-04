@@ -91,7 +91,8 @@ struct PlayerCommentsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
-            HStack(alignment: .center, spacing: 24) {
+            // 最热 · 最新 at the column's right end: Down from the tab row goes past it to the comments.
+            HStack(alignment: .center, spacing: 40) {
                 SectionHeader(title: "评论", note: model.total > 0 ? "\(BiliFormat.count(model.total)) 条" : nil)
                 GlassSegmented(selection: sortBinding, choices: CommentSort.allCases.map { Choice($0, $0.title) })
                     .fixedSize()
@@ -121,6 +122,8 @@ struct PlayerCommentsSection: View {
                 }
             }
         }
+        // One column reads best at about forty characters a line; two share the width.
+        .frame(maxWidth: columns == 1 ? PlayerCommentRow.columnWidth : .infinity, alignment: .leading)
     }
 
     /// 最热 · 最新: moving focus switches, and the list loads again.
@@ -168,7 +171,6 @@ struct PlayerCommentRow: View {
                         .lineSpacing(6)
                         .lineLimit(5)
                         .multilineTextAlignment(.leading)
-                        .frame(maxWidth: PlayerCommentRow.textWidth, alignment: .leading)
                     if entry.comment.replyCount > 0 {
                         Text("\(BiliFormat.count(entry.comment.replyCount)) 条回复")
                             .font(Theme.Typography.meta)
@@ -187,8 +189,8 @@ struct PlayerCommentRow: View {
         .accessibilityIdentifier("player.comment.\(entry.id)")
     }
 
-    /// About forty characters a line: easy to read from the sofa.
-    static let textWidth: CGFloat = 1200
+    /// Width of the single column: about forty characters a line, easy to read from the sofa.
+    static let columnWidth: CGFloat = 1320
 }
 
 /// Name, its tags, when, and the likes on the right.

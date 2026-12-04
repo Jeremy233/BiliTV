@@ -201,7 +201,15 @@ final class PlaybackSession {
 
     func start() {
         // `-playerStart <s>` resumes the first item there, as watch progress would (tests, screenshots).
-        play(target, startAt: LaunchOptions.value("-playerStart").flatMap(Double.init) ?? request.startPosition)
+        let startAt = LaunchOptions.value("-playerStart").flatMap(Double.init) ?? request.startPosition
+        // `-playerDelay <s>` holds the poster that long first, as a slow network would (screenshots).
+        let delay = LaunchOptions.value("-playerDelay").flatMap(Double.init) ?? 0
+        let target = self.target
+        loadTask = Task {
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            guard !Task.isCancelled else { return }
+            await load(target, startAt: startAt, inPlace: false)
+        }
         loadBlocklist()
     }
 

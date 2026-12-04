@@ -294,7 +294,7 @@ struct StatsOverlay: View {
             row("Display criteria", s.displayCriteria)
             row("Status", s.status)
         }
-        .font(.system(size: 22, design: .monospaced))
+        .font(Theme.Typography.meta.monospaced())
         .padding(24)
         .background(.black.opacity(0.7), in: .rect(cornerRadius: PlayerPanelMetrics.radius, style: .continuous))
         .foregroundStyle(Theme.Palette.primaryText)
