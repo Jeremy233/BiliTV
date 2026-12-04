@@ -20,7 +20,6 @@ struct FollowingScreen: View {
     @State private var shown = Self.launchSegment
     @State private var direction: CGFloat = 1
     @State private var lastFocus: [DynamicFeedType: String] = [:]
-    @State private var scrolled = false
     /// True from the moment focus enters the screen until the user moves: if the feed was not
     /// there yet, focus waits on the picker and goes to the newest item when it arrives.
     @State private var awaitingFeed = true
@@ -46,11 +45,9 @@ struct FollowingScreen: View {
                 }
             }
             .padding(.vertical, Theme.Metrics.safeV)
-            .discoverTracksScroll($scrolled)
         }
         // Into the screen (launch, the sidebar): the newest item, or where the user left.
         .defaultFocus($focus, lastFocus[shown] ?? store?.feed(shown).items.first?.followingFocusID, priority: .userInitiated)
-        .discoverTopEdgeShade(scrolled)
         .ambientBackground(intensity: 0.4)
         .screenID("following")
         .onChange(of: segment) { old, new in

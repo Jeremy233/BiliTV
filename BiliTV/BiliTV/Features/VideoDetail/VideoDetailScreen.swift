@@ -12,7 +12,6 @@ struct VideoDetailScreen: View {
     @Environment(AccountStore.self) private var account
     @Environment(FollowStore.self) private var follows
     @Environment(PlayerCoordinator.self) private var player
-    @Environment(\.playerSourceNamespace) private var namespace
     @State private var model = VideoDetailModel()
     @State private var actions: PlayerVideoActions?
     @State private var comments = PlayerCommentsModel()
@@ -87,7 +86,6 @@ struct VideoDetailScreen: View {
                 RemoteImage(url: detail.cover.flatMap { URL(string: "\($0.absoluteString)@1280w_720h_1c.webp") } ?? detail.cover, maxPixel: 1280)
                     .frame(width: 640, height: 360)
                     .clipShape(.rect(cornerRadius: 30, style: .continuous))
-                    .transitionSource(id: "detail.\(bvid)", in: namespace)
                     .shadow(color: .black.opacity(0.5), radius: 40, y: 24)
             }
             HStack(spacing: 22) {

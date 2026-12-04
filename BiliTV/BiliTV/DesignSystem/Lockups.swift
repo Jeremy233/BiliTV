@@ -104,7 +104,6 @@ private struct VideoLockupLabel: View {
     @Environment(\.isFocused) private var isFocused
     @Environment(AmbientLight.self) private var ambient: AmbientLight?
     @Environment(PlayerCoordinator.self) private var player: PlayerCoordinator?
-    @Environment(\.playerSourceNamespace) private var namespace
     @State private var tint: Color?
 
     var body: some View {
@@ -118,13 +117,11 @@ private struct VideoLockupLabel: View {
             .overlay(alignment: .bottomTrailing) { if let text = model.durationText { TagLabel(text: text).padding(12) } }
             .overlay(alignment: .bottom) { if let progress = model.progress { ProgressLine(value: progress) } }
             .clipShape(.rect(cornerRadius: Theme.Metrics.coverRadius, style: .continuous))
-            // Inside the hover effect: a transition source clips to its bounds, which would cut the lift.
-            .transitionSource(id: model.id, in: namespace, while: isFocused)
             .hoverEffect(.highlight)
 
             VStack(alignment: .leading, spacing: 10) {
                 Text(model.title)
-                    .font(.body)
+                    .font(Theme.Typography.cardTitle)
                     .foregroundStyle(isFocused ? Color.white : Theme.Palette.restingTitle)
                     .lineLimit(2, reservesSpace: true)
                     .multilineTextAlignment(.leading)
@@ -133,13 +130,13 @@ private struct VideoLockupLabel: View {
                         if let name = model.ownerName {
                             if model.ownerFace != nil { AvatarImage(url: model.ownerFace, size: 30) }
                             if model.isFollowed { Circle().fill(Theme.Palette.accent).frame(width: 8, height: 8) }
-                            Text(name).foregroundStyle(.secondary)
+                            Text(name).foregroundStyle(Theme.Palette.secondaryText)
                         }
                         if let meta = model.meta {
-                            Text(model.ownerName == nil ? meta : "· \(meta)").foregroundStyle(.tertiary)
+                            Text(model.ownerName == nil ? meta : "· \(meta)").foregroundStyle(Theme.Palette.secondaryText)
                         }
                     }
-                    .font(.caption2)
+                    .font(Theme.Typography.meta)
                     .lineLimit(1)
                 }
             }
@@ -201,11 +198,11 @@ private struct PosterLockupLabel: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(model.title)
-                    .font(.caption)
+                    .font(Theme.Typography.cardTitle)
                     .foregroundStyle(isFocused ? Color.white : Theme.Palette.restingTitle)
                     .lineLimit(1)
                 if let subtitle = model.subtitle {
-                    Text(subtitle).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                    Text(subtitle).font(Theme.Typography.meta).foregroundStyle(Theme.Palette.secondaryText).lineLimit(1)
                 }
             }
             .padding(.horizontal, 4)
@@ -265,11 +262,11 @@ private struct AvatarLockupLabel: View {
 
             VStack(spacing: 4) {
                 Text(model.name)
-                    .font(.caption)
+                    .font(Theme.Typography.cardTitle)
                     .foregroundStyle(isFocused ? Color.white : Theme.Palette.restingTitle)
                     .lineLimit(1)
                 if let subtitle = model.subtitle {
-                    Text(subtitle).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                    Text(subtitle).font(Theme.Typography.meta).foregroundStyle(Theme.Palette.secondaryText).lineLimit(1)
                 }
             }
             .offset(y: isFocused ? Theme.Metrics.liftOffset(size) : 0)
@@ -303,7 +300,7 @@ struct TagLabel: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 22, weight: .semibold))
+            .font(Theme.Typography.chip)
             .monospacedDigit()
             .foregroundStyle(prominent ? Theme.Palette.onAccent : Color.white)
             .padding(.horizontal, 12)
@@ -343,51 +340,5 @@ struct FocusGlow: View {
             .offset(y: 30)
             .opacity(isOn ? 0.75 : 0)
             .animation(.easeOut(duration: 0.5), value: isOn)
-    }
-}
-
-// MARK: - Player zoom source
-
-private struct PlayerSourceNamespaceKey: EnvironmentKey {
-    static let defaultValue: Namespace.ID? = nil
-}
-
-extension EnvironmentValues {
-    /// Namespace shared by lockups and the player, so the player zooms out of the artwork that started it.
-    var playerSourceNamespace: Namespace.ID? {
-        get { self[PlayerSourceNamespaceKey.self] }
-        set { self[PlayerSourceNamespaceKey.self] = newValue }
-    }
-}
-
-/// Where each piece of artwork that can open the player sits on screen, by its transition id.
-/// `PlayerEntrance` reads it to grow the player out of the artwork that was selected.
-@MainActor
-final class PlayerSourceFrames {
-    static let shared = PlayerSourceFrames()
-    private var frames: [String: CGRect] = [:]
-
-    func set(_ frame: CGRect, for id: String) { frames[id] = frame }
-
-    /// The frame of the artwork with this id, if it is on screen.
-    func frame(for id: String) -> CGRect? {
-        guard let frame = frames[id], frame.width > 0,
-              frame.intersects(CGRect(x: 0, y: 0, width: Theme.Metrics.screenWidth, height: Theme.Metrics.screenWidth * 9 / 16))
-        else { return nil }
-        return frame
-    }
-}
-
-extension View {
-    /// Marks this view as the artwork a `PlayRequest` with the same `sourceID` grows out of. (The
-    /// system's zoom transition does nothing for a full-screen cover on tvOS, so the app does the
-    /// transition itself and only needs to know where the artwork is. `namespace` is unused.)
-    ///
-    /// `active` false stops the tracking: a lockup passes its focus, so only the artwork that can be
-    /// selected reports where it is, instead of every lockup on every frame of a scroll.
-    func transitionSource(id: String, in namespace: Namespace.ID?, while active: Bool = true) -> some View {
-        onGeometryChange(for: CGRect?.self) { active ? $0.frame(in: .global) : nil } action: { frame in
-            if let frame { PlayerSourceFrames.shared.set(frame, for: id) }
-        }
     }
 }

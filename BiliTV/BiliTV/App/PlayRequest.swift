@@ -60,15 +60,31 @@ extension PlayRequest {
 final class PlayerCoordinator {
     var current: PlayRequest?
 
+    /// True while the player fades out over the page (`PlayerEntrance`), before its cover goes.
+    private(set) var isLeaving = false
+
     /// Presents the player at once: `PlayerEntrance` animates the way in, so the system's own
     /// cross-fade is switched off.
     func play(_ request: PlayRequest) {
+        isLeaving = false
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) { current = request }
     }
 
-    func stop() { current = nil }
+    /// Fades the player out over the page, then removes it.
+    func stop() {
+        guard current != nil, !isLeaving else { return }
+        withAnimation(.easeIn(duration: 0.22)) { isLeaving = true }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(240))
+            guard isLeaving else { return }
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { current = nil }
+            isLeaving = false
+        }
+    }
 
     /// Fetches the play URL of `request` once focus has rested on its lockup for 0.6 s, so Select
     /// starts it sooner. Call it when the lockup gains focus; cheap and safe to call repeatedly.

@@ -3,33 +3,22 @@ import SwiftUI
 // Every screen designs four states besides "loaded": loading, empty, error, and login required.
 // Loading uses skeletons in the shape of what is coming, never a lone spinner on a black screen.
 
-/// Placeholder for one lockup while a row or grid loads.
+/// Placeholder for one lockup while a row or grid loads. Still: a pulse is motion that means nothing
+/// (SPEC 3.5), and the content fades in over it when it arrives.
 struct SkeletonLockup: View {
     var width: CGFloat = Theme.Metrics.columnWidth(4)
     /// Height of the artwork divided by its width: 9/16 for video, 1.5 for posters.
     var aspect: CGFloat = 9 / 16
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
-        // The pulse is a function of the clock, not a repeat-forever animation started in onAppear:
-        // that kind leaks into the views that replace the skeleton, and they then never show focus.
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { timeline in
-            VStack(alignment: .leading, spacing: 18) {
-                RoundedRectangle(cornerRadius: Theme.Metrics.coverRadius, style: .continuous)
-                    .fill(Theme.Palette.placeholder)
-                    .frame(width: width, height: (width * aspect).rounded())
-                RoundedRectangle(cornerRadius: 8).fill(Theme.Palette.placeholder).frame(width: width * 0.86, height: 26)
-                RoundedRectangle(cornerRadius: 8).fill(Theme.Palette.placeholder).frame(width: width * 0.5, height: 22)
-            }
-            .opacity(reduceMotion ? 1 : Self.pulse(at: timeline.date))
+        VStack(alignment: .leading, spacing: 18) {
+            RoundedRectangle(cornerRadius: Theme.Metrics.coverRadius, style: .continuous)
+                .fill(Theme.Palette.placeholder)
+                .frame(width: width, height: (width * aspect).rounded())
+            RoundedRectangle(cornerRadius: 8).fill(Theme.Palette.placeholder).frame(width: width * 0.86, height: 26)
+            RoundedRectangle(cornerRadius: 8).fill(Theme.Palette.placeholder).frame(width: width * 0.5, height: 22)
         }
         .accessibilityHidden(true)
-    }
-
-    /// 1 → 0.45 → 1 every 1.8 seconds.
-    private static func pulse(at date: Date) -> Double {
-        0.725 + 0.275 * cos(date.timeIntervalSinceReferenceDate * .pi / 0.9)
     }
 }
 

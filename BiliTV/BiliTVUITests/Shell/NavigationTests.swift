@@ -36,4 +36,22 @@ final class NavigationTests: BiliTVTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [shows], timeout: 12), .completed, "the count is not on the tab: \(tab.label)")
         attachScreenshot("sidebar-count")
     }
+
+    /// SPEC 4: Back walks up one level per press. From a page of another tab: the sidebar, then 首页,
+    /// and only then out of the app.
+    func testBackWalksUpBeforeLeavingTheApp() {
+        launch(tab: "popular")
+        waitFor("screen.popular")
+        enterContent()
+        press(.menu)
+        XCTAssertTrue(focusedIdentifier.hasPrefix("tab."), "Back from the page does not open the sidebar")
+        XCTAssertEqual(app.state, .runningForeground)
+        press(.menu)
+        settle(1)
+        XCTAssertEqual(app.state, .runningForeground, "Back in the sidebar of 热门 left the app")
+        XCTAssertTrue(element("screen.home").waitForExistence(timeout: 5), "Back in the sidebar of 热门 did not go to 首页")
+        press(.menu)
+        settle(1)
+        XCTAssertNotEqual(app.state, .runningForeground, "Back in the sidebar of 首页 did not leave the app")
+    }
 }

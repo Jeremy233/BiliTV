@@ -38,36 +38,28 @@ final class AmbientLight {
 /// Full-screen backdrop that shows the ambient light. Put it behind a screen's content with
 /// ``SwiftUICore/View/ambientBackground(intensity:)``.
 ///
-/// A change of light is a true cross-fade: each new light fades in over the ones before it, which
-/// stay until they are covered. (Swapping one layer for another by identity dropped the old light
-/// in a single frame, and the whole screen blinked to black on every move of focus.)
+/// The light is a smooth field of colour: a mesh gradient through twelve colours sampled from the
+/// focused cover (`ImagePipeline.ambientColours(for:)`), evened to one brightness. A change of light
+/// moves each of the twelve colours to its new value. Cross-dissolving blurred covers, as before,
+/// showed two pictures at once halfway through, and several when focus moved quickly: a muddy
+/// double exposure. A field of colour has no shapes to double, and a change that arrives halfway
+/// through another carries on from the colours on screen.
 struct AmbientBackdrop: View {
     /// 0…1. Use about 0.6 behind a hero and 0.35 behind dense grids.
     var intensity: Double = 0.45
 
-    private struct Layer: Identifiable {
-        let id: Int
-        let source: AmbientLight.Source
-    }
-
     @Environment(AmbientLight.self) private var light: AmbientLight?
-    /// Oldest first; the last one is the current light, the others are still being covered by it.
-    @State private var layers: [Layer] = []
-    @State private var serial = 0
+    @State private var colours = AmbientField.dark
     /// False once the light has been cleared: everything fades to the dark background.
     @State private var isLit = false
 
     var body: some View {
         ZStack {
             Theme.Palette.background
-            ZStack {
-                ForEach(layers) { layer in
-                    // Once a light is fully in, the ones beneath it are covered and can go.
-                    AmbientLayer(source: layer.source) { layers.removeAll { $0.id < layer.id } }
-                }
-            }
-            .opacity(isLit ? intensity : 0)
-            // Fade to black toward the bottom so lower rows sit on darkness, as in the prototype.
+            MeshGradient(width: AmbientField.columns, height: AmbientField.rows, points: AmbientField.points,
+                         colors: colours, smoothsColors: true)
+                .opacity(isLit ? intensity : 0)
+            // Fade to black toward the bottom so lower rows sit on darkness.
             LinearGradient(stops: [.init(color: .black.opacity(0.2), location: 0),
                                    .init(color: .black.opacity(0.52), location: 0.42),
                                    .init(color: .black.opacity(0.9), location: 0.78),
@@ -77,76 +69,62 @@ struct AmbientBackdrop: View {
             // in a slow gradient.
             Grain()
         }
-        .onChange(of: light?.source, initial: true) { _, source in show(source) }
+        .task(id: light?.source) { await follow(light?.source) }
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
-    private func show(_ source: AmbientLight.Source?) {
+    private func follow(_ source: AmbientLight.Source?) async {
         guard let source else {
             withAnimation(Theme.Motion.ambient) { isLit = false }
             return
         }
-        // Lights from before a clear are invisible by now.
-        if !isLit { layers = [] }
-        if layers.last?.source != source {
-            serial += 1
-            layers.append(Layer(id: serial, source: source))
+        var next = AmbientField.flat(source.tint)
+        if let url = source.imageURL, let sampled = await ImagePipeline.shared.ambientColours(for: url) {
+            next = sampled.map { Color(red: Double($0.x), green: Double($0.y), blue: Double($0.z)) }
         }
-        if !isLit { withAnimation(Theme.Motion.ambient) { isLit = true } }
+        guard !Task.isCancelled else { return }
+        if isLit {
+            withAnimation(Theme.Motion.ambient) { colours = next }
+        } else {
+            // Out of darkness the field fades in as a whole, already in its colours.
+            colours = next
+            withAnimation(Theme.Motion.ambient) { isLit = true }
+        }
     }
 }
 
-/// One light: the artwork, blurred and evened ahead of time (`ImagePipeline.backdrop(for:)`), with
-/// a soft wash of its colour, opaque, fading in once it has arrived. It loads the artwork itself
-/// rather than through `RemoteImage`, whose placeholder would show as a grey flash.
-private struct AmbientLayer: View {
-    let source: AmbientLight.Source
-    /// Called when the light has fully faded in.
-    let onArrival: () -> Void
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var image: UIImage?
-    @State private var isIn = false
-
-    var body: some View {
-        ZStack {
-            // A base that is opaque for certain, so removing the covered lights changes nothing on screen.
-            Color.black
-            if let image { StretchedImage(image: image, drifts: !reduceMotion) }
-            RadialGradient(colors: [Self.even(source.tint).opacity(0.28), .clear],
-                           center: UnitPoint(x: 0.68, y: 0.3), startRadius: 0, endRadius: 760)
-        }
-        .clipped()
-        .opacity(isIn ? 1 : 0)
-        .task {
-            if let url = source.imageURL {
-                image = await ImagePipeline.shared.backdrop(for: url)
-            }
-            withAnimation(Theme.Motion.ambient, completionCriteria: .removed) { isIn = true } completion: { onArrival() }
-        }
+/// The geometry of the ambient field: four columns by three rows of colours over the screen.
+enum AmbientField {
+    static let columns = 4
+    static let rows = 3
+    static let points: [SIMD2<Float>] = (0..<rows).flatMap { row in
+        (0..<columns).map { column in SIMD2(Float(column) / Float(columns - 1), Float(row) / Float(rows - 1)) }
     }
+    static let dark = Array(repeating: Color.black, count: columns * rows)
 
-    /// The tint at one brightness and a moderate saturation, like the backdrop under it, so the wash
-    /// changes colour from cover to cover but never how bright it is.
-    private static func even(_ tint: Color) -> Color {
+    /// A field of one colour, for a source without artwork, at the evened brightness.
+    static func flat(_ tint: Color) -> [Color] {
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         UIColor(tint).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
-        return Color(hue: h, saturation: min(max(s, 0.35), 0.55), brightness: 0.85)
+        return Array(repeating: Color(hue: h, saturation: min(max(s, 0.35), 0.55), brightness: 0.55), count: columns * rows)
     }
 }
 
-/// A small picture stretched over the whole screen with linear filtering. SwiftUI's `Image` scaled
-/// that far draws each pixel as a square block, whatever its interpolation.
+/// A picture filling its frame with linear filtering. SwiftUI's `Image` stretched far (a 320-pixel
+/// backdrop over a 4K screen) draws each pixel as a square block, whatever its interpolation.
 ///
-/// `drifts` moves the picture very slowly (a scale and a shift there and back over a minute), so a
-/// room that is not changing still feels alive. Core Animation runs it in the render server: it
-/// costs the main thread nothing. Every light shares one clock, so a light fading in over another
-/// is at the same point of the drift.
-private struct StretchedImage: UIViewRepresentable {
+/// `drifts` moves the picture very slowly (`scale` and `shift` there and back over `period`
+/// seconds), so a room that is not changing still feels alive. Core Animation runs it in the render
+/// server: it costs the main thread nothing. Every drifting picture shares one clock, so a light or a
+/// hero fading in over another is at the same point of the drift.
+struct DriftingImage: UIViewRepresentable {
     let image: UIImage
-    let drifts: Bool
+    var drifts = true
+    var scale: CGFloat = 1.08
+    var shift = CGSize(width: -30, height: 12)
+    var period: CFTimeInterval = 30
 
     final class View: UIView {
         let picture = CALayer()
@@ -171,7 +149,7 @@ private struct StretchedImage: UIViewRepresentable {
         }
     }
 
-    /// The start of the drift's clock, shared by every light.
+    /// The start of the drift's clock, shared by every drifting picture.
     private static let epoch = CACurrentMediaTime()
 
     func makeUIView(context: Context) -> View {
@@ -179,8 +157,9 @@ private struct StretchedImage: UIViewRepresentable {
         if drifts {
             let drift = CABasicAnimation(keyPath: "transform")
             drift.fromValue = CATransform3DIdentity
-            drift.toValue = CATransform3DConcat(CATransform3DMakeScale(1.08, 1.08, 1), CATransform3DMakeTranslation(-30, 12, 0))
-            drift.duration = 30
+            drift.toValue = CATransform3DConcat(CATransform3DMakeScale(scale, scale, 1),
+                                                CATransform3DMakeTranslation(shift.width, shift.height, 0))
+            drift.duration = period
             drift.autoreverses = true
             drift.repeatCount = .infinity
             drift.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)

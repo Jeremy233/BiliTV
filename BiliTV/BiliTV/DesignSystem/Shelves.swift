@@ -6,9 +6,9 @@ struct SectionHeader: View {
     var note: String? = nil
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 18) {
-            Text(title).font(.headline)
-            if let note { Text(note).font(.caption).foregroundStyle(.tertiary) }
+        HStack(alignment: .firstTextBaseline, spacing: 20) {
+            Text(title).font(Theme.Typography.section)
+            if let note { Text(note).font(Theme.Typography.meta).foregroundStyle(Theme.Palette.tertiaryText) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

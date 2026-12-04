@@ -48,17 +48,6 @@ struct HomeScreen: View {
             // The page scrolls by focus alone. Scrolling it again here, to bring each row to the
             // top, ran a second animation over the system's and the page lurched at its start.
         })
-        // Rows that scroll away pass under a dark edge instead of being cut off.
-        .overlay(alignment: .top) {
-            LinearGradient(stops: [.init(color: .black.opacity(0.98), location: 0),
-                                   .init(color: .black.opacity(0.9), location: 0.5),
-                                   .init(color: .black.opacity(0), location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-                .frame(height: 130)
-                .ignoresSafeArea()
-                .opacity(stageLit ? 0 : 1)
-                .allowsHitTesting(false)
-        }
         .ambientBackground(intensity: stageLit ? 0.62 : 0.34)
         // When the sidebar closes by itself, focus starts on the front cover.
         .defaultFocus($focus, front.map(HomeFocus.stage))

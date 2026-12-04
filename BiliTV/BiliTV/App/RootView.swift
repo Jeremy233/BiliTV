@@ -4,7 +4,6 @@ import SwiftUI
 /// everything (player, login, toasts).
 struct RootView: View {
     @State private var appliedLaunchRoute = false
-    @Namespace private var playerSource
 
     @Environment(\.services) private var services
     @Environment(Navigator.self) private var navigator
@@ -41,7 +40,10 @@ struct RootView: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
-        .environment(\.playerSourceNamespace, playerSource)
+        // Back walks up one level per press (SPEC 4): from a page to the sidebar (the system does
+        // that), from the sidebar of any other tab to 首页, and only from 首页's sidebar out of the
+        // app. One press too many used to leave the app from wherever the sidebar was open.
+        .onExitCommand(perform: navigator.tab == .home ? nil : { navigator.tab = .home })
         .fullScreenCover(item: $player.current) { request in
             PlayerEntrance(request: request) {
                 PlayerHost(request: request)
@@ -51,7 +53,7 @@ struct RootView: View {
             // player there is one identifier, `player`.
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("player")
-            // The screen underneath shows around the player while it grows.
+            // The page underneath shows through while the player fades in and out.
             .presentationBackground(.clear)
         }
         .fullScreenCover(isPresented: $account.isShowingLogin) {

@@ -148,7 +148,6 @@ private struct HomeStageCardLabel: View {
 
     @Environment(\.isFocused) private var isFocused
     @Environment(AmbientLight.self) private var ambient: AmbientLight?
-    @Environment(\.playerSourceNamespace) private var namespace
     @State private var tint: Color?
 
     var body: some View {
@@ -169,8 +168,6 @@ private struct HomeStageCardLabel: View {
         .overlay { DeckShade() }
         .overlay { Color.black.opacity(isLit ? 0 : 0.5).allowsHitTesting(false) }
         .clipShape(.rect(cornerRadius: HomeStageMetrics.cardRadius, style: .continuous))
-        // Inside the hover effect: a transition source clips to its bounds, which would cut the lift.
-        .transitionSource(id: item.id, in: namespace, while: isFocused)
         .hoverEffect(.highlight)
         .animation(.easeOut(duration: 0.4), value: isFront)
         .onChange(of: isFocused) { _, focused in

@@ -19,7 +19,8 @@ actor ImagePipeline {
 
     // NSCache is safe to use from any thread, which lets `cached(for:maxPixel:)` answer at once.
     private nonisolated(unsafe) let cache = NSCache<NSString, Box>()
-    private let backdrops = NSCache<NSString, UIImage>()
+    private let palettes = NSCache<NSString, Palette>()
+    private let heroes = NSCache<NSString, UIImage>()
     private static let context = CIContext(options: [.cacheIntermediates: false])
     /// The size each address was last decoded at, for `cachedVariant(of:)`.
     private nonisolated(unsafe) var lastSize: [String: Int] = [:]
@@ -79,32 +80,46 @@ actor ImagePipeline {
         return result
     }
 
-    /// The artwork as light for the whole room: small, blurred and saturated once, here, so the
-    /// screen only has to stretch a picture while it cross-fades. (A live full-screen blur cost the
-    /// Apple TV frames on every move of focus: it draws the interface at 4K.) 320 pixels across, so
-    /// stretched to the screen with linear filtering it shows no steps.
-    func backdrop(for url: URL) async -> UIImage? {
+    /// The ambient light's colours for this cover (`AmbientField`): the cover blurred, evened to one
+    /// brightness, and sampled at the field's twelve points. Made once, off the main thread.
+    func ambientColours(for url: URL) async -> [SIMD3<Float>]? {
         let key = url.absoluteString as NSString
-        if let hit = backdrops.object(forKey: key) { return hit }
+        if let hit = palettes.object(forKey: key) { return hit.colours }
         guard let source = await image(for: url, maxPixel: 320)?.image.cgImage else { return nil }
-        let made = await Task.detached(priority: .userInitiated) { Self.makeBackdrop(source) }.value
-        if let made { backdrops.setObject(made, forKey: key) }
+        let made = await Task.detached(priority: .userInitiated) { Self.makeAmbientColours(source) }.value
+        if let made { palettes.setObject(Palette(made), forKey: key) }
         return made
     }
 
-    private static func makeBackdrop(_ image: CGImage) -> UIImage? {
+    private final class Palette {
+        let colours: [SIMD3<Float>]
+        init(_ colours: [SIMD3<Float>]) { self.colours = colours }
+    }
+
+    private static func makeAmbientColours(_ image: CGImage) -> [SIMD3<Float>]? {
         let input = CIImage(cgImage: image)
         // About 70pt of blur on a 1920pt-wide screen, whatever the size of the picture.
         let sigma = input.extent.width * 70 / 1920
         let blurred = input.clampedToExtent().applyingGaussianBlur(sigma: sigma).cropped(to: input.extent)
-        guard let picture = context.createCGImage(blurred, from: input.extent) else { return nil }
-        return evened(picture).map { UIImage(cgImage: $0) }
+        guard let picture = context.createCGImage(blurred, from: input.extent), let even = evened(picture),
+              let data = even.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return nil }
+        let width = even.width, height = even.height, row = even.bytesPerRow
+        // The mean of a small square around each point of the field.
+        return AmbientField.points.map { point in
+            let cx = Int(Float(width - 1) * point.x), cy = Int(Float(height - 1) * point.y)
+            let r = max(width / 16, 2)
+            var sum = SIMD3<Float>(0, 0, 0), n: Float = 0
+            for y in max(cy - r, 0)...min(cy + r, height - 1) {
+                for x in max(cx - r, 0)...min(cx + r, width - 1) {
+                    let i = y * row + x * 4
+                    sum += SIMD3(Float(bytes[i]), Float(bytes[i + 1]), Float(bytes[i + 2])) / 255
+                    n += 1
+                }
+            }
+            return sum / max(n, 1)
+        }
     }
 
-    /// Brings a backdrop to the same brightness and a similar saturation as every other one, so a
-    /// change of light changes the colour of the room and never how bright it is. Covers run from
-    /// near black to near white: stretched over the screen as they were, their mean brightness
-    /// differed threefold and every move of focus flashed the whole screen.
     static func evened(_ image: CGImage, luminance target: Float = 0.3) -> CGImage? {
         let width = image.width, height = image.height, count = width * height
         var pixels = [UInt8](repeating: 0, count: count * 4)
@@ -139,6 +154,39 @@ actor ImagePipeline {
             pixels[i * 4 + 3] = 255
         }
         return context.makeImage()
+    }
+
+    /// The artwork of a hero area: sharp, with its left 45 % and bottom 35 % fading to transparent so
+    /// it sits in the ambient light without an edge. The fade is in the picture, made once here, so
+    /// nothing is masked while the hero drifts.
+    func hero(for url: URL) async -> UIImage? {
+        let key = url.absoluteString as NSString
+        if let hit = heroes.object(forKey: key) { return hit }
+        guard let source = await image(for: url, maxPixel: 1600)?.image.cgImage else { return nil }
+        let made = await Task.detached(priority: .userInitiated) { Self.fadingEdges(source) }.value
+        if let made { heroes.setObject(made, forKey: key) }
+        return made
+    }
+
+    private static func fadingEdges(_ image: CGImage) -> UIImage? {
+        let width = image.width, height = image.height
+        let space = CGColorSpaceCreateDeviceRGB()
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        // Keeps only as much of the picture as the gradient's alpha: a smooth ease, not a ramp, so
+        // the edge of the fade cannot be seen.
+        context.setBlendMode(.destinationIn)
+        let alphas: [CGFloat] = [0, 0.08, 0.32, 0.68, 0.92, 1]
+        let locations: [CGFloat] = [0, 0.2, 0.4, 0.6, 0.8, 1]
+        let colors = alphas.map { UIColor(white: 0, alpha: $0).cgColor } as CFArray
+        guard let ease = CGGradient(colorsSpace: space, colors: colors, locations: locations) else { return nil }
+        context.drawLinearGradient(ease, start: .zero, end: CGPoint(x: CGFloat(width) * 0.45, y: 0),
+                                   options: [.drawsAfterEndLocation])
+        // Bitmap contexts count y from the bottom.
+        context.drawLinearGradient(ease, start: .zero, end: CGPoint(x: 0, y: CGFloat(height) * 0.35),
+                                   options: [.drawsAfterEndLocation])
+        return context.makeImage().map { UIImage(cgImage: $0) }
     }
 
     static func decode(_ data: Data, maxPixel: Int) -> LoadedImage? {

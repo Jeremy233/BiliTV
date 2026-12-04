@@ -9,7 +9,6 @@ import BiliKit
 struct ZonesScreen: View {
     @Environment(Navigator.self) private var navigator: Navigator?
     @State private var light: Color?
-    @State private var scrolled = false
 
     var body: some View {
         ScreenScroll {
@@ -20,9 +19,7 @@ struct ZonesScreen: View {
             }
             .padding(.horizontal, Theme.Metrics.safeH)
             .padding(.vertical, Theme.Metrics.safeV)
-            .discoverTracksScroll($scrolled)
         }
-        .discoverTopEdgeShade(scrolled)
         .background { ZonesRoomLight(tint: light) }
         .screenID("zones")
         .navigationDestination(for: ZoneRoute.self) { route in
@@ -64,7 +61,6 @@ struct ZoneScreen: View {
     @Environment(PlayerCoordinator.self) private var player
     @Environment(FollowStore.self) private var follows
     @State private var list: DiscoverPagedList<VideoCard, Int>?
-    @State private var scrolled = false
     @FocusState private var focus: String?
 
     init(id: Int, name: String) {
@@ -100,9 +96,7 @@ struct ZoneScreen: View {
                 }
             }
             .padding(.vertical, Theme.Metrics.safeV)
-            .discoverTracksScroll($scrolled)
         }
-        .discoverTopEdgeShade(scrolled)
         .ambientBackground(intensity: 0.4)
         .screenID("zone")
         .task {
