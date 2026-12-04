@@ -499,7 +499,7 @@ Measured in the tvOS 27.2 simulator. Back is partly ours (SPEC 4); the rest is t
 - Back pressed on a system control in a full-screen cover (a glass button, a menu) skips SwiftUI's
   `onExitCommand`, because those controls are UIKit underneath, and dismisses the cover. Where Back
   must mean something else there (hide the controls, turn down a card), a back catcher on the cover
-  takes the press first (`LiveBackCatcher`, `PlayerBackCatcher`).
+  takes the press first (`BackCatcher`).
 - In the player the first Menu hides the playback controls and the second closes the player. Focus
   returns to the lockup that opened it.
 - Holding Select on a lockup opens its menu.

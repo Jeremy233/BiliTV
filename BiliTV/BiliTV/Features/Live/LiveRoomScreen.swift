@@ -100,7 +100,7 @@ private struct LiveRoomView: View {
         // Back on a system button or menu would close the room: while the controls are up, it only
         // hides them. An open menu and the login sheet keep Back for themselves.
         .background {
-            LiveBackCatcher(isActive: hud == .controls && !Self.pinnedControls && !showingLogin, action: hideControls)
+            BackCatcher(isActive: hud == .controls && !Self.pinnedControls && !showingLogin, action: hideControls)
         }
         .onChange(of: focus) { _, _ in
             if hud == .controls { scheduleHide() }

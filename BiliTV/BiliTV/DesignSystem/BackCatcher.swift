@@ -1,16 +1,19 @@
 import SwiftUI
 import UIKit
 
-/// Catches Back (the Menu press) on the live room's own controls while `isActive`, before the control
-/// sees it, and calls `action` instead.
+/// Takes Back (the Menu press) for a full-screen cover while `isActive`, before the focused control
+/// sees it, and calls `action` instead (SPEC 4: Back goes up one level at a time).
 ///
-/// The room's controls are system glass buttons and system menus, which are UIKit underneath: Back
-/// pressed on one of them skips SwiftUI's `onExitCommand` and reaches the cover, which closes the
-/// room. While the controls are up, Back must only hide them (SPEC 5.1), so this recognizer, on the
-/// view of the room's view controller, takes the press first. It takes it only from a view of the
-/// room: an open menu is presented outside them and keeps Back to close itself. Keep it inactive
-/// whenever Back belongs to someone else: the login sheet, and the controls being hidden.
-struct LiveBackCatcher: UIViewRepresentable {
+/// System glass buttons (`.primaryAction()`, `.buttonStyle(.glass)`) and menus are UIKit underneath:
+/// Back pressed on one of them skips SwiftUI's `onExitCommand` and dismisses the cover it is in. Where
+/// Back must mean something else there (the live room's controls hide first; 播放结束 leaves the player
+/// with its fade; the "接下来播放" card is turned down), put this behind the cover's content. It sits on
+/// the view of the view controller it is in and takes only presses whose focus is in that view: a menu
+/// or a sheet presented over it keeps Back to close itself. Keep it inactive whenever Back belongs to
+/// someone else, such as a login sheet.
+///
+///     .background(BackCatcher(isActive: controlsShown, action: hideControls))
+struct BackCatcher: UIViewRepresentable {
     var isActive: Bool
     var action: () -> Void
 
@@ -27,7 +30,7 @@ struct LiveBackCatcher: UIViewRepresentable {
 
         @objc private func fire() { action() }
 
-        /// Only Back pressed in the room: on a view of it, or on a focus item SwiftUI draws in it. The
+        /// Only Back pressed in the cover: on a view of it, or on a focus item SwiftUI draws in it. The
         /// items of an open menu are views outside it.
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive press: UIPress) -> Bool {
             guard let root = recognizer.view, let item = UIFocusSystem.focusSystem(for: root)?.focusedItem else { return true }
@@ -36,7 +39,7 @@ struct LiveBackCatcher: UIViewRepresentable {
         }
     }
 
-    /// Puts the recognizer on the view of the view controller it is in: the room, without the menus
+    /// Puts the recognizer on the view of the view controller it is in: the cover, without the menus
     /// it presents.
     final class Anchor: UIView {
         var recognizer: UIGestureRecognizer?
