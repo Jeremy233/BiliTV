@@ -19,6 +19,7 @@ struct HistoryScreen: View {
     /// Moves focus; never read (see `FocusTracker`): `tracker` says where focus is.
     @FocusState private var focus: Focus?
     @State private var tracker = FocusTracker<Focus>()
+    @State private var landings = LibraryLandings()
 
     var body: some View {
         let groups = model.groups
@@ -154,6 +155,7 @@ struct HistoryScreen: View {
         let lockup = VideoLockup(model: entry.lockup) { play(entry) }
             .focused($focus, equals: .entry(entry.id))
             .tracksFocus(.entry(entry.id), in: tracker)
+            .onFocusReport { if $0 { landings.record(entry.id) } }
         let remove = MenuAction(id: "removeHistory", title: "从历史中移除", systemImage: "trash", isDestructive: true) {
             remove(entry)
         }
@@ -222,7 +224,7 @@ struct HistoryScreen: View {
             }
             // Said at once; the card itself leaves once the menu has handed focus back to it.
             ToastCenter.shared.show("已从历史中移除")
-            let cardHasFocus = await LibraryMotion.menuHasClosed(since: started) { tracker.current == .entry(entry.id) }
+            let cardHasFocus = await LibraryMotion.menuHasClosed(on: entry.id, since: started, landings: landings)
             let next = model.successor(of: entry)
             let ids = model.groups.first { $0.entries.contains { $0.id == entry.id } }?.entries.map(\.id) ?? []
             withAnimation(LibraryMotion.fill) {

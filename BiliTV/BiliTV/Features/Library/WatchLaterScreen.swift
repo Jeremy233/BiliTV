@@ -26,6 +26,7 @@ struct WatchLaterScreen: View {
     /// Moves focus; never read (see `FocusTracker`): `tracker` says where focus is.
     @FocusState private var focus: Focus?
     @State private var tracker = FocusTracker<Focus>()
+    @State private var landings = LibraryLandings()
 
     /// What the filter lets through, in list order.
     private var shown: [LibraryVideo] { visible(videos) }
@@ -176,6 +177,7 @@ struct WatchLaterScreen: View {
             }
             .focused($focus, equals: .video(video.id))
             .tracksFocus(.video(video.id), in: tracker)
+            .onFocusReport { if $0 { landings.record(video.id) } }
             .videoContextMenu(video.card, extra: [
                 MenuAction(id: "removeWatchLater", title: "移除", systemImage: "trash", isDestructive: true) { remove(video) },
             ])
@@ -239,7 +241,7 @@ struct WatchLaterScreen: View {
             }
             // Said at once; the card itself leaves once the menu has handed focus back to it.
             ToastCenter.shared.show("已从稍后再看移除")
-            let cardHasFocus = await LibraryMotion.menuHasClosed(since: started) { tracker.current == .video(video.id) }
+            let cardHasFocus = await LibraryMotion.menuHasClosed(on: video.id, since: started, landings: landings)
             let ids = shown.map(\.id)
             let next = LibraryMotion.successor(of: video.id, in: ids)
             withAnimation(LibraryMotion.fill) {

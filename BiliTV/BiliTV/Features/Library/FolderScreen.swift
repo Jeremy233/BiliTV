@@ -183,6 +183,7 @@ struct LibraryFolderContent: View {
     @Environment(PlayerCoordinator.self) private var player
     @Environment(FollowStore.self) private var follows
     @State private var keys = LibraryGridKeys()
+    @State private var landings = LibraryLandings()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -296,6 +297,7 @@ struct LibraryFolderContent: View {
         }
         .focused(focus, equals: .video(video.id))
         .tracksFocus(.video(video.id), in: tracker)
+        .onFocusReport { if $0 { landings.record(video.id) } }
         if isOwn {
             lockup
                 .videoContextMenu(video.card, extra: [
@@ -327,7 +329,7 @@ struct LibraryFolderContent: View {
             }
             // Said at once; the card itself leaves once the menu has handed focus back to it.
             ToastCenter.shared.show("已取消收藏")
-            let cardHasFocus = await LibraryMotion.menuHasClosed(since: started) { tracker.current == .video(video.id) }
+            let cardHasFocus = await LibraryMotion.menuHasClosed(on: video.id, since: started, landings: landings)
             let ids = model.videos.map(\.id)
             let next = LibraryMotion.successor(of: video.id, in: ids)
             withAnimation(LibraryMotion.fill) {

@@ -36,17 +36,15 @@ enum LibraryMotion {
     /// The long-press menu closes before the card leaves.
     static let menuDismissal: Duration = .milliseconds(380)
 
-    /// The long-press menu hands focus back to the card it opened on as it finishes closing. Waits
-    /// for that (a second at most) and for `menuDismissal` since `start`, so the card leaves only
-    /// once the menu is gone and moving focus off it cannot be undone by the menu. True when the card
-    /// has focus; false when the user has moved on, and focus should be left alone.
-    ///
-    /// `cardHasFocus` asks the page's `FocusTracker`: a focus state read in a closure answers with
-    /// where focus was at the page's last redraw, and never sees it come back.
-    @MainActor static func menuHasClosed(since start: ContinuousClock.Instant, cardHasFocus: () -> Bool) async -> Bool {
+    /// The long-press menu hands focus back to the card it opened on after the chosen item has run.
+    /// Waits for focus to land on the card again (`menuDismissal` at least, a second at most), so the
+    /// card leaves only once the menu is gone and moving focus off it cannot be undone by the menu.
+    /// True when focus came back to the card; false when it did not, or went to another card, and
+    /// focus should be left alone.
+    @MainActor static func menuHasClosed(on card: String, since start: ContinuousClock.Instant, landings: LibraryLandings) async -> Bool {
         try? await Task.sleep(until: start + menuDismissal)
-        for _ in 0..<15 where !cardHasFocus() { try? await Task.sleep(for: .milliseconds(40)) }
-        guard cardHasFocus() else { return false }
+        for _ in 0..<15 where landings.card(since: start) == nil { try? await Task.sleep(for: .milliseconds(40)) }
+        guard landings.card(since: start) == card else { return false }
         // Let the card settle back from the menu before it leaves.
         try? await Task.sleep(for: .milliseconds(120))
         return true
@@ -58,6 +56,23 @@ enum LibraryMotion {
         guard let index = ids.firstIndex(of: removed) else { return nil }
         if index + 1 < ids.count { return ids[index + 1] }
         return index > 0 ? ids[index - 1] : nil
+    }
+}
+
+/// When focus last landed on a card, from the cards' own reports: `.onFocusReport` on each card,
+/// beside its `.tracksFocus`. A removal waits for focus to land back on its card once the long-press
+/// menu has closed (`LibraryMotion.menuHasClosed`), as the shared video menu waits before a push. The
+/// page's `FocusTracker` can't say so: the card reports twice around the menu (itself, and the copy
+/// the menu shows), and the tracker can end up saying focus is nowhere while it is on the card.
+@MainActor final class LibraryLandings {
+    private var last: (card: String, at: ContinuousClock.Instant)?
+
+    func record(_ card: String) { last = (card, .now) }
+
+    /// The card focus has landed on since `start`, if any.
+    func card(since start: ContinuousClock.Instant) -> String? {
+        guard let last, last.at > start else { return nil }
+        return last.card
     }
 }
 
