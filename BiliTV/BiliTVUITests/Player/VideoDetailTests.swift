@@ -70,11 +70,12 @@ final class VideoDetailTests: BiliTVTestCase {
         assertFocused("videoDetail.play")
     }
 
-    /// A point of the AI summary plays from its time; Back from the player lands on it again.
+    /// A section of the AI summary plays from its time; Back from the player lands on it again.
     func testSummaryPlaysFromItsTime() {
         openDetail()
         press(.down)
-        press(.down)
+        assertFocused("videoDetail.summary.0")
+        press(.right)
         assertFocused("videoDetail.summary.1")
         press(.select)
         waitFor("player")
