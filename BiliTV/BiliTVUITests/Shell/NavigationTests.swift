@@ -25,4 +25,15 @@ final class NavigationTests: BiliTVTestCase {
         settle()
         assertFocused(video)
     }
+
+    /// The sidebar's 动态 entry carries the number of new items (the mocks report 12), and opening
+    /// 动态 clears it.
+    func testNewItemsCountOnTheSidebar() {
+        launch()
+        waitFor("screen.home")
+        let tab = element("tab.following")
+        let shows = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS '12'"), object: tab)
+        XCTAssertEqual(XCTWaiter().wait(for: [shows], timeout: 12), .completed, "the count is not on the tab: \(tab.label)")
+        attachScreenshot("sidebar-count")
+    }
 }

@@ -23,7 +23,8 @@ struct RootView: View {
             }
             .accessibilityIdentifier("tab.search")
             item(.home) { HomeScreen() }
-            item(.following) { FollowingScreen() }
+            // With the number of new items since 动态 was last opened (SPEC 4).
+            item(.following, count: FollowingBadge.shared.count) { FollowingScreen() }
             item(.popular) { PopularScreen() }
             item(.zones) { ZonesScreen() }
             item(.pgc) { PGCScreen() }
@@ -64,10 +65,16 @@ struct RootView: View {
         .onChange(of: account.isLoggedIn) { _, loggedIn in
             if loggedIn { Task { await follows.loadIfNeeded(services) } } else { follows.reset() }
         }
+        .task(id: account.isLoggedIn) {
+            await FollowingBadge.shared.track(services, signedIn: account.isLoggedIn)
+        }
     }
 
-    private func item<Content: View>(_ tab: AppTab, @ViewBuilder content: @escaping () -> Content) -> some TabContent<AppTab> {
-        Tab(tab.title, systemImage: tab.systemImage, value: tab) {
+    /// `count` is a number of new items to show with the tab. tvOS has no badge for a sidebar tab,
+    /// so the number follows the title.
+    private func item<Content: View>(_ tab: AppTab, count: Int = 0,
+                                     @ViewBuilder content: @escaping () -> Content) -> some TabContent<AppTab> {
+        Tab(count > 0 ? "\(tab.title)  \(min(count, 99))" : tab.title, systemImage: tab.systemImage, value: tab) {
             TabRoot(tab: tab, content: content)
         }
         .accessibilityIdentifier("tab.\(tab.rawValue)")
