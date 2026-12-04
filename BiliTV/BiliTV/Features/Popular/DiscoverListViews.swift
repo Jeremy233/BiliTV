@@ -7,6 +7,19 @@ import BiliKit
 enum DiscoverLayout {
     /// Between the control bar and the content under it.
     static let belowControlBar: CGFloat = 48
+    /// The id of the first view of a top-level page's scroll content, for `discoverScrollToTop`.
+    static let topID = "discover.top"
+}
+
+/// Scrolls the page to its top, gliding, then calls `then`, which puts focus on the first item. Focus
+/// cannot be put there at once: the lazy grids have let go of the lockups that scrolled far out of
+/// view, and focus does not go to a view that is not there.
+@MainActor func discoverScrollToTop(_ proxy: ScrollViewProxy, then: @escaping () -> Void) {
+    withAnimation(Theme.Motion.glide, completionCriteria: .logicallyComplete) {
+        proxy.scrollTo(DiscoverLayout.topID, anchor: .top)
+    } completion: {
+        then()
+    }
 }
 
 /// Content that changes with `key` (a segment, an issue, a ranking): the old fades out as the new
@@ -25,13 +38,39 @@ struct DiscoverCrossFade<Key: Hashable, Content: View>: View {
     }
 }
 
-/// Whether focus came into a page before its content and has stayed where it landed (the control
-/// bar, the only thing there was to focus). The page then hands focus to its first item when the
-/// content arrives; once the user has moved, it leaves focus alone.
-struct DiscoverEntryFocus {
-    private(set) var isWaiting = true
+/// Where focus has been on a page. A reference, so writing it as focus moves does not rebuild the
+/// page: the page reads it when it is built for another reason.
+final class DiscoverFocusMemory {
+    /// Per list (a segment, an issue, a ranking): the item focus was last on.
+    var last: [String: String] = [:]
+    /// True while focus has not moved since it came into the page. If it came in before the content
+    /// did, it waits on the control bar (the only thing there was to focus), and the page hands it
+    /// to its first item when the content arrives; once the user has moved, the page leaves it alone.
+    var isWaiting = true
+}
 
-    mutating func userMoved() { isWaiting = false }
+/// A top-level page's reactions to focus: the page reads focus here only, so a move of focus
+/// re-evaluates this modifier and not the page with its grids (`DesignSystem` lockups take closures,
+/// so a page that is rebuilt rebuilds every lockup on screen).
+///
+/// Back follows SPEC 4, rule 3: while focus is below the page's first row, Back brings it to the
+/// first item at the top (`toTop`, usually `discoverScrollToTop`). From the first row or the control
+/// bar it goes on to the system, which opens the sidebar. (Left alone, the system scrolls to the top
+/// but leaves focus on the control bar.)
+struct DiscoverFocusHandling: ViewModifier {
+    let focus: FocusState<String?>.Binding
+    /// Old and new focus.
+    var moved: (String?, String?) -> Void = { _, _ in }
+    /// Whether focus on this item is below the page's first row.
+    let isBelowTheTop: (String) -> Bool
+    let toTop: () -> Void
+
+    func body(content: Content) -> some View {
+        let current = focus.wrappedValue
+        content
+            .onChange(of: current) { old, new in moved(old, new) }
+            .onExitCommand(perform: current.map(isBelowTheTop) == true ? toTop : nil)
+    }
 }
 
 /// What a list shows besides its items (SPEC 5.3): still skeletons in the shape of what is coming
@@ -244,14 +283,6 @@ func discoverSizedImage(_ url: URL?, _ width: Int, _ height: Int) -> URL? {
 }
 
 extension View {
-    /// Back on a top-level page (SPEC 4, rule 3): while focus is below the page's first row, Back
-    /// brings it to the first item at the top, and the focus engine scrolls the page there. From the
-    /// first row or the control bar it goes on to the system, which opens the sidebar. (Left alone,
-    /// the system scrolls to the top but leaves focus on the control bar.)
-    func discoverBackToTop(_ isBelowTheTop: Bool, _ toTop: @escaping () -> Void) -> some View {
-        onExitCommand(perform: isBelowTheTop ? toTop : nil)
-    }
-
     /// A `.task` that starts once the view has stayed on screen for a moment, so a segment passed
     /// over while focus runs along a picker does not start loading.
     func discoverSettledTask(_ action: @escaping () async -> Void) -> some View {

@@ -76,12 +76,16 @@ struct FollowingEpisodeLockup: View {
 struct FollowingUpdateDot: View {
     /// The `AvatarLockup` size.
     let avatarSize: CGFloat
-    let isLifted: Bool
+    /// The avatar's focus value. The dot reads focus itself, so a move of focus redraws the dots
+    /// and not the page.
+    let id: String
+    let focus: FocusState<String?>.Binding
 
     /// How much tvOS grows a lifted avatar (measured: a 150pt avatar is 190pt wide when focused).
     static let lift: CGFloat = 1.26
 
     var body: some View {
+        let isLifted = focus.wrappedValue == id
         let radius = avatarSize / 2
         let along = radius * 0.72 * (isLifted ? Self.lift : 1)
         Circle()

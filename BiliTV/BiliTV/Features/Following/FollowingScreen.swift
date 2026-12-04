@@ -18,16 +18,29 @@ struct FollowingScreen: View {
     @Environment(Navigator.self) private var navigator: Navigator?
     @State private var store: FollowingFeedStore?
     @State private var segment = Self.launchSegment
-    @State private var lastFocus: [DynamicFeedType: String] = [:]
-    @State private var entry = DiscoverEntryFocus()
     @FocusState private var focus: String?
+    @State private var memory = DiscoverFocusMemory()
+    /// Counts the times focus came up to the bar, so the page reads `memory` again for Down.
+    @State private var barVisits = 0
 
     private static let launchSegment = LaunchOptions.value("-followingSegment").flatMap(DynamicFeedType.init) ?? .all
     @MainActor private static var openedLaunchList = false
     private static let segments = [Choice(DynamicFeedType.all, "全部"), Choice(.video, "视频"), Choice(.pgc, "追番追剧")]
     static let segmentsFocus = "following.segments"
+    /// 关注列表 at the right of the bar.
+    static let controlsFocus = "following.controls"
+
+    private static func isOnTheBar(_ id: String) -> Bool { id == segmentsFocus || id == controlsFocus }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            page.modifier(DiscoverFocusHandling(focus: $focus, moved: moved, isBelowTheTop: isBelowTheTop) {
+                discoverScrollToTop(proxy) { focus = store.flatMap { firstItem($0) } }
+            })
+        }
+    }
+
+    private var page: some View {
         ScreenScroll {
             if account.isLoggedIn {
                 VStack(alignment: .leading, spacing: DiscoverLayout.belowControlBar) {
@@ -40,6 +53,7 @@ struct FollowingScreen: View {
                     } trailing: {
                         listButton
                     }
+                    .id(DiscoverLayout.topID)
                     DiscoverCrossFade(key: segment) {
                         if let store { content(store) } else { skeleton }
                     }
@@ -56,20 +70,13 @@ struct FollowingScreen: View {
         .defaultFocus($focus, entryFocus, priority: .userInitiated)
         .ambientBackground(intensity: 0.4)
         .screenID("following")
-        .onChange(of: segment) { entry.userMoved() }
-        .onChange(of: focus) { _, id in
-            guard let id, id != Self.segmentsFocus else { return }
-            entry.userMoved()
-            lastFocus[segment] = id
-        }
+        .onChange(of: segment) { memory.isWaiting = false }
         .onChange(of: store.flatMap { firstItem($0) }) { _, first in
             // Focus came in before the content did and waited on the bar: it goes to the first item.
-            if let first, entry.isWaiting, focus == Self.segmentsFocus { focus = first }
+            if let first, memory.isWaiting, focus.map(Self.isOnTheBar) == true { focus = first }
         }
-        // Pushed from 首页, Back goes back there instead.
-        .discoverBackToTop(!isPushed && isBelowTheTop) { focus = store.flatMap { firstItem($0) } }
         .task(id: account.isLoggedIn) {
-            guard account.isLoggedIn else { store = nil; lastFocus = [:]; return }
+            guard account.isLoggedIn else { store = nil; memory = DiscoverFocusMemory(); return }
             if store == nil { store = FollowingFeedStore(services) }
             guard let store else { return }
             // The feed loads at once, beside the rows, not after the settle delay.
@@ -93,15 +100,30 @@ struct FollowingScreen: View {
     private var isPushed: Bool { navigator.map { $0.tab != .following } ?? false }
 
     private var entryFocus: String? {
-        lastFocus[segment] ?? store.flatMap { firstItem($0) }
+        _ = barVisits
+        return memory.last[segment.rawValue] ?? store.flatMap { firstItem($0) }
     }
 
-    /// Focus is on a lockup past the first row under the bar: the page has scrolled.
-    private var isBelowTheTop: Bool {
-        guard let focus, focus != Self.segmentsFocus, let store else { return false }
+    private func moved(from old: String?, to new: String?) {
+        guard let new, !Self.isOnTheBar(new) else {
+            // Up to the bar: the page reads `memory` again, for Down.
+            if let old, !Self.isOnTheBar(old) { barVisits += 1 }
+            // Into the page on 关注列表, where the system may put focus when the sidebar closes by
+            // itself: on to the first item, as when coming in from the sidebar.
+            if new == Self.controlsFocus, old == nil, memory.isWaiting, let first = store.flatMap({ firstItem($0) }) { focus = first }
+            return
+        }
+        memory.isWaiting = false
+        memory.last[segment.rawValue] = new
+    }
+
+    /// Focus on a lockup past the first row under the bar: the page has scrolled. Pushed from 首页,
+    /// Back goes back there instead.
+    private func isBelowTheTop(_ id: String) -> Bool {
+        guard !isPushed, !Self.isOnTheBar(id), let store else { return false }
         let firstRow = segment == .all && !store.people.isEmpty ? store.people.map(\.id)
             : store.feed(segment).items.prefix(4).map(\.followingFocusID)
-        return !firstRow.contains(focus)
+        return !firstRow.contains(id)
     }
 
     /// The first lockup under the bar: in 全部 the first person of the row, otherwise the newest item.
@@ -170,7 +192,7 @@ struct FollowingScreen: View {
                     navigator?.push(.uploader(mid: up.mid, name: up.name))
                 }
                 .overlay(alignment: .topLeading) {
-                    if up.hasUpdate { FollowingUpdateDot(avatarSize: 150, isLifted: focus == person.id) }
+                    if up.hasUpdate { FollowingUpdateDot(avatarSize: 150, id: person.id, focus: $focus) }
                 }
                 .focused($focus, equals: person.id)
             }
@@ -228,6 +250,7 @@ struct FollowingScreen: View {
             Label("关注列表", systemImage: "person.2")
         }
         .accessibilityIdentifier("following.list")
+        .focused($focus, equals: Self.controlsFocus)
     }
 
     private static let loginMessage = "登录后，关注的 UP 主发布的新视频、正在直播的主播和追番的更新，都会按时间排在这里。"

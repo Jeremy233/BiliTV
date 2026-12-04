@@ -134,8 +134,8 @@ final class ZonesTests: BiliTVTestCase {
         press(.select)
         settle(1)
         attachScreenshot("order-menu")
-        for _ in 0..<4 where discoverFocusedLabel != "最热" { press(.down) }
-        XCTAssertEqual(discoverFocusedLabel, "最热")
+        for _ in 0..<4 where !focusedElement.staticTexts["最热"].exists { press(.down) }
+        XCTAssertTrue(focusedElement.staticTexts["最热"].exists, "the menu has no item 最热")
         press(.select)
         settle(1)
         XCTAssertEqual(discoverMenuTitle("zone.order"), "排序：最热")

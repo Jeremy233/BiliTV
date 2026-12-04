@@ -11,10 +11,11 @@ final class PopularTests: BiliTVTestCase {
         enterContent()
     }
 
-    /// Presses Down until the menu that is open has focus on `label`.
+    /// Presses Down until the menu that is open has focus on the item `label`, and picks it. A menu
+    /// item's title is a static text inside the focused cell.
     private func pickMenuItem(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
-        for _ in 0..<12 where discoverFocusedLabel != label { press(.down) }
-        XCTAssertEqual(discoverFocusedLabel, label, "the menu has no item \(label)", file: file, line: line)
+        for _ in 0..<12 where !focusedElement.staticTexts[label].exists { press(.down) }
+        XCTAssertTrue(focusedElement.staticTexts[label].exists, "the menu has no item \(label)", file: file, line: line)
         press(.select)
     }
 

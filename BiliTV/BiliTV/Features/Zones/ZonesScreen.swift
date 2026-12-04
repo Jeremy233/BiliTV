@@ -15,6 +15,16 @@ struct ZonesScreen: View {
     private static let columns = 5
 
     var body: some View {
+        ScrollViewReader { proxy in
+            page.modifier(DiscoverFocusHandling(focus: $focus, isBelowTheTop: { id in
+                !ZonesEntry.all.prefix(Self.columns).contains { $0.id == id }
+            }) {
+                discoverScrollToTop(proxy) { focus = ZonesEntry.all.first?.id }
+            })
+        }
+    }
+
+    private var page: some View {
         ScreenScroll {
             // Tiles have no captions, so they stand as far apart down as across.
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(ZonesTile.size.width), spacing: Theme.Metrics.gutter),
@@ -28,10 +38,8 @@ struct ZonesScreen: View {
             .focusSection()
             .padding(.horizontal, Theme.Metrics.safeH)
             .padding(.top, Theme.Metrics.controlBarTop)
+            .id(DiscoverLayout.topID)
             .padding(.bottom, Theme.Metrics.safeV)
-        }
-        .discoverBackToTop(focus.map { id in !ZonesEntry.all.prefix(Self.columns).contains { $0.id == id } } ?? false) {
-            focus = ZonesEntry.all.first?.id
         }
         .ambientBackground(intensity: 0)
         .screenID("zones")

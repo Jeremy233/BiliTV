@@ -15,15 +15,27 @@ struct PopularScreen: View {
     @Environment(Navigator.self) private var navigator: Navigator?
     @State private var store: PopularStore?
     @State private var segment = Self.launchSegment
-    /// Per list (segment, issue, ranking tab): the item focus was last on.
-    @State private var lastFocus: [String: String] = [:]
     @FocusState private var focus: String?
-    @State private var entry = DiscoverEntryFocus()
+    @State private var memory = DiscoverFocusMemory()
+    /// Counts the times focus came up to the bar, so the page reads `memory` again for Down.
+    @State private var barVisits = 0
 
     private static let launchSegment = LaunchOptions.value("-popularSegment").flatMap(PopularSegment.init) ?? .hot
     static let segmentsFocus = "popular.segments"
+    /// The menu at the right of the bar.
+    static let controlsFocus = "popular.controls"
+
+    private static func isOnTheBar(_ id: String) -> Bool { id == segmentsFocus || id == controlsFocus }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            page.modifier(DiscoverFocusHandling(focus: $focus, moved: moved, isBelowTheTop: isBelowTheTop) {
+                discoverScrollToTop(proxy) { focus = store.flatMap(firstItem) }
+            })
+        }
+    }
+
+    private var page: some View {
         ScreenScroll {
             VStack(alignment: .leading, spacing: DiscoverLayout.belowControlBar) {
                 ControlBar {
@@ -35,6 +47,7 @@ struct PopularScreen: View {
                         if let store { controls(store) }
                     }
                 }
+                .id(DiscoverLayout.topID)
                 DiscoverCrossFade(key: segment) {
                     if let store {
                         content(store)
@@ -51,29 +64,37 @@ struct PopularScreen: View {
         .defaultFocus($focus, entryFocus, priority: .userInitiated)
         .ambientBackground(intensity: 0.4)
         .screenID("popular")
-        .onChange(of: segment) { entry.userMoved() }
-        .onChange(of: focus) { _, id in
-            guard let id, id != Self.segmentsFocus else { return }
-            entry.userMoved()
-            if let key = store.map(listKey) { lastFocus[key] = id }
-        }
+        .onChange(of: segment) { memory.isWaiting = false }
         .onChange(of: store.flatMap(firstItem)) { _, first in
             // Focus came in before the list did and waited on the bar: it goes to the first item.
-            if let first, entry.isWaiting, focus == Self.segmentsFocus { focus = first }
+            if let first, memory.isWaiting, focus.map(Self.isOnTheBar) == true { focus = first }
         }
-        .discoverBackToTop(isBelowTheTop) { focus = store.flatMap(firstItem) }
         .task { if store == nil { store = PopularStore(services) } }
     }
 
     private var entryFocus: String? {
+        _ = barVisits
         guard let store else { return nil }
-        return lastFocus[listKey(store)] ?? firstItem(store)
+        return memory.last[listKey(store)] ?? firstItem(store)
     }
 
-    /// Focus is on a lockup past the first row: the page has scrolled.
-    private var isBelowTheTop: Bool {
-        guard let focus, focus != Self.segmentsFocus, let store else { return false }
-        return !firstRow(store).contains(focus)
+    private func moved(from old: String?, to new: String?) {
+        guard let new, !Self.isOnTheBar(new) else {
+            // Up to the bar: the page reads `memory` again, for Down.
+            if let old, !Self.isOnTheBar(old) { barVisits += 1 }
+            // Into the page on the bar's menu, where the system may put focus when the sidebar
+            // closes by itself: on to the first item, as when coming in from the sidebar.
+            if new == Self.controlsFocus, old == nil, memory.isWaiting, let first = store.flatMap(firstItem) { focus = first }
+            return
+        }
+        memory.isWaiting = false
+        if let store { memory.last[listKey(store)] = new }
+    }
+
+    /// Focus on a lockup past the first row: the page has scrolled.
+    private func isBelowTheTop(_ id: String) -> Bool {
+        guard !Self.isOnTheBar(id), let store else { return false }
+        return !firstRow(store).contains(id)
     }
 
     // MARK: - Segments
@@ -97,16 +118,19 @@ struct PopularScreen: View {
             if let selected = store.weekly.selected {
                 PopularIssueMenu(issues: store.weekly.issues.items, selected: selected, number: \.number,
                                  detail: \.popularDates, year: \.popularYear) { store.weekly.selected = $0 }
+                    .focused($focus, equals: Self.controlsFocus)
             }
         case .ranking:
             // 分类, not 分区: the list also has 番剧, 电影 and the other season rankings.
             FilterMenuButton(title: "分类", selection: Binding(get: { store.ranking.tab }, set: { store.ranking.tab = $0 }),
                              choices: PopularRankingModel.choices, systemImage: "square.grid.2x2")
                 .accessibilityIdentifier("popular.ranking")
+                .focused($focus, equals: Self.controlsFocus)
         case .music:
             if let selected = store.music.selected {
                 PopularIssueMenu(issues: store.music.issues.items, selected: selected, number: \.number,
                                  detail: \.popularDate, year: \.popularYear) { store.music.selected = $0 }
+                    .focused($focus, equals: Self.controlsFocus)
             }
         }
     }
