@@ -44,7 +44,10 @@ echo "${#classes[@]} test classes over $shards simulators"
 # simulator decodes video in software, and two of them at once starve each other.
 playback=() others=()
 for class in "${classes[@]}"; do
-  case "$class" in PlayerTests|LiveRoomTests) playback+=("$class") ;; *) others+=("$class") ;; esac
+  case "$class" in
+    PlayerTests|LiveRoomTests|SponsorSkipPlayerTests|DanmakuMaskTests) playback+=("$class") ;;
+    *) others+=("$class") ;;
+  esac
 done
 
 for ((shard = 0; shard < shards; shard++)); do
