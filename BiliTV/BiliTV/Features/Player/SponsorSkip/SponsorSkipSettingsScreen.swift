@@ -20,9 +20,8 @@ struct SponsorSkipSettingsScreen: View {
     static let disclosure = "片段数据来自第三方社区数据库，开启后会把正在播放的视频编号发送给该服务。"
 
     var body: some View {
-        SettingsPageLayout(name: "sponsorSkip") {
-            SettingsIntro(title: "空降助手", summary: "跳过观众在视频里标记的片段，\n比如赞助广告、片头和片尾。")
-        } sections: {
+        SettingsPageLayout(name: "sponsorSkip", title: "空降助手",
+                           summary: "跳过观众在视频里标记的片段，\n比如赞助广告、片头和片尾。") {
             SettingsSection(footer: Self.disclosure) {
                 Button {
                     if settings.isOn { withAnimation(Theme.Motion.fade) { settings.isOn = false } } else { confirmsTurningOn = true }

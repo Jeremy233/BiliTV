@@ -1,9 +1,10 @@
 import SwiftUI
 
-// The pieces every settings page is built from, so that all of them look and behave the same:
-// the page's intro on the left (what it is, in words big enough for the sofa), its list on the
-// right in quiet panels, values on the right of each row, and a short footer under a panel where a
-// row needs explaining. Focus is a white platter under the row, as in the system's own lists.
+// The pieces every settings page is built from, so that all of them look and behave the same: a
+// pushed page's name where the control bar is, then what the page is for on the left (in words big
+// enough for the sofa) and its list on the right in quiet panels, values on the right of each row,
+// and a short footer under a panel where a row needs explaining. Focus is a white platter under the
+// row, as in the system's own lists.
 
 /// The geometry of a settings page, on the five-column grid (SPEC 3.3): the intro takes two
 /// columns, the list three.
@@ -17,34 +18,59 @@ enum SettingsMetrics {
     /// SPEC 3.3: panels 28 pt.
     static let panelRadius: CGFloat = 28
     static let sectionSpacing: CGFloat = 48
+    /// Between a pushed page's title and the page.
+    static let titleSpacing: CGFloat = 40
     /// Text on the white focus platter.
     static let ink = Color(red: 11 / 255, green: 11 / 255, blue: 14 / 255)
 }
 
-/// A settings page: the intro on the left, the sections on the right. The intro stays where it is
-/// while a long list scrolls. Pushed pages and the root share it, so every page has the same shape.
+/// A settings page: the intro on the left, the sections on the right. A pushed page has no sidebar
+/// pill to name it, so its title stands where the control bar is, at the top left (SPEC 3.6); 设置
+/// itself is named by the pill. The root and every pushed page share this, so all have one shape.
 struct SettingsPageLayout<Intro: View, Sections: View>: View {
     /// `screen.<name>`.
     let name: String
-    @ViewBuilder let intro: () -> Intro
-    @ViewBuilder let sections: () -> Sections
+    /// The pushed page's name; nil on 设置 itself.
+    let title: String?
+    let intro: Intro
+    let sections: Sections
+
+    init(name: String, title: String? = nil, @ViewBuilder intro: () -> Intro, @ViewBuilder sections: () -> Sections) {
+        self.name = name
+        self.title = title
+        self.intro = intro()
+        self.sections = sections()
+    }
 
     var body: some View {
         ScreenScroll {
-            VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) { sections() }
-                .frame(width: SettingsMetrics.listWidth, alignment: .leading)
-                .focusSection()
-                .padding(.leading, Theme.Metrics.safeH + SettingsMetrics.paneWidth + Theme.Metrics.gutter)
-                .padding(.vertical, Theme.Metrics.safeV)
-        }
-        .overlay(alignment: .topLeading) {
-            intro()
-                .frame(width: SettingsMetrics.paneWidth, alignment: .topLeading)
-                .padding(.leading, Theme.Metrics.safeH)
-                .padding(.top, Theme.Metrics.safeV)
+            VStack(alignment: .leading, spacing: SettingsMetrics.titleSpacing) {
+                if let title {
+                    Text(title)
+                        .font(.system(.title3, weight: .bold))
+                        .foregroundStyle(Theme.Palette.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                HStack(alignment: .top, spacing: Theme.Metrics.gutter) {
+                    intro
+                        .frame(width: SettingsMetrics.paneWidth, alignment: .topLeading)
+                    VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) { sections }
+                        .frame(width: SettingsMetrics.listWidth, alignment: .leading)
+                        .focusSection()
+                }
+            }
+            .padding(.horizontal, Theme.Metrics.safeH)
+            .padding(.vertical, Theme.Metrics.safeV)
         }
         .background { SettingsDarkField() }
         .screenID(name)
+    }
+}
+
+extension SettingsPageLayout where Intro == SettingsSummary {
+    /// A pushed page: its title at the top, what it is for on the left, its sections on the right.
+    init(name: String, title: String, summary: String, @ViewBuilder sections: () -> Sections) {
+        self.init(name: name, title: title, intro: { SettingsSummary(text: summary) }, sections: sections)
     }
 }
 
@@ -58,24 +84,18 @@ struct SettingsDarkField: View {
     }
 }
 
-/// The intro of a pushed page: its name and, in body text, what it is for.
-struct SettingsIntro: View {
-    let title: String
-    let summary: String
+/// What a pushed page is for, in body text beside its list. Line breaks are placed by hand at the
+/// clause, so nothing wraps a lone character onto a line of its own.
+struct SettingsSummary: View {
+    let text: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            Text(title)
-                .font(Theme.Typography.heroTitle)
-                .foregroundStyle(Theme.Palette.primaryText)
-            Text(summary)
-                .font(.body)
-                .foregroundStyle(Theme.Palette.secondaryText)
-                .lineSpacing(6)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.trailing, Theme.Metrics.gutter)
-        .accessibilityElement(children: .combine)
+        Text(text)
+            .font(.body)
+            .foregroundStyle(Theme.Palette.secondaryText)
+            .lineSpacing(6)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.trailing, Theme.Metrics.gutter)
     }
 }
 
@@ -307,9 +327,7 @@ private struct SettingsChoicePage<Value: Hashable>: View {
     @FocusState private var focused: Int?
 
     var body: some View {
-        SettingsPageLayout(name: "settingsChoices") {
-            SettingsIntro(title: title, summary: summary)
-        } sections: {
+        SettingsPageLayout(name: "settingsChoices", title: title, summary: summary) {
             SettingsSection {
                 ForEach(Array(choices.enumerated()), id: \.offset) { index, choice in
                     Button {

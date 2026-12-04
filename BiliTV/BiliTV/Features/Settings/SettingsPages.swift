@@ -28,9 +28,8 @@ enum SettingsPage: String, Hashable {
 struct SettingsPlaybackPage: View {
     var body: some View {
         @Bindable var store = SettingsStore.shared
-        SettingsPageLayout(name: "settingsPlayback") {
-            SettingsIntro(title: "播放", summary: "视频从哪一档画质、用哪种编码和音轨开始，\n播完和再次打开时又怎么做。")
-        } sections: {
+        SettingsPageLayout(name: "settingsPlayback", title: "播放",
+                           summary: "视频从哪一档画质、用哪种编码和音轨开始，\n播完和再次打开时又怎么做。") {
             SettingsSection(footer: "视频没有这一档画质时，播放比它低的最好一档。") {
                 SettingsChoiceRow(title: "默认画质", selection: $store.preferredQuality,
                                   choices: VideoQuality.allCases.map { ($0, $0.label) },
@@ -61,10 +60,8 @@ struct SettingsPlaybackPage: View {
 struct SettingsDanmakuPage: View {
     var body: some View {
         @Bindable var store = SettingsStore.shared
-        SettingsPageLayout(name: "settingsDanmaku") {
-            SettingsIntro(title: "弹幕",
-                          summary: "播放时弹幕的默认样子。\n播放中按控制栏的「弹幕」，可以临时调整。")
-        } sections: {
+        SettingsPageLayout(name: "settingsDanmaku", title: "弹幕",
+                           summary: "播放时弹幕的默认样子。\n播放中按控制栏的「弹幕」，可以临时调整。") {
             SettingsSection {
                 SwitchRow(title: "显示弹幕", isOn: $store.danmaku.enabled)
                     .accessibilityIdentifier("settings.danmaku.enabled")
@@ -105,9 +102,8 @@ struct SettingsDanmakuPage: View {
 struct SettingsSubtitlesPage: View {
     var body: some View {
         @Bindable var store = SettingsStore.shared
-        SettingsPageLayout(name: "settingsSubtitles") {
-            SettingsIntro(title: "字幕", summary: "有的视频画面里自带字幕，所以默认不显示。\n播放中在控制栏的「更多」里也能打开。")
-        } sections: {
+        SettingsPageLayout(name: "settingsSubtitles", title: "字幕",
+                           summary: "有的视频画面里自带字幕，所以默认不显示。\n播放中在控制栏的「更多」里也能打开。") {
             SettingsSection(footer: "同一种语言既有人工字幕又有 AI 字幕时，用人工字幕。") {
                 SwitchRow(title: "默认显示字幕", isOn: $store.subtitlesOn)
                     .accessibilityIdentifier("settings.subtitles.enabled")
@@ -128,10 +124,8 @@ struct SettingsNetworkPage: View {
 
     var body: some View {
         @Bindable var store = SettingsStore.shared
-        SettingsPageLayout(name: "settingsNetwork") {
-            SettingsIntro(title: "网络加速",
-                          summary: "从多个节点分块并行下载，起播和拖动更快。\n关闭后和普通播放器一样，只用一条连接。")
-        } sections: {
+        SettingsPageLayout(name: "settingsNetwork", title: "网络加速",
+                           summary: "从多个节点分块并行下载，起播和拖动更快。\n关闭后和普通播放器一样，只用一条连接。") {
             SettingsSection {
                 SwitchRow(title: "多线程加速", isOn: $store.proxy.btrEnabled)
                     .accessibilityIdentifier("settings.network.enabled")
@@ -163,9 +157,8 @@ struct SettingsAboutPage: View {
 
     var body: some View {
         @Bindable var store = SettingsStore.shared
-        SettingsPageLayout(name: "settingsAbout") {
-            SettingsIntro(title: "关于", summary: "在客厅，好好看 B 站。\nBiliTV 是开源的第三方客户端，\n与哔哩哔哩官方无关。")
-        } sections: {
+        SettingsPageLayout(name: "settingsAbout", title: "关于",
+                           summary: "在客厅，好好看 B 站。\nBiliTV 是开源的第三方客户端，\n与哔哩哔哩官方无关。") {
             SettingsSection {
                 SettingsInfoRow(title: "版本", value: "\(Self.version) (\(Self.build))")
                     .accessibilityIdentifier("settings.version")
@@ -191,9 +184,8 @@ struct SettingsAboutPage: View {
 /// so the remote scrolls through the text; the one being read is brighter.
 struct SettingsLicensesPage: View {
     var body: some View {
-        SettingsPageLayout(name: "settingsLicenses") {
-            SettingsIntro(title: "开源许可", summary: "BiliTV 以 GPL-3.0 开源。\n它使用的代码和各自的许可如下。")
-        } sections: {
+        SettingsPageLayout(name: "settingsLicenses", title: "开源许可",
+                           summary: "BiliTV 以 GPL-3.0 开源。\n它使用的代码和各自的许可如下。") {
             SettingsSection(header: "Bilibili-thread-ripper · MIT") {
                 SettingsReadingBlock(text: "BTRCore 的多连接分段下载、CDN 选择、sidx 解析和它们的调优参数移植自 Bilibili-thread-ripper，按 MIT 许可使用。")
                 ForEach(Self.mit, id: \.self) { paragraph in
@@ -252,9 +244,8 @@ struct SettingsDebugPlayPage: View {
     }
 
     var body: some View {
-        SettingsPageLayout(name: "settingsDebugPlay") {
-            SettingsIntro(title: "调试播放", summary: "按 BV 号播放任意视频，检查画质和加速。\n画质在播放器的「画质」菜单里切换。")
-        } sections: {
+        SettingsPageLayout(name: "settingsDebugPlay", title: "调试播放",
+                           summary: "按 BV 号播放任意视频，检查画质和加速。\n画质在播放器的「画质」菜单里切换。") {
             SettingsSection {
                 SettingsTextField(prompt: "BV 号", text: $bvid)
                     .accessibilityIdentifier("settings.debugPlay.bvid")
