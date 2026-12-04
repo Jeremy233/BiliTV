@@ -1,0 +1,163 @@
+{
+ "code": 0,
+ "message": "success",
+ "ttl": 1,
+ "data": {
+  "info": {
+   "id": 9004000,
+   "title": "视频播客",
+   "media_count": 575,
+   "attr": 22,
+   "type": 11,
+   "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-400.jpg",
+   "intro": "",
+   "upper": {
+    "face": "https://i0.hdslb.com/bfs/face/fake-face-10020.jpg",
+    "mid": 10020,
+    "name": "示例官方号"
+   }
+  },
+  "medias": [
+   {
+    "id": 900401,
+    "bv_id": "BV1FAKE00401X",
+    "bvid": "BV1FAKE00401X",
+    "title": "示例视频播客1",
+    "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-401.jpg",
+    "duration": 3165,
+    "pubtime": 1795579200,
+    "type": 2,
+    "attr": 0,
+    "page": 1,
+    "tid": 171,
+    "copyright": 3,
+    "cnt_info": {
+     "coin": 44928,
+     "collect": 19622,
+     "danmaku": 15274,
+     "play": 1812547,
+     "play_switch": 0,
+     "reply": 4092,
+     "share": 6219,
+     "thumb_down": 0,
+     "thumb_up": 76240,
+     "view_text_1": "181.3万",
+     "vt": 0
+    },
+    "upper": {
+     "face": "https://i0.hdslb.com/bfs/face/fake-face-10021.jpg",
+     "followed": 0,
+     "mid": 10021,
+     "name": "UP主21"
+    },
+    "intro": "示例简介",
+    "link": "bilibili://video/900401"
+   },
+   {
+    "id": 900409,
+    "bv_id": "BV1FAKE00409X",
+    "bvid": "BV1FAKE00409X",
+    "title": "已失效视频",
+    "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-401.jpg",
+    "duration": 3165,
+    "pubtime": 1795579200,
+    "type": 2,
+    "attr": 9,
+    "page": 1,
+    "tid": 171,
+    "copyright": 3,
+    "cnt_info": {
+     "coin": 44928,
+     "collect": 19622,
+     "danmaku": 15274,
+     "play": 1812547,
+     "play_switch": 0,
+     "reply": 4092,
+     "share": 6219,
+     "thumb_down": 0,
+     "thumb_up": 76240,
+     "view_text_1": "181.3万",
+     "vt": 0
+    },
+    "upper": {
+     "face": "https://i0.hdslb.com/bfs/face/fake-face-10021.jpg",
+     "followed": 0,
+     "mid": 10021,
+     "name": "UP主21"
+    },
+    "intro": "示例简介",
+    "link": "bilibili://video/900401"
+   },
+   {
+    "id": 900402,
+    "bv_id": "BV1FAKE00402X",
+    "bvid": "BV1FAKE00402X",
+    "title": "示例视频播客2",
+    "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-402.jpg",
+    "duration": 3169,
+    "pubtime": 1795167000,
+    "type": 2,
+    "attr": 0,
+    "page": 1,
+    "tid": 243,
+    "copyright": 3,
+    "cnt_info": {
+     "coin": 4194,
+     "collect": 7331,
+     "danmaku": 2753,
+     "play": 2858296,
+     "play_switch": 0,
+     "reply": 726,
+     "share": 1139,
+     "thumb_down": 0,
+     "thumb_up": 46051,
+     "view_text_1": "285.8万",
+     "vt": 0
+    },
+    "upper": {
+     "face": "https://i0.hdslb.com/bfs/face/fake-face-10022.jpg",
+     "followed": 0,
+     "mid": 10022,
+     "name": "UP主22"
+    },
+    "intro": "示例简介",
+    "link": "bilibili://video/900402"
+   },
+   {
+    "id": 900403,
+    "bv_id": "BV1FAKE00403X",
+    "bvid": "BV1FAKE00403X",
+    "title": "示例视频播客3",
+    "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-403.jpg",
+    "duration": 7576,
+    "pubtime": 1795406400,
+    "type": 2,
+    "attr": 0,
+    "page": 1,
+    "tid": 21,
+    "copyright": 1,
+    "cnt_info": {
+     "coin": 6437,
+     "collect": 11308,
+     "danmaku": 2853,
+     "play": 865717,
+     "play_switch": 0,
+     "reply": 1326,
+     "share": 3522,
+     "thumb_down": 0,
+     "thumb_up": 17676,
+     "view_text_1": "86.6万",
+     "vt": 0
+    },
+    "upper": {
+     "face": "https://i0.hdslb.com/bfs/face/fake-face-10023.jpg",
+     "followed": 0,
+     "mid": 10023,
+     "name": "UP主23"
+    },
+    "intro": "示例简介",
+    "link": "bilibili://video/900403"
+   }
+  ]
+ }
+}

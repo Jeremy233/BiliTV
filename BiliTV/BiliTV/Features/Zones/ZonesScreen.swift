@@ -1,14 +1,128 @@
 import SwiftUI
+import BiliKit
 
-/// 分区: the list of zones. Stub; the discover agent builds it.
+/// 分区 (SPEC 6.4): 超高清 and 视频播客, then the 30 zones in the site's order, five tiles to a row.
+/// Select opens the zone's feed.
+///
+/// Launch argument: `-zoneSpecial <hd|video_podcast>` opens a special page; a zone opens with
+/// `-route zone:<tid>`.
 struct ZonesScreen: View {
-    var body: some View { PlaceholderScreen(title: "分区", name: "zones", systemImage: "square.grid.2x2") }
+    @Environment(Navigator.self) private var navigator: Navigator?
+    @State private var light: Color?
+    @State private var scrolled = false
+
+    var body: some View {
+        ScreenScroll {
+            LockupGrid(items: ZonesEntry.all, columns: 5) { entry in
+                ZonesTile(entry: entry, onFocus: { light = entry.tint }) {
+                    navigator?.push(ZoneRoute(entry: entry))
+                }
+            }
+            .padding(.horizontal, Theme.Metrics.safeH)
+            .padding(.vertical, Theme.Metrics.safeV)
+            .discoverTracksScroll($scrolled)
+        }
+        .discoverTopEdgeShade(scrolled)
+        .background { ZonesRoomLight(tint: light) }
+        .screenID("zones")
+        .navigationDestination(for: ZoneRoute.self) { route in
+            Group {
+                switch route.entry {
+                case let .special(special): ZoneScreen(special: special)
+                case let .zone(zone): ZoneScreen(id: zone.tid, name: zone.name)
+                }
+            }
+            .environment(navigator)
+        }
+        .task {
+            // Once per launch: the root's state does not survive the tab view re-creating it.
+            guard !Self.openedLaunchSpecial, let route = LaunchOptions.value("-zoneSpecial"),
+                  let special = ZoneSpecial.all.first(where: { $0.route == route }) else { return }
+            Self.openedLaunchSpecial = true
+            navigator?.push(ZoneRoute(entry: .special(special)))
+        }
+    }
+
+    @MainActor private static var openedLaunchSpecial = false
+
+    /// A tile's page, pushed with this tab's navigator handed over: a view pushed for a shared
+    /// `Route` does not see the navigator the shell sets on the stack, so its video menu could
+    /// not open an uploader or a detail page. `Route.zone` still opens a zone from elsewhere.
+    struct ZoneRoute: Hashable {
+        let entry: ZonesEntry
+    }
 }
 
-/// One zone's feed. Stub; the discover agent builds it.
+/// One zone's feed, or a special page's list: the name, then four columns of videos that go on
+/// as the user scrolls. There are no sub-zones (SPEC 6.4).
 struct ZoneScreen: View {
     let id: Int
     let name: String
+    private var special: ZoneSpecial?
 
-    var body: some View { PlaceholderScreen(title: name.isEmpty ? "分区" : name, name: "zone", systemImage: "square.grid.2x2") }
+    @Environment(\.services) private var services
+    @Environment(PlayerCoordinator.self) private var player
+    @Environment(FollowStore.self) private var follows
+    @State private var list: DiscoverPagedList<VideoCard, Int>?
+    @State private var scrolled = false
+    @FocusState private var focus: String?
+
+    init(id: Int, name: String) {
+        self.id = id
+        self.name = name
+    }
+
+    init(special: ZoneSpecial) {
+        id = 0
+        name = special.name
+        self.special = special
+    }
+
+    private var entry: ZonesEntry? {
+        if let special { return .special(special) }
+        return Zone.all.first { $0.tid == id }.map(ZonesEntry.zone)
+    }
+
+    private var title: String { name.discoverNonEmpty ?? entry?.name ?? "分区" }
+
+    var body: some View {
+        ScreenScroll {
+            VStack(alignment: .leading, spacing: 40) {
+                DiscoverScreenTitle(title: title, systemImage: entry?.systemImage ?? "square.grid.2x2",
+                            note: special == .ultraHD ? "站方精选的 4K 视频" : special == .videoPodcast ? "最新的视频播客在最前" : nil)
+                if let list {
+                    DiscoverListState(list: list, emptyTitle: "这里暂时没有视频", holdsFocusWhileLoading: true) {
+                        DiscoverVideoGrid(items: list.items, card: { $0 }, focus: $focus, onNearEnd: { Task { await list.loadMore() } },
+                                  model: { LockupModel($0, isFollowed: follows.isFollowed($0.ownerMID)) }, play: play)
+                    }
+                } else {
+                    DiscoverLoadingGrid(holdsFocus: true).padding(.horizontal, Theme.Metrics.safeH)
+                }
+            }
+            .padding(.vertical, Theme.Metrics.safeV)
+            .discoverTracksScroll($scrolled)
+        }
+        .discoverTopEdgeShade(scrolled)
+        .ambientBackground(intensity: 0.4)
+        .screenID("zone")
+        .task {
+            if list == nil {
+                let services = services, special = special, id = id
+                list = DiscoverPagedList { page in
+                    let result = if let special {
+                        try await services.zones.videos(special: special, page: page ?? 1)
+                    } else {
+                        try await services.zones.videos(zone: id, page: page ?? 1)
+                    }
+                    return (result.cards, result.nextPage)
+                }
+            }
+            await list?.loadIfNeeded()
+        }
+    }
+
+    private func play(_ card: VideoCard, after cards: [VideoCard]) {
+        let next = cards.firstIndex(of: card).map { Array(cards[(cards.index(after: $0))...].prefix(20)) } ?? []
+        player.play(.video(card, queue: next))
+    }
 }
