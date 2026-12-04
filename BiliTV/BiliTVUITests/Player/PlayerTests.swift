@@ -67,13 +67,13 @@ final class PlayerTests: BiliTVTestCase {
     /// The poster (SPEC 3.5): the cover a little darkened, the title where the transport bar will
     /// show it; "正在加载" joins it when loading takes a while. Then the picture fades in.
     func testThePosterWhileLoading() {
-        launch(route: "play:BV1mock0000", extra: ["-playerDelay", "6"])
-        waitFor("player.loading", timeout: 10)
+        launch(route: "play:BV1mock0000", extra: ["-playerDelay", "8"])
+        let poster = waitFor("player.loading", timeout: 10)
+        XCTAssertTrue(poster.staticTexts["在世界尽头的火山岛住七天"].waitForExistence(timeout: 6), "the poster has no title")
         settle(0.5)
         attachScreenshot("poster")
-        XCTAssertTrue(element("player.loading").staticTexts["在世界尽头的火山岛住七天"].waitForExistence(timeout: 4), "the poster has no title")
-        settle(2)
-        XCTAssertTrue(element("player.loading").staticTexts["正在加载"].exists, "the poster does not say it is loading")
+        XCTAssertTrue(poster.staticTexts["正在加载"].waitForExistence(timeout: 6), "the poster does not say it is loading")
+        settle(0.5)
         attachScreenshot("poster-waiting")
         waitForDisappearance(of: "player.loading", timeout: 40)
         settle(1)
@@ -549,7 +549,12 @@ final class PlayerTests: BiliTVTestCase {
         press(.menu)                // closes the panel
         settle(1)
         XCTAssertTrue(player.exists, "Back on the info panel left the player")
-        for _ in 0..<2 where player.exists { press(.menu); settle(1) }
+        if barClock.exists {
+            press(.menu)            // hides the controls
+            settle(1)
+            XCTAssertTrue(player.exists, "Back on the controls left the player")
+        }
+        press(.menu)                // leaves
         waitForDisappearance(of: "player", timeout: 3)
         XCTAssertEqual(app.state, .runningForeground)
         assertFocused(card)
