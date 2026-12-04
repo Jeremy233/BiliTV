@@ -17,7 +17,7 @@ struct VideoDetailHero: View {
     /// The hero's height on the page, below the top safe area.
     static let height: CGFloat = 660
     /// Text stays over the faded part of the artwork.
-    static let textWidth: CGFloat = 860
+    private static let textWidth: CGFloat = 860
 
     @State private var isChoosingCoins = false
     @State private var isPickingFolders = false

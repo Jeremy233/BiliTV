@@ -241,6 +241,17 @@ final class SearchTests: BiliTVTestCase {
         attachScreenshot("sorted")
     }
 
+    /// Frames straight after moving from 视频 to 番剧 on the control bar: the kinds fade into each
+    /// other, nothing slides or blinks (SPEC 3.5).
+    func testMotionFrames() {
+        openSearch(query: "火山", segment: "video")
+        enterResults()
+        press(.up)
+        XCTAssertEqual(focusedLabel, "视频")
+        remote.press(.right)
+        for frame in 0..<5 { attachScreenshot("switch-\(frame)") }
+    }
+
     /// The mock pages 20 videos at a time; the seventh row is on the second page.
     func testVideosPageEndlessly() {
         openSearch(query: "火山", segment: "video")
@@ -274,8 +285,8 @@ final class SearchTests: BiliTVTestCase {
         openSearch(query: "不存在的词", state: "empty")
         waitFor("search.noResults")
         attachScreenshot("no-results")
-        press(.down)
-        XCTAssertFalse(keyboardHasFocus, "nothing to focus in the no-results state")
+        // Down passes the system's suggestion of the typed word, then reaches the one button.
+        for _ in 0..<3 where focusedIdentifier != "search.retype" { press(.down) }
         assertFocused("search.retype")
         press(.select)
         waitForDisappearance(of: "search.noResults")
@@ -283,16 +294,22 @@ final class SearchTests: BiliTVTestCase {
         attachScreenshot("retyped")
     }
 
-    /// Back from deep in the results goes up to the keyboard, one level at a time (SPEC 4).
-    func testBackFromResultsGoesToTheKeyboard() {
+    /// Back walks up one level at a time (SPEC 4): from deep in the results to the top of them (the
+    /// kind of result on the control bar), then out of the page's content.
+    func testBackFromResultsGoesToTheTop() {
         openSearch(query: "火山", segment: "video")
         enterResults()
         press(.down, times: 2)
         XCTAssertTrue(focusedIdentifier.hasPrefix("video."))
         press(.menu)
         settle(1)
-        XCTAssertTrue(keyboardHasFocus, "Back from the results went to '\(focusedIdentifier)' \(focusedLabel)")
-        attachScreenshot("back-to-keyboard")
+        XCTAssertEqual(focusedLabel, "视频", "Back from the results went to '\(focusedIdentifier)' \(focusedLabel)")
+        attachScreenshot("back-to-top")
+        press(.menu)
+        settle(1)
+        XCTAssertTrue(keyboardHasFocus || focusedIdentifier.hasPrefix("tab."),
+                      "Back from the top of the results went to '\(focusedIdentifier)' \(focusedLabel)")
+        attachScreenshot("back-again")
     }
 
     func testError() {

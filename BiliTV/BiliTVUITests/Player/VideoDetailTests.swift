@@ -168,6 +168,25 @@ final class VideoDetailTests: BiliTVTestCase {
         waitFor("screen.login")
     }
 
+    /// Frames straight after the page opens, after Down into the rows and after Back to the top, to
+    /// look for anything that blinks, pops or jumps (SPEC 3.5).
+    func testMotionFrames() {
+        launch(route: "video:BV1mock0000")
+        burst("open", count: 6)
+        waitFor("videoDetail.play")
+        enterContent()
+        settle(2)
+        remote.press(.down)
+        burst("down", count: 4)
+        settle(2)
+        remote.press(.menu)
+        burst("back", count: 4)
+    }
+
+    private func burst(_ name: String, count: Int) {
+        for frame in 0..<count { attachScreenshot("\(name)-\(frame)") }
+    }
+
     func testLoadingAndError() {
         launch(route: "video:BV1mock0000", extra: ["-state", "error"])
         waitFor("screen.videoDetail")

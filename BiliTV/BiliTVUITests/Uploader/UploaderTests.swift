@@ -124,6 +124,16 @@ final class UploaderTests: BiliTVTestCase {
         waitFor("screen.uploader")
     }
 
+    /// Frames straight after switching 投稿 to 合集和系列: the grids fade into each other, nothing
+    /// slides or blinks (SPEC 3.5).
+    func testMotionFrames() {
+        openUploader()
+        press(.down)
+        XCTAssertEqual(focusedLabel, "投稿")
+        remote.press(.right)
+        for frame in 0..<5 { attachScreenshot("switch-\(frame)") }
+    }
+
     func testCollectionPage() {
         launch(route: "uploader:101", extra: ["-collection", "5003"])
         waitFor("screen.collection")
