@@ -28,4 +28,34 @@ actor MockInteractService: InteractService {
     func shortLink(_ url: String) async throws -> String { url }
     func subtitleTracks(aid: Int, cid: Int) async throws -> [SubtitleTrack] { [] }
     func subtitleLines(_ track: SubtitleTrack) async throws -> [SubtitleLine] { [] }
+
+    private var isLoggedIn: Bool { !LaunchOptions.flag("-loggedOut") }
+
+    func videoComments(aid: Int, sort: CommentSort, after cursor: CommentCursor?) async throws -> CommentFeed {
+        try await MockState.gate()
+        return MockState.isEmpty ? CommentFeed(pinned: [], comments: [], total: 0, next: nil)
+            : MockCatalog.playerComments(aid: aid, sort: sort, loggedIn: isLoggedIn)
+    }
+
+    func commentReplies(aid: Int, root: Int, page: Int) async throws -> CommentReplyPage {
+        try await MockState.gate()
+        return MockCatalog.playerReplies(root: root, page: page)
+    }
+
+    func aiSummary(bvid: String, cid: Int, uploaderMID: Int) async throws -> AISummary? {
+        guard isLoggedIn else { throw BiliError.api(code: -101, message: "账号未登录") }
+        try await MockState.gate()
+        return MockCatalog.playerAISummary(bvid: bvid)
+    }
+
+    func triple(bvid: String) async throws {
+        state.like = true
+        state.coin = max(state.coin, 1)
+        state.favorite = true
+    }
+
+    func setSeasonFollow(seasonID: Int, _ on: Bool) async throws {}
+    func reportEpisodeProgress(_ progress: PlayerEpisodeProgress) async throws {}
+    func captions(_ track: PlayerSubtitleOption) async throws -> [PlayerCaptionLine] { MockCatalog.playerCaptions(track) }
+    func danmakuBlocklist() async throws -> DanmakuBlocklist { DanmakuBlocklist(keywords: ["封面骗我"], patterns: ["^哈{4,}$"]) }
 }

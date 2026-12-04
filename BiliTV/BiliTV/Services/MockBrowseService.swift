@@ -39,4 +39,21 @@ struct MockBrowseService: BrowseService {
     }
 
     func qualities(bvid: String, page: Int) async throws -> [VideoQuality] { VideoQuality.allCases }
+
+    func videoDetail(bvid: String) async throws -> VideoDetail {
+        try await MockState.gate()
+        return try MockCatalog.playerVideoDetail(bvid: bvid)
+    }
+
+    func playerInfo(aid: Int, cid: Int) async throws -> PlayerInfo {
+        try await MockState.gate()
+        return MockCatalog.playerInfo(aid: aid)
+    }
+
+    func watchingNow(bvid: String, cid: Int) async throws -> String? { "1000+" }
+
+    func season(episodeID: Int) async throws -> PGCSeason {
+        try await MockState.gate()
+        return MockCatalog.playbackSeason(episodeID: episodeID)
+    }
 }

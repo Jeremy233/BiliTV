@@ -58,4 +58,11 @@ final class PlayerCoordinator {
     func play(_ request: PlayRequest) { current = request }
 
     func stop() { current = nil }
+
+    /// Fetches the play URL of `request` once focus has rested on its lockup for 0.6 s, so Select
+    /// starts it sooner. Call it when the lockup gains focus; cheap and safe to call repeatedly.
+    func prewarm(_ request: PlayRequest) { PlaybackPrewarmer.shared.prewarm(request) }
+
+    /// Call it when the lockup loses focus: stops a prewarm that has not finished.
+    func cancelPrewarm(_ request: PlayRequest) { PlaybackPrewarmer.shared.cancel(request) }
 }
