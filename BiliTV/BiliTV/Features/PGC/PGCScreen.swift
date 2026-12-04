@@ -143,7 +143,7 @@ private struct ChannelPage: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if model.hasContent {
+            if isReady, model.hasContent {
                 VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
                     if model.currentBanner != nil {
                         PGCFeaturedHero(model: model, focus: focus, isVisible: isVisible)
@@ -157,6 +157,8 @@ private struct ChannelPage: View {
             } else {
                 switch model.phase {
                 case .idle, .loading:
+                    PGCChannelSkeleton().transition(.pgcSwap)
+                case .loaded where !isReady:
                     PGCChannelSkeleton().transition(.pgcSwap)
                 case let .failed(message):
                     ErrorStateView(message: message) { Task { await model.reload(services, mid: account.profile?.mid) } }
@@ -180,8 +182,11 @@ private struct ChannelPage: View {
             }
         }
         // The content fades in over its skeleton (SPEC 3.5).
-        .animation(Theme.Motion.fade, value: model.hasContent)
+        .animation(Theme.Motion.fade, value: isReady && model.hasContent)
     }
+
+    /// The channel and the user's own shelf are both in: the page appears whole.
+    private var isReady: Bool { model.phase == .loaded && model.followsSettled }
 }
 
 /// The page while a channel loads: still shapes where the featured text and the first shelves go.

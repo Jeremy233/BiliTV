@@ -20,6 +20,9 @@ final class PGCChannelModel {
     var follow: [String: PGCFollowState] = [:]
     /// The featured season on stage.
     var featured = 0
+    /// The first answer about 我的追番 is in (or there is no account). The page waits for it as well
+    /// as for the rest, so the shelf never comes in above the others and pushes them down.
+    private(set) var followsSettled = false
 
     @ObservationIgnored private var followsMID: Int?
     @ObservationIgnored private var followsLoaded = false
@@ -90,6 +93,7 @@ final class PGCChannelModel {
     private func loadFollows(_ services: AppServices, mid: Int?) async {
         followsMID = mid
         followsLoaded = false
+        defer { followsSettled = true }
         guard let mid else {
             follows = []
             followsLoaded = true
