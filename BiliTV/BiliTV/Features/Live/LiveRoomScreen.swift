@@ -102,7 +102,9 @@ private struct LiveRoomView: View {
         .background {
             BackCatcher(isActive: hud == .controls && !Self.pinnedControls && !showingLogin, action: hideControls)
         }
-        .onChange(of: focus) { _, _ in
+        // Any move of focus keeps the controls up a while longer. From the focus system, not from
+        // `focus`: reading that here ran the room's body on every move (see `FocusTracker`).
+        .onReceive(NotificationCenter.default.publisher(for: UIFocusSystem.didUpdateNotification)) { _ in
             if hud == .controls { scheduleHide() }
         }
         .onChange(of: account.isLoggedIn, initial: true) { _, loggedIn in model.isLoggedIn = loggedIn }

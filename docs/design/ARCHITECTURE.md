@@ -330,6 +330,8 @@ global tint turns every button label pink.
 | `ControlBar(leading:trailing:)` | The row of a page's controls under the sidebar pill (SPEC 3.6): a segmented control, or a pushed page's title, on the left; menus and actions on the right. The first item of a page that has controls. |
 | `HeroBackdrop(url:size:)` | The sharp artwork of a hero area, at the top right behind the hero's text, fading into the light; a new picture fades in over the old. |
 | `DriftingImage(image:drifts:scale:shift:period:)` | A picture with linear filtering and an optional slow drift that Core Animation runs. |
+| `FocusTracker`, `.tracksFocus(_:in:)`, `.reportsFocus()`, `.onFocusReport(_:)` | Where focus is on a page, without reading its focus state (see "Focus, and what the system does for us"). |
+| `BackCatcher(isActive:action:)` | Takes Back for a full-screen cover before a system button or menu in it dismisses the cover. |
 | `VideoLockup(model:width:action:)` | A 16:9 video with title, uploader and meta. |
 | `PosterLockup(model:width:action:)` | A 2:3 poster for anime, film and TV. |
 | `AvatarLockup(model:size:action:)` | A round avatar; draws the live ring when `isLive`. |
@@ -460,10 +462,17 @@ any root.
   such effect cost it frames on each move. The ambient light is a mesh gradient through twelve
   colours sampled from the cover ahead of time (`ImagePipeline.ambientColours(for:)`), all covers
   evened to one brightness, so no cover makes the room flash.
-- Never read a `@FocusState`, or anything else that changes with every move of focus, in a screen's
-  body: the whole page is then rebuilt on every move, and the Apple TV drops frames. Read it in a
-  small modifier or view that does only what depends on it (`FocusChanges` in `HomeScreen`,
-  `DiscoverFocusHandling`).
+- Never read a `@FocusState`, or its binding, in any view or modifier body (`.onChange(of: focus)`,
+  `focus.wrappedValue == id`, a computed property a body uses). Wherever the read is, the view that
+  declares the focus state then runs its body on every move of focus, and with it every child that
+  holds a closure: on the home screen that was 45 lockups and 21 menus a move, about 11 ms of each
+  move on the Apple TV. Keep the focus state only to move focus (`.focused(_:equals:)`,
+  `.defaultFocus`, setting it); read it in closures if you must. To react to focus, use a
+  `FocusTracker` (`DesignSystem/FocusTracker.swift`): items carry `.tracksFocus(value, in: tracker)`,
+  the page reacts in `tracker.onMove`, and `tracker.current` says where focus is. The lockups report
+  by themselves; a button of a page's own reports with `.reportsFocus()` on its label. A decoration
+  that moves with an item's lift keeps a flag of its own, set with `.onFocusReport { … }` on the item.
+  What must change on screen with focus reads a flag that `onMove` sets only when it changes.
 - The page scrolls by focus alone. Do not `scrollTo` when focus moves: a second animation runs over
   the system's and the page lurches. To bring the page back to the top, move focus there.
 - Measure motion on the Apple TV, not in the simulator, which draws with the Mac's GPU:
