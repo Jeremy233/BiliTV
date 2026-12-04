@@ -1,17 +1,13 @@
 import SwiftUI
 import BiliKit
 
-/// The 空降助手 row of 设置 › 播放: what it does now; Select opens its settings.
+/// The 空降助手 row of 设置: what it does now; Select opens its page.
 struct SponsorSkipSettingsRow: View {
     private let settings = SponsorSkipSettings.shared
 
     var body: some View {
-        NavigationLink {
-            SponsorSkipSettingsScreen()
-        } label: {
-            LabeledContent("空降助手", value: settings.isOn ? settings.mode.label : "关")
-        }
-        .accessibilityIdentifier("settings.sponsorSkip")
+        SettingsLinkRow(title: "空降助手", value: settings.isOn ? settings.mode.label : "关", page: .sponsorSkip)
+            .accessibilityIdentifier("settings.sponsorSkip")
     }
 }
 
@@ -24,47 +20,42 @@ struct SponsorSkipSettingsScreen: View {
     static let disclosure = "片段数据来自第三方社区数据库，开启后会把正在播放的视频编号发送给该服务。"
 
     var body: some View {
-        Form {
-            Section {
+        SettingsPageLayout(name: "sponsorSkip") {
+            SettingsIntro(title: "空降助手", summary: "跳过观众在视频里标记的片段，比如赞助广告、片头和片尾。默认关闭。")
+        } sections: {
+            SettingsSection(footer: Self.disclosure) {
                 Button {
-                    if settings.isOn { settings.isOn = false } else { confirmsTurningOn = true }
+                    if settings.isOn { withAnimation(Theme.Motion.fade) { settings.isOn = false } } else { confirmsTurningOn = true }
                 } label: {
-                    LabeledContent("空降助手", value: settings.isOn ? "开" : "关")
+                    SettingsRowLabel(title: "空降助手", value: settings.isOn ? "开" : "关")
                 }
+                .settingsRow()
                 .accessibilityIdentifier("sponsorSkip.enabled")
-            } footer: {
-                Text(Self.disclosure)
             }
             if settings.isOn {
-                Section {
+                SettingsSection(header: "处理方式", footer: "自动跳过时会提示，5 秒内可以撤销。") {
                     ForEach(SponsorSkipSettings.Mode.allCases, id: \.self) { mode in
-                        Button { settings.mode = mode } label: {
-                            HStack {
-                                Text(mode.label)
-                                Spacer()
-                                if settings.mode == mode { Image(systemName: "checkmark") }
-                            }
+                        Button {
+                            withAnimation(Theme.Motion.snap) { settings.mode = mode }
+                        } label: {
+                            SettingsRowLabel(title: mode.label, accessory: settings.mode == mode ? .checkmark : .none)
                         }
+                        .settingsRow()
                         .accessibilityIdentifier("sponsorSkip.mode.\(mode.rawValue)")
                     }
-                } header: {
-                    Text("处理方式")
-                } footer: {
-                    Text("自动跳过时会提示，5 秒内可以撤销。")
                 }
-                Section {
+                .transition(.opacity)
+                SettingsSection(header: "片段类型", footer: "默认只跳过赞助广告。一种都不选时，播放时不会查询片段。") {
                     ForEach(SponsorSkipCategory.allCases, id: \.self) { category in
                         SwitchRow(title: category.label, isOn: picks(category))
                             .accessibilityIdentifier("sponsorSkip.category.\(category.rawValue)")
                     }
-                } header: {
-                    Text("片段类型")
                 }
+                .transition(.opacity)
             }
         }
-        .navigationTitle("空降助手")
         .confirmationDialog("开启空降助手？", isPresented: $confirmsTurningOn, titleVisibility: .visible) {
-            Button("开启") { settings.isOn = true }
+            Button("开启") { withAnimation(Theme.Motion.fade) { settings.isOn = true } }
             Button("取消", role: .cancel) {}
         } message: {
             Text(Self.disclosure)

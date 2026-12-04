@@ -21,6 +21,11 @@ final class QRLoginModel {
             default: nil
             }
         }
+
+        var isFailed: Bool {
+            if case .failed = self { return true }
+            return false
+        }
     }
 
     private(set) var phase: Phase = .loading
@@ -83,115 +88,127 @@ final class QRLoginModel {
 
 // MARK: - The QR login
 
-/// The code on the left; the steps, the status and the buttons on the right (SPEC 6.16).
+/// The code on the left; on the right the title, the three steps, what is happening now, and the
+/// buttons (SPEC 6.16). Every change of state fades; nothing moves on its own.
 struct LoginView: View {
     let model: QRLoginModel
     let onCancel: () -> Void
 
+    private enum Focus: Hashable { case refresh, retry }
+
     @Environment(\.services) private var services
+    @FocusState private var focus: Focus?
 
     var body: some View {
-        HStack(alignment: .center, spacing: 110) {
+        HStack(alignment: .center, spacing: 120) {
             LoginQRCard(phase: model.phase)
             VStack(alignment: .leading, spacing: 0) {
-                Text("扫码登录").font(.title2.weight(.semibold))
-                Text("登录后，观看历史和收藏会与手机同步。")
+                Text("扫码登录")
+                    .font(Theme.Typography.heroTitle)
+                    .foregroundStyle(Theme.Palette.primaryText)
+                Text("登录后，历史记录、稍后再看、收藏和追番会与手机同步。")
                     .font(.body)
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 14)
+                    .foregroundStyle(Theme.Palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 20)
                 LoginSteps(phase: model.phase)
-                    .padding(.top, 60)
+                    .padding(.top, 64)
                 LoginStatusLine(phase: model.phase)
-                    .frame(minHeight: 60, alignment: .topLeading)
-                    .padding(.top, 52)
-                HStack(spacing: 24) {
-                    if case .failed = model.phase {
-                        Button("重试") { model.start(services.auth) }
-                            .primaryAction()
-                            .accessibilityIdentifier("login.retry")
-                    } else {
-                        Button { model.start(services.auth) } label: { Label("刷新二维码", systemImage: "arrow.clockwise") }
-                            .accessibilityIdentifier("login.refresh")
-                    }
-                    Button("取消", action: onCancel)
-                        .accessibilityIdentifier("login.cancel")
-                }
-                .padding(.top, 52)
+                    .frame(minHeight: 96, alignment: .topLeading)
+                    .padding(.top, 56)
+                buttons
+                    .padding(.top, 40)
             }
-            .frame(width: 700, alignment: .leading)
+            .frame(width: 720, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .defaultFocus($focus, model.phase.isFailed ? .retry : .refresh)
+        // The button that had focus changes when a failure turns 刷新二维码 into 重试 and back.
+        .onChange(of: model.phase.isFailed) { _, failed in focus = failed ? .retry : .refresh }
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 24) {
+            if model.phase.isFailed {
+                Button("重试") { model.start(services.auth) }
+                    .primaryAction()
+                    .focused($focus, equals: .retry)
+                    .accessibilityIdentifier("login.retry")
+            } else {
+                Button { model.start(services.auth) } label: { Label("刷新二维码", systemImage: "arrow.clockwise") }
+                    .focused($focus, equals: .refresh)
+                    .accessibilityIdentifier("login.refresh")
+            }
+            Button("取消", action: onCancel)
+                .accessibilityIdentifier("login.cancel")
+        }
+        .font(Theme.Typography.button)
     }
 }
 
 // MARK: - QR card
 
-/// The code on a white card, large enough to scan from the sofa. Scanned and expired codes blur
-/// behind a note saying so.
+/// The code on a white card, large enough to scan from the sofa. A code that was scanned or ran out
+/// fades back behind a word saying so; the next code fades in over it.
 struct LoginQRCard: View {
     let phase: QRLoginModel.Phase
-    var size: CGFloat = 600
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var size: CGFloat = 560
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 44, style: .continuous).fill(.white)
+            RoundedRectangle(cornerRadius: SettingsMetrics.panelRadius, style: .continuous).fill(.white)
             if let ticket = phase.ticket, let image = QRCode.image(for: ticket.url) {
                 Image(decorative: image, scale: 1)
                     .interpolation(.none)
                     .resizable()
                     .scaledToFit()
                     .padding(44)
-                    .blur(radius: covered ? 14 : 0)
-                    .opacity(covered ? 0.18 : 1)
+                    .opacity(isCovered ? 0.06 : 1)
                     .id(ticket.key)
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    .transition(.opacity)
             }
-            overlay
-                .foregroundStyle(Color(red: 11 / 255, green: 11 / 255, blue: 14 / 255))
-                .transition(.scale(scale: 0.8).combined(with: .opacity))
+            if let note {
+                VStack(spacing: 24) {
+                    Image(systemName: note.systemImage)
+                        .font(.system(size: 96, weight: .regular))
+                        .foregroundStyle(SettingsMetrics.ink.opacity(note.isPlaceholder ? 0.12 : 0.88))
+                    if let text = note.text {
+                        Text(text)
+                            .font(Theme.Typography.section)
+                            .foregroundStyle(SettingsMetrics.ink)
+                    }
+                }
+                .transition(.opacity)
+            }
         }
         .frame(width: size, height: size)
-        .compositingGroup()
-        .shadow(color: .white.opacity(0.12), radius: 60)
-        .animation(Theme.Motion.spring, value: phase)
+        .animation(Theme.Motion.fade, value: phase)
         .accessibilityElement()
         .accessibilityLabel("登录二维码")
         .accessibilityIdentifier("login.qr")
     }
 
-    private var covered: Bool {
+    private var isCovered: Bool {
         switch phase {
         case .scanned, .expired: true
         default: false
         }
     }
 
-    @ViewBuilder private var overlay: some View {
-        switch phase {
-        case .loading:
-            ProgressView().tint(.black).scaleEffect(1.4)
-        case .scanned:
-            note("已扫码", systemImage: "iphone.gen3.radiowaves.left.and.right")
-        case .expired:
-            // Turned by the clock, not by a repeat-forever animation (see ARCHITECTURE "Focus").
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { timeline in
-                note("二维码已过期", systemImage: "arrow.clockwise",
-                     angle: reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.2) * 300)
-            }
-        case .failed:
-            note("二维码获取失败", systemImage: "exclamationmark.triangle")
-        case .waiting, .succeeded:
-            EmptyView()
-        }
+    private struct Note: Equatable {
+        let systemImage: String
+        var text: String? = nil
+        /// A still shape where the code will be, not a message.
+        var isPlaceholder = false
     }
 
-    private func note(_ text: String, systemImage: String, angle: Double = 0) -> some View {
-        VStack(spacing: 26) {
-            Image(systemName: systemImage)
-                .font(.system(size: 120, weight: .regular))
-                .rotationEffect(.degrees(angle))
-            Text(text).font(.title3.weight(.semibold))
+    private var note: Note? {
+        switch phase {
+        case .loading: Note(systemImage: "qrcode", isPlaceholder: true)
+        case .scanned: Note(systemImage: "checkmark.circle", text: "已扫码")
+        case .expired: Note(systemImage: "arrow.clockwise", text: "正在刷新")
+        case .failed: Note(systemImage: "exclamationmark.triangle", text: "没有获取到二维码")
+        case .waiting, .succeeded: nil
         }
     }
 }
@@ -213,11 +230,11 @@ enum QRCode {
 
 // MARK: - Steps and status
 
-/// 打开手机哔哩哔哩 → 扫一扫 → 在手机上确认, the current step lit and the finished ones ticked.
+/// 打开手机哔哩哔哩 → 扫一扫 → 在手机上确认: the step the user is on is lit, the finished ones ticked.
 struct LoginSteps: View {
     let phase: QRLoginModel.Phase
 
-    private static let steps = ["打开手机上的哔哩哔哩", "用「扫一扫」对准左边的二维码", "在手机上确认登录"]
+    private static let steps = ["打开手机上的哔哩哔哩", "用「扫一扫」扫描左边的二维码", "在手机上确认登录"]
 
     /// 0-based step the user is on; past the end when everything is done.
     private var current: Int {
@@ -229,29 +246,29 @@ struct LoginSteps: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 26) {
+        VStack(alignment: .leading, spacing: 28) {
             ForEach(Array(Self.steps.enumerated()), id: \.offset) { index, text in
                 // Opening the app and scanning are one act; both are lit until the phone has scanned.
                 let isDone = index < current
                 let isCurrent = !isDone && (index == current || (current == 0 && index == 1))
-                HStack(spacing: 22) {
+                HStack(spacing: 24) {
                     ZStack {
-                        Circle().fill(isCurrent ? Color.white : Color.white.opacity(isDone ? 0.24 : 0.1))
+                        Circle().fill(isCurrent ? Color.white : Theme.Palette.surface)
                         if isDone {
                             Image(systemName: "checkmark").font(.callout.weight(.bold))
                         } else {
-                            Text("\(index + 1)").font(.callout.weight(.semibold)).monospacedDigit()
+                            Text("\(index + 1)").font(Theme.Typography.button).monospacedDigit()
                         }
                     }
-                    .foregroundStyle(isCurrent ? Color.black : Color.white)
+                    .foregroundStyle(isCurrent ? SettingsMetrics.ink : isDone ? Theme.Palette.primaryText : Theme.Palette.secondaryText)
                     .frame(width: 52, height: 52)
                     Text(text)
                         .font(.body)
-                        .foregroundStyle(isCurrent ? .primary : .secondary)
+                        .foregroundStyle(isCurrent ? Theme.Palette.primaryText : Theme.Palette.secondaryText)
                 }
             }
         }
-        .animation(Theme.Motion.spring, value: current)
+        .animation(Theme.Motion.snap, value: current)
     }
 }
 
@@ -259,27 +276,26 @@ struct LoginSteps: View {
 struct LoginStatusLine: View {
     let phase: QRLoginModel.Phase
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 18) {
-                indicator.frame(width: 40)
-                Text(text).font(.headline)
+        VStack(alignment: .leading, spacing: 12) {
+            Label {
+                Text(text)
+            } icon: {
+                Image(systemName: systemImage)
             }
+            .font(Theme.Typography.section)
+            .foregroundStyle(phase.isFailed ? Theme.Palette.secondaryText : Theme.Palette.primaryText)
             // Why it failed, with the code, on a line of its own so neither is cut off.
             if let detail {
                 Text(detail)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .font(Theme.Typography.meta)
+                    .foregroundStyle(Theme.Palette.secondaryText)
                     .lineLimit(2)
-                    .padding(.leading, 58)
             }
         }
-        .foregroundStyle(isProblem ? Color.white.opacity(0.64) : .white)
         .id(text)
-        .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 16)), removal: .opacity))
-        .animation(Theme.Motion.spring, value: text)
+        .transition(.opacity)
+        .animation(Theme.Motion.fade, value: text)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("login.status")
     }
@@ -295,65 +311,91 @@ struct LoginStatusLine: View {
         }
     }
 
+    private var systemImage: String {
+        switch phase {
+        case .loading, .waiting: "qrcode.viewfinder"
+        case .scanned: "iphone"
+        case .expired: "arrow.clockwise"
+        case .failed: "exclamationmark.triangle"
+        case .succeeded: "checkmark.circle"
+        }
+    }
+
     private var detail: String? {
         if case .failed(let message) = phase { return message }
         return nil
     }
-
-    private var isProblem: Bool {
-        if case .failed = phase { return true }
-        return false
-    }
-
-    @ViewBuilder private var indicator: some View {
-        switch phase {
-        case .waiting:
-            // A slow breath, driven by the clock.
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { timeline in
-                Circle()
-                    .fill(Color.white)
-                    .frame(width: 14, height: 14)
-                    .opacity(reduceMotion ? 1 : 0.55 + 0.45 * cos(timeline.date.timeIntervalSinceReferenceDate * .pi / 1.1))
-            }
-        case .scanned: Image(systemName: "iphone.gen3").font(.headline)
-        case .expired, .loading: Image(systemName: "arrow.clockwise").font(.headline)
-        case .failed: Image(systemName: "exclamationmark.triangle").font(.headline)
-        case .succeeded: Image(systemName: "checkmark.circle.fill").font(.headline)
-        }
-    }
 }
 
-// MARK: - Signed in
+// MARK: - The account
 
-/// Who is signed in: avatar, a title (the name, or a greeting), level and membership.
+/// Who is signed in: the avatar, the name and one information line (level, membership, coins), or
+/// a note in its place. Settings shows it on the left of its first page; the login sheet shows it
+/// centred when it greets the user and when it is opened while signed in.
 struct LoginAccountBadge: View {
-    let title: String
+    let name: String
     let details: AccountProfile?
+    var note: String? = nil
+    /// Signed out: a figure in the empty circle.
+    var isSignedOut = false
+    var alignment: HorizontalAlignment = .center
     var avatarSize: CGFloat = 200
 
-    /// The avatar's own colour, for the light under it.
-    @State private var tint: Color?
-
     var body: some View {
-        VStack(spacing: 28) {
-            RemoteImage(url: details?.face.flatMap { URL(string: "\($0.absoluteString)@400w_400h_1c.webp") },
-                        maxPixel: Int(avatarSize * 2)) { tint = $0.tint }
+        VStack(alignment: alignment, spacing: 0) {
+            avatar
+            Text(name)
+                .font(Theme.Typography.heroTitle)
+                .foregroundStyle(Theme.Palette.primaryText)
+                .lineLimit(1)
+                .padding(.top, 40)
+            if let line = detailLine {
+                Text(line)
+                    .font(Theme.Typography.meta)
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.Palette.secondaryText)
+                    .padding(.top, 14)
+                    .transition(.opacity)
+            }
+            if let note {
+                Text(note)
+                    .font(.body)
+                    .foregroundStyle(Theme.Palette.secondaryText)
+                    .multilineTextAlignment(alignment == .center ? .center : .leading)
+                    .lineSpacing(6)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 18)
+                    .transition(.opacity)
+            }
+        }
+        .animation(Theme.Motion.fade, value: detailLine)
+    }
+
+    @ViewBuilder private var avatar: some View {
+        if let face = details?.face {
+            RemoteImage(url: URL(string: "\(face.absoluteString)@400w_400h_1c.webp"), maxPixel: Int(avatarSize * 2))
                 .frame(width: avatarSize, height: avatarSize)
                 .clipShape(.circle)
-                .overlay { Circle().strokeBorder(.white.opacity(0.24), lineWidth: 2) }
-                .background { FocusGlow(tint: tint, isOn: true, cornerRadius: avatarSize / 2) }
-            VStack(spacing: 10) {
-                Text(title).font(.title2.weight(.semibold)).lineLimit(1)
-                if let line = detailLine {
-                    Text(line).font(.callout).foregroundStyle(.secondary).monospacedDigit()
+        } else {
+            Circle()
+                .fill(Theme.Palette.surface)
+                .frame(width: avatarSize, height: avatarSize)
+                .overlay {
+                    // Signed in and loading, the bare circle the picture will fill.
+                    if isSignedOut {
+                        Image(systemName: "person.fill")
+                            .font(.system(size: avatarSize * 0.4))
+                            .foregroundStyle(Theme.Palette.tertiaryText)
+                    }
                 }
-            }
         }
     }
 
-    /// "LV6 · 年度大会员".
+    /// "LV6 · 年度大会员 · 硬币 233.5".
     private var detailLine: String? {
         guard let details else { return nil }
-        return (["LV\(details.level)"] + [details.vipLabel].compactMap { $0 }).joined(separator: " · ")
+        let membership = details.vipLabel ?? (details.isVIP ? "大会员" : nil)
+        let coins = "硬币 \(details.coins.formatted(.number.precision(.fractionLength(0...1))))"
+        return (["LV\(details.level)", membership, coins].compactMap { $0 }).joined(separator: " · ")
     }
 }

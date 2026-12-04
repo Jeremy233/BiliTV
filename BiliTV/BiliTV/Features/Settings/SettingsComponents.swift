@@ -1,0 +1,309 @@
+import SwiftUI
+
+// The pieces every settings page is built from, so that all of them look and behave the same:
+// the page's intro on the left (what it is, in words big enough for the sofa), its list on the
+// right in quiet panels, values on the right of each row, and a short footer under a panel where a
+// row needs explaining. Focus is a white platter under the row, as in the system's own lists.
+
+/// The geometry of a settings page, on the five-column grid (SPEC 3.3): the intro takes two
+/// columns, the list three.
+enum SettingsMetrics {
+    static let paneWidth = Theme.Metrics.columnWidth(5) * 2 + Theme.Metrics.gutter
+    static let listWidth = Theme.Metrics.columnWidth(5) * 3 + Theme.Metrics.gutter * 2
+    static let rowHeight: CGFloat = 80
+    /// Text inside a row, and headers and footers, start this far in from the panel's edge.
+    static let rowInset: CGFloat = 32
+    static let rowRadius: CGFloat = 20
+    /// SPEC 3.3: panels 28 pt.
+    static let panelRadius: CGFloat = 28
+    static let sectionSpacing: CGFloat = 48
+    /// Text on the white focus platter.
+    static let ink = Color(red: 11 / 255, green: 11 / 255, blue: 14 / 255)
+}
+
+/// A settings page: the intro on the left, the sections on the right. The intro stays where it is
+/// while a long list scrolls. Pushed pages and the root share it, so every page has the same shape.
+struct SettingsPageLayout<Intro: View, Sections: View>: View {
+    /// `screen.<name>`.
+    let name: String
+    @ViewBuilder let intro: () -> Intro
+    @ViewBuilder let sections: () -> Sections
+
+    var body: some View {
+        ScreenScroll {
+            VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) { sections() }
+                .frame(width: SettingsMetrics.listWidth, alignment: .leading)
+                .focusSection()
+                .padding(.leading, Theme.Metrics.safeH + SettingsMetrics.paneWidth + Theme.Metrics.gutter)
+                .padding(.vertical, Theme.Metrics.safeV)
+        }
+        .overlay(alignment: .topLeading) {
+            intro()
+                .frame(width: SettingsMetrics.paneWidth, alignment: .topLeading)
+                .padding(.leading, Theme.Metrics.safeH)
+                .padding(.top, Theme.Metrics.safeV)
+        }
+        .background { SettingsDarkField() }
+        .screenID(name)
+    }
+}
+
+/// SPEC 3.4: a page without artwork keeps the dark field and does not follow focus. The app's own
+/// backdrop, lit by a light nobody reports to: black, with its grain.
+struct SettingsDarkField: View {
+    @MainActor private static let unlit = AmbientLight()
+
+    var body: some View {
+        AmbientBackdrop().environment(Self.unlit)
+    }
+}
+
+/// The intro of a pushed page: its name and, in body text, what it is for.
+struct SettingsIntro: View {
+    let title: String
+    let summary: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            Text(title)
+                .font(Theme.Typography.heroTitle)
+                .foregroundStyle(Theme.Palette.primaryText)
+            Text(summary)
+                .font(.body)
+                .foregroundStyle(Theme.Palette.secondaryText)
+                .lineSpacing(6)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.trailing, Theme.Metrics.gutter)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A group of rows on one panel, with an optional header above it and a footer under it.
+struct SettingsSection<Rows: View>: View {
+    var header: String? = nil
+    var footer: String? = nil
+    @ViewBuilder let rows: () -> Rows
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let header {
+                Text(header)
+                    .font(Theme.Typography.meta)
+                    .foregroundStyle(Theme.Palette.secondaryText)
+                    .padding(.horizontal, SettingsMetrics.rowInset)
+            }
+            VStack(spacing: 0) { rows() }
+                .background(Theme.Palette.surface, in: .rect(cornerRadius: SettingsMetrics.panelRadius, style: .continuous))
+            if let footer {
+                SettingsFooter(text: footer)
+            }
+        }
+    }
+}
+
+/// The explanation under a panel: one or two short sentences, in the information-line style.
+struct SettingsFooter: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(Theme.Typography.meta)
+            .foregroundStyle(Theme.Palette.secondaryText)
+            .lineSpacing(5)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, SettingsMetrics.rowInset)
+    }
+}
+
+// MARK: - Rows
+
+/// A row of a settings panel. At rest it is text on the panel; focused, it lifts onto a white
+/// platter with dark text, the look of the system's lists and sidebar.
+struct SettingsRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Row(configuration: configuration)
+    }
+
+    private struct Row: View {
+        let configuration: Configuration
+
+        @Environment(\.isFocused) private var isFocused
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            configuration.label
+                .padding(.horizontal, SettingsMetrics.rowInset)
+                .padding(.vertical, 18)
+                .frame(maxWidth: .infinity, minHeight: SettingsMetrics.rowHeight, alignment: .leading)
+                .background {
+                    RoundedRectangle(cornerRadius: SettingsMetrics.rowRadius, style: .continuous)
+                        .fill(Color.white)
+                        .shadow(color: .black.opacity(0.35), radius: 18, y: 10)
+                        .opacity(isFocused ? 1 : 0)
+                }
+                .scaleEffect(reduceMotion ? 1 : configuration.isPressed ? 0.99 : isFocused ? 1.02 : 1)
+                .animation(Theme.Motion.snap, value: isFocused)
+                .animation(Theme.Motion.snap, value: configuration.isPressed)
+        }
+    }
+}
+
+extension View {
+    /// Styles a button or navigation link as a settings row.
+    func settingsRow() -> some View {
+        buttonStyle(SettingsRowStyle())
+    }
+}
+
+/// What a row shows: its title, its value on the right, and a chevron when it opens a page or a
+/// checkmark when it is the chosen one.
+struct SettingsRowLabel: View {
+    enum Accessory { case none, chevron, checkmark }
+
+    let title: String
+    var value: String? = nil
+    var accessory: Accessory = .none
+
+    @Environment(\.isFocused) private var isFocused
+
+    var body: some View {
+        HStack(spacing: 20) {
+            Text(title)
+                .font(Theme.Typography.cardTitle)
+                .foregroundStyle(isFocused ? SettingsMetrics.ink : Theme.Palette.primaryText)
+                .lineLimit(1)
+            Spacer(minLength: 24)
+            if let value {
+                Text(value)
+                    .font(.body)
+                    .monospacedDigit()
+                    .foregroundStyle(isFocused ? SettingsMetrics.ink.opacity(0.62) : Theme.Palette.secondaryText)
+                    .lineLimit(1)
+                    .contentTransition(.opacity)
+            }
+            switch accessory {
+            case .none:
+                EmptyView()
+            case .chevron:
+                Image(systemName: "chevron.forward")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(isFocused ? SettingsMetrics.ink.opacity(0.4) : Theme.Palette.tertiaryText)
+                    .accessibilityHidden(true)
+            case .checkmark:
+                Image(systemName: "checkmark")
+                    .font(.callout.weight(.bold))
+                    .foregroundStyle(isFocused ? SettingsMetrics.ink : Theme.Palette.primaryText)
+                    .accessibilityLabel("已选")
+            }
+        }
+    }
+}
+
+/// A row that opens one of the settings pages, showing where that page stands now.
+struct SettingsLinkRow: View {
+    let title: String
+    var value: String? = nil
+    let page: SettingsPage
+
+    var body: some View {
+        NavigationLink(value: page) {
+            SettingsRowLabel(title: title, value: value, accessory: .chevron)
+        }
+        .settingsRow()
+    }
+}
+
+/// A row that does something at once: 退出登录, 扫码登录.
+struct SettingsActionRow: View {
+    let title: String
+    var value: String? = nil
+    var accessory: SettingsRowLabel.Accessory = .none
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            SettingsRowLabel(title: title, value: value, accessory: accessory)
+        }
+        .settingsRow()
+    }
+}
+
+/// On/off row showing 开 / 关 (the system Toggle says "On/Off" in the device language). Select
+/// switches it.
+struct SwitchRow: View {
+    let title: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Button {
+            withAnimation(Theme.Motion.snap) { isOn.toggle() }
+        } label: {
+            SettingsRowLabel(title: title, value: isOn ? "开" : "关")
+        }
+        .settingsRow()
+    }
+}
+
+/// A row that only reads out a value. It still takes focus, so the list can be scrolled to it.
+struct SettingsInfoRow: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        Button {} label: { SettingsRowLabel(title: title, value: value) }
+            .settingsRow()
+    }
+}
+
+/// A row with its title and current value that opens the list of choices, as the system Settings
+/// app does. (The menu-style `Picker` shows only the value on tvOS 26, and the navigation-link
+/// `Picker` pushes a list that renders blank inside this TabView and NavigationStack.)
+struct SettingsChoiceRow<Value: Hashable>: View {
+    let title: String
+    @Binding var selection: Value
+    let choices: [(Value, String)]
+    /// What the setting does, on the page of choices.
+    var summary: String
+
+    var body: some View {
+        NavigationLink {
+            SettingsChoicePage(title: title, summary: summary, selection: $selection, choices: choices)
+        } label: {
+            SettingsRowLabel(title: title, value: choices.first { $0.0 == selection }?.1 ?? "", accessory: .chevron)
+        }
+        .settingsRow()
+    }
+}
+
+/// The choices of a `SettingsChoiceRow`, the chosen one ticked and focused first. Select takes one
+/// and goes back to the row, which shows it.
+private struct SettingsChoicePage<Value: Hashable>: View {
+    let title: String
+    let summary: String
+    @Binding var selection: Value
+    let choices: [(Value, String)]
+
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: Int?
+
+    var body: some View {
+        SettingsPageLayout(name: "settingsChoices") {
+            SettingsIntro(title: title, summary: summary)
+        } sections: {
+            SettingsSection {
+                ForEach(Array(choices.enumerated()), id: \.offset) { index, choice in
+                    Button {
+                        selection = choice.0
+                        dismiss()
+                    } label: {
+                        SettingsRowLabel(title: choice.1, accessory: choice.0 == selection ? .checkmark : .none)
+                    }
+                    .settingsRow()
+                    .focused($focused, equals: index)
+                }
+            }
+        }
+        .defaultFocus($focused, choices.firstIndex { $0.0 == selection } ?? 0)
+    }
+}
