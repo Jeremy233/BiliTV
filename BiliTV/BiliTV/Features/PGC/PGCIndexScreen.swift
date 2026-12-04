@@ -46,6 +46,8 @@ struct PGCIndexScreen: View {
                         if !conditions.orders.isEmpty {
                             FilterMenuButton(title: "排序", selection: orderBinding(conditions),
                                              choices: conditions.orders.map { Choice($0.field, $0.name) }, systemImage: "arrow.up.arrow.down")
+                                // Its whole label; the filters give way and scroll instead.
+                                .fixedSize()
                                 .accessibilityIdentifier("index.sort")
                         }
                     } else if phase == .loading {
@@ -88,6 +90,7 @@ struct PGCIndexScreen: View {
             ForEach(filters) { filter in
                 FilterMenuButton(title: filter.name, selection: binding(filter),
                                  choices: filter.options.map { Choice($0.value, $0.name) }, systemImage: icon(filter.field))
+                    .fixedSize()
                     .accessibilityIdentifier("index.filter.\(filter.field)")
             }
         }
