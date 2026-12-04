@@ -204,12 +204,13 @@ final class PlayerTests: BiliTVTestCase {
         assertFocused("player.like")
     }
 
-    /// The description folds out on Select, and back.
+    /// The description, under the actions, folds out on Select, and back.
     func testDescriptionExpands() {
         play()
         openInfoTab(showing: "player.like")
         press(.down)
-        press(.up)
+        assertFocused("player.like")
+        press(.down)
         assertFocused("player.description")
         press(.select)
         settle(1)
@@ -268,13 +269,15 @@ final class PlayerTests: BiliTVTestCase {
         assertFocused("player.share")
     }
 
-    /// The AI summary is a section of 简介 (SPEC 6.14), under the actions: its points jump the video.
+    /// The AI summary is a section of 简介 (SPEC 6.14), under the actions and the description: its
+    /// points jump the video.
     func testSummaryTab() {
         play()
         openInfoTab(showing: "player.like")
         XCTAssertTrue(element("player.summary").exists, "简介 has no AI 总结")
         press(.down)
-        press(.down)
+        assertFocused("player.like")
+        press(.down, times: 2)      // past the description
         XCTAssertTrue(focusedIdentifier.hasPrefix("player.summary."), "focus is on \(focusedIdentifier), not on a point of the summary")
         settle(1)
         attachScreenshot("summary")

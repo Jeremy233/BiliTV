@@ -1,28 +1,29 @@
 import SwiftUI
 import BiliKit
 
-/// 简介: the title, numbers, description, uploader and the actions, for a video or an episode, and
-/// the AI summary as a section under them when the video has one (SPEC 6.14).
+/// 简介: the title and numbers with the uploader, the actions under them, then the description and,
+/// when the video has one, the AI summary as a section (SPEC 6.14). The actions come before the
+/// description, so Down from the tab row lands on 点赞, and the text that goes on below them
+/// is reached by going on down.
 struct PlayerIntroTab: View {
     let session: PlaybackSession
-    /// Down from the tab row lands on the first action, not on the description above it.
-    @FocusState private var firstActionFocused: Bool
 
     var body: some View {
         PlayerPanelCard {
             ScrollView {
                 Group {
                     if let season = session.season, let episode = session.currentEpisode {
-                        EpisodeIntro(season: season, episode: episode, actions: session.actions, session: session,
-                                     firstActionFocused: $firstActionFocused)
+                        EpisodeIntro(season: season, episode: episode, actions: session.actions, session: session)
                     } else if let detail = session.detail {
-                        VStack(alignment: .leading, spacing: 44) {
+                        VStack(alignment: .leading, spacing: 40) {
                             PlayerIntroHeader(detail: detail, watching: session.watching, actions: session.actions)
-                            PlayerActionRow(actions: session.actions, aid: detail.aid, shareTitle: detail.title, shareURL: shareURL(detail),
-                                            likeFocused: $firstActionFocused)
+                            PlayerActionRow(actions: session.actions, aid: detail.aid, shareTitle: detail.title, shareURL: shareURL(detail))
+                            if !detail.description.isEmpty, detail.description != "-" {
+                                PlayerDescription(text: detail.description)
+                            }
                             if let summary = session.summary {
                                 PlayerSummarySection(summary: summary) { session.seek(to: Double($0)) }
-                                    .padding(.top, 12)
+                                    .padding(.top, 16)
                             }
                         }
                     } else {
@@ -33,8 +34,6 @@ struct PlayerIntroTab: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollClipDisabled()
-            .focusSection()
-            .defaultFocus($firstActionFocused, true, priority: .userInitiated)
         }
     }
 
@@ -44,7 +43,7 @@ struct PlayerIntroTab: View {
     }
 }
 
-/// Title, numbers and the description on the left; the uploader on the right.
+/// Title and numbers on the left; the uploader on the right.
 struct PlayerIntroHeader: View {
     let detail: VideoDetail
     var watching: String? = nil
@@ -58,10 +57,6 @@ struct PlayerIntroHeader: View {
                     .foregroundStyle(Theme.Palette.primaryText)
                     .lineLimit(2)
                 PlayerStatLine(detail: detail, watching: watching)
-                if !detail.description.isEmpty, detail.description != "-" {
-                    PlayerDescription(text: detail.description)
-                        .padding(.top, 8)
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             PlayerUploaderButton(owner: detail.owner, actions: actions)
@@ -164,8 +159,6 @@ struct PlayerActionRow: View {
     let aid: Int
     let shareTitle: String
     let shareURL: String
-    /// Bound to 点赞's focus, for a screen that starts focus there.
-    var likeFocused: FocusState<Bool>.Binding? = nil
 
     @Environment(AccountStore.self) private var account
     @State private var ringStart: Date?
@@ -180,14 +173,6 @@ struct PlayerActionRow: View {
         var id: String { rawValue }
     }
 
-    /// `.focused(binding)` when there is a binding.
-    private struct OptionalFocus: ViewModifier {
-        let binding: FocusState<Bool>.Binding?
-        func body(content: Content) -> some View {
-            if let binding { content.focused(binding) } else { content }
-        }
-    }
-
     /// The ring starts after this long and closes `PlayerTripleRing.duration` later.
     static let ringDelay = Duration.milliseconds(240)
 
@@ -199,7 +184,6 @@ struct PlayerActionRow: View {
                 Label(likeTitle, systemImage: actions.relation.like ? "hand.thumbsup.fill" : "hand.thumbsup")
             }
             .buttonStyle(PlayerPanelButtonStyle(ringStart: ringStart, onPress: pressChanged))
-            .modifier(OptionalFocus(binding: likeFocused))
             .accessibilityIdentifier("player.like")
 
             Button {
@@ -285,18 +269,18 @@ extension BiliFormat {
     }
 }
 
-/// 简介 for an episode: the season, the episode, the numbers, the synopsis; 追番, 点赞, 分享.
+/// 简介 for an episode: the season, the episode and the numbers, 追番 · 点赞 · 分享 under them, then
+/// the synopsis; the season's poster on the right.
 private struct EpisodeIntro: View {
     let season: PGCSeason
     let episode: PGCEpisode
     let actions: PlayerVideoActions
     let session: PlaybackSession
-    let firstActionFocused: FocusState<Bool>.Binding
     @State private var sharing = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 44) {
-            HStack(alignment: .top, spacing: 64) {
+        HStack(alignment: .top, spacing: 64) {
+            VStack(alignment: .leading, spacing: 40) {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(season.title)
                         .font(Theme.Typography.section)
@@ -307,36 +291,34 @@ private struct EpisodeIntro: View {
                         .monospacedDigit()
                         .foregroundStyle(Theme.Palette.secondaryText)
                         .lineLimit(1)
-                    if !season.synopsis.isEmpty {
-                        PlayerDescription(text: season.synopsis)
-                            .padding(.top, 8)
+                }
+                HStack(spacing: 24) {
+                    Button { session.toggleSeasonFollow() } label: {
+                        Label(session.seasonFollowed ? "已追番" : "追番", systemImage: session.seasonFollowed ? "heart.fill" : "heart")
                     }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                RemoteImage(url: season.cover, maxPixel: 360)
-                    .frame(width: 180, height: 240)
-                    .clipShape(.rect(cornerRadius: Theme.Metrics.posterRadius, style: .continuous))
-            }
-            HStack(spacing: 24) {
-                Button { session.toggleSeasonFollow() } label: {
-                    Label(session.seasonFollowed ? "已追番" : "追番", systemImage: session.seasonFollowed ? "heart.fill" : "heart")
-                }
-                .buttonStyle(PlayerPanelButtonStyle())
-                .focused(firstActionFocused)
-                .accessibilityIdentifier("player.follow")
-                Button { actions.toggleLike() } label: {
-                    Label(actions.relation.like ? "已点赞" : "点赞", systemImage: actions.relation.like ? "hand.thumbsup.fill" : "hand.thumbsup")
-                }
-                .buttonStyle(PlayerPanelButtonStyle())
-                .accessibilityIdentifier("player.like")
-                Button { sharing = true } label: { Label("分享", systemImage: "qrcode") }
                     .buttonStyle(PlayerPanelButtonStyle())
-                    .accessibilityIdentifier("player.share")
+                    .accessibilityIdentifier("player.follow")
+                    Button { actions.toggleLike() } label: {
+                        Label(actions.relation.like ? "已点赞" : "点赞", systemImage: actions.relation.like ? "hand.thumbsup.fill" : "hand.thumbsup")
+                    }
+                    .buttonStyle(PlayerPanelButtonStyle())
+                    .accessibilityIdentifier("player.like")
+                    Button { sharing = true } label: { Label("分享", systemImage: "qrcode") }
+                        .buttonStyle(PlayerPanelButtonStyle())
+                        .accessibilityIdentifier("player.share")
+                }
+                .focusSection()
+                .fullScreenCover(isPresented: $sharing) {
+                    ShareSheet(title: "\(season.title) \(episode.displayTitle)", url: "https://www.bilibili.com/bangumi/play/ep\(episode.id)")
+                }
+                if !season.synopsis.isEmpty {
+                    PlayerDescription(text: season.synopsis)
+                }
             }
-            .focusSection()
-            .fullScreenCover(isPresented: $sharing) {
-                ShareSheet(title: "\(season.title) \(episode.displayTitle)", url: "https://www.bilibili.com/bangumi/play/ep\(episode.id)")
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            RemoteImage(url: season.cover, maxPixel: 360)
+                .frame(width: 180, height: 240)
+                .clipShape(.rect(cornerRadius: Theme.Metrics.posterRadius, style: .continuous))
         }
     }
 
