@@ -40,6 +40,9 @@ enum LibraryMotion {
     /// for that (a second at most) and for `menuDismissal` since `start`, so the card leaves only
     /// once the menu is gone and moving focus off it cannot be undone by the menu. True when the card
     /// has focus; false when the user has moved on, and focus should be left alone.
+    ///
+    /// `cardHasFocus` asks the page's `FocusTracker`: a focus state read in a closure answers with
+    /// where focus was at the page's last redraw, and never sees it come back.
     @MainActor static func menuHasClosed(since start: ContinuousClock.Instant, cardHasFocus: () -> Bool) async -> Bool {
         try? await Task.sleep(until: start + menuDismissal)
         for _ in 0..<15 where !cardHasFocus() { try? await Task.sleep(for: .milliseconds(40)) }
@@ -111,7 +114,7 @@ struct LibraryEmptyState: View {
 }
 
 /// The text of 播放全部. While it has focus the room takes the light of the video it starts with, as
-/// a lockup's would.
+/// a lockup's would; it reports its focus to the page's `FocusTracker` (`.tracksFocus(_:in:)`).
 struct LibraryPlayAllLabel: View {
     /// The first video's cover, at the size its lockup shows it (so its colour is in memory already).
     let cover: URL?
@@ -128,6 +131,7 @@ struct LibraryPlayAllLabel: View {
                     ambient?.focus(imageURL: cover, tint: tint)
                 }
             }
+            .reportsFocus()
     }
 }
 

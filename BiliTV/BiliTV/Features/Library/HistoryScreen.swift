@@ -16,7 +16,9 @@ struct HistoryScreen: View {
     @State private var isConfirmingClear = false
     @State private var hasAppeared = false
     @State private var keys = LibraryGridKeys()
+    /// Moves focus; never read (see `FocusTracker`): `tracker` says where focus is.
     @FocusState private var focus: Focus?
+    @State private var tracker = FocusTracker<Focus>()
 
     var body: some View {
         let groups = model.groups
@@ -34,11 +36,11 @@ struct HistoryScreen: View {
             await model.load(services.library)
             // While the page loaded, the type menu was the one thing to focus. The page starts on the
             // most recent video.
-            if focus == .type, let first = model.groups.first?.entries.first { focus = .entry(first.id) }
+            if tracker.current == .type, let first = model.groups.first?.entries.first { focus = .entry(first.id) }
         }
         .onAppear {
             // Back from another tab: bring the list up to date (see `refresh`).
-            if hasAppeared { Task { await model.refresh(services.library, reorder: focus == nil) } }
+            if hasAppeared { Task { await model.refresh(services.library, reorder: tracker.current == nil) } }
             hasAppeared = true
         }
         .onChange(of: player.current == nil) { _, closed in
@@ -46,7 +48,7 @@ struct HistoryScreen: View {
             guard closed else { return }
             Task {
                 try? await Task.sleep(for: .seconds(1.5))
-                await model.refresh(services.library, reorder: focus == nil)
+                await model.refresh(services.library, reorder: tracker.current == nil)
             }
         }
         .confirmationDialog("清空所有历史记录？", isPresented: $isConfirmingClear, titleVisibility: .visible) {
@@ -83,10 +85,13 @@ struct HistoryScreen: View {
                 Task { await model.load(services.library, filter: filter) }
             }), choices: HistoryFilter.menuOrder.map { Choice($0, $0.title) })
             .focused($focus, equals: .type)
+            // Reports once `FilterMenuButton`'s label carries `.reportsFocus()`.
+            .tracksFocus(.type, in: tracker)
             .accessibilityIdentifier("history.type")
-            Button("清空", systemImage: "trash") { isConfirmingClear = true }
+            Button { isConfirmingClear = true } label: { Label("清空", systemImage: "trash").reportsFocus() }
                 .disabled(model.entries.isEmpty)
                 .focused($focus, equals: .clear)
+                .tracksFocus(.clear, in: tracker)
                 .accessibilityIdentifier("history.clear")
         }
         // Up from any card lands on the first control, never by chance on 清空.
@@ -148,6 +153,7 @@ struct HistoryScreen: View {
     @ViewBuilder private func lockup(_ entry: HistoryEntry) -> some View {
         let lockup = VideoLockup(model: entry.lockup) { play(entry) }
             .focused($focus, equals: .entry(entry.id))
+            .tracksFocus(.entry(entry.id), in: tracker)
         let remove = MenuAction(id: "removeHistory", title: "从历史中移除", systemImage: "trash", isDestructive: true) {
             remove(entry)
         }
@@ -216,7 +222,7 @@ struct HistoryScreen: View {
             }
             // Said at once; the card itself leaves once the menu has handed focus back to it.
             ToastCenter.shared.show("已从历史中移除")
-            let cardHasFocus = await LibraryMotion.menuHasClosed(since: started) { focus == .entry(entry.id) }
+            let cardHasFocus = await LibraryMotion.menuHasClosed(since: started) { tracker.current == .entry(entry.id) }
             let next = model.successor(of: entry)
             let ids = model.groups.first { $0.entries.contains { $0.id == entry.id } }?.entries.map(\.id) ?? []
             withAnimation(LibraryMotion.fill) {

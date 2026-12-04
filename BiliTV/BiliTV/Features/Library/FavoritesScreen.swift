@@ -21,7 +21,9 @@ struct FavoritesScreen: View {
     @State private var openedLaunchFolder = false
     /// Height of the folder's ControlBar, so the first group's title lines up with the folder's name.
     @State private var controlsHeight: CGFloat = 136
+    /// Moves focus; never read (see `FocusTracker`): `tracker` says where focus is.
     @FocusState private var focus: LibraryFolderFocus?
+    @State private var tracker = FocusTracker<LibraryFolderFocus>()
 
     private var folders: [FavFolderCard] { lists.created + lists.subscribed }
     private var selected: FavFolderCard? { folders.first { $0.id == selectedID } ?? folders.first }
@@ -131,6 +133,7 @@ struct FavoritesScreen: View {
         }
         .buttonStyle(.plain)
         .focused($focus, equals: .folder(folder.id))
+        .tracksFocus(.folder(folder.id), in: tracker)
         .accessibilityIdentifier("favorites.folder.\(folder.id)")
         .padding(.horizontal, FolderRow.inset)
         .background {
@@ -147,7 +150,7 @@ struct FavoritesScreen: View {
         return ScrollViewReader { pane in
             ScrollView {
                 LibraryFolderContent(folder: folder, model: model, layout: .pane, isOwn: lists.created.contains { $0.id == folder.id },
-                                     focus: $focus, onRemoved: { removed(from: folder, model: model) },
+                                     focus: $focus, tracker: tracker, onRemoved: { removed(from: folder, model: model) },
                                      onControlsHeight: { controlsHeight = $0 })
                     .padding(.bottom, Theme.Metrics.safeV)
                     .id(Self.paneTop)
@@ -203,13 +206,14 @@ struct FavoritesScreen: View {
     private func refresh() async {
         guard phase == .loaded, let fresh = try? await services.library.favFolders() else { return }
         lists = fresh
-        if focus == nil, let folder = selected { await contents.model(for: folder).load(services.library) }
+        if tracker.current == nil, let folder = selected { await contents.model(for: folder).load(services.library) }
     }
 }
 
 // MARK: - Folder rows
 
-/// A folder in the list: its name, a lock when it is private, and how many videos it holds.
+/// A folder in the list: its name, a lock when it is private, and how many videos it holds. It is
+/// the label of the row's button, so it knows the row's focus, and reports it to the page's tracker.
 private struct FolderRow: View {
     /// Space between the column's edge and a row's text.
     static let inset: CGFloat = 24
@@ -237,6 +241,7 @@ private struct FolderRow: View {
             // The room takes the colour of the folder's cover, as it would of a lockup.
             if let cover = folder.cover { ambient?.focus(imageURL: cover, tint: nil) }
         }
+        .reportsFocus()
     }
 }
 
