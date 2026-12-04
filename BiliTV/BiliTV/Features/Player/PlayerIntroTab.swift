@@ -1,27 +1,34 @@
 import SwiftUI
 import BiliKit
 
-/// 简介: the title, numbers, description, uploader and the actions, for a video or an episode.
+/// 简介: the title, numbers, description, uploader and the actions, for a video or an episode, and
+/// the AI summary as a section under them when the video has one (SPEC 6.14).
 struct PlayerIntroTab: View {
     let session: PlaybackSession
 
     var body: some View {
         PlayerPanelCard {
-            Group {
-                if let season = session.season, let episode = session.currentEpisode {
-                    EpisodeIntro(season: season, episode: episode, actions: session.actions, session: session)
-                } else if let detail = session.detail {
-                    VStack(alignment: .leading, spacing: 0) {
-                        PlayerIntroHeader(detail: detail, watching: session.watching, actions: session.actions)
-                        Spacer(minLength: 20)
-                        PlayerActionRow(actions: session.actions, aid: detail.aid, shareTitle: detail.title, shareURL: shareURL(detail))
+            ScrollView {
+                Group {
+                    if let season = session.season, let episode = session.currentEpisode {
+                        EpisodeIntro(season: season, episode: episode, actions: session.actions, session: session)
+                    } else if let detail = session.detail {
+                        VStack(alignment: .leading, spacing: 44) {
+                            PlayerIntroHeader(detail: detail, watching: session.watching, actions: session.actions)
+                            PlayerActionRow(actions: session.actions, aid: detail.aid, shareTitle: detail.title, shareURL: shareURL(detail))
+                            if let summary = session.summary {
+                                PlayerSummarySection(summary: summary) { session.seek(to: Double($0)) }
+                                    .padding(.top, 12)
+                            }
+                        }
+                    } else {
+                        IntroPlaceholder()
                     }
-                } else {
-                    IntroPlaceholder()
                 }
+                .padding(PlayerPanelMetrics.inset)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, PlayerPanelMetrics.inset)
-            .padding(.vertical, 44)
+            .scrollClipDisabled()
         }
     }
 
@@ -31,27 +38,23 @@ struct PlayerIntroTab: View {
     }
 }
 
-/// Title, numbers, three lines of description on the left; the uploader on the right.
+/// Title, numbers and the description on the left; the uploader on the right.
 struct PlayerIntroHeader: View {
     let detail: VideoDetail
     var watching: String? = nil
     let actions: PlayerVideoActions
-    var titleFont: Font = .headline
 
     var body: some View {
-        HStack(alignment: .top, spacing: 60) {
-            VStack(alignment: .leading, spacing: 12) {
+        HStack(alignment: .top, spacing: 64) {
+            VStack(alignment: .leading, spacing: 16) {
                 Text(detail.title)
-                    .font(titleFont)
-                    .lineLimit(titleFont == .headline ? 1 : 2)
+                    .font(Theme.Typography.section)
+                    .foregroundStyle(Theme.Palette.primaryText)
+                    .lineLimit(2)
                 PlayerStatLine(detail: detail, watching: watching)
                 if !detail.description.isEmpty, detail.description != "-" {
-                    Text(detail.description)
-                        .font(.body)
-                        .foregroundStyle(.white.opacity(0.82))
-                        .lineLimit(3)
-                        .lineSpacing(6)
-                        .padding(.top, 6)
+                    PlayerDescription(text: detail.description)
+                        .padding(.top, 8)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -60,21 +63,21 @@ struct PlayerIntroHeader: View {
     }
 }
 
-/// "128 万播放 · 8561 条弹幕 · 2026 年 11 月 21 日 · 1000+ 人在看".
+/// "128万 播放 · 8561 弹幕 · 2026年11月21日 · 1000+ 人在看".
 struct PlayerStatLine: View {
     let detail: VideoDetail
     var watching: String? = nil
 
     var body: some View {
         Text(parts.joined(separator: " · "))
-            .font(.caption)
+            .font(Theme.Typography.meta)
             .monospacedDigit()
-            .foregroundStyle(.white.opacity(0.64))
+            .foregroundStyle(Theme.Palette.secondaryText)
             .lineLimit(1)
     }
 
     private var parts: [String] {
-        var parts = ["\(BiliFormat.count(detail.stats.views)) 播放", "\(BiliFormat.count(detail.stats.danmaku)) 条弹幕"]
+        var parts = ["\(BiliFormat.count(detail.stats.views)) 播放", "\(BiliFormat.count(detail.stats.danmaku)) 弹幕"]
         if let date = detail.published {
             parts.append(date.formatted(.dateTime.year().month().day().locale(Locale(identifier: "zh_CN"))))
         }
@@ -84,39 +87,62 @@ struct PlayerStatLine: View {
     }
 }
 
-/// The uploader: avatar, name, followers and whether the account follows them. Select follows,
-/// or asks before unfollowing.
+/// The description: three lines; Select shows all of it, and Select again folds it back.
+struct PlayerDescription: View {
+    let text: String
+    @State private var expanded = false
+
+    var body: some View {
+        Button { withAnimation(Theme.Motion.glide) { expanded.toggle() } } label: {
+            Text(text)
+                .font(.body)
+                .foregroundStyle(Theme.Palette.primaryText)
+                .lineSpacing(8)
+                .lineLimit(expanded ? nil : 3)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 18)
+        }
+        .buttonStyle(PlayerPanelCardStyle(focusedScale: 1.01))
+        // The text lines up with the title; its fill reaches out past it when focused.
+        .padding(.horizontal, -24)
+        .accessibilityIdentifier("player.description")
+    }
+}
+
+/// The uploader: avatar, name and followers, with the 关注 button. Unfollowing asks first.
 struct PlayerUploaderButton: View {
     let owner: VideoOwner
     let actions: PlayerVideoActions
     @State private var confirmUnfollow = false
 
     var body: some View {
-        Button {
-            if actions.isFollowingUploader { actions.guarded { confirmUnfollow = true } } else { actions.toggleFollow() }
-        } label: {
-            HStack(spacing: 20) {
-                AvatarImage(url: owner.face, size: 84)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(owner.name).font(.body.weight(.semibold)).lineLimit(1)
-                    if owner.followers > 0 {
-                        Text("\(BiliFormat.count(owner.followers)) 粉丝").font(.caption2).foregroundStyle(.secondary)
-                    }
+        HStack(spacing: 20) {
+            AvatarImage(url: owner.face, size: 80)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(owner.name)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Theme.Palette.primaryText)
+                    .lineLimit(1)
+                if owner.followers > 0 {
+                    Text("\(BiliFormat.count(owner.followers)) 粉丝")
+                        .font(Theme.Typography.meta)
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.Palette.secondaryText)
                 }
-                Spacer(minLength: 12)
-                Text(actions.isFollowingUploader ? "已关注" : "+ 关注")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(actions.isFollowingUploader ? .secondary : .primary)
-                    .padding(.horizontal, 20)
-                    .frame(height: 46)
-                    .background(Color.white.opacity(0.12), in: .capsule)
             }
-            .padding(.horizontal, 26)
-            .padding(.vertical, 22)
-            .frame(width: 470, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                if actions.isFollowingUploader { actions.guarded { confirmUnfollow = true } } else { actions.toggleFollow() }
+            } label: {
+                Label(actions.isFollowingUploader ? "已关注" : "关注",
+                      systemImage: actions.isFollowingUploader ? "checkmark" : "plus")
+            }
+            .buttonStyle(PlayerPanelButtonStyle(height: 64))
+            .accessibilityIdentifier("player.uploader")
         }
-        .buttonStyle(PlayerPanelCardStyle(cornerRadius: 30))
-        .accessibilityIdentifier("player.uploader")
+        .frame(width: 520)
         .confirmationDialog("不再关注 \(owner.name)？", isPresented: $confirmUnfollow, titleVisibility: .visible) {
             Button("取消关注", role: .destructive) { actions.toggleFollow() }
             Button("再想想", role: .cancel) {}
@@ -125,7 +151,7 @@ struct PlayerUploaderButton: View {
 }
 
 /// 点赞 · 投币 · 收藏 · 稍后再看 · 分享. Holding Select on 点赞 runs the ring around the first three
-/// buttons; when it closes, all three light up at once (一键三连). The folder picker and the share
+/// buttons; when it closes, all three turn on at once (一键三连). The folder picker and the share
 /// code open from here, so focus comes back to the button that opened them.
 struct PlayerActionRow: View {
     let actions: PlayerVideoActions
@@ -133,49 +159,59 @@ struct PlayerActionRow: View {
     let shareTitle: String
     let shareURL: String
 
+    @Environment(AccountStore.self) private var account
     @State private var ringStart: Date?
     @State private var holdTask: Task<Void, Never>?
     /// The press reached the ring: its release must not also toggle the like.
     @State private var heldLong = false
     @State private var confirmCoins = false
     @State private var sheet: ActionSheet?
+    @FocusState private var focused: Action?
 
     private enum ActionSheet: String, Identifiable {
         case favourite, share
         var id: String { rawValue }
     }
 
-    /// The ring starts after this long (SPEC 3.5) and closes `PlayerTripleRing.duration` later.
+    private enum Action { case like, coin, favourite, watchLater, share }
+
+    /// The ring starts after this long and closes `PlayerTripleRing.duration` later.
     static let ringDelay = Duration.milliseconds(240)
 
     var body: some View {
-        HStack(spacing: 22) {
+        HStack(spacing: 24) {
             Button {
                 if heldLong { heldLong = false } else { actions.toggleLike() }
             } label: {
-                Label(actions.likes.map(BiliFormat.count) ?? "点赞", systemImage: actions.relation.like ? "hand.thumbsup.fill" : "hand.thumbsup")
+                Label(likeTitle, systemImage: actions.relation.like ? "hand.thumbsup.fill" : "hand.thumbsup")
             }
-            .buttonStyle(PlayerPanelButtonStyle(isOn: actions.relation.like, ringStart: ringStart, onPress: pressChanged))
-            .modifier(TripleBurst(burst: actions.tripleBurst, delay: 0))
+            .buttonStyle(PlayerPanelButtonStyle(ringStart: ringStart, onPress: pressChanged))
+            .focused($focused, equals: .like)
             .accessibilityIdentifier("player.like")
 
             Button {
                 actions.guarded {
-                    if actions.coinsLeft > 0 { confirmCoins = true } else { ToastCenter.shared.show("这个视频已经投过 2 个硬币了", systemImage: "info.circle") }
+                    if actions.coinsLeft == 0 {
+                        ToastCenter.shared.show("这个视频已经投过 2 个硬币了", systemImage: "info.circle")
+                    } else if let coins = account.details?.coins, coins < 1 {
+                        ToastCenter.shared.show("硬币不够了", systemImage: "info.circle")
+                    } else {
+                        confirmCoins = true
+                    }
                 }
             } label: {
-                Label(actions.relation.coin > 0 ? "已投 \(actions.relation.coin)" : "投币",
+                Label(actions.relation.coin > 0 ? "已投 \(actions.relation.coin) 币" : "投币",
                       systemImage: actions.relation.coin > 0 ? "bitcoinsign.circle.fill" : "bitcoinsign.circle")
             }
-            .buttonStyle(PlayerPanelButtonStyle(isOn: actions.relation.coin > 0, ringStart: ringStart))
-            .modifier(TripleBurst(burst: actions.tripleBurst, delay: 0.09))
+            .buttonStyle(PlayerPanelButtonStyle(ringStart: ringStart))
+            .focused($focused, equals: .coin)
             .accessibilityIdentifier("player.coin")
             .confirmationDialog("投币", isPresented: $confirmCoins, titleVisibility: .visible) {
                 Button("投 1 个硬币") { actions.coin(1) }
-                if actions.coinsLeft >= 2 { Button("投 2 个硬币") { actions.coin(2) } }
+                if actions.coinsLeft >= 2, account.details.map({ $0.coins >= 2 }) ?? true { Button("投 2 个硬币") { actions.coin(2) } }
                 Button("取消", role: .cancel) {}
             } message: {
-                Text("硬币会从你的账号里扣除，投出后不能撤回。")
+                Text(coinMessage)
             }
 
             Button {
@@ -183,25 +219,39 @@ struct PlayerActionRow: View {
             } label: {
                 Label(actions.relation.favorite ? "已收藏" : "收藏", systemImage: actions.relation.favorite ? "star.fill" : "star")
             }
-            .buttonStyle(PlayerPanelButtonStyle(isOn: actions.relation.favorite, ringStart: ringStart))
-            .modifier(TripleBurst(burst: actions.tripleBurst, delay: 0.18))
+            .buttonStyle(PlayerPanelButtonStyle(ringStart: ringStart))
+            .focused($focused, equals: .favourite)
             .accessibilityIdentifier("player.favorite")
 
             Button { actions.addToWatchLater() } label: { Label("稍后再看", systemImage: "text.badge.plus") }
                 .buttonStyle(PlayerPanelButtonStyle())
+                .focused($focused, equals: .watchLater)
                 .accessibilityIdentifier("player.watchLater")
 
             Button { sheet = .share } label: { Label("分享", systemImage: "qrcode") }
                 .buttonStyle(PlayerPanelButtonStyle())
+                .focused($focused, equals: .share)
                 .accessibilityIdentifier("player.share")
         }
         .focusSection()
+        // Down from the tab row lands on 点赞, the first action.
+        .defaultFocus($focused, .like, priority: .userInitiated)
         .fullScreenCover(item: $sheet) { sheet in
             switch sheet {
             case .favourite: FavFolderSheet(aid: aid) { actions.favouriteChanged($0) }
             case .share: ShareSheet(title: shareTitle, url: shareURL)
             }
         }
+    }
+
+    private var likeTitle: String {
+        let count = actions.likes.map(BiliFormat.count)
+        return [actions.relation.like ? "已点赞" : "点赞", count].compactMap { $0 }.joined(separator: " ")
+    }
+
+    private var coinMessage: String {
+        let balance = account.details.map { "你现在有 \(BiliFormat.coinCount($0.coins)) 个硬币。" } ?? ""
+        return balance + "投出后不能撤回。"
     }
 
     private func pressChanged(_ pressed: Bool) {
@@ -221,54 +271,14 @@ struct PlayerActionRow: View {
     }
 }
 
-/// The burst of sparks around a button of the triple when it lands, one button after another.
-private struct TripleBurst: ViewModifier {
-    let burst: Int
-    let delay: Double
-    @State private var burstStart: Date?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        content
-            .overlay {
-                if let burstStart, !reduceMotion { Sparks(start: burstStart.addingTimeInterval(delay)) }
-            }
-            .onChange(of: burst) {
-                burstStart = Date()
-                Task {
-                    try? await Task.sleep(for: .seconds(1.2))
-                    burstStart = nil
-                }
-            }
+extension BiliFormat {
+    /// 硬币 may have one decimal: 128 → "128", 12.5 → "12.5".
+    fileprivate static func coinCount(_ coins: Double) -> String {
+        coins == coins.rounded() ? String(Int(coins)) : String(format: "%.1f", coins)
     }
 }
 
-/// Ten dots flying out from the centre in the three colours of the prototype, over 0.75 s.
-private struct Sparks: View {
-    let start: Date
-    private static let colors = [Theme.Palette.accent, Color(red: 1, green: 0.82, blue: 0.4), Color(red: 0.56, green: 0.89, blue: 1)]
-
-    var body: some View {
-        TimelineView(.animation) { timeline in
-            let t = min(1, max(0, timeline.date.timeIntervalSince(start) / 0.75))
-            let eased = 1 - pow(1 - t, 3)
-            ZStack {
-                ForEach(0..<10, id: \.self) { k in
-                    let angle = Double(k) / 10 * 2 * .pi
-                    Circle()
-                        .fill(Self.colors[k % 3])
-                        .frame(width: 11, height: 11)
-                        .scaleEffect(1 - eased)
-                        .offset(x: cos(angle) * 96 * eased, y: sin(angle) * 96 * eased)
-                        .opacity(t > 0 && t < 1 ? 1 : 0)
-                }
-            }
-        }
-        .allowsHitTesting(false)
-    }
-}
-
-/// 简介 for an episode: the season, the episode, the numbers, the synopsis; 追番, 点赞, 投币, 分享.
+/// 简介 for an episode: the season, the episode, the numbers, the synopsis; 追番, 点赞, 分享.
 private struct EpisodeIntro: View {
     let season: PGCSeason
     let episode: PGCEpisode
@@ -277,38 +287,38 @@ private struct EpisodeIntro: View {
     @State private var sharing = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 60) {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(season.title).font(.headline).lineLimit(1)
+        VStack(alignment: .leading, spacing: 44) {
+            HStack(alignment: .top, spacing: 64) {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(season.title)
+                        .font(Theme.Typography.section)
+                        .foregroundStyle(Theme.Palette.primaryText)
+                        .lineLimit(2)
                     Text(statLine)
-                        .font(.caption)
+                        .font(Theme.Typography.meta)
                         .monospacedDigit()
-                        .foregroundStyle(.white.opacity(0.64))
+                        .foregroundStyle(Theme.Palette.secondaryText)
                         .lineLimit(1)
-                    Text(season.synopsis)
-                        .font(.body)
-                        .foregroundStyle(.white.opacity(0.82))
-                        .lineLimit(3)
-                        .lineSpacing(6)
-                        .padding(.top, 6)
+                    if !season.synopsis.isEmpty {
+                        PlayerDescription(text: season.synopsis)
+                            .padding(.top, 8)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 RemoteImage(url: season.cover, maxPixel: 360)
-                    .frame(width: 150, height: 200)
+                    .frame(width: 180, height: 240)
                     .clipShape(.rect(cornerRadius: Theme.Metrics.posterRadius, style: .continuous))
             }
-            Spacer(minLength: 20)
-            HStack(spacing: 22) {
+            HStack(spacing: 24) {
                 Button { session.toggleSeasonFollow() } label: {
                     Label(session.seasonFollowed ? "已追番" : "追番", systemImage: session.seasonFollowed ? "heart.fill" : "heart")
                 }
-                .buttonStyle(PlayerPanelButtonStyle(isOn: session.seasonFollowed))
+                .buttonStyle(PlayerPanelButtonStyle())
                 .accessibilityIdentifier("player.follow")
                 Button { actions.toggleLike() } label: {
                     Label(actions.relation.like ? "已点赞" : "点赞", systemImage: actions.relation.like ? "hand.thumbsup.fill" : "hand.thumbsup")
                 }
-                .buttonStyle(PlayerPanelButtonStyle(isOn: actions.relation.like))
+                .buttonStyle(PlayerPanelButtonStyle())
                 .accessibilityIdentifier("player.like")
                 Button { sharing = true } label: { Label("分享", systemImage: "qrcode") }
                     .buttonStyle(PlayerPanelButtonStyle())
@@ -330,17 +340,17 @@ private struct EpisodeIntro: View {
     }
 }
 
-/// The shape of the intro while the detail loads.
+/// The shape of the intro while the detail loads: still, as every placeholder (SPEC 3.5).
 private struct IntroPlaceholder: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            RoundedRectangle(cornerRadius: 10).fill(Theme.Palette.placeholder).frame(width: 760, height: 40)
-            RoundedRectangle(cornerRadius: 8).fill(Theme.Palette.placeholder).frame(width: 420, height: 26)
-            RoundedRectangle(cornerRadius: 8).fill(Theme.Palette.placeholder).frame(width: 1080, height: 96)
-            Spacer()
-            HStack(spacing: 22) {
-                ForEach(0..<5, id: \.self) { _ in Capsule().fill(Theme.Palette.placeholder).frame(width: 170, height: 76) }
+        VStack(alignment: .leading, spacing: 20) {
+            RoundedRectangle(cornerRadius: 10).fill(Theme.Palette.placeholder).frame(width: 860, height: 44)
+            RoundedRectangle(cornerRadius: 8).fill(Theme.Palette.placeholder).frame(width: 460, height: 28)
+            RoundedRectangle(cornerRadius: 8).fill(Theme.Palette.placeholder).frame(width: 1080, height: 110).padding(.top, 8)
+            HStack(spacing: 24) {
+                ForEach(0..<5, id: \.self) { _ in Capsule().fill(Theme.Palette.placeholder).frame(width: 180, height: 72) }
             }
+            .padding(.top, 24)
         }
         .accessibilityHidden(true)
     }

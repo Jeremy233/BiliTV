@@ -1,49 +1,38 @@
 import SwiftUI
 import BiliKit
 
-/// AI 总结: the summary on the left, the outline with its time points on the right. Select jumps
-/// there. Shown only when the video has a summary (it needs login).
-struct PlayerSummaryTab: View {
-    let session: PlaybackSession
+/// AI 总结, a section of 简介 (SPEC 6.14): the summary, then the outline with its time points.
+/// Select on a point jumps there. Shown only when the video has a summary (it needs login).
+struct PlayerSummarySection: View {
+    let summary: AISummary
+    let seek: (Int) -> Void
 
     var body: some View {
-        PlayerPanelCard {
-            if let summary = session.summary { content(summary) }
-        }
-    }
-
-    private func content(_ summary: AISummary) -> some View {
-        HStack(alignment: .top, spacing: 60) {
-            VStack(alignment: .leading, spacing: 16) {
-                Label("AI 总结", systemImage: "sparkles")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Text(summary.summary)
-                    .font(.body)
-                    .lineSpacing(8)
-                    .foregroundStyle(.white.opacity(0.9))
-            }
-            .frame(width: 600, alignment: .leading)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("player.summary")
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    ForEach(Array(summary.outline.enumerated()), id: \.offset) { _, section in
-                        OutlineRow(start: section.start, text: section.title, isSection: true) { session.seek(to: Double(section.start)) }
-                        ForEach(Array(section.points.enumerated()), id: \.offset) { _, point in
-                            OutlineRow(start: point.start, text: point.text, isSection: false) { session.seek(to: Double(point.start)) }
-                        }
+        VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
+            SectionHeader(title: "AI 总结")
+            Text(summary.summary)
+                .font(.body)
+                .lineSpacing(8)
+                .foregroundStyle(Theme.Palette.primaryText)
+                .frame(maxWidth: 1240, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("player.summary")
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(Array(summary.outline.enumerated()), id: \.offset) { _, section in
+                    OutlineRow(start: section.start, text: section.title, isSection: true) { seek(section.start) }
+                        .padding(.top, 12)
+                    ForEach(Array(section.points.enumerated()), id: \.offset) { _, point in
+                        OutlineRow(start: point.start, text: point.text, isSection: false) { seek(point.start) }
                     }
                 }
-                .padding(.vertical, 12)
             }
             .focusSection()
         }
-        .padding(.horizontal, PlayerPanelMetrics.inset)
-        .padding(.top, 44)
     }
 }
 
+/// One line of the outline: its time and its text. A section's title is semibold; its points sit
+/// under it, indented.
 private struct OutlineRow: View {
     let start: Int
     let text: String
@@ -55,17 +44,18 @@ private struct OutlineRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 20) {
                 PlayerTimeMark(seconds: start)
                 Text(text)
-                    .font(isSection ? .body.weight(.semibold) : .callout)
-                    .foregroundStyle(isSection ? .white : .white.opacity(0.82))
+                    .font(isSection ? .body.weight(.semibold) : .body)
+                    .foregroundStyle(Theme.Palette.primaryText)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 24)
-            .padding(.vertical, 16)
+            .padding(.vertical, 14)
         }
-        .buttonStyle(PlayerPanelCardStyle(cornerRadius: 24, focusedScale: 1.015))
-        .padding(.leading, isSection ? 0 : 36)
+        .buttonStyle(PlayerPanelCardStyle(cornerRadius: 20, focusedScale: 1.01))
+        // The time marks line up with the text above; the fill reaches out past them when focused.
+        .padding(.leading, isSection ? -24 : 24)
         .accessibilityIdentifier("player.summary.\(start)")
     }
 }

@@ -3,24 +3,24 @@ import AVKit
 import MediaPlayer
 import BiliKit
 
-/// The tabs of the system info panel (swipe down while playing).
+/// The app's tabs of the system info panel (swipe down while playing). Chapters are the system's
+/// own tab, from the item's navigation markers.
 enum PlayerInfoTab: String, CaseIterable {
-    case intro, episodes, related, comments, summary
+    case intro, episodes, related, comments
 
     var title: String {
         switch self {
         case .intro: "简介"
         case .episodes: "选集"
-        case .related: "相关推荐"
+        case .related: "推荐"
         case .comments: "评论"
-        case .summary: "AI 总结"
         }
     }
 }
 
 /// Everything the session puts into the system `AVPlayerViewController`: the views over the picture
-/// (danmaku, subtitles, the format tag, statistics), the transport-bar menus, the contextual
-/// actions, the info panel's tabs, the title metadata and the chapters. Also its delegate.
+/// (danmaku, subtitles, statistics), the three transport-bar items, the contextual buttons, the info
+/// panel's tabs, the title metadata and the chapters. Also its delegate.
 @MainActor
 final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
     private unowned let session: PlaybackSession
@@ -40,10 +40,6 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
     /// bar shows.
     static let captionInset: CGFloat = 96
     static let captionInsetWithBar: CGFloat = 440
-    /// Where the system draws the transport bar's title block on tvOS 26: its left edge, and the top of
-    /// its subtitle line (measured from the bottom of the screen).
-    static let titleLeading: CGFloat = 86
-    static let formatTagBottom: CGFloat = 334
 
     init(session: PlaybackSession) {
         self.session = session
@@ -56,11 +52,11 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         // Lets tvOS switch the display mode (frame rate + SDR/HDR10/Dolby Vision) to match the
         // asset's `preferredDisplayCriteria` when the user has Match Content enabled.
         controller.appliesPreferredDisplayCriteriaAutomatically = !LaunchOptions.flag("-noMatchContent")
-        // The system 倍速 control in the transport bar.
-        controller.speeds = [0.5, 0.75, 1, 1.25, 1.5, 2].map { AVPlaybackSpeed(rate: Float($0), localizedName: String(format: "%g×", $0)) }
+        // 倍速 is in 更多: no control of the system's own beside the three items.
+        controller.speeds = []
         guard let overlay = controller.contentOverlayView else { return }
 
-        // Darkens the picture while an info tab is open, as the prototype does.
+        // Darkens the picture while one of the app's info tabs is open.
         dim.backgroundColor = .black
         dim.alpha = 0
         dim.isUserInteractionEnabled = false
@@ -92,33 +88,22 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
             caption.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, multiplier: 0.8),
         ])
 
-        // The format tag sits on the title block of the system transport bar, above its subtitle line.
-        let tag = UIHostingController(rootView: PlayerFormatTag(session: session))
-        add(tag, to: overlay) { v in
-            [v.leadingAnchor.constraint(equalTo: overlay.leadingAnchor, constant: Self.titleLeading),
-             v.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -Self.formatTagBottom)]
-        }
-
         let stats = UIHostingController(rootView: StatsOverlay(monitor: session.monitor))
         statsView = stats.view
-        add(stats, to: overlay) { v in
-            [v.trailingAnchor.constraint(equalTo: overlay.trailingAnchor, constant: -Theme.Metrics.safeH),
-             v.topAnchor.constraint(equalTo: overlay.topAnchor, constant: Theme.Metrics.safeV)]
-        }
-        refreshStats()
-    }
-
-    private func add(_ host: UIHostingController<some View>, to overlay: UIView, constraints: (UIView) -> [NSLayoutConstraint]) {
-        host.sizingOptions = .intrinsicContentSize
+        stats.sizingOptions = .intrinsicContentSize
         // Placed by its constraints alone: the overlay's safe area would pad it.
-        host.safeAreaRegions = []
-        host.view.backgroundColor = .clear
-        host.view.isUserInteractionEnabled = false
-        host.view.translatesAutoresizingMaskIntoConstraints = false
-        controller.addChild(host)
-        overlay.addSubview(host.view)
-        NSLayoutConstraint.activate(constraints(host.view))
-        host.didMove(toParent: controller)
+        stats.safeAreaRegions = []
+        stats.view.backgroundColor = .clear
+        stats.view.isUserInteractionEnabled = false
+        stats.view.translatesAutoresizingMaskIntoConstraints = false
+        controller.addChild(stats)
+        overlay.addSubview(stats.view)
+        NSLayoutConstraint.activate([
+            stats.view.trailingAnchor.constraint(equalTo: overlay.trailingAnchor, constant: -Theme.Metrics.safeH),
+            stats.view.topAnchor.constraint(equalTo: overlay.topAnchor, constant: Theme.Metrics.safeV),
+        ])
+        stats.didMove(toParent: controller)
+        refreshStats()
     }
 
     func refreshStats() {
@@ -144,7 +129,7 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
     func refreshMetadata() {
         guard let item = session.player.currentItem else { return }
         var items = [Self.metadata(.commonIdentifierTitle, session.title)]
-        if let subtitle = session.subtitle { items.append(Self.metadata(.iTunesMetadataTrackSubTitle, subtitle)) }
+        if let subtitle = session.titleAreaSubtitle { items.append(Self.metadata(.iTunesMetadataTrackSubTitle, subtitle)) }
         item.externalMetadata = items
         loadArtwork()
     }
@@ -171,7 +156,8 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         center.nowPlayingInfo = info
     }
 
-    /// 章节 first (the system lists them), then the 高能 moments as a group of their own.
+    /// The system lists the chapters in its own 章节 tab and marks them on the progress bar; the 高能
+    /// moments follow as a group of their own.
     func refreshChapters() {
         guard let item = session.player.currentItem else { return }
         var groups: [AVNavigationMarkersGroup] = []
@@ -198,9 +184,10 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         return item
     }
 
-    // MARK: - Contextual actions
+    // MARK: - Contextual buttons
 
-    /// "从头播放" after a resume, and 跳过片头 / 跳过片尾 inside an episode's marked intro and outro.
+    /// 从头播放 for the first seconds after a resume; 跳过 inside an episode's marked intro or outro
+    /// or a 空降助手 segment; 下一集 in the last fifteen seconds before what follows in order.
     func refreshContextualActions(at time: Double) {
         var keys: [String] = []
         if session.offersRestart { keys.append("restart") }
@@ -209,6 +196,10 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
             if let ending = episode.ending, ending.contains(time), ending.upperBound - time > 2 { keys.append("ending") }
         }
         keys += session.sponsorSkip.actionKeys(at: time)
+        if session.ending == nil, let left = session.remaining(at: time), left <= PlaybackSession.nextEpisodeLead,
+           session.nextUp(includingRelated: false) != nil {
+            keys.append("next")
+        }
         guard keys != actionKeys else { return }
         actionKeys = keys
         controller.contextualActions = keys.map { key in
@@ -222,25 +213,30 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
                     guard let end = self?.session.currentEpisode?.opening?.upperBound else { return }
                     self?.session.seek(to: end)
                 }
-            case _ where SponsorSkipPlayback.owns(key):
-                session.sponsorSkip.action(for: key, in: session)
-            default:
+            case "ending":
                 UIAction(title: "跳过片尾", image: UIImage(systemName: "forward.end")) { [weak self] _ in
                     guard let end = self?.session.currentEpisode?.ending?.upperBound else { return }
                     self?.session.seek(to: end)
                 }
+            case "next":
+                UIAction(title: "下一集", image: UIImage(systemName: "forward.fill")) { [weak self] _ in
+                    guard let session = self?.session, let next = session.nextUp(includingRelated: false) else { return }
+                    session.play(next)
+                }
+            default:
+                session.sponsorSkip.action(for: key, in: session)
             }
         }
     }
 
     // MARK: - Info panel
 
+    /// 简介, then 选集 when there is a list, 推荐 and 评论: four at most (SPEC 6.14).
     func refreshTabs() {
         var order: [PlayerInfoTab] = [.intro]
         if session.hasEpisodeList { order.append(.episodes) }
         if !(session.detail?.related.isEmpty ?? true) { order.append(.related) }
         if session.aid != nil { order.append(.comments) }
-        if session.summary != nil { order.append(.summary) }
         // `-playerTab <tab>` puts that tab first, so the panel opens on it.
         if let first = LaunchOptions.value("-playerTab").flatMap(PlayerInfoTab.init(rawValue:)), let i = order.firstIndex(of: first) {
             order.insert(order.remove(at: i), at: 0)
@@ -258,7 +254,6 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         case .episodes: AnyView(PlayerEpisodesTab(session: session))
         case .related: AnyView(PlayerRelatedTab(session: session))
         case .comments: AnyView(PlayerCommentsTab(session: session))
-        case .summary: AnyView(PlayerSummaryTab(session: session))
         }
         let host = PanelTabController(rootView: AnyView(content.playerEnvironment(session)))
         host.onVisibilityChange = { [weak self] visible in self?.tabVisibilityChanged(visible) }
@@ -274,39 +269,60 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         visibleTabs = max(0, visibleTabs + (visible ? 1 : -1))
         let open = visibleTabs > 0
         UIView.animate(withDuration: 0.35) { [dim, session] in
-            dim.alpha = open ? 0.45 : 0
-            session.danmaku.view.alpha = open ? 0 : 1
+            dim.alpha = open ? PlayerPanelMetrics.dim : 0
+            session.danmaku.view.alpha = open || session.ending != nil ? 0 : 1
         }
     }
 
-    // MARK: - Transport-bar menus
+    // MARK: - Transport bar: 弹幕, 画质, 更多
 
-    /// 弹幕, 字幕, 画质 and 更多 (倍速 is the system's own control).
     func refreshMenus() {
-        controller.transportBarCustomMenuItems = [danmakuMenu(), subtitleMenu(), qualityMenu(), moreMenu()].compactMap { $0 }
+        controller.transportBarCustomMenuItems = [danmakuToggle(), qualityMenu(), moreMenu()].compactMap { $0 }
     }
 
-    private func danmakuMenu() -> UIMenu {
-        let d = session.settings.danmaku
+    /// 弹幕: one press turns danmaku on or off; the icon shows which.
+    private func danmakuToggle() -> UIAction {
+        let on = session.settings.danmaku.enabled
+        return UIAction(title: "弹幕", image: UIImage(systemName: on ? "text.bubble.fill" : "text.bubble"), state: on ? .on : .off) { [weak self] _ in
+            self?.session.setDanmaku { $0.enabled.toggle() }
+        }
+    }
+
+    /// 画质: titled with the quality playing, the ones the video has listed with a tick on it.
+    private func qualityMenu() -> UIMenu? {
+        guard let p = session.prepared else { return nil }
+        let options = p.availableQualities.compactMap(VideoQuality.init(rawValue:))
+        let current = p.quality.flatMap(VideoQuality.init(rawValue:)) ?? session.quality
+        guard !options.isEmpty else { return nil }
         let session = self.session
-        func group<V: Equatable>(_ title: String, _ choices: [(V, String)], current: String,
-                                 set: @escaping (inout DanmakuSettings, V) -> Void) -> UIMenu {
-            UIMenu(title: title, options: .displayInline, children: choices.map { value, label in
-                UIAction(title: label, state: label == current ? .on : .off) { _ in session.setDanmaku { set(&$0, value) } }
-            })
-        }
-        let toggle = UIAction(title: "显示弹幕", image: UIImage(systemName: "text.bubble"), state: d.enabled ? .on : .off) { _ in
-            session.setDanmaku { $0.enabled.toggle() }
-        }
-        return UIMenu(title: "弹幕", image: UIImage(systemName: d.enabled ? "text.bubble.fill" : "text.bubble"), children: [
-            UIMenu(title: "", options: .displayInline, children: [toggle]),
-            DanmakuMaskMenu.section(session),
-            group("显示区域", DanmakuSettings.Area.allCases.map { ($0, $0.label) }, current: d.area.label) { $0.area = $1 },
-            group("字号", DanmakuSettings.fontScales, current: DanmakuSettings.label(d.fontScale, in: DanmakuSettings.fontScales)) { $0.fontScale = $1 },
-            group("不透明度", DanmakuSettings.opacities, current: DanmakuSettings.label(d.opacity, in: DanmakuSettings.opacities)) { $0.opacity = $1 },
-            group("速度", DanmakuSettings.speeds, current: DanmakuSettings.label(d.scrollDuration, in: DanmakuSettings.speeds)) { $0.scrollDuration = $1 },
-            group("密度", DanmakuSettings.densities, current: DanmakuSettings.label(d.maxOnScreen, in: DanmakuSettings.densities)) { $0.maxOnScreen = $1 },
-        ])
+        return UIMenu(title: current.label, children: options.map { q in
+            UIAction(title: q.label, state: q == current ? .on : .off) { _ in session.switchQuality(q) }
+        })
+    }
+
+    /// 更多, in the order of SPEC 6.14: 倍速, 字幕, 播放方式, 弹幕设置, 空降助手, 人像防挡, 统计信息.
+    private func moreMenu() -> UIMenu {
+        let session = self.session
+        let stats = UIAction(title: "统计信息", image: UIImage(systemName: "chart.bar.xaxis"),
+                             state: session.settings.showStats ? .on : .off) { _ in session.setShowStats(!session.settings.showStats) }
+        let items: [UIMenuElement?] = [speedMenu(), subtitleMenu(), playModeMenu(), danmakuSettingsMenu(), sponsorSkipMenu(),
+                                       DanmakuMaskMenu.toggle(session), stats]
+        return UIMenu(title: "更多", image: UIImage(systemName: "ellipsis"), children: items.compactMap { $0 })
+    }
+
+    /// A submenu that picks one value; its subtitle says which.
+    private func picker<V: Equatable>(_ title: String, image: String, _ choices: [(V, String)], current: V,
+                                      set: @escaping (V) -> Void) -> UIMenu {
+        UIMenu(title: title, subtitle: choices.first { $0.0 == current }?.1, image: UIImage(systemName: image),
+               children: choices.map { value, label in
+                   UIAction(title: label, state: value == current ? .on : .off) { _ in set(value) }
+               })
+    }
+
+    private func speedMenu() -> UIMenu {
+        let session = self.session
+        let rates: [(Float, String)] = [0.5, 0.75, 1, 1.25, 1.5, 2].map { ($0, String(format: "%g×", $0)) }
+        return picker("倍速", image: "gauge.with.dots.needle.67percent", rates, current: session.speed) { session.setSpeed($0) }
     }
 
     private func subtitleMenu() -> UIMenu? {
@@ -314,29 +330,16 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         let session = self.session
         if captions.tracks.isEmpty {
             guard session.info?.subtitlesNeedLogin == true else { return nil }
-            return UIMenu(title: "字幕", image: UIImage(systemName: "captions.bubble"), children: [
-                UIAction(title: "登录后可用", image: UIImage(systemName: "qrcode")) { _ in session.showsLogin = true },
+            return UIMenu(title: "字幕", subtitle: "登录后可用", image: UIImage(systemName: "captions.bubble"), children: [
+                UIAction(title: "扫码登录", image: UIImage(systemName: "qrcode")) { _ in session.showsLogin = true },
             ])
         }
-        let off = UIAction(title: "关闭", state: captions.current == nil ? .on : .off) { _ in session.selectCaptions(nil) }
-        let tracks = captions.tracks.map { track in
-            UIAction(title: track.name, state: captions.current == track ? .on : .off) { _ in session.selectCaptions(track) }
-        }
-        return UIMenu(title: "字幕", image: UIImage(systemName: captions.current == nil ? "captions.bubble" : "captions.bubble.fill"),
-                      children: [off] + tracks)
+        let choices: [(PlayerSubtitleOption?, String)] = [(nil, "关闭")] + captions.tracks.map { ($0, $0.name) }
+        return picker("字幕", image: "captions.bubble", choices, current: captions.current) { session.selectCaptions($0) }
     }
 
-    private func qualityMenu() -> UIMenu? {
-        guard let p = session.prepared else { return nil }
-        let options = p.availableQualities.compactMap(VideoQuality.init(rawValue:))
-        guard options.count > 1 else { return nil }
-        let session = self.session
-        return UIMenu(title: "画质", image: UIImage(systemName: "sparkles.tv"), children: options.map { q in
-            UIAction(title: q.label, state: q.rawValue == p.quality ? .on : .off) { _ in session.switchQuality(q) }
-        })
-    }
-
-    private func moreMenu() -> UIMenu {
+    /// 播放方式, with 定时暂停 under it.
+    private func playModeMenu() -> UIMenu {
         let session = self.session
         let modes = PlayerPlayMode.allCases.map { mode in
             UIAction(title: mode.label, state: session.playMode == mode ? .on : .off) { _ in session.playMode = mode }
@@ -345,13 +348,41 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
             + PlayerSleepTimer.choices.map { timer in
                 UIAction(title: timer.label, state: session.sleepTimer == timer ? .on : .off) { _ in session.setSleepTimer(timer) }
             }
-        let stats = UIAction(title: "统计信息", image: UIImage(systemName: "chart.bar.xaxis"),
-                             state: session.settings.showStats ? .on : .off) { _ in session.setShowStats(!session.settings.showStats) }
-        return UIMenu(title: "更多", image: UIImage(systemName: "ellipsis"), children: [
-            UIMenu(title: "播放方式", options: .displayInline, children: modes),
-            UIMenu(title: "睡眠定时", options: .displayInline, children: timers),
-            UIMenu(title: "", options: .displayInline, children: [stats]),
+        return UIMenu(title: "播放方式", subtitle: session.playMode.label, image: UIImage(systemName: "repeat"), children: [
+            UIMenu(title: "", options: .displayInline, children: modes),
+            UIMenu(title: "定时暂停", options: .displayInline, children: timers),
         ])
+    }
+
+    /// 弹幕设置: area, size, opacity, speed and density, as in 设置.
+    private func danmakuSettingsMenu() -> UIMenu {
+        let d = session.settings.danmaku
+        let session = self.session
+        func set<V>(_ apply: @escaping (inout DanmakuSettings, V) -> Void) -> (V) -> Void {
+            { value in session.setDanmaku { apply(&$0, value) } }
+        }
+        return UIMenu(title: "弹幕设置", image: UIImage(systemName: "slider.horizontal.3"), children: [
+            picker("显示区域", image: "rectangle.tophalf.filled", DanmakuSettings.Area.allCases.map { ($0, $0.label) }, current: d.area,
+                   set: set { $0.area = $1 }),
+            picker("字号", image: "textformat.size", DanmakuSettings.fontScales, current: d.fontScale, set: set { $0.fontScale = $1 }),
+            picker("不透明度", image: "circle.lefthalf.filled", DanmakuSettings.opacities, current: d.opacity, set: set { $0.opacity = $1 }),
+            picker("速度", image: "hare", DanmakuSettings.speeds, current: d.scrollDuration, set: set { $0.scrollDuration = $1 }),
+            picker("密度", image: "square.grid.3x3", DanmakuSettings.densities, current: d.maxOnScreen, set: set { $0.maxOnScreen = $1 }),
+        ])
+    }
+
+    /// 空降助手: off, or on in one of its modes. While it is off, the menu says what turning it on
+    /// sends, as 设置 does (SPEC 6.20).
+    private func sponsorSkipMenu() -> UIMenu {
+        let s = SponsorSkipSettings.shared
+        let session = self.session
+        let current: SponsorSkipSettings.Mode? = s.isOn ? s.mode : nil
+        let choices: [(SponsorSkipSettings.Mode?, String)] = [(nil, "关闭")] + SponsorSkipSettings.Mode.allCases.map { ($0, $0.label) }
+        let options = UIMenu(title: s.isOn ? "" : "片段数据来自第三方社区数据库。开启后，会把正在播放的视频编号发送给该服务。",
+                             options: .displayInline, children: choices.map { mode, label in
+                                 UIAction(title: label, state: mode == current ? .on : .off) { _ in session.setSponsorSkip(mode) }
+                             })
+        return UIMenu(title: "空降助手", subtitle: current?.label ?? "关闭", image: UIImage(systemName: "forward.end"), children: [options])
     }
 
     // MARK: - AVPlayerViewControllerDelegate

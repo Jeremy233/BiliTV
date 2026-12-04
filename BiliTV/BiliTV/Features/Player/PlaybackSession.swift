@@ -36,7 +36,7 @@ final class PlaybackSession {
 
     private(set) var phase: Phase = .preparing
     private(set) var target: PlaybackTarget
-    /// The first frame of the current item is on screen; until then the cover stays up.
+    /// The first frame of the current item is on screen and playing; until then the poster stays up.
     private(set) var showsPicture = false
     private(set) var detail: VideoDetail?
     private(set) var season: PGCSeason?
@@ -46,7 +46,9 @@ final class PlaybackSession {
     private(set) var watching: String?
     private(set) var prepared: PreparedPlayback?
     private(set) var quality: VideoQuality
-    /// The end card or the finished state. Danmaku stop with the picture, so they step back meanwhile.
+    /// 倍速, kept from one item to the next.
+    private(set) var speed: Float = 1
+    /// The "接下来播放" card or the finished state. Danmaku step back meanwhile.
     private(set) var ending: PlayerEnding? {
         didSet { if (ending == nil) != (oldValue == nil) { UIView.animate(withDuration: 0.3) { [danmaku, ending] in danmaku.view.alpha = ending == nil ? 1 : 0 } } }
     }
@@ -57,13 +59,14 @@ final class PlaybackSession {
     /// The rest of a "播放全部" list.
     private(set) var queue: [PlayRequest]
     private(set) var transportBarVisible = false
-    /// What the cover shows while an item loads, before its detail arrives.
+    /// What the poster shows while an item loads, before its detail arrives.
     private(set) var loading: (title: String, cover: URL?)
     /// 追番 state of the season an episode belongs to.
     private(set) var seasonFollowed = false
-    /// Bumped when the format tag should flash (the picture's format changed).
-    private(set) var formatFlash = 0
     let actions: PlayerVideoActions
+    /// The 评论 tab's comments: kept here, so they survive the tab going off screen and reload after
+    /// a login.
+    let comments = PlayerCommentsModel()
 
     @ObservationIgnored let player = AVPlayer()
     @ObservationIgnored let controller = AVPlayerViewController()
@@ -82,6 +85,7 @@ final class PlaybackSession {
     @ObservationIgnored private var itemObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
     @ObservationIgnored private var timeControlObservation: NSKeyValueObservation?
+    @ObservationIgnored private var readyObservation: NSKeyValueObservation?
     @ObservationIgnored private var timeObserver: Any?
     /// Where the item started when it resumed from history, for "从头播放".
     @ObservationIgnored private var resumedAt: Double?
@@ -90,6 +94,10 @@ final class PlaybackSession {
     @ObservationIgnored private var restartShownSince: Date?
     @ObservationIgnored private var sleepDeadline: Date?
     @ObservationIgnored private var lastReported: Int?
+    /// Back on the "接下来播放" card: this item ends on 播放结束 instead.
+    @ObservationIgnored private var upNextDeclined = false
+    /// The item played to its end (and has not been sought back from it).
+    @ObservationIgnored private var reachedEnd = false
     @ObservationIgnored private(set) var isClosed = false
 
     // Picture in picture
@@ -100,6 +108,10 @@ final class PlaybackSession {
     static let startBufferSeconds = 10.0
     /// How long "从头播放" is offered after a resume.
     static let resumeHintSeconds = 8.0
+    /// How long before the end "接下来播放" appears, and how long its ring takes (SPEC 6.14).
+    static let upNextLead = 5.0
+    /// How long before the end "下一集" is offered.
+    static let nextEpisodeLead = 15.0
 
     init(request: PlayRequest, target: PlaybackTarget, services: AppServices, account: AccountStore, follows: FollowStore,
          coordinator: PlayerCoordinator) {
@@ -126,6 +138,9 @@ final class PlaybackSession {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         chrome = PlayerChrome(session: self)
         chrome.install()
+        readyObservation = controller.observe(\.isReadyForDisplay, options: [.new]) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.revealPicture() }
+        }
     }
 
     // MARK: - What is playing
@@ -153,6 +168,12 @@ final class PlaybackSession {
         }
         if detail.parts.count > 1, let part = currentPart { return "\(detail.owner.name) · P\(page) \(part.title)" }
         return detail.owner.name.isEmpty ? nil : detail.owner.name
+    }
+
+    /// The subtitle of the system title area: the subtitle, then the picture ("1080P 60 · 杜比视界").
+    var titleAreaSubtitle: String? {
+        let parts = [subtitle, prepared?.pictureText].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     var cover: URL? {
@@ -204,6 +225,8 @@ final class PlaybackSession {
     /// `title` and `cover` show while it loads.
     func play(_ next: PlaybackTarget, title: String? = nil, cover: URL? = nil, startAt: Double? = nil) {
         if title != nil || cover != nil { loading = (title ?? "", cover) }
+        countdownTask?.cancel()
+        ending = nil
         loadTask?.cancel()
         loadTask = Task { await load(next, startAt: startAt, inPlace: false) }
     }
@@ -225,10 +248,10 @@ final class PlaybackSession {
 
     private func load(_ next: PlaybackTarget, startAt: Double?, inPlace: Bool) async {
         finishItem()
-        let isNewItem = next != target || detail == nil && season == nil
         target = next
         phase = .preparing
-        if !inPlace { showsPicture = false }
+        // Another item: its poster fades in over the picture of the last one.
+        if !inPlace, showsPicture { withAnimation(Theme.Motion.fade) { showsPicture = false } }
         // Where `begin` will put the playhead, as far as is known before the duration is: the engine
         // fetches that part first.
         let startPosition = startAt.map { $0 > 5 ? $0 : 0 } ?? 0
@@ -249,15 +272,13 @@ final class PlaybackSession {
                 }
                 if let season, let reason = season.unavailableReason { throw reason }
                 if currentEpisode?.isRegionLimited == true { throw PGCPlaybackError.regionLocked }
-                if let episode = currentEpisode {
-                    Task { await actions.load(bvid: episode.bvid, aid: episode.aid, likes: nil, uploader: nil) }
-                }
+                Task { await loadActions() }
                 try Task.checkCancellation()
                 p = try await services.proxy.prepareEpisode(epID: epID, season: season, quality: quality,
                                                             startPosition: startPosition, configuration: settings.proxy)
             }
             try Task.checkCancellation()
-            await begin(p, startAt: startAt, flash: isNewItem || inPlace)
+            await begin(p, startAt: startAt)
         } catch let reason as PGCPlaybackError {
             guard !Task.isCancelled else { return }
             phase = .unavailable(reason.message)
@@ -272,13 +293,31 @@ final class PlaybackSession {
         Task {
             guard let d = try? await services.browse.videoDetail(bvid: bvid), target.bvid == bvid else { return }
             detail = d
-            await actions.load(bvid: bvid, aid: d.aid, likes: d.stats.likes, uploader: d.owner)
             chrome.refreshMetadata()
             chrome.refreshTabs()
+            await loadActions()
         }
     }
 
-    private func begin(_ p: PreparedPlayback, startAt: Double?, flash: Bool) async {
+    /// Points 点赞, 投币, 收藏 and 关注 at what is playing and reads the account's state for it.
+    private func loadActions() async {
+        if let episode = currentEpisode {
+            await actions.load(bvid: episode.bvid, aid: episode.aid, likes: nil, uploader: nil)
+        } else if let detail, detail.bvid == target.bvid {
+            await actions.load(bvid: detail.bvid, aid: detail.aid, likes: detail.stats.likes, uploader: detail.owner)
+        }
+    }
+
+    /// Someone signed in (the QR login over the player) or out: what depends on the account loads
+    /// again, so 点赞 shows the account's own state and the comments and the AI summary are complete.
+    func accountChanged() {
+        Task { await loadActions() }
+        loadExtras()
+        loadBlocklist()
+        if let aid { Task { await comments.load(aid: aid, services: services, force: true) } }
+    }
+
+    private func begin(_ p: PreparedPlayback, startAt: Double?) async {
         prepared = p
         sponsorSkip.itemStarted(in: self)
         captions.reset()
@@ -306,6 +345,8 @@ final class PlaybackSession {
         guard !Task.isCancelled else { return }
         phase = .playing
         ending = nil
+        upNextDeclined = false
+        reachedEnd = false
         restartShownSince = nil
         player.play()
         startKicker()
@@ -314,7 +355,6 @@ final class PlaybackSession {
         loadExtras()
         chrome.refreshMenus()
         chrome.refreshTabs()
-        if flash { formatFlash += 1 }
         applyLaunchOptions()
     }
 
@@ -380,7 +420,7 @@ final class PlaybackSession {
         timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
             DispatchQueue.main.async {
                 guard let self, player.timeControlStatus == .playing else { return }
-                if !self.showsPicture { withAnimation(.easeOut(duration: 0.45)) { self.showsPicture = true } }
+                self.revealPicture()
                 self.chrome.publishArtwork()
             }
         }
@@ -393,10 +433,23 @@ final class PlaybackSession {
                 Task { await proxy.updatePlayback(position: time.seconds, rate: rate, bufferedAhead: ahead) }
                 if self.restartShownSince == nil, rate > 0, !self.transportBarVisible { self.restartShownSince = Date() }
                 self.sponsorSkip.observe(time.seconds, in: self)
+                self.offerUpNext(at: time.seconds)
                 self.chrome.refreshContextualActions(at: time.seconds)
                 if let deadline = self.sleepDeadline, Date() >= deadline { self.sleepTimerFired() }
             }
         }
+    }
+
+    /// The first frame is on screen and playback is under way: the poster gives way to the picture.
+    private func revealPicture() {
+        guard !showsPicture, phase == .playing, controller.isReadyForDisplay, player.timeControlStatus == .playing else { return }
+        withAnimation(Theme.Motion.fade) { showsPicture = true }
+    }
+
+    /// Seconds left in the item, when its duration is known.
+    func remaining(at time: Double) -> Double? {
+        guard let duration = player.currentItem?.duration.seconds, duration.isFinite, duration > 0 else { return nil }
+        return duration - time
     }
 
     /// The app draws Bilibili's captions itself, so a subtitle track inside the stream (the mock
@@ -540,26 +593,42 @@ final class PlaybackSession {
 
     // MARK: - The end of an item
 
+    /// From five seconds before the end, "接下来播放" offers what follows (SPEC 6.14), while the item
+    /// plays on; the next one starts as it ends.
+    private func offerUpNext(at time: Double) {
+        guard ending == nil, playMode == .autoNext, !upNextDeclined, sleepTimer != .endOfItem, showsPicture, !showsLogin,
+              player.rate > 0, let left = remaining(at: time), left <= Self.upNextLead, left > 0.5, time > Self.upNextLead,
+              let next = nextUp() else { return }
+        ending = .nextUp(next, countdown: left)
+    }
+
     private func itemEnded() {
         reportProgress()
+        reachedEnd = true
         if sleepTimer == .endOfItem {
             setSleepTimer(nil)
             ending = .finished
             return
         }
+        if case .nextUp = ending {
+            playUpNext()
+            return
+        }
         switch playMode {
         case .loopOne:
+            reachedEnd = false
             player.seek(to: .zero)
             player.play()
         case .pauseAtEnd:
             ending = .finished
         case .autoNext:
-            guard let next = nextUp() else { ending = .finished; return }
-            let deadline = Date().addingTimeInterval(5)
-            ending = .nextUp(next, deadline: deadline)
+            guard !upNextDeclined, let next = nextUp() else { ending = .finished; return }
+            // The end came without the card (a very short item, or a jump to the end): offer it now,
+            // with its whole countdown.
+            ending = .nextUp(next, countdown: Self.upNextLead)
             countdownTask?.cancel()
             countdownTask = Task {
-                try? await Task.sleep(for: .seconds(5))
+                try? await Task.sleep(for: .seconds(Self.upNextLead))
                 guard !Task.isCancelled, case .nextUp = ending, !showsLogin else { return }
                 playUpNext()
             }
@@ -567,8 +636,9 @@ final class PlaybackSession {
     }
 
     /// What follows this item: the "播放全部" list, then the 合集's next video, the next part, the
-    /// first related video; for an episode, the season's next episode.
-    func nextUp() -> PlayerNextUp? {
+    /// first related video; for an episode, the season's next episode. Without `related`, only what
+    /// comes next in order: what "下一集" plays.
+    func nextUp(includingRelated: Bool = true) -> PlayerNextUp? {
         if let first = queue.first, let next = PlaybackTarget(first.kind) {
             return PlayerNextUp(target: next, title: first.title.isEmpty ? "下一个视频" : first.title, cover: first.cover,
                           startPosition: first.startPosition, queue: Array(queue.dropFirst()))
@@ -584,7 +654,7 @@ final class PlaybackSession {
                 let part = detail.parts[page]
                 return PlayerNextUp(target: .video(bvid: bvid, page: page + 1), title: "P\(part.page) \(part.title)", cover: detail.cover)
             }
-            if let r = detail.related.first {
+            if includingRelated, let r = detail.related.first {
                 return PlayerNextUp(target: .video(bvid: r.bvid, page: 1), title: r.title, cover: r.cover)
             }
         case let .episode(epID):
@@ -595,25 +665,52 @@ final class PlaybackSession {
         return nil
     }
 
-    func playUpNext() {
-        guard case let .nextUp(next, _) = ending else { return }
-        countdownTask?.cancel()
+    /// Plays what the card or "下一集" offers, now.
+    func play(_ next: PlayerNextUp) {
         if let rest = next.queue { queue = rest }
-        ending = nil
         play(next.target, title: next.title, cover: next.cover, startAt: next.startPosition)
     }
 
-    /// Back on the "接下来播放" card: stay at the end, with the related row and 重播.
+    func playUpNext() {
+        guard case let .nextUp(next, _) = ending else { return }
+        play(next)
+    }
+
+    /// Back on the "接下来播放" card: the item plays to its end and stops on 播放结束.
     func cancelUpNext() {
         countdownTask?.cancel()
-        ending = .finished
+        upNextDeclined = true
+        ending = reachedEnd ? .finished : nil
     }
 
     func replay() {
         countdownTask?.cancel()
         ending = nil
+        upNextDeclined = false
+        reachedEnd = false
         player.seek(to: .zero)
         player.play()
+    }
+
+    /// The end's cover went away without a choice: as Back on what it showed.
+    func endingWentAway() {
+        if case .nextUp = ending { cancelUpNext() } else { ending = nil }
+    }
+
+    /// Why the item does not play, for the poster.
+    struct Problem: Equatable {
+        let title: String
+        let message: String
+        /// A failure can be tried again; a restriction cannot.
+        let canRetry: Bool
+    }
+
+    var problem: Problem? {
+        switch phase {
+        case let .failed(message): Problem(title: "播放出错", message: message, canRetry: true)
+        case let .unavailable(reason): Problem(title: "无法在这里播放", message: reason, canRetry: false)
+        case .preparing, .playing: nil
+        }
     }
 
     // MARK: - Settings changed in the player
@@ -652,8 +749,27 @@ final class PlaybackSession {
         chrome.refreshMenus()
     }
 
+    /// 倍速. The rate stays for the items that follow.
+    func setSpeed(_ rate: Float) {
+        speed = rate
+        player.defaultRate = rate
+        if player.rate > 0 { player.rate = rate }
+        chrome.refreshMenus()
+    }
+
+    /// 空降助手 from the player's 更多 menu: off, or on in one of its modes. The same setting as in 设置.
+    func setSponsorSkip(_ mode: SponsorSkipSettings.Mode?) {
+        let s = SponsorSkipSettings.shared
+        if let mode { s.mode = mode }
+        s.isOn = mode != nil
+        // Looks the part up now that it is on, or forgets it.
+        sponsorSkip.itemStarted(in: self)
+        chrome.refreshMenus()
+    }
+
     func seek(to seconds: Double) {
         if ending != nil { countdownTask?.cancel(); ending = nil }
+        reachedEnd = false
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         player.play()
     }
@@ -671,12 +787,6 @@ final class PlaybackSession {
     }
 
     func transportBar(visible: Bool) { transportBarVisible = visible }
-
-    /// The end view went away without a choice: stay at the end of the item.
-    func dismissEnding() {
-        countdownTask?.cancel()
-        ending = nil
-    }
 
     func toggleSeasonFollow() {
         guard let season else { return }

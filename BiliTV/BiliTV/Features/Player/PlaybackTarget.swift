@@ -37,11 +37,13 @@ struct PlayerNextUp: Equatable {
     static func == (a: PlayerNextUp, b: PlayerNextUp) -> Bool { a.target == b.target }
 }
 
-/// What the player shows when the item has ended.
+/// What the player shows at the end of an item.
 enum PlayerEnding: Equatable {
-    /// The card with the five-second countdown; `deadline` is when it starts the next item.
-    case nextUp(PlayerNextUp, deadline: Date)
-    /// Nothing follows, or autoplay is off: the related row and 重播.
+    /// "接下来播放": the card, from five seconds before the end. Its ring closes over `countdown`
+    /// seconds, and the next item starts as this one ends.
+    case nextUp(PlayerNextUp, countdown: Double)
+    /// Nothing follows, autoplay is off, or the card was turned down: 播放结束, with 重播 and the
+    /// recommendations.
     case finished
 }
 
@@ -73,25 +75,26 @@ enum PlayerSleepTimer: Equatable, Identifiable {
 }
 
 extension PreparedPlayback {
-    /// "杜比视界 · 4K · 60 帧": dynamic range, resolution and a frame rate above 30.
-    var formatTag: String? {
+    /// The picture as the title area names it after the subtitle (SPEC 6.14): resolution with a
+    /// frame rate above 30, then the dynamic range. "4K 60 · 杜比视界", "1080P 60", "720P".
+    var pictureText: String? {
         var parts: [String] = []
-        switch quality {
-        case VideoQuality.dolbyVision.rawValue: parts.append("杜比视界")
-        case VideoQuality.hdr.rawValue: parts.append("HDR")
-        default: break
-        }
         if let h = videoHeight, h > 0 {
-            let resolution = switch h {
+            var resolution = switch h {
             case 2000...: "4K"
             case 1400..<2000: "2K"
             case 1000..<1400: "1080P"
             case 700..<1000: "720P"
             default: "\(h)P"
             }
+            if let fps = frameRate, fps > 31 { resolution += " \(Int(fps.rounded()))" }
             parts.append(resolution)
         }
-        if let fps = frameRate, fps > 31 { parts.append("\(Int(fps.rounded())) 帧") }
+        switch quality {
+        case VideoQuality.dolbyVision.rawValue: parts.append("杜比视界")
+        case VideoQuality.hdr.rawValue: parts.append("HDR")
+        default: break
+        }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }

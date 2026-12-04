@@ -428,34 +428,38 @@ final class DanmakuController {
     }
 }
 
-/// Draws one comment into a bitmap: a dark outline under the coloured fill, so text stays
-/// readable on bright HDR / Dolby Vision highlights without a costly CALayer shadow.
+/// Draws one comment into a bitmap (SPEC 6.14): the system font at medium weight (苹方 for Chinese)
+/// in the comment's colour over a soft dark shadow, no outline. The shadow is drawn into the
+/// bitmap once, so it costs nothing while the comment travels.
 enum DanmakuRenderer {
     static func render(_ text: String, fontSize: CGFloat, color: UInt32, scale: CGFloat) -> UIImage? {
         let s = text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
         guard !s.isEmpty else { return nil }
-        let font = UIFont.systemFont(ofSize: fontSize, weight: .semibold)
-        let fill = UIColor(red: CGFloat((color >> 16) & 0xFF) / 255,
-                           green: CGFloat((color >> 8) & 0xFF) / 255,
-                           blue: CGFloat(color & 0xFF) / 255, alpha: 1)
-        // Dark text gets a light outline.
-        let luma = 0.299 * Double((color >> 16) & 0xFF) + 0.587 * Double((color >> 8) & 0xFF) + 0.114 * Double(color & 0xFF)
-        let outline = luma < 60 ? UIColor(white: 1, alpha: 0.8) : UIColor(white: 0, alpha: 0.85)
-        let stroke = max(2, fontSize / 14)
-        let size = (s as NSString).size(withAttributes: [.font: font])
-        let pad = ceil(stroke)
+        let font = UIFont.systemFont(ofSize: fontSize, weight: .medium)
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: fill(color)]
+        let size = (s as NSString).size(withAttributes: attributes)
+        // Two shadows: a close one that keeps the edges of the letters on white snow or an HDR
+        // highlight, and a wide, faint one that lifts the line off busy pictures.
+        let near = max(1.5, fontSize / 18), far = max(4, fontSize / 5)
+        let pad = ceil(far + near)
         let canvas = CGSize(width: ceil(size.width) + pad * 2, height: ceil(size.height) + pad * 2)
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
         format.opaque = false
         return UIGraphicsImageRenderer(size: canvas, format: format).image { ctx in
-            let p = CGPoint(x: pad, y: pad)
-            ctx.cgContext.setLineJoin(.round)
-            (s as NSString).draw(at: p, withAttributes: [
-                .font: font, .foregroundColor: outline,
-                .strokeColor: outline, .strokeWidth: stroke * 2 / fontSize * 100,   // positive = stroke only, in % of size
-            ])
-            (s as NSString).draw(at: p, withAttributes: [.font: font, .foregroundColor: fill])
+            let cg = ctx.cgContext
+            let origin = CGPoint(x: pad, y: pad)
+            cg.setShadow(offset: CGSize(width: 0, height: near / 2), blur: far, color: UIColor(white: 0, alpha: 0.45).cgColor)
+            (s as NSString).draw(at: origin, withAttributes: attributes)
+            cg.setShadow(offset: CGSize(width: 0, height: near / 2), blur: near * 2, color: UIColor(white: 0, alpha: 0.7).cgColor)
+            (s as NSString).draw(at: origin, withAttributes: attributes)
         }
+    }
+
+    /// The comment's own colour. Near-black would vanish into its dark shadow, so it draws white.
+    private static func fill(_ color: UInt32) -> UIColor {
+        let r = Double((color >> 16) & 0xFF), g = Double((color >> 8) & 0xFF), b = Double(color & 0xFF)
+        guard 0.299 * r + 0.587 * g + 0.114 * b >= 60 else { return .white }
+        return UIColor(red: r / 255, green: g / 255, blue: b / 255, alpha: 1)
     }
 }

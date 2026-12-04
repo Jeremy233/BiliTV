@@ -14,8 +14,6 @@ final class PlayerVideoActions {
     private(set) var likes: Int?
     private(set) var uploaderMID: Int?
     private(set) var uploaderName = ""
-    /// Bumped when the triple lands, so the three buttons can play their burst.
-    private(set) var tripleBurst = 0
 
     @ObservationIgnored private let services: AppServices
     @ObservationIgnored private let account: AccountStore
@@ -63,7 +61,11 @@ final class PlayerVideoActions {
         run("已投 \(count) 个硬币", systemImage: "bitcoinsign.circle.fill") { [bvid, aid, services] in
             guard let aid else { throw BiliError.invalidResponse }
             try await services.interact.addCoins(aid: aid, bvid: bvid, count: count)
-        } then: { [self] in relation.coin += count }
+        } then: { [self] in
+            relation.coin += count
+            // The coins left, for the next time 投币 asks.
+            Task { await account.refresh() }
+        }
     }
 
     /// How many more coins this video can take from the account (at most two in all).
@@ -77,7 +79,6 @@ final class PlayerVideoActions {
             relation.like = true
             relation.coin = max(relation.coin, 1)
             relation.favorite = true
-            tripleBurst += 1
         }
     }
 
