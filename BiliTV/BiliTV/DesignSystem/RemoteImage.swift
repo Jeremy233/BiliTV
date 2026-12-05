@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import ImageIO
 import CoreImage
+import CoreImage.CIFilterBuiltins
 import BiliKit
 
 /// A decoded, downsampled image and the colour it casts on the room.
@@ -180,7 +181,7 @@ actor ImagePipeline {
         let space = CGColorSpaceCreateDeviceRGB()
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        context.draw(softened(image) ?? image, in: CGRect(x: 0, y: 0, width: width, height: height))
         // Keeps only as much of the picture as the gradient's alpha: a smooth ease, not a ramp, so
         // the edge of the fade cannot be seen.
         context.setBlendMode(.destinationIn)
@@ -188,12 +189,40 @@ actor ImagePipeline {
         let locations: [CGFloat] = [0, 0.2, 0.4, 0.6, 0.8, 1]
         let colors = alphas.map { UIColor(white: 0, alpha: $0).cgColor } as CFArray
         guard let ease = CGGradient(colorsSpace: space, colors: colors, locations: locations) else { return nil }
-        context.drawLinearGradient(ease, start: .zero, end: CGPoint(x: CGFloat(width) * 0.45, y: 0),
+        context.drawLinearGradient(ease, start: .zero, end: CGPoint(x: CGFloat(width) * 0.5, y: 0),
                                    options: [.drawsAfterEndLocation])
         // Bitmap contexts count y from the bottom.
         context.drawLinearGradient(ease, start: .zero, end: CGPoint(x: 0, y: CGFloat(height) * 0.35),
                                    options: [.drawsAfterEndLocation])
         return context.makeImage().map { UIImage(cgImage: $0) }
+    }
+
+    /// The picture a little softer toward its left and bottom edges, where it fades into the light:
+    /// a blur that grows toward the edge. Many covers are a block of colour beside a photo; without
+    /// this, the line between them stood sharp in the middle of a hero, half faded.
+    private static func softened(_ image: CGImage) -> CGImage? {
+        let input = CIImage(cgImage: image)
+        let extent = input.extent
+        let left = CIFilter.linearGradient()
+        left.point0 = CGPoint(x: extent.minX, y: 0)
+        left.point1 = CGPoint(x: extent.minX + extent.width * 0.58, y: 0)
+        left.color0 = CIColor(red: 1, green: 1, blue: 1)
+        left.color1 = CIColor(red: 0, green: 0, blue: 0)
+        // Core Image counts y from the bottom.
+        let bottom = CIFilter.linearGradient()
+        bottom.point0 = CGPoint(x: 0, y: extent.minY)
+        bottom.point1 = CGPoint(x: 0, y: extent.minY + extent.height * 0.4)
+        bottom.color0 = CIColor(red: 1, green: 1, blue: 1)
+        bottom.color1 = CIColor(red: 0, green: 0, blue: 0)
+        guard let leftRamp = left.outputImage, let bottomRamp = bottom.outputImage else { return nil }
+        let mask = leftRamp.applyingFilter("CIMaximumCompositing", parameters: [kCIInputBackgroundImageKey: bottomRamp]).cropped(to: extent)
+        let blur = CIFilter.maskedVariableBlur()
+        blur.inputImage = input.clampedToExtent()
+        blur.mask = mask
+        // 20 pixels at the edge of a 1600-pixel picture, whatever size it came in.
+        blur.radius = Float(extent.width / 1600 * 20)
+        guard let output = blur.outputImage?.cropped(to: extent) else { return nil }
+        return context.createCGImage(output, from: extent)
     }
 
     static func decode(_ data: Data, maxPixel: Int) -> LoadedImage? {

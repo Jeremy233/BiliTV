@@ -36,9 +36,9 @@
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>
-		<string>LaunchBackground</string>
+		<string>LaunchBackdrop</string>
 		<key>UIImageName</key>
-		<string>LaunchLogo</string>
+		<string>LaunchMark</string>
 	</dict>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>

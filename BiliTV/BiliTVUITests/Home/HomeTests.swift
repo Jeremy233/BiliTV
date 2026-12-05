@@ -98,6 +98,32 @@ final class HomeTests: BiliTVTestCase {
         attachScreenshot("back-in-first-row")
     }
 
+    /// Down pressed quickly, as a swipe does, goes on from the live row into the grid: the grid's
+    /// first rows are there before the page has scrolled to them.
+    func testQuickDownFromTheLiveRowReachesTheGrid() {
+        launch()
+        waitFor("home.hero")
+        enterContent()
+        press(.down, times: 3)
+        XCTAssertTrue(focusedIdentifier.hasPrefix("live."), "focus is on \(focusedIdentifier), not on a live avatar")
+        // No pause between the presses.
+        for _ in 0..<3 { remote.press(.down) }
+        settle(1.5)
+        attachScreenshot("quick-down-from-live")
+        XCTAssertTrue(focusedIdentifier.contains("rec"), "quick Down from the live row stopped on \(focusedIdentifier)")
+    }
+
+    /// Down pressed quickly from the first row goes all the way down into the grid.
+    func testQuickDownFromTheTopReachesTheGrid() {
+        launch()
+        waitFor("home.hero")
+        enterContent()
+        for _ in 0..<7 { remote.press(.down) }
+        settle(1.5)
+        attachScreenshot("quick-down-from-top")
+        XCTAssertTrue(focusedIdentifier.contains("rec"), "quick Down from the first row stopped on \(focusedIdentifier)")
+    }
+
     /// Up from the start of a shelf lands on the item the hero shows, not on the item straight above.
     func testUpFromShelfLandsOnHeroItem() {
         launch()

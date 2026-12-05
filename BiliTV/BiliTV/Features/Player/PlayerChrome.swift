@@ -260,8 +260,6 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         let host = PanelTabController(rootView: AnyView(content.playerEnvironment(session)))
         host.onVisibilityChange = { [weak self] visible in self?.tabVisibilityChanged(visible) }
         host.title = kind.title
-        host.preferredContentSize = CGSize(width: PlayerPanelMetrics.width, height: PlayerPanelMetrics.areaHeight)
-        host.view.backgroundColor = .clear
         tabs[kind] = host
         return host
     }
@@ -451,9 +449,57 @@ private enum TransportLabel {
     }
 }
 
-/// An info tab: reports when it is on screen.
-private final class PanelTabController: UIHostingController<AnyView> {
+/// An info tab: the tab's SwiftUI page in a container of a fixed size, which reports when it is on
+/// screen.
+///
+/// The system sizes the panel by the size the tab's view reports. A hosting view reports its
+/// content's ideal size, and that changed once the system had laid the tab out in the closed panel
+/// (简介 with its description and AI 总结: 1189 pt instead of 817): the next time the panel opened,
+/// the system made room for that much and pushed the tab row and the top of the card off the top of
+/// the screen. The container always reports the area under the tab row.
+private final class PanelTabController: UIViewController {
     var onVisibilityChange: ((Bool) -> Void)?
+    private let host: UIHostingController<AnyView>
+
+    init(rootView: AnyView) {
+        host = UIHostingController(rootView: rootView)
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    private final class FixedSizeView: UIView {
+        override var intrinsicContentSize: CGSize { PanelTabController.size }
+    }
+
+    fileprivate static let size = CGSize(width: PlayerPanelMetrics.width, height: PlayerPanelMetrics.areaHeight)
+
+    override func loadView() {
+        view = FixedSizeView(frame: CGRect(origin: .zero, size: Self.size))
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .clear
+        addChild(host)
+        host.sizingOptions = []
+        host.view.backgroundColor = .clear
+        // Frames, not constraints: a constraint to the page would hand its ideal size to whoever
+        // measures this view.
+        host.view.frame = view.bounds
+        host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(host.view)
+        host.didMove(toParent: self)
+    }
+
+    override var preferredContentSize: CGSize {
+        get { Self.size }
+        set {}
+    }
+
+    /// Where focus goes coming in from the tab row: wherever the page says (选集 starts on the video
+    /// playing), not the container's first item.
+    override var preferredFocusEnvironments: [UIFocusEnvironment] { [host] }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)

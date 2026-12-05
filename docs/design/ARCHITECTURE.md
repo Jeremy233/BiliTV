@@ -478,7 +478,16 @@ any root.
 - The page scrolls by focus alone. Do not `scrollTo` when focus moves: a second animation runs over
   the system's and the page lurches. To bring the page back to the top, move focus there.
 - Measure motion on the Apple TV, not in the simulator, which draws with the Mac's GPU:
-  `MotionTests` with `-framePacing` (see `FramePacingProbe`).
+  `MotionTests` with `-framePacing` (see `FramePacingProbe`), or a programmatic walk of focus with
+  `-useMocks` so that nothing reaches Bilibili.
+- What a move of focus costs on the Apple TV (A12, 4K), measured on 2026-12-04 with a walk of 4 rows
+  of 12 `VideoLockup`s with covers, in main-thread time lost per move: about 7–9 ms in a plain
+  `NavigationStack`, 11 ms inside a `TabView` with `.tabBarOnly`, and 21–23 ms inside the
+  `.sidebarAdaptable` `TabView` the app uses. The sidebar and the lockups' focus effect together
+  cost about 11 ms a move; neither costs much alone (plain buttons in the sidebar: 2 ms), and
+  hiding the sidebar's pill does not help. The home screen lost about 28 ms a move after the focus
+  fixes (45 before). The user chose to keep the sidebar for now; moving to the top tab bar would need
+  the twelve destinations folded into about seven.
 - Give every row of a screen `.focusSection()` (`Shelf` and `LockupGrid` have it), so Down reaches
   the next row even when nothing is straight below the focused item.
 - Never start a repeat-forever animation from `onAppear` (a pulsing skeleton, a spinning ring).

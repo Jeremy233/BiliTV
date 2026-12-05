@@ -49,8 +49,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen:
-          UIColorName: LaunchBackground
-          UIImageName: LaunchLogo
+          UIColorName: LaunchBackdrop
+          UIImageName: LaunchMark
         UIRequiredDeviceCapabilities: [arm64]
         # Picture in picture, and playback that continues while it shows.
         UIBackgroundModes: [audio]
