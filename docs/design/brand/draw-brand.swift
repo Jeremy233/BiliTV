@@ -345,7 +345,7 @@ enum Shelf {
 
 // MARK: - Launch logo
 //
-// The white mark, small, on LaunchBackground (black). tvOS centres the image unscaled, so the image
+// The white mark, small, on LaunchBackdrop (black). tvOS centres the image unscaled, so the image
 // is the mark's box grown until its optical centre is the image's centre, plus 4 pt all round, in
 // whole even points so that centring it on the screen lands on whole pixels.
 
@@ -412,7 +412,7 @@ for (name, width) in [("Top Shelf Image", CGFloat(1920)), ("Top Shelf Image Wide
     }
 }
 for (suffix, scale) in [("", CGFloat(1)), ("@2x", 2)] {
-    writePNG(launchLogo(scale: scale), to: catalog.appendingPathComponent("LaunchLogo.imageset/logo\(suffix).png"))
+    writePNG(launchLogo(scale: scale), to: catalog.appendingPathComponent("LaunchMark.imageset/logo\(suffix).png"))
 }
 try! Mark.svg.write(to: here.appendingPathComponent("mark.svg"), atomically: true, encoding: .utf8)
 
