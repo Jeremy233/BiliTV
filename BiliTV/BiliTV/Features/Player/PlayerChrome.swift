@@ -278,13 +278,17 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         return host
     }
 
-    /// While one of the app's tabs is on screen the picture dims and danmaku step back.
     private func tabVisibilityChanged(_ kind: PlayerInfoTab, onScreen: Bool) {
         let wasOpen = !tabsOnScreen.isEmpty
         if onScreen { tabsOnScreen.insert(kind) } else { tabsOnScreen.remove(kind) }
+        if tabsOnScreen.isEmpty == wasOpen { refreshOverlay(duration: 0.35) }
+    }
+
+    /// While one of the app's tabs is on screen the picture dims; danmaku step back then and while
+    /// the end card shows. Called when either changes, so neither undoes the other.
+    func refreshOverlay(duration: TimeInterval) {
         let open = !tabsOnScreen.isEmpty
-        guard open != wasOpen else { return }
-        UIView.animate(withDuration: 0.35) { [dim, session] in
+        UIView.animate(withDuration: duration) { [dim, session] in
             dim.alpha = open ? PlayerPanelMetrics.dim : 0
             session.danmaku.view.alpha = open || session.ending != nil ? 0 : 1
         }

@@ -566,12 +566,16 @@ final class PlayerTests: BiliTVTestCase {
         waitForDisappearance(of: "player.finished")
     }
 
+    /// Select on 接下来播放 plays the next video. Danmaku step back while the card shows and come back
+    /// with the next video.
     func testNextUpPlaysTheNextVideo() {
         launch(route: "play:BV1mock0000", extra: ["-playerSeek", "end"] + autoplay)
         waitForTheNextUpCard()
+        XCTAssertTrue(overlayState.hasPrefix("danmaku hidden"), "with 接下来播放 up: \(overlayState)")
         press(.select)
         waitForDisappearance(of: "player.nextUp")
         waitForDisappearance(of: "player.loading", timeout: 30)
+        XCTAssertTrue(overlayState.hasPrefix("danmaku shown"), "on the next video: \(overlayState)")
         press(.up)
         settle(1)
         XCTAssertTrue(text(startingWith: "去地球的尽头 · 第 2 集").exists, "the next video of the 合集 did not start")

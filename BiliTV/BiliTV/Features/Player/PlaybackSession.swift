@@ -50,7 +50,7 @@ final class PlaybackSession {
     private(set) var speed: Float = 1
     /// The "接下来播放" card or the finished state. Danmaku step back meanwhile.
     private(set) var ending: PlayerEnding? {
-        didSet { if (ending == nil) != (oldValue == nil) { UIView.animate(withDuration: 0.3) { [danmaku, ending] in danmaku.view.alpha = ending == nil ? 1 : 0 } } }
+        didSet { if (ending == nil) != (oldValue == nil) { chrome?.refreshOverlay(duration: 0.3) } }
     }
     /// The QR login over the player, for an action that needs an account.
     var showsLogin = false
