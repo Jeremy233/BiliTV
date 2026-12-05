@@ -49,6 +49,23 @@ final class MotionTests: BiliTVTestCase {
         }
     }
 
+    /// Deep into 首页's grid and back, at a browsing pace, then quickly: twenty-odd rows, where
+    /// pages load and rows the page scrolled past come back.
+    func testScrollDeepIntoTheGrid() {
+        launch(extra: ["-framePacing"], mocks: mocks)
+        waitFor("screen.home")
+        enterContent()
+        settle(2)
+        walk(Array(repeating: .down, count: 24), pace: browsing)
+        settle(1.5)
+        walk(Array(repeating: .up, count: 14), pace: browsing)
+        settle(1.5)
+        walk(Array(repeating: .down, count: 14), pace: skimming)
+        settle(1.5)
+        walk(Array(repeating: .up, count: 14), pace: skimming)
+        settle(2)
+    }
+
     func testOpenAndClosePlayer() {
         launch(extra: ["-framePacing"], mocks: mocks)
         waitFor("screen.home")

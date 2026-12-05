@@ -493,24 +493,22 @@ any root.
 - Focus can only move to a view that is built, and a lazy stack or grid builds its items only as
   the page scrolls near them. The page scrolls after focus, and pressed quickly Down outruns it: a
   lazy grid under tall rows (首页's hero and shelves, the search results' shelves) stopped focus in
-  its first row, because the rows below were not built yet. Such a grid is `LockupGrid(eager: true)`:
-  all its items are built with the page, and it loads more and prefetches as items come into view
+  its first row, because the rows below were not built yet. `LockupGrid(eager: true)` builds all its
+  items with the page, and loads more and prefetches as items come into view
   (`onScrollVisibilityChange`), not as they are built. A grid at the top of its page keeps up lazily
   (`QuickInputTests` flicks Down with `pressQuickly` and compares with the same presses made slowly).
   A lazy grid can also let go of the focused item: when Back took the page to its top, the item
   scrolled off with its row, focus went with it, and nothing had focus (分区's tiles from the sixth
   row, the search results from the third). 分区's 32 tiles are laid out by `EagerColumns`, and the
-  search results' grids are `eager` too.
-- A grid built whole keeps what it has built, and a feed that grows a page at a time builds without
-  end: in the simulator five pages of 首页, a cover for each video, took the app from 294 to 904 MB.
-  So in 首页's grid (`LockupGrid(eager: true, standsInOutOfView: true)`) a lockup out of view draws
-  an empty frame of its own size (`lockupOutOfView`, read by `VideoLockup` and `PosterLockup`): its
-  button stays for focus, its picture and words go, and it draws again from the image cache as it
-  comes back. Fourteen pages then cost about what a lazy grid costs (636 MB against 583, mostly the
-  image cache). Not in the search results: Back from deep in them is the system's (the page's
-  `onExitCommand` did not see the press in testing), and with the rows above standing empty it left
-  focus on the result. Measure with
-  `footprint -p <pid>` on the simulator's app process while a UI test scrolls.
+  search results' and 直播's grids are `eager`.
+- 首页's grid stays lazy, and a Down flicked from the top of 首页 can stop in the grid's first rows.
+  Built whole, the endless feed kept everything it had scrolled past: in the simulator five pages,
+  a cover for each video, took the app from 294 to 904 MB (a lazy grid levels off near 583, mostly
+  the image cache; measure with `footprint -p <pid>` on the simulator's app process while a UI test
+  scrolls). On the Apple TV it also scrolled worse, measured on 2026-12-05 with `MotionTests` and
+  `-framePacing` (XCUITest adds main-thread work after every press, so only the comparison counts):
+  deep into the grid and back, 210 ms of main-thread time lost per move built whole against 167
+  lazy, the worst frame 412 ms against 302; the usual browse, 113 against 106.
 - Never start a repeat-forever animation from `onAppear` (a pulsing skeleton, a spinning ring).
   When such a view is replaced soon after it appears, the animation leaks into the views that
   replace it: they look normal but never show focus, although the system has focused them. Loading

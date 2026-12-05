@@ -110,11 +110,6 @@ struct LockupGrid<Data: RandomAccessCollection, Content: View>: View where Data.
     /// appearing (`onNearEnd`, `prefetch`) when it comes into view, so a feed does not load every
     /// page at once. For a grid that grows a page at a time, under other rows.
     var eager = false
-    /// With `eager`: a lockup out of view draws an empty frame instead of its picture and words
-    /// (`lockupOutOfView`), so a feed that grows without end does not keep all it has scrolled past
-    /// (首页). Not for the search results: Back there is the system's, which moves focus to the top
-    /// of the page, and with the rows above standing empty it left focus on the result.
-    var standsInOutOfView = false
     @ViewBuilder let content: (Data.Element) -> Content
 
     var body: some View {
@@ -132,7 +127,7 @@ struct LockupGrid<Data: RandomAccessCollection, Content: View>: View where Data.
         if eager {
             EagerColumns(columns: columns, width: width) {
                 ForEach(items) { item in
-                    EagerCell(standsIn: standsInOutOfView, appeared: { appeared(item) }) { content(item) }
+                    content(item).onScrollVisibilityChange(threshold: 0.01) { visible in if visible { appeared(item) } }
                 }
             }
             .focusSection()
@@ -145,33 +140,6 @@ struct LockupGrid<Data: RandomAccessCollection, Content: View>: View where Data.
             }
             .focusSection()
         }
-    }
-}
-
-/// An item of an eager `LockupGrid`: counts as appearing when it comes into view and, with
-/// `standsIn`, tells its lockup when it is out of view (`lockupOutOfView`), so the lockup draws an
-/// empty frame instead. Built whole, a grid that grows a page at a time kept every lockup it had
-/// scrolled past: in the simulator five pages of 首页, a cover for each video, took the app from 294
-/// to 904 MB.
-private struct EagerCell<Content: View>: View {
-    let standsIn: Bool
-    let appeared: () -> Void
-    let content: Content
-    @State private var onScreen = true
-
-    init(standsIn: Bool, appeared: @escaping () -> Void, @ViewBuilder content: () -> Content) {
-        self.standsIn = standsIn
-        self.appeared = appeared
-        self.content = content()
-    }
-
-    var body: some View {
-        content
-            .environment(\.lockupOutOfView, standsIn ? !onScreen : nil)
-            .onScrollVisibilityChange(threshold: 0.01) { visible in
-                onScreen = visible
-                if visible { appeared() }
-            }
     }
 }
 

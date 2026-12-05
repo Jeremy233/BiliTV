@@ -331,10 +331,11 @@ private struct HomeGrid<Cell: View>: View {
     var body: some View {
         let cards = model.gridCards
         if !cards.isEmpty {
-            // Built with the page: Down pressed quickly from the top outran the page's scrolling and
-            // found no row built below the grid's first one (see `eager`).
+            // Lazy, though Down flicked from the top can outrun the page's scrolling and stop in the
+            // grid's first rows (see `eager`): built whole, the endless feed scrolled worse on the
+            // Apple TV and kept more memory (ARCHITECTURE.md, Focus).
             LockupGrid(items: cards, onNearEnd: { loadMore(after: cards) }, prefetch: { $0.coverURL(width: 672, height: 378) },
-                       eager: true, standsInOutOfView: true, content: cell)
+                       content: cell)
             if model.feed.isLoadingMore { GridSkeleton(rows: 1) }
         } else if case let .failed(message) = model.feed.phase {
             ErrorStateView(message: message) { Task { await model.feed.reload() } }

@@ -113,26 +113,21 @@ final class HomeTests: BiliTVTestCase {
         XCTAssertTrue(focusedIdentifier.contains("rec"), "quick Down from the live row stopped on \(focusedIdentifier)")
     }
 
-    /// Down flicked as fast as a thumb goes (`pressQuickly`) reaches the same card as the same
-    /// presses made one at a time: from the live row into the grid, and from the first row all the
-    /// way down into the grid's sixth row. Flicked from the first row, focus once stopped in the
-    /// grid's first row: the grid was lazy, and the page had not scrolled far enough for the rows
-    /// below to be built.
-    func testFlickedDownReachesWhereSlowPressesDo() {
-        func walk(shelves: Int, then presses: Int, flicked: Bool) -> String {
+    /// Down flicked as fast as a thumb goes (`pressQuickly`) gets into the grid, from the live row and
+    /// from the first row. It can stop a few rows short of where the same presses made one at a time
+    /// go: the grid is lazy, and builds its rows only as the page scrolls toward them. Built whole, the
+    /// grid kept up with the flick but scrolled worse on the Apple TV and kept more memory
+    /// (ARCHITECTURE.md, Focus).
+    func testFlickedDownReachesTheGrid() {
+        for (shelves, presses) in [(3, 3), (0, 6), (0, 9)] {
             launch()
             waitFor("home.hero")
             enterContent()
             press(.down, times: shelves)
-            if flicked { pressQuickly(.down, times: presses) } else { press(.down, times: presses) }
+            pressQuickly(.down, times: presses)
             settle(2)
-            return focusedIdentifier
-        }
-        for (shelves, presses) in [(3, 3), (0, 6), (0, 9)] {
-            let slow = walk(shelves: shelves, then: presses, flicked: false)
-            let flicked = walk(shelves: shelves, then: presses, flicked: true)
             attachScreenshot("flicked-\(shelves)-\(presses)")
-            XCTAssertEqual(flicked, slow, "\(presses) Downs flicked after \(shelves) stopped on \(flicked); one at a time they reach \(slow)")
+            XCTAssertTrue(focusedIdentifier.contains("rec"), "\(presses) Downs flicked after \(shelves) stopped on \(focusedIdentifier), not in the grid")
         }
     }
 
