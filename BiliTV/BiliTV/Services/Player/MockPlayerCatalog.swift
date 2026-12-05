@@ -176,7 +176,9 @@ extension MockCatalog {
     // MARK: Seasons to play
 
     /// Episodes are numbered `seasonID * 10 + n`. 9000 plays; 9002 is region-locked here; 9003 must be
-    /// bought. Any other episode id gets a one-episode season of its own, so lists built elsewhere play.
+    /// bought; 9100 has 26 episodes, more than the two dozen after which 选集 builds its row lazily (its
+    /// ids run on to 91026). Any other episode id gets a one-episode season of its own, so lists built
+    /// elsewhere play.
     static func playbackSeason(episodeID: Int) -> PGCSeason {
         let seasonID = episodeID / 10
         switch seasonID {
@@ -191,6 +193,8 @@ extension MockCatalog {
                           titles: ["雪线以上", "牧场", "河谷", "山里的学校", "迁徙", "回响"], regionLimited: true)
         case 9003:
             return playerSeasonFixture(id: 9003, title: "深海来信", type: 2, poster: 6, cover: 6, titles: ["正片"], status: 8)
+        case 9100...9102:
+            return playerSeasonFixture(id: 9100, title: "长夜行舟", type: 1, poster: 2, cover: 2, titles: (1...26).map { "航段 \($0)" })
         default:
             return playerSeasonFixture(id: seasonID, title: "示例剧集", type: 1, poster: 4, cover: 7, titles: ["第一集"], firstEpisode: episodeID)
         }

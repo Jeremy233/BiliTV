@@ -49,6 +49,9 @@ struct PlayerPanelCard<Content: View>: View {
     var body: some View {
         content()
             .frame(width: PlayerPanelMetrics.width, alignment: .topLeading)
+            // At its own height: a lazy row (选集 past two dozen episodes) takes all the height it is
+            // offered, and the glass took the whole area with it.
+            .fixedSize(horizontal: false, vertical: true)
             .clipShape(.rect(cornerRadius: PlayerPanelMetrics.radius, style: .continuous))
             .glassEffect(.regular, in: .rect(cornerRadius: PlayerPanelMetrics.radius, style: .continuous))
             .frame(width: PlayerPanelMetrics.width, height: PlayerPanelMetrics.areaHeight, alignment: .top)

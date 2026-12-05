@@ -136,7 +136,7 @@ final class PlaybackSession {
         actions.requireLogin = { [weak self] in self?.showsLogin = true }
         danmaku.attach(to: player)
         captions.attach(to: player)
-        captions.onVisibilityChange = { [weak self] visible in self?.danmaku.subtitlesVisible = visible }
+        captions.onSwitch = { [weak self] on in self?.danmaku.subtitlesOn = on }
         // A film's audio session: plays with the silent switch and allows picture in picture.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         chrome = PlayerChrome(session: self)

@@ -75,9 +75,10 @@ final class DanmakuController {
     private var layoutSize: CGSize = .zero
     private var layoutFraction: Double = 0
 
-    /// While subtitles show, danmaku keep out of the band they sit in (with `avoidSubtitles`).
-    var subtitlesVisible = false {
-        didSet { if subtitlesVisible != oldValue { layoutSize = .zero; relayoutIfNeeded() } }
+    /// While subtitles are on, danmaku keep out of the band they show in (with `avoidSubtitles`).
+    /// The lanes are laid out again only if that changes the area: what is moving stays.
+    var subtitlesOn = false {
+        didSet { if subtitlesOn != oldValue { relayoutIfNeeded() } }
     }
 
     static let fixedDuration = 4.0
@@ -304,7 +305,7 @@ final class DanmakuController {
     /// The share of the height danmaku may use now.
     private var areaFraction: Double {
         let fraction = settings.area.fraction
-        return subtitlesVisible && settings.avoidSubtitles ? min(fraction, Self.subtitleBandTop) : fraction
+        return subtitlesOn && settings.avoidSubtitles ? min(fraction, Self.subtitleBandTop) : fraction
     }
 
     private func relayoutIfNeeded() {

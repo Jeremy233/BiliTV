@@ -28,8 +28,8 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
     private var captionBottom: NSLayoutConstraint?
     private var statsView: UIView?
     private let dim = UIView()
-    /// How many of the app's info tabs are on screen (one while the panel shows one of them).
-    private var visibleTabs = 0
+    /// The app's info tabs on screen: one while the panel shows one of them.
+    private var tabsOnScreen: Set<PlayerInfoTab> = []
     private var tabs: [PlayerInfoTab: UIViewController] = [:]
     private var tabOrder: [PlayerInfoTab] = []
     private var actionKeys: [String] = []
@@ -89,6 +89,9 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
             bottom,
             caption.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, multiplier: 0.8),
         ])
+        #if DEBUG
+        overlay.addSubview(PlayerOverlayProbe { [weak self] in self?.overlayState ?? "" })
+        #endif
 
         let stats = UIHostingController(rootView: StatsOverlay(monitor: session.monitor))
         statsView = stats.view
@@ -112,6 +115,16 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         statsView?.isHidden = !session.settings.showStats
     }
 
+    #if DEBUG
+    /// "danmaku shown 12 · dim off": whether danmaku show (and how many are on screen) and whether the
+    /// picture is dimmed, for UI tests.
+    private var overlayState: String {
+        let view = session.danmaku.view
+        let shown = !view.isHidden && view.alpha > 0.01
+        return "danmaku \(shown ? "shown" : "hidden") \(view.container.sublayers?.count ?? 0) · dim \(dim.alpha > 0.01 ? "on" : "off")"
+    }
+    #endif
+
     /// The menus, actions and tabs capture the session that owns the controller: let go of them when
     /// the session ends, so it and its player are freed.
     func tearDown() {
@@ -121,6 +134,7 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         controller.player = nil
         tabs = [:]
         tabOrder = []
+        tabsOnScreen = []
     }
 
     // MARK: - Title, artwork and chapters
@@ -258,16 +272,18 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         case .comments: AnyView(PlayerCommentsTab(session: session))
         }
         let host = PanelTabController(rootView: AnyView(content.playerEnvironment(session)))
-        host.onVisibilityChange = { [weak self] visible in self?.tabVisibilityChanged(visible) }
+        host.onVisibilityChange = { [weak self] onScreen in self?.tabVisibilityChanged(kind, onScreen: onScreen) }
         host.title = kind.title
         tabs[kind] = host
         return host
     }
 
-    /// While one of the app's tabs is open the picture dims and danmaku step back.
-    private func tabVisibilityChanged(_ visible: Bool) {
-        visibleTabs = max(0, visibleTabs + (visible ? 1 : -1))
-        let open = visibleTabs > 0
+    /// While one of the app's tabs is on screen the picture dims and danmaku step back.
+    private func tabVisibilityChanged(_ kind: PlayerInfoTab, onScreen: Bool) {
+        let wasOpen = !tabsOnScreen.isEmpty
+        if onScreen { tabsOnScreen.insert(kind) } else { tabsOnScreen.remove(kind) }
+        let open = !tabsOnScreen.isEmpty
+        guard open != wasOpen else { return }
         UIView.animate(withDuration: 0.35) { [dim, session] in
             dim.alpha = open ? PlayerPanelMetrics.dim : 0
             session.danmaku.view.alpha = open || session.ending != nil ? 0 : 1
@@ -449,6 +465,28 @@ private enum TransportLabel {
     }
 }
 
+#if DEBUG
+/// An invisible accessibility element over the picture: UI tests read what `read` says.
+private final class PlayerOverlayProbe: UIView {
+    private let read: () -> String
+
+    init(read: @escaping () -> String) {
+        self.read = read
+        super.init(frame: CGRect(x: 0, y: 0, width: 2, height: 2))
+        isUserInteractionEnabled = false
+        isAccessibilityElement = true
+        accessibilityIdentifier = "player.overlay"
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override var accessibilityValue: String? {
+        get { read() }
+        set {}
+    }
+}
+#endif
+
 /// An info tab: the tab's SwiftUI page in a container of a fixed size, which reports when it is on
 /// screen.
 ///
@@ -501,14 +539,32 @@ private final class PanelTabController: UIViewController {
     /// playing), not the container's first item.
     override var preferredFocusEnvironments: [UIFocusEnvironment] { [host] }
 
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        onVisibilityChange?(true)
+    /// Appearing is not enough to be on screen: as the panel closes, the system moves the tab it
+    /// showed into a hidden container under the player and makes it appear there, `viewDidAppear`
+    /// and all. Counting appearances kept the picture dim and the danmaku hidden after the panel had
+    /// closed.
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        onVisibilityChange?(isOnScreen)
     }
 
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
         onVisibilityChange?(false)
+    }
+
+    /// In a window, mostly inside it (the closed panel's container sits below the bottom edge), with
+    /// nothing above it hidden or transparent.
+    private var isOnScreen: Bool {
+        guard let window = view.window else { return false }
+        let frame = view.convert(view.bounds, to: window)
+        guard frame.intersection(window.bounds).height >= frame.height / 2 else { return false }
+        var next: UIView? = view
+        while let v = next {
+            if v.isHidden || v.alpha < 0.01 { return false }
+            next = v.superview
+        }
+        return true
     }
 }
 

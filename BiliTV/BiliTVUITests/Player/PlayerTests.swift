@@ -208,6 +208,68 @@ final class PlayerTests: BiliTVTestCase {
         assertFocused("player.like")
     }
 
+    /// What the debug build says is over the picture: "danmaku shown 12 · dim off".
+    private var overlayState: String { element("player.overlay").value as? String ?? "(no overlay)" }
+
+    /// Danmaku step back and the picture dims while an info tab is open; both come back when the
+    /// panel closes, by Back or by Up from the tab row. As the panel closes, the system moves the tab
+    /// into a hidden container under the player and makes it appear there: counting appearances kept
+    /// the danmaku hidden on the Apple TV once 简介 had been open.
+    func testDanmakuComeBackAfterThePanel() {
+        play(extra: ["-danmaku", "on"])
+        XCTAssertTrue(overlayState.hasPrefix("danmaku shown"), "while playing: \(overlayState)")
+        openInfoTab(showing: "player.like")
+        settle(1)
+        XCTAssertTrue(overlayState.hasPrefix("danmaku hidden") && overlayState.hasSuffix("dim on"), "with 简介 open: \(overlayState)")
+        press(.menu)
+        settle(1.5)
+        XCTAssertTrue(overlayState.hasPrefix("danmaku shown") && overlayState.hasSuffix("dim off"), "after Back: \(overlayState)")
+        // Once more, over to 选集 (the picture stays dim from one tab to the next), closed with Up.
+        openInfoTab(showing: "player.like")
+        press(.right)
+        settle(1)
+        XCTAssertTrue(element("player.episode.BV1mock0011").exists, "选集 did not open")
+        XCTAssertTrue(overlayState.hasSuffix("dim on"), "with 选集 open: \(overlayState)")
+        press(.up)
+        settle(1.5)
+        XCTAssertTrue(overlayState.hasPrefix("danmaku shown") && overlayState.hasSuffix("dim off"), "after Up: \(overlayState)")
+        attachScreenshot("danmaku-back")
+    }
+
+    /// Danmaku keep crossing while subtitles come and go. They used to lay their lanes out again, and
+    /// clear the screen, each time a line appeared or went: every few seconds in a talk. The mock
+    /// subtitles change every 5 s with a short gap between lines.
+    func testDanmakuStayAsSubtitlesChange() {
+        play(extra: ["-danmaku", "on", "-subtitles", "on"])
+        settle(10)
+        var counts: [Int] = []
+        for _ in 0..<12 {
+            // "danmaku shown 12 · dim off"
+            let words = overlayState.split(separator: " ")
+            counts.append(words.count > 2 ? Int(words[2]) ?? -1 : -1)
+            settle(0.4)
+        }
+        XCTAssertGreaterThanOrEqual(counts.min() ?? -1, 4, "danmaku on screen while the subtitles changed: \(counts)")
+    }
+
+    /// 选集 and 推荐 hold one row of covers, and their glass card is as tall as the row with its insets
+    /// (all the card holds). Past two dozen episodes the row is lazy, and a lazy row took the whole
+    /// area under the tab row: on the Apple TV the glass of a 38-video 合集 ran down to the bottom of
+    /// the screen. One launch per tab, as the mock video is short.
+    func testRowTabsFitTheirCard() {
+        let cases = [("play:BV1mock0011", "player.episode.BV1mock0011", "player.episodes"),
+                     ("play:ep91001", "player.episode.ep91001", "player.episodes"),   // 26 episodes
+                     ("play:BV1mock0011", "player.related", "player.related")]
+        for (route, marker, row) in cases {
+            play(route)
+            openInfoTab(showing: marker)
+            settle(1)
+            let height = waitFor(row, timeout: 5).frame.height
+            attachScreenshot("card-\(marker)")
+            XCTAssertLessThan(height, 600, "the card of \(row) is \(height) pt tall")
+        }
+    }
+
     /// 简介 opened a second time looks as it did the first time: the card under the tab row, its
     /// title at the top, 点赞 under it. (On the Apple TV the second opening showed the card pushed
     /// up past the top of the screen, with only the row of actions left in view.)

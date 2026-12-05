@@ -13,8 +13,9 @@ final class SubtitleController {
     private var observer: Any?
     private weak var player: AVPlayer?
     private let loadLines: (PlayerSubtitleOption) async throws -> [PlayerCaptionLine]
-    /// Called when a line appears or goes away, so danmaku can keep clear of it.
-    var onVisibilityChange: ((Bool) -> Void)?
+    /// Called when subtitles are turned on or off, so danmaku can keep clear of the band they show
+    /// in. Not for each line: the danmaku cleared their lanes each time a line came or went.
+    var onSwitch: ((Bool) -> Void)?
 
     init(loadLines: @escaping (PlayerSubtitleOption) async throws -> [PlayerCaptionLine]) {
         self.loadLines = loadLines
@@ -49,14 +50,14 @@ final class SubtitleController {
     /// A new item starts: no tracks until its own arrive.
     func reset() {
         tracks = []
-        current = nil
+        setCurrent(nil)
         lines = []
         setText(nil)
     }
 
     /// `nil` turns subtitles off.
     func select(_ track: PlayerSubtitleOption?) async {
-        current = track
+        setCurrent(track)
         lines = []
         setText(nil)
         guard let track else { return }
@@ -71,11 +72,15 @@ final class SubtitleController {
         setText(lines.last(where: { $0.from <= t && t < $0.to })?.text)
     }
 
+    private func setCurrent(_ track: PlayerSubtitleOption?) {
+        let wasOn = current != nil
+        current = track
+        if wasOn != (track != nil) { onSwitch?(track != nil) }
+    }
+
     private func setText(_ text: String?) {
         guard label.attributedText?.string != text else { return }
-        let wasVisible = label.attributedText != nil
         label.attributedText = text.map(Self.styled)
-        if wasVisible != (text != nil) { onVisibilityChange?(text != nil) }
     }
 
     /// White text over a soft dark shadow, as the danmaku (SPEC 6.14): no outline.
