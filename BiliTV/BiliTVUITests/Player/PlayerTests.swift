@@ -51,7 +51,11 @@ final class PlayerTests: BiliTVTestCase {
             press(.right)
             settle(1.2)
         }
-        XCTAssertTrue(element(marker).exists, "the tab with \(marker) did not open", file: file, line: line)
+        guard !element(marker).exists else { return }
+        attachScreenshot("no-\(marker)")
+        let focused = focusedElement
+        XCTFail("the tab with \(marker) did not open; focus is on \(focusedIdentifier) \(focused.exists ? focused.label : "")",
+                file: file, line: line)
     }
 
     /// Shows the transport bar and moves right along its items until the one called `title` has focus.
@@ -231,6 +235,83 @@ final class PlayerTests: BiliTVTestCase {
         settle(1)
         attachScreenshot("second-like")
         XCTAssertGreaterThan(element("player.like").frame.minY, 200, "the actions went up past the tab row: \(element("player.like").frame)")
+    }
+
+    /// Every info tab opened, closed and opened again is where it was the first time (the system
+    /// caches the tabs; 简介 once came back pushed off the top of the screen). One launch per tab: the
+    /// mock video is under two minutes long and would end, and the next one start, before the fourth.
+    func testEveryInfoTabOpensTheSameTwice() {
+        for marker in ["player.like", "player.episode.BV1mock0011", "player.related", "player.comments.sort"] {
+            play("play:BV1mock0011")
+            openInfoTab(showing: marker)
+            settle(1)
+            let first = element(marker).frame
+            press(.menu)
+            settle(1.5)
+            press(.menu)
+            settle(2)
+            openInfoTab(showing: marker)
+            settle(1)
+            attachScreenshot("second-\(marker)")
+            let second = element(marker).frame
+            XCTAssertEqual(second.minY, first.minY, accuracy: 4, "\(marker) moved from \(first) to \(second) on the second opening")
+        }
+    }
+
+    /// The sheets over the panel (收藏, 分享, a comment's replies) open the same the second time,
+    /// and Back closes only the sheet each time.
+    func testSheetsOpenTheSameTwice() {
+        play()
+        openInfoTab(showing: "player.like")
+        press(.down)
+        press(.right, times: 2)
+        assertFocused("player.favorite")
+        var frames: [CGRect] = []
+        for _ in 0..<2 {
+            press(.select)
+            waitFor("favorite.sheet", timeout: 6)
+            settle(1)
+            frames.append(element("favorite.sheet").frame)
+            press(.menu)
+            waitForDisappearance(of: "favorite.sheet")
+            assertFocused("player.favorite")
+        }
+        XCTAssertEqual(frames[1].minY, frames[0].minY, accuracy: 4, "收藏 moved from \(frames[0]) to \(frames[1])")
+        press(.right, times: 2)
+        assertFocused("player.share")
+        frames = []
+        for _ in 0..<2 {
+            press(.select)
+            waitFor("share.sheet", timeout: 6)
+            settle(1)
+            frames.append(element("share.sheet").frame)
+            press(.select)
+            waitForDisappearance(of: "share.sheet")
+            assertFocused("player.share")
+        }
+        XCTAssertEqual(frames[1].minY, frames[0].minY, accuracy: 4, "分享 moved from \(frames[0]) to \(frames[1])")
+        attachScreenshot("after-sheets")
+    }
+
+    /// A comment's replies, opened twice from the same comment.
+    func testCommentDetailOpensTheSameTwice() {
+        play()
+        openInfoTab(showing: "player.comments.sort")
+        press(.down)
+        settle(1)
+        let comment = focusedIdentifier
+        XCTAssertTrue(comment.hasPrefix("player.comment."), "focus is on \(comment), not on a comment")
+        var frames: [CGRect] = []
+        for _ in 0..<2 {
+            press(.select)
+            waitFor("comment.detail", timeout: 6)
+            settle(1.5)
+            frames.append(element("comment.detail").frame)
+            press(.menu)
+            waitForDisappearance(of: "comment.detail")
+            assertFocused(comment)
+        }
+        XCTAssertEqual(frames[1].minY, frames[0].minY, accuracy: 4, "the replies moved from \(frames[0]) to \(frames[1])")
     }
 
     /// The description, under the actions, folds out on Select, and back.
