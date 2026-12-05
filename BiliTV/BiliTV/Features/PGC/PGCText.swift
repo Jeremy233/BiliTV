@@ -31,10 +31,12 @@ enum PGCText {
     }
 
     /// A long title breaks after the punctuation near its middle rather than wherever the line ends,
-    /// as the home stage does: "最后可以再拜托您\n一件事吗？".
+    /// as the home stage does: "最后可以再拜托您\n一件事吗？". A pause after one or two characters does
+    /// not count: "我，" stood alone on the first line.
     static func stageTitle(_ title: String, lineLength: Int = 12) -> String {
         guard title.count > lineLength,
-              let mark = title.firstIndex(where: { "，：:；！？、 ".contains($0) }) else { return title }
+              let mark = title.indices.first(where: { "，：:；！？、 ".contains(title[$0]) && title[...$0].count > 3 })
+        else { return title }
         let head = title[...mark], tail = title[title.index(after: mark)...]
         guard head.count <= lineLength, (1...lineLength).contains(tail.count) else { return title }
         return head.trimmingCharacters(in: .whitespaces) + "\n" + tail.trimmingCharacters(in: .whitespaces)

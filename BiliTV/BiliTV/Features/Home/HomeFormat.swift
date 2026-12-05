@@ -76,8 +76,10 @@ enum HomeFormat {
 
     /// Breaks a hero title after its first "，" or "：" when both halves fit on a line of their own,
     /// so a two-line title splits where the sentence pauses rather than wherever the width runs out.
+    /// A pause after one or two characters does not count: "我，" stood alone on the first line.
     static func heroTitle(_ title: String, lineLength: Int = 12) -> String {
-        guard let mark = title.firstIndex(where: { $0 == "，" || $0 == "：" }) else { return title }
+        guard let mark = title.indices.first(where: { (title[$0] == "，" || title[$0] == "：") && title[...$0].count > 3 })
+        else { return title }
         let head = title[...mark], tail = title[title.index(after: mark)...]
         guard !tail.isEmpty, head.count <= lineLength, tail.count <= lineLength else { return title }
         return "\(head)\n\(tail)"

@@ -287,19 +287,27 @@ struct PGCPageTop<Controls: View>: View {
 
     var body: some View {
         ControlBar {
-            HStack(alignment: .firstTextBaseline, spacing: 20) {
-                Text(title)
-                    .font(.system(.title3, weight: .bold))
-                    .foregroundStyle(Theme.Palette.primaryText)
-                if let note {
-                    Text(note).font(Theme.Typography.meta).foregroundStyle(Theme.Palette.tertiaryText).monospacedDigit()
+            // With five menus on the right the note goes first: "共 930 部" is the least needed.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 20) {
+                    titleText
+                    if let note {
+                        Text(note).font(Theme.Typography.meta).foregroundStyle(Theme.Palette.tertiaryText).monospacedDigit()
+                    }
                 }
+                .fixedSize()
+                titleText.fixedSize()
             }
             .lineLimit(1)
-            .fixedSize()
         } trailing: {
             controls()
         }
+    }
+
+    private var titleText: some View {
+        Text(title)
+            .font(.system(.title3, weight: .bold))
+            .foregroundStyle(Theme.Palette.primaryText)
     }
 }
 
