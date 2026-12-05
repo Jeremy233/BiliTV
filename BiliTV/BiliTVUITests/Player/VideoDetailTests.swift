@@ -95,6 +95,19 @@ final class VideoDetailTests: BiliTVTestCase {
         assertFocused("videoDetail.episode.BV1mock0011")
     }
 
+    /// The description shows three lines; Select shows all of it (SPEC 6.15), and Back closes it.
+    func testDescriptionOpensWhole() {
+        openDetail()
+        press(.up, times: 2)
+        assertFocused("videoDetail.description")
+        press(.select)
+        waitFor("videoDetail.descriptionSheet")
+        attachScreenshot("description")
+        press(.menu)
+        waitForDisappearance(of: "videoDetail.descriptionSheet")
+        assertFocused("videoDetail.description")
+    }
+
     func testUploaderOpensAndFocusReturns() {
         openDetail()
         press(.up)

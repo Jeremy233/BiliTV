@@ -67,3 +67,30 @@ extension View {
         buttonStyle(.glassProminent).tint(Theme.Palette.accent).foregroundStyle(Theme.Palette.onAccent)
     }
 }
+
+/// A block of text as a quiet button (a season's synopsis, a video's description): focus brings up a
+/// soft platter behind it and full-strength text. Nothing moves or grows; the platter reaches past
+/// the text, so the layout stays as it is.
+struct QuietTextButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { QuietTextLabel(configuration: configuration) }
+}
+
+private struct QuietTextLabel: View {
+    let configuration: ButtonStyleConfiguration
+
+    @Environment(\.isFocused) private var isFocused
+
+    var body: some View {
+        configuration.label
+            .foregroundStyle(isFocused ? Theme.Palette.primaryText : Theme.Palette.secondaryText)
+            .background {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    // A surface lit by focus: brighter than the resting surface of a button.
+                    .fill(Color.white.opacity(configuration.isPressed ? 0.1 : 0.14))
+                    .padding(.horizontal, -24)
+                    .padding(.vertical, -16)
+                    .opacity(isFocused ? 1 : 0)
+            }
+            .animation(Theme.Motion.snap, value: isFocused)
+    }
+}

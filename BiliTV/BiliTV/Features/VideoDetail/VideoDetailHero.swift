@@ -22,6 +22,7 @@ struct VideoDetailHero: View {
 
     @State private var isChoosingCoins = false
     @State private var isPickingFolders = false
+    @State private var isReadingDescription = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -44,13 +45,24 @@ struct VideoDetailHero: View {
                 .lineLimit(1)
                 .padding(.top, 14)
             if let description {
-                Text(description)
-                    .font(.body)
-                    .foregroundStyle(Theme.Palette.secondaryText)
-                    .lineLimit(3)
-                    .lineSpacing(4)
-                    .frame(maxWidth: Self.textWidth, alignment: .leading)
-                    .padding(.top, 22)
+                // Three lines; Select shows all of it (SPEC 6.15: as the player's 简介 unfolds it).
+                Button { isReadingDescription = true } label: {
+                    Text(description)
+                        .font(.body)
+                        .lineLimit(3)
+                        .lineSpacing(4)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: Self.textWidth, alignment: .leading)
+                        .reportsFocus()
+                }
+                .buttonStyle(QuietTextButtonStyle())
+                .focused(focus, equals: .description)
+                .tracksFocus(.description, in: tracker)
+                .accessibilityIdentifier("videoDetail.description")
+                .padding(.top, 22)
+                .fullScreenCover(isPresented: $isReadingDescription) {
+                    VideoDescriptionSheet(title: detail.title, text: description)
+                }
             }
             VideoDetailUploaderRow(owner: detail.owner, actions: actions, focus: focus, tracker: tracker)
                 .padding(.top, 34)
@@ -258,5 +270,38 @@ struct VideoDetailSkeleton: View {
 
     private func bar(width: CGFloat, height: CGFloat) -> some View {
         RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.Palette.placeholder).frame(width: width, height: height)
+    }
+}
+
+/// A video's whole description, full screen in the page's light. Back closes it.
+private struct VideoDescriptionSheet: View {
+    let title: String
+    let text: String
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title)
+                .font(Theme.Typography.heroTitle)
+                .foregroundStyle(Theme.Palette.primaryText)
+                .lineLimit(2)
+            Text(text)
+                .font(.body)
+                .foregroundStyle(Theme.Palette.primaryText)
+                .lineSpacing(10)
+                .lineLimit(18)
+                .padding(.top, 44)
+        }
+        .frame(width: 1200, alignment: .leading)
+        // Something has to hold focus, or the remote has nothing to act on.
+        .focusable()
+        .focusEffectDisabled()
+        .padding(.top, 60)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .ambientBackground(intensity: 0.62)
+        .onExitCommand { dismiss() }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("videoDetail.descriptionSheet")
     }
 }

@@ -6,7 +6,7 @@ import BiliKit
 /// page moves focus with it and learns where focus is from its `FocusTracker`, never by reading its
 /// focus state, so a move of focus does not rebuild the page.
 enum VideoDetailFocus: Hashable {
-    case play, restart, like, coin, favorite, watchLater, uploader, follow
+    case play, restart, like, coin, favorite, watchLater, uploader, follow, description
     case summary(Int), episode(String), related(String), comment(Int)
 
     var isInHero: Bool {
