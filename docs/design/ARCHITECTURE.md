@@ -501,6 +501,13 @@ any root.
   scrolled off with its row, focus went with it, and nothing had focus (分区's tiles from the sixth
   row, the search results from the third). 分区's 32 tiles are laid out by `EagerColumns`, and the
   search results' grids are `eager` too.
+- A grid built whole keeps what it has built, and a feed that grows a page at a time builds without
+  end: in the simulator five pages of 首页, a cover for each video, took the app from 294 to 904 MB.
+  So in an eager `LockupGrid` a lockup out of view draws an empty frame of its own size
+  (`lockupOutOfView`, read by `VideoLockup` and `PosterLockup`): its button stays for focus, its
+  picture and words go, and it draws again from the image cache as it comes back. Fourteen pages
+  then cost about what a lazy grid costs (636 MB against 583, mostly the image cache). Measure with
+  `footprint -p <pid>` on the simulator's app process while a UI test scrolls.
 - Never start a repeat-forever animation from `onAppear` (a pulsing skeleton, a spinning ring).
   When such a view is replaced soon after it appears, the animation leaks into the views that
   replace it: they look normal but never show focus, although the system has focused them. Loading

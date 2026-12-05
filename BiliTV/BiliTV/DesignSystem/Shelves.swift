@@ -127,7 +127,7 @@ struct LockupGrid<Data: RandomAccessCollection, Content: View>: View where Data.
         if eager {
             EagerColumns(columns: columns, width: width) {
                 ForEach(items) { item in
-                    content(item).onScrollVisibilityChange(threshold: 0.01) { visible in if visible { appeared(item) } }
+                    EagerCell(appeared: { appeared(item) }) { content(item) }
                 }
             }
             .focusSection()
@@ -140,6 +140,30 @@ struct LockupGrid<Data: RandomAccessCollection, Content: View>: View where Data.
             }
             .focusSection()
         }
+    }
+}
+
+/// An item of an eager `LockupGrid`: counts as appearing when it comes into view, and tells its
+/// lockup when it is out of view (`lockupOutOfView`), so the lockup draws an empty frame instead.
+/// Built whole, a grid that grows a page at a time kept every lockup it had scrolled past: in the
+/// simulator five pages of 首页, a cover for each video, took the app from 294 to 904 MB.
+private struct EagerCell<Content: View>: View {
+    let appeared: () -> Void
+    let content: Content
+    @State private var onScreen = true
+
+    init(appeared: @escaping () -> Void, @ViewBuilder content: () -> Content) {
+        self.appeared = appeared
+        self.content = content()
+    }
+
+    var body: some View {
+        content
+            .environment(\.lockupOutOfView, !onScreen)
+            .onScrollVisibilityChange(threshold: 0.01) { visible in
+                onScreen = visible
+                if visible { appeared() }
+            }
     }
 }
 

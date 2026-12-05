@@ -76,6 +76,35 @@ struct AvatarModel: Identifiable, Hashable {
     var accessibilityID: String { isLive ? "live.\(id)" : "user.\(id)" }
 }
 
+// MARK: - Out of view in a grid built whole
+
+extension EnvironmentValues {
+    /// Inside a grid built whole (`LockupGrid(eager:)`): whether the lockup is out of view. Nil
+    /// anywhere else.
+    @Entry var lockupOutOfView: Bool? = nil
+}
+
+/// A lockup's label, or, while it is out of view in a grid built whole, an empty frame of the size
+/// it last drew at. The button around it stays, so focus can still land on it; its picture and
+/// words go, which a grid that grows a page at a time would otherwise keep for every lockup it has
+/// scrolled past. Back in view, the label draws again, its picture from the image cache.
+private struct LockupStandIn<Content: View>: View {
+    let outOfView: Bool?
+    @Binding var size: CGSize?
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        switch outOfView {
+        case true?:
+            if let size { Color.clear.frame(width: size.width, height: size.height) } else { content() }
+        case false?:
+            content().onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+        case nil:
+            content()
+        }
+    }
+}
+
 // MARK: - Video
 
 /// A 16:9 video with its caption.
@@ -104,9 +133,21 @@ private struct VideoLockupLabel: View {
     @Environment(\.isFocused) private var isFocused
     @Environment(AmbientLight.self) private var ambient: AmbientLight?
     @Environment(PlayerCoordinator.self) private var player: PlayerCoordinator?
+    @Environment(\.lockupOutOfView) private var outOfView
     @State private var tint: Color?
+    /// The label's size as last drawn, for the empty frame that stands in for it out of view.
+    @State private var size: CGSize?
 
     var body: some View {
+        LockupStandIn(outOfView: outOfView, size: $size) { content }
+            .onChange(of: isFocused) { _, focused in
+                if focused { ambient?.focus(imageURL: model.coverURL, tint: tint) }
+                prewarm(focused)
+            }
+            .reportsFocus()
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 18) {
             RemoteImage(url: model.coverURL) { loaded in
                 tint = loaded.tint
@@ -145,11 +186,6 @@ private struct VideoLockupLabel: View {
             .animation(Theme.Motion.focus, value: isFocused)
         }
         .frame(width: width, alignment: .leading)
-        .onChange(of: isFocused) { _, focused in
-            if focused { ambient?.focus(imageURL: model.coverURL, tint: tint) }
-            prewarm(focused)
-        }
-        .reportsFocus()
     }
 
     /// While focus rests on a video its play information is fetched, so Select starts it sooner
@@ -183,9 +219,20 @@ private struct PosterLockupLabel: View {
 
     @Environment(\.isFocused) private var isFocused
     @Environment(AmbientLight.self) private var ambient: AmbientLight?
+    @Environment(\.lockupOutOfView) private var outOfView
     @State private var tint: Color?
+    /// The label's size as last drawn, for the empty frame that stands in for it out of view.
+    @State private var size: CGSize?
 
     var body: some View {
+        LockupStandIn(outOfView: outOfView, size: $size) { content }
+            .onChange(of: isFocused) { _, focused in
+                if focused { ambient?.focus(imageURL: model.posterURL, tint: tint) }
+            }
+            .reportsFocus()
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 16) {
             RemoteImage(url: model.posterURL, maxPixel: 780) { loaded in
                 tint = loaded.tint
@@ -211,10 +258,6 @@ private struct PosterLockupLabel: View {
             .animation(Theme.Motion.focus, value: isFocused)
         }
         .frame(width: width, alignment: .leading)
-        .onChange(of: isFocused) { _, focused in
-            if focused { ambient?.focus(imageURL: model.posterURL, tint: tint) }
-        }
-        .reportsFocus()
     }
 }
 
