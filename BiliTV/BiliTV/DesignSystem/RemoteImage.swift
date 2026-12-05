@@ -199,19 +199,21 @@ actor ImagePipeline {
 
     /// The picture a little softer toward its left and bottom edges, where it fades into the light:
     /// a blur that grows toward the edge. Many covers are a block of colour beside a photo; without
-    /// this, the line between them stood sharp in the middle of a hero, half faded.
+    /// this, the line between them stood sharp in the middle of a hero, half faded. The blur stays in
+    /// the part that is fading (the left 42 %, the bottom 30 %): reaching further, it softened faces
+    /// and the text of covers the picture shows clearly (SPEC 6.1).
     private static func softened(_ image: CGImage) -> CGImage? {
         let input = CIImage(cgImage: image)
         let extent = input.extent
         let left = CIFilter.linearGradient()
         left.point0 = CGPoint(x: extent.minX, y: 0)
-        left.point1 = CGPoint(x: extent.minX + extent.width * 0.58, y: 0)
+        left.point1 = CGPoint(x: extent.minX + extent.width * 0.42, y: 0)
         left.color0 = CIColor(red: 1, green: 1, blue: 1)
         left.color1 = CIColor(red: 0, green: 0, blue: 0)
         // Core Image counts y from the bottom.
         let bottom = CIFilter.linearGradient()
         bottom.point0 = CGPoint(x: 0, y: extent.minY)
-        bottom.point1 = CGPoint(x: 0, y: extent.minY + extent.height * 0.4)
+        bottom.point1 = CGPoint(x: 0, y: extent.minY + extent.height * 0.3)
         bottom.color0 = CIColor(red: 1, green: 1, blue: 1)
         bottom.color1 = CIColor(red: 0, green: 0, blue: 0)
         guard let leftRamp = left.outputImage, let bottomRamp = bottom.outputImage else { return nil }
