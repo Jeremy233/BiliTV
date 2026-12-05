@@ -85,5 +85,9 @@ final class FeedDecodingTests: XCTestCase {
         XCTAssertEqual(BiliFormat.count(9999), "9999")
         XCTAssertEqual(BiliFormat.count(10_000), "1万")
         XCTAssertEqual(BiliFormat.count(123_456_789), "1.2亿")
+        // The site's own text, past ten thousand 万.
+        XCTAssertEqual(BiliFormat.siteCount("35579.8万人看过"), "3.6亿人看过")
+        XCTAssertEqual(BiliFormat.siteCount("1.2万人看过"), "1.2万人看过")
+        XCTAssertEqual(BiliFormat.siteCount("3456人看过"), "3456人看过")
     }
 }

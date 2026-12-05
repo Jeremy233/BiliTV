@@ -88,7 +88,7 @@ struct LiveRoomItemDTO: Decodable {
 
     var card: LiveRoomCard? {
         guard is_ad != true, let id = roomid?.value ?? room_id?.value, id > 0 else { return nil }
-        let viewers = watched_show?.text_large.flatMap { $0.isEmpty ? nil : $0 }
+        let viewers = watched_show?.text_large.flatMap { $0.isEmpty ? nil : BiliFormat.siteCount($0) }
             ?? online?.value.flatMap { $0 > 0 ? BiliFormat.count($0) + "人气" : nil }
         return LiveRoomCard(roomID: id, title: title ?? "",
                             cover: BiliFormat.imageURL(cover ?? user_cover ?? cover_from_user),

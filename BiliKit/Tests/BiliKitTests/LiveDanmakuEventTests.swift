@@ -23,7 +23,7 @@ import Testing
 
     @Test func viewers() {
         let e = event(#"{"cmd":"WATCHED_CHANGE","data":{"num":161283695,"text_small":"16128.3万","text_large":"16128.3万人看过"}}"#)
-        #expect(e == .viewers(count: 161_283_695, text: "16128.3万人看过"))
+        #expect(e == .viewers(count: 161_283_695, text: "1.6亿人看过"))
     }
 
     @Test func superChat() {

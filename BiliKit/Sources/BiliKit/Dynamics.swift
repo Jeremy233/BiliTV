@@ -219,7 +219,7 @@ struct DynamicFeedResult: Decodable {
         } else if let r = major.live_rcmd?.info, let room = r.room_id?.value, room > 0 {
             content = .live(LiveRoomCard(roomID: room, title: r.title ?? "", cover: BiliFormat.imageURL(r.cover),
                                          streamerName: name, streamerMID: mid, streamerFace: face,
-                                         viewersText: Lenient.text(r.watched_show?.text_large)
+                                         viewersText: Lenient.text(r.watched_show?.text_large).map(BiliFormat.siteCount)
                                              ?? r.online?.value.map(BiliFormat.count),
                                          area: Lenient.text(r.area_name), isLive: r.live_status?.value == 1))
         } else if let l = major.live, let room = l.id?.value, room > 0 {
