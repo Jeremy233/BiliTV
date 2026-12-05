@@ -80,12 +80,14 @@ extension PreparedPlayback {
     var pictureText: String? {
         var parts: [String] = []
         if let h = videoHeight, h > 0 {
-            var resolution = switch h {
+            // The short side names it: a portrait 480P stream is 852 pixels tall, and read as 720P.
+            let side = min(h, videoWidth.flatMap { $0 > 0 ? $0 : nil } ?? h)
+            var resolution = switch side {
             case 2000...: "4K"
             case 1400..<2000: "2K"
             case 1000..<1400: "1080P"
             case 700..<1000: "720P"
-            default: "\(h)P"
+            default: "\(side)P"
             }
             if let fps = frameRate, fps > 31 { resolution += " \(Int(fps.rounded()))" }
             parts.append(resolution)
@@ -96,6 +98,19 @@ extension PreparedPlayback {
         default: break
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+/// Why a video cannot play anywhere, in plain words, when trying again cannot change it: it is gone,
+/// hidden or under review. Nil for any other failure. The site's own words ("啥都木有") said little.
+func playbackUnavailableReason(_ error: Error) -> String? {
+    guard case let .api(code, _)? = error as? BiliError else { return nil }
+    switch code {
+    case -404: return "视频不存在或已删除（-404）"
+    case 62002: return "视频已设为不可见（62002）"
+    case 62004: return "视频正在审核中（62004）"
+    case 62012: return "视频仅 UP 主自己可见（62012）"
+    default: return nil
     }
 }
 

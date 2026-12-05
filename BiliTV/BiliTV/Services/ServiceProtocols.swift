@@ -263,6 +263,7 @@ struct PreparedPlayback: Sendable {
     var expires: Date?
     /// The picked video stream, for the format tag ("杜比视界 · 4K · 60 帧").
     var videoHeight: Int?
+    var videoWidth: Int?
     var frameRate: Double?
 }
 

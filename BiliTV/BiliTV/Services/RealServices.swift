@@ -310,7 +310,7 @@ actor BiliPlaybackProxy: PlaybackProxy {
             return PreparedPlayback(url: url, aid: warm.view.aid, cid: cid, pageCount: max(pages.count, 1), quality: picked.video.id,
                                     availableQualities: Array(Set(dash.video.map(\.id))).sorted(by: >),
                                     expires: picked.video.deadline, videoHeight: picked.video.height,
-                                    frameRate: picked.video.frameRateValue)
+                                    videoWidth: picked.video.width, frameRate: picked.video.frameRateValue)
         }
         let prepared = try await player.prepare(bvid: info.bvid, page: info.page, selection: selection, startPosition: startPosition)
         current = Current(source: .video(bvid: info.bvid, cid: prepared.cid), selection: selection, video: prepared.video, audio: prepared.audio)
@@ -335,7 +335,7 @@ actor BiliPlaybackProxy: PlaybackProxy {
     private static func playback(_ p: BiliPlayer.Prepared) -> PreparedPlayback {
         PreparedPlayback(url: p.masterURL, aid: p.aid, cid: p.cid, pageCount: p.pageCount, quality: p.video.id,
                          availableQualities: p.availableQualities, expires: p.expires, videoHeight: p.video.height,
-                         frameRate: p.video.frameRateValue)
+                         videoWidth: p.video.width, frameRate: p.video.frameRateValue)
     }
 
     /// Re-registers each playing stream under its id with fresh addresses: the playlists and the

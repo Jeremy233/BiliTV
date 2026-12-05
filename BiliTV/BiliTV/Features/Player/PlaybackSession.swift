@@ -300,7 +300,8 @@ final class PlaybackSession {
         } catch {
             guard !Task.isCancelled, !(error is CancellationError) else { return }
             print("[Player] prepare failed: \(error)")
-            phase = .failed(playbackErrorText(error))
+            // A video that is gone or hidden cannot be tried again: said plainly, with no 重试.
+            phase = playbackUnavailableReason(error).map(Phase.unavailable) ?? .failed(playbackErrorText(error))
         }
     }
 
