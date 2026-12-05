@@ -143,16 +143,21 @@ struct LockupGrid<Data: RandomAccessCollection, Content: View>: View where Data.
     }
 }
 
-/// `LockupGrid`'s columns with every item built at once. One `ForEach` of children, so an item that
-/// moves to another row (one before it removed) keeps its identity, and focus with it.
-private struct EagerColumns: Layout {
+/// Fixed columns with every item built at once: `LazyVGrid`'s arrangement without its laziness. One
+/// `ForEach` of children, so an item that moves to another row (one before it removed) keeps its
+/// identity, and focus with it. Built items also stay built while the page scrolls away from them:
+/// in a lazy grid, Back that scrolls the page to its top could take the focused item away with the
+/// rows it left, and focus with it (分区's tiles).
+struct EagerColumns: Layout {
     let columns: Int
     let width: CGFloat
+    var spacing = Theme.Metrics.gutter
+    var rowSpacing = Theme.Metrics.rowSpacing
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let heights = rowHeights(subviews)
-        let height = heights.reduce(0, +) + Theme.Metrics.rowSpacing * CGFloat(max(heights.count - 1, 0))
-        return CGSize(width: CGFloat(columns) * width + CGFloat(columns - 1) * Theme.Metrics.gutter, height: height)
+        let height = heights.reduce(0, +) + rowSpacing * CGFloat(max(heights.count - 1, 0))
+        return CGSize(width: CGFloat(columns) * width + CGFloat(columns - 1) * spacing, height: height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -162,10 +167,10 @@ private struct EagerColumns: Layout {
                 // Centred in its column and at the top of its row, as `LazyVGrid` places them.
                 let subview = subviews[row * columns + column]
                 let proposal = ProposedViewSize(width: width, height: nil)
-                let x = bounds.minX + CGFloat(column) * (width + Theme.Metrics.gutter) + (width - subview.sizeThatFits(proposal).width) / 2
+                let x = bounds.minX + CGFloat(column) * (width + spacing) + (width - subview.sizeThatFits(proposal).width) / 2
                 subview.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: proposal)
             }
-            y += height + Theme.Metrics.rowSpacing
+            y += height + rowSpacing
         }
     }
 

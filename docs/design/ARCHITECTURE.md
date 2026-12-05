@@ -497,6 +497,10 @@ any root.
   all its items are built with the page, and it loads more and prefetches as items come into view
   (`onScrollVisibilityChange`), not as they are built. A grid at the top of its page keeps up lazily
   (`QuickInputTests` flicks Down with `pressQuickly` and compares with the same presses made slowly).
+  A lazy grid can also let go of the focused item: when Back took the page to its top, the item
+  scrolled off with its row, focus went with it, and nothing had focus (分区's tiles from the sixth
+  row, the search results from the third). 分区's 32 tiles are laid out by `EagerColumns`, and the
+  search results' grids are `eager` too.
 - Never start a repeat-forever animation from `onAppear` (a pulsing skeleton, a spinning ring).
   When such a view is replaced soon after it appears, the animation leaks into the views that
   replace it: they look normal but never show focus, although the system has focused them. Loading

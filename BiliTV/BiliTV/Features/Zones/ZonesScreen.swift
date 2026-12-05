@@ -33,10 +33,10 @@ struct ZonesScreen: View {
 
     private var page: some View {
         ScreenScroll {
-            // Tiles have no captions, so they stand as far apart down as across.
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(ZonesTile.size.width), spacing: Theme.Metrics.gutter),
-                                     count: Self.columns),
-                      alignment: .leading, spacing: Theme.Metrics.gutter) {
+            // Tiles have no captions, so they stand as far apart down as across. All 32 are built with
+            // the page: in a lazy grid, Back from a lower row scrolled the focused tile away with its
+            // row, focus went with it, and none was left to go to the first tile.
+            EagerColumns(columns: Self.columns, width: ZonesTile.size.width, rowSpacing: Theme.Metrics.gutter) {
                 ForEach(ZonesEntry.all) { entry in
                     ZonesTile(entry: entry) { navigator?.push(ZoneRoute(entry: entry)) }
                         .focused($focus, equals: entry.id)
