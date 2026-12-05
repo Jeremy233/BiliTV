@@ -204,6 +204,35 @@ final class PlayerTests: BiliTVTestCase {
         assertFocused("player.like")
     }
 
+    /// 简介 opened a second time looks as it did the first time: the card under the tab row, its
+    /// title at the top, 点赞 under it. (On the Apple TV the second opening showed the card pushed
+    /// up past the top of the screen, with only the row of actions left in view.)
+    func testIntroOpensTheSameTheSecondTime() {
+        play()
+        openInfoTab(showing: "player.like")
+        settle(1)
+        let titleFirst = element("player.like").frame
+        attachScreenshot("first-open")
+        press(.down)
+        assertFocused("player.like")
+        attachScreenshot("first-like")
+        // Back closes the panel, then the bar; the picture plays on.
+        press(.menu)
+        settle(1.5)
+        attachScreenshot("closed")
+        press(.menu)
+        settle(2)
+        openInfoTab(showing: "player.like")
+        settle(1)
+        attachScreenshot("second-open")
+        let titleSecond = element("player.like").frame
+        XCTAssertEqual(titleSecond.minY, titleFirst.minY, accuracy: 4, "点赞 moved from \(titleFirst) to \(titleSecond) on the second opening")
+        press(.down)
+        settle(1)
+        attachScreenshot("second-like")
+        XCTAssertGreaterThan(element("player.like").frame.minY, 200, "the actions went up past the tab row: \(element("player.like").frame)")
+    }
+
     /// The description, under the actions, folds out on Select, and back.
     func testDescriptionExpands() {
         play()
