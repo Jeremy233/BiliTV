@@ -60,10 +60,28 @@ struct PlayerPanelCard<Content: View>: View {
 /// up to the limit).
 struct PlayerPanelScroll<Content: View>: View {
     @ViewBuilder let content: () -> Content
+    /// Some of the content lies below the card's edge: the last lines fade into the edge instead of
+    /// being cut across (signed out, 评论's 扫码登录 line was cut in half).
+    @State private var moreBelow = false
 
     var body: some View {
         ScrollView { content() }
             .scrollClipDisabled()
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentSize.height - geometry.contentOffset.y - geometry.containerSize.height > 4
+            } action: { _, more in
+                moreBelow = more
+            }
+            .mask {
+                VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .black.opacity(moreBelow ? 0 : 1)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 72)
+                }
+                // Lifted items reach past the scroll view on the other three sides; the card clips them.
+                .padding(EdgeInsets(top: -60, leading: -60, bottom: 0, trailing: -60))
+            }
+            .animation(Theme.Motion.fade, value: moreBelow)
             .frame(maxHeight: PlayerPanelMetrics.listHeight)
             .fixedSize(horizontal: false, vertical: true)
     }
