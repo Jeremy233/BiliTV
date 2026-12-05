@@ -1,0 +1,9 @@
+{"code":0,"message":"0","ttl":1,"data":{"rule":[
+ {"id":101,"mid":10001,"type":0,"filter":"剧透","comment":"","ctime":1796000000,"mtime":1796000000},
+ {"id":102,"mid":10001,"type":0,"filter":"  ","comment":"","ctime":1796000000,"mtime":1796000000},
+ {"id":103,"mid":10001,"type":1,"filter":"/^前方.*高能$/","comment":"","ctime":1796000000,"mtime":1796000000},
+ {"id":104,"mid":10001,"type":1,"filter":"哈{4,}","comment":"","ctime":1796000000,"mtime":1796000000},
+ {"id":105,"mid":10001,"type":2,"filter":"fixture0hash","comment":"","ctime":1796000000,"mtime":1796000000},
+ null,
+ {"id":"106","mid":10001,"type":"0","filter":"示例屏蔽词","comment":"","ctime":1796000000,"mtime":1796000000}
+],"section":[],"limit":5000}}

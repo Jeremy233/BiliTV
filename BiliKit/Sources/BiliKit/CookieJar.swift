@@ -120,6 +120,12 @@ public actor CookieJar {
 
     public var isLoggedIn: Bool { value(named: "SESSDATA") != nil }
 
+    /// Why the cookies could not be written to the store, when the latest write failed. The jar
+    /// keeps working regardless: cookies live in memory for the session, so a store that cannot be
+    /// written (an unsigned simulator build has no Keychain) costs the login at the next launch,
+    /// not the request at hand.
+    public private(set) var persistenceError: (any Error)?
+
     /// `Cookie:` header for a request URL, or nil if nothing matches.
     func header(for url: URL) -> String? {
         let now = Date()
@@ -129,23 +135,30 @@ public actor CookieJar {
     }
 
     /// Ingest `Set-Cookie` headers from a response.
-    func ingest(response: HTTPURLResponse, url: URL) throws {
+    func ingest(response: HTTPURLResponse, url: URL) {
         let fields = response.allHeaderFields.reduce(into: [String: String]()) { acc, kv in
             if let k = kv.key as? String, let v = kv.value as? String { acc[k] = v }
         }
         let new = HTTPCookie.cookies(withResponseHeaderFields: fields, for: url).map(StoredCookie.init)
-        try merge(new)
+        merge(new)
     }
 
-    public func merge(_ new: [StoredCookie]) throws {
+    public func merge(_ new: [StoredCookie]) {
         guard !new.isEmpty else { return }
         for c in new {
             cookies.removeAll { $0.name == c.name && $0.domain == c.domain && $0.path == c.path }
             if !c.isExpired(at: Date()) { cookies.append(c) }
         }
-        try persistence.save(cookies)
+        do {
+            try persistence.save(cookies)
+            persistenceError = nil
+        } catch {
+            persistenceError = error
+        }
     }
 
+    /// Signing out. Unlike `merge`, this reports a store that could not be written: cookies left
+    /// in the store would sign the user back in at the next launch.
     public func clear() throws {
         cookies = []
         try persistence.save([])

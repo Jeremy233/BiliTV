@@ -1,0 +1,164 @@
+{
+ "code": 0,
+ "message": "OK",
+ "ttl": 1,
+ "data": {
+  "items_lists": {
+   "page": {
+    "page_num": 1,
+    "page_size": 10,
+    "total": 3
+   },
+   "seasons_list": [
+    {
+     "archives": [
+      {
+       "aid": 262599742,
+       "bvid": "BV1NY411f7rf",
+       "ctime": 1668177832,
+       "duration": 1418,
+       "enable_vt": false,
+       "interactive_video": false,
+       "pic": "http://i1.hdslb.com/bfs/fixture/img-5.jpg",
+       "playback_position": 0,
+       "pubdate": 1668177832,
+       "stat": {
+        "view": 3216611,
+        "vt": 0,
+        "danmaku": 8508
+       },
+       "state": 0,
+       "title": "合集视频11",
+       "ugc_pay": 0,
+       "vt_display": "",
+       "is_lesson_video": 0
+      }
+     ],
+     "meta": {
+      "category": 0,
+      "cover": "https://archive.biliimg.com/bfs/fixture/img-4.jpg",
+      "description": "示例简介",
+      "mid": 10001,
+      "name": "合集·示例合集 4K HDR",
+      "ptime": 1775707200,
+      "season_id": 897604,
+      "total": 31,
+      "title": "示例合集 4K HDR"
+     },
+     "recent_aids": [
+      262599742,
+      902983955,
+      487299583,
+      644125629,
+      345429327,
+      558117958
+     ]
+    }
+   ],
+   "series_list": [
+    {
+     "archives": [
+      {
+       "aid": 117280222481058,
+       "bvid": "BV1XAew6mE6W",
+       "ctime": 1789554698,
+       "duration": 815,
+       "enable_vt": false,
+       "interactive_video": false,
+       "pic": "http://i0.hdslb.com/bfs/fixture/img-67.jpg",
+       "playback_position": 0,
+       "pubdate": 1789560059,
+       "stat": {
+        "view": 680986,
+        "vt": 0,
+        "danmaku": 1221
+       },
+       "state": 0,
+       "title": "合集视频12",
+       "ugc_pay": 0,
+       "vt_display": "",
+       "is_lesson_video": 0
+      }
+     ],
+     "meta": {
+      "category": 1,
+      "cover": "http://i0.hdslb.com/bfs/fixture/img-67.jpg",
+      "creator": "",
+      "ctime": 1636256234,
+      "description": "示例简介",
+      "keywords": [
+       ""
+      ],
+      "last_update_ts": 1789560061,
+      "mid": 10001,
+      "mtime": 1789560061,
+      "name": "示例系列13",
+      "raw_keywords": "",
+      "series_id": 484071,
+      "state": 2,
+      "total": 41
+     },
+     "recent_aids": [
+      117280222481058,
+      48169960,
+      41567955,
+      31044251,
+      26401249,
+      27634324
+     ]
+    },
+    {
+     "archives": [
+      {
+       "aid": 115101348660921,
+       "bvid": "BV1zgeUzzEU9",
+       "ctime": 1756312412,
+       "duration": 1755,
+       "enable_vt": false,
+       "interactive_video": false,
+       "pic": "http://i1.hdslb.com/bfs/fixture/img-68.jpg",
+       "playback_position": 0,
+       "pubdate": 1756353600,
+       "stat": {
+        "view": 1703188,
+        "vt": 0,
+        "danmaku": 6024
+       },
+       "state": 0,
+       "title": "合集视频14",
+       "ugc_pay": 0,
+       "vt_display": "",
+       "is_lesson_video": 0
+      }
+     ],
+     "meta": {
+      "category": 1,
+      "cover": "http://i1.hdslb.com/bfs/fixture/img-68.jpg",
+      "creator": "",
+      "ctime": 1636256235,
+      "description": "示例简介",
+      "keywords": [
+       ""
+      ],
+      "last_update_ts": 1756516119,
+      "mid": 10001,
+      "mtime": 1756516119,
+      "name": "示例系列15",
+      "raw_keywords": "",
+      "series_id": 484074,
+      "state": 2,
+      "total": 42
+     },
+     "recent_aids": [
+      115101348660921,
+      114981760732685,
+      114534513641656,
+      113629097689624,
+      113159553746883,
+      590695211
+     ]
+    }
+   ]
+  }
+ }
+}

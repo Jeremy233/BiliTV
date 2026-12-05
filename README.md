@@ -135,6 +135,7 @@ The parts of `BTRCore` ported from Bilibili-thread-ripper keep their MIT notice 
 ## Credits
 
 - The download acceleration in `BTRCore` is a Swift port of [Bilibili-thread-ripper](https://github.com/MrTangLuyao/Bilibili-thread-ripper) (MIT). Its license is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- Several engine improvements (node memory, ban probation, seek detection, start priming, audio first) are derived from [BiliFast](https://github.com/KaiC5504/BiliFast) (GPL-3.0), which ports the same engine to Dart. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [docs/engine/comparison.md](docs/engine/comparison.md).
 
 ## Disclaimer
 

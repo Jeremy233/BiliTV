@@ -1,0 +1,643 @@
+{
+ "code": 0,
+ "message": "OK",
+ "ttl": 1,
+ "data": {
+  "cursor": {
+   "is_begin": true,
+   "prev": 0,
+   "next": 0,
+   "is_end": true,
+   "pagination_reply": {},
+   "mode": 3,
+   "mode_text": "",
+   "all_count": 3614,
+   "support_mode": [
+    2,
+    3
+   ],
+   "name": "热门评论"
+  },
+  "replies": [
+   {
+    "rpid": 269527348193,
+    "oid": 114942367762120,
+    "type": 1,
+    "mid": 10008,
+    "root": 0,
+    "parent": 0,
+    "dialog": 0,
+    "count": 74,
+    "rcount": 69,
+    "state": 0,
+    "fansgrade": 0,
+    "attr": 134217728,
+    "ctime": 1753937978,
+    "mid_str": "10008",
+    "oid_str": "114942367762120",
+    "rpid_str": "269527348193",
+    "root_str": "0",
+    "parent_str": "0",
+    "dialog_str": "0",
+    "like": 218,
+    "action": 0,
+    "member": {
+     "mid": "10008",
+     "uname": "示例用户8",
+     "sex": "男",
+     "sign": "示例签名",
+     "avatar": "https://i1.hdslb.com/bfs/fixture/face-49.jpg",
+     "rank": "10000",
+     "level_info": {
+      "current_level": 5,
+      "current_min": 0,
+      "current_exp": 0,
+      "next_exp": 0
+     },
+     "official_verify": {
+      "type": -1,
+      "desc": ""
+     },
+     "vip": {
+      "vipType": 2,
+      "vipStatus": 1
+     }
+    },
+    "content": {
+     "message": "4:33 这里的配乐是什么？还有 2#12:48 那段也好看",
+     "max_line": 6,
+     "pictures": [
+      {
+       "img_src": "http://i0.hdslb.com/bfs/fixture/img-50.jpg",
+       "img_width": 2388,
+       "img_height": 1668,
+       "img_size": 8509,
+       "top_right_icon": "https://i0.hdslb.com/bfs/fixture/img-51.jpg",
+       "play_gif_thumbnail": true
+      },
+      {
+       "img_src": "http://i0.hdslb.com/bfs/fixture/img-52.jpg",
+       "img_width": 2656,
+       "img_height": 2656,
+       "img_size": 603,
+       "top_right_icon": "https://i0.hdslb.com/bfs/fixture/img-51.jpg",
+       "play_gif_thumbnail": true
+      }
+     ],
+     "jump_url": {}
+    },
+    "replies": null,
+    "assist": 0,
+    "up_action": {
+     "like": false,
+     "reply": false
+    },
+    "invisible": false,
+    "reply_control": {
+     "max_line": 6,
+     "sub_reply_entry_text": "共69条回复",
+     "sub_reply_title_text": "相关回复共69条",
+     "time_desc": "489天前发布",
+     "is_note_v2": true,
+     "translation_switch": 1,
+     "support_share": true
+    },
+    "folder": {
+     "has_folded": false,
+     "is_folded": false,
+     "rule": ""
+    }
+   },
+   {
+    "rpid": 269713913457,
+    "oid": 114942367762120,
+    "type": 1,
+    "mid": 10009,
+    "root": 0,
+    "parent": 0,
+    "dialog": 0,
+    "count": 8,
+    "rcount": 8,
+    "state": 0,
+    "fansgrade": 0,
+    "attr": 0,
+    "ctime": 1754056605,
+    "mid_str": "10009",
+    "oid_str": "114942367762120",
+    "rpid_str": "269713913457",
+    "root_str": "0",
+    "parent_str": "0",
+    "dialog_str": "0",
+    "like": 16,
+    "action": 0,
+    "member": {
+     "mid": "10009",
+     "uname": "示例用户9",
+     "sex": "保密",
+     "sign": "",
+     "avatar": "https://i1.hdslb.com/bfs/fixture/face-53.jpg",
+     "rank": "10000",
+     "level_info": {
+      "current_level": 6,
+      "current_min": 0,
+      "current_exp": 0,
+      "next_exp": 0
+     },
+     "official_verify": {
+      "type": -1,
+      "desc": ""
+     },
+     "vip": {
+      "vipType": 2,
+      "vipStatus": 1
+     }
+    },
+    "content": {
+     "message": "示例回复一",
+     "max_line": 6,
+     "jump_url": {}
+    },
+    "replies": [
+     {
+      "rpid": 269715992529,
+      "oid": 114942367762120,
+      "type": 1,
+      "mid": 10010,
+      "root": 269713913457,
+      "parent": 269713913457,
+      "dialog": 269715992529,
+      "count": 0,
+      "rcount": 0,
+      "state": 0,
+      "fansgrade": 0,
+      "attr": 0,
+      "ctime": 1754057618,
+      "mid_str": "10010",
+      "oid_str": "114942367762120",
+      "rpid_str": "269715992529",
+      "root_str": "269713913457",
+      "parent_str": "269713913457",
+      "dialog_str": "269715992529",
+      "like": 35,
+      "action": 0,
+      "member": {
+       "mid": "10010",
+       "uname": "示例用户10",
+       "sex": "男",
+       "sign": "示例签名",
+       "avatar": "https://i2.hdslb.com/bfs/fixture/face-54.jpg",
+       "rank": "10000",
+       "level_info": {
+        "current_level": 6,
+        "current_min": 0,
+        "current_exp": 0,
+        "next_exp": 0
+       },
+       "official_verify": {
+        "type": -1,
+        "desc": ""
+       },
+       "vip": {
+        "vipType": 2,
+        "vipStatus": 1
+       }
+      },
+      "content": {
+       "message": "示例回复二",
+       "max_line": 2,
+       "jump_url": {}
+      },
+      "replies": null,
+      "assist": 0,
+      "up_action": {
+       "like": false,
+       "reply": false
+      },
+      "invisible": false,
+      "reply_control": {
+       "max_line": 2,
+       "time_desc": "488天前发布",
+       "translation_switch": 1,
+       "support_share": true
+      },
+      "folder": {
+       "has_folded": false,
+       "is_folded": false,
+       "rule": ""
+      }
+     }
+    ],
+    "assist": 0,
+    "up_action": {
+     "like": true,
+     "reply": true
+    },
+    "invisible": false,
+    "reply_control": {
+     "max_line": 6,
+     "sub_reply_entry_text": "共8条回复",
+     "sub_reply_title_text": "相关回复共8条",
+     "time_desc": "488天前发布",
+     "translation_switch": 1,
+     "support_share": true
+    },
+    "folder": {
+     "has_folded": false,
+     "is_folded": false,
+     "rule": ""
+    },
+    "card_label": [
+     {
+      "rpid": 269713913457,
+      "text_content": "UP主觉得很赞",
+      "text_color_day": "#FF6699",
+      "text_color_night": "#D44E7D",
+      "label_color_day": "#FFFFFF",
+      "label_color_night": "#2A2A2A",
+      "image": "",
+      "type": 1,
+      "background": "",
+      "background_width": 0,
+      "background_height": 0,
+      "jump_url": "",
+      "effect": 0,
+      "effect_start_time": 0
+     }
+    ]
+   },
+   {
+    "rpid": 270982472337,
+    "oid": 114942367762120,
+    "type": 1,
+    "mid": 10011,
+    "root": 0,
+    "parent": 0,
+    "dialog": 0,
+    "count": 3,
+    "rcount": 3,
+    "state": 0,
+    "fansgrade": 0,
+    "attr": 134217728,
+    "ctime": 1754929216,
+    "mid_str": "10011",
+    "oid_str": "114942367762120",
+    "rpid_str": "270982472337",
+    "root_str": "0",
+    "parent_str": "0",
+    "dialog_str": "0",
+    "like": 11,
+    "action": 0,
+    "member": {
+     "mid": "10011",
+     "uname": "示例用户11",
+     "sex": "男",
+     "sign": "示例签名",
+     "avatar": "https://i0.hdslb.com/bfs/fixture/face-55.jpg",
+     "rank": "10000",
+     "level_info": {
+      "current_level": 6,
+      "current_min": 0,
+      "current_exp": 0,
+      "next_exp": 0
+     },
+     "official_verify": {
+      "type": -1,
+      "desc": ""
+     },
+     "vip": {
+      "vipType": 1,
+      "vipStatus": 1
+     }
+    },
+    "content": {
+     "message": "示例回复三",
+     "max_line": 6,
+     "pictures": [
+      {
+       "img_src": "http://i0.hdslb.com/bfs/fixture/img-56.jpg",
+       "img_width": 1680,
+       "img_height": 1264,
+       "img_size": 595.41,
+       "top_right_icon": "https://i0.hdslb.com/bfs/fixture/img-51.jpg",
+       "play_gif_thumbnail": true
+      }
+     ],
+     "jump_url": {}
+    },
+    "replies": null,
+    "assist": 0,
+    "up_action": {
+     "like": false,
+     "reply": false
+    },
+    "invisible": false,
+    "reply_control": {
+     "max_line": 6,
+     "sub_reply_entry_text": "共3条回复",
+     "sub_reply_title_text": "相关回复共3条",
+     "time_desc": "478天前发布",
+     "is_note_v2": true,
+     "translation_switch": 1,
+     "support_share": true
+    },
+    "folder": {
+     "has_folded": false,
+     "is_folded": false,
+     "rule": ""
+    }
+   }
+  ],
+  "top": {
+   "admin": null,
+   "upper": {
+    "rpid": 277469767504,
+    "oid": 114942367762120,
+    "type": 1,
+    "mid": 10001,
+    "root": 0,
+    "parent": 0,
+    "dialog": 0,
+    "count": 11,
+    "rcount": 10,
+    "state": 0,
+    "fansgrade": 0,
+    "attr": 130,
+    "ctime": 1759110631,
+    "mid_str": "10001",
+    "oid_str": "114942367762120",
+    "rpid_str": "277469767504",
+    "root_str": "0",
+    "parent_str": "0",
+    "dialog_str": "0",
+    "like": 193,
+    "action": 0,
+    "member": {
+     "mid": "10001",
+     "uname": "示例用户1",
+     "sex": "男",
+     "sign": "示例签名",
+     "avatar": "https://i2.hdslb.com/bfs/fixture/face-2.jpg",
+     "rank": "10000",
+     "level_info": {
+      "current_level": 6,
+      "current_min": 0,
+      "current_exp": 0,
+      "next_exp": 0
+     },
+     "official_verify": {
+      "type": 0,
+      "desc": "2025百大UP主、2023年度原创栏目奖UP主、知名出行UP主"
+     },
+     "vip": {
+      "vipType": 2,
+      "vipStatus": 1
+     }
+    },
+    "content": {
+     "message": "示例评论：在电视上看真的很震撼。",
+     "max_line": 6,
+     "jump_url": {}
+    },
+    "replies": [
+     {
+      "rpid": 276153283217,
+      "oid": 114942367762120,
+      "type": 1,
+      "mid": 10012,
+      "root": 277469767504,
+      "parent": 277469767504,
+      "dialog": 276153283217,
+      "count": 0,
+      "rcount": 0,
+      "state": 0,
+      "fansgrade": 0,
+      "attr": 0,
+      "ctime": 1759242800,
+      "mid_str": "10012",
+      "oid_str": "114942367762120",
+      "rpid_str": "276153283217",
+      "root_str": "277469767504",
+      "parent_str": "277469767504",
+      "dialog_str": "276153283217",
+      "like": 43,
+      "action": 0,
+      "member": {
+       "mid": "10012",
+       "uname": "示例用户12",
+       "sex": "保密",
+       "sign": "",
+       "avatar": "https://i2.hdslb.com/bfs/fixture/face-57.jpg",
+       "rank": "10000",
+       "level_info": {
+        "current_level": 6,
+        "current_min": 0,
+        "current_exp": 0,
+        "next_exp": 0
+       },
+       "official_verify": {
+        "type": -1,
+        "desc": ""
+       },
+       "vip": {
+        "vipType": 2,
+        "vipStatus": 1
+       }
+      },
+      "content": {
+       "message": "示例评论：想问一下这是在哪里拍的？",
+       "max_line": 2,
+       "jump_url": {}
+      },
+      "replies": null,
+      "assist": 0,
+      "up_action": {
+       "like": false,
+       "reply": false
+      },
+      "invisible": false,
+      "reply_control": {
+       "max_line": 2,
+       "time_desc": "428天前发布",
+       "translation_switch": 1,
+       "support_share": true
+      },
+      "folder": {
+       "has_folded": false,
+       "is_folded": false,
+       "rule": ""
+      }
+     }
+    ],
+    "assist": 0,
+    "up_action": {
+     "like": false,
+     "reply": false
+    },
+    "invisible": false,
+    "reply_control": {
+     "is_up_top": true,
+     "max_line": 6,
+     "sub_reply_entry_text": "共10条回复",
+     "sub_reply_title_text": "相关回复共10条",
+     "time_desc": "430天前发布",
+     "translation_switch": 1,
+     "support_share": true
+    },
+    "folder": {
+     "has_folded": false,
+     "is_folded": false,
+     "rule": ""
+    }
+   },
+   "vote": null
+  },
+  "top_replies": [
+   {
+    "rpid": 277469767504,
+    "oid": 114942367762120,
+    "type": 1,
+    "mid": 10001,
+    "root": 0,
+    "parent": 0,
+    "dialog": 0,
+    "count": 11,
+    "rcount": 10,
+    "state": 0,
+    "fansgrade": 0,
+    "attr": 130,
+    "ctime": 1759110631,
+    "mid_str": "10001",
+    "oid_str": "114942367762120",
+    "rpid_str": "277469767504",
+    "root_str": "0",
+    "parent_str": "0",
+    "dialog_str": "0",
+    "like": 193,
+    "action": 0,
+    "member": {
+     "mid": "10001",
+     "uname": "示例用户1",
+     "sex": "男",
+     "sign": "示例签名",
+     "avatar": "https://i2.hdslb.com/bfs/fixture/face-2.jpg",
+     "rank": "10000",
+     "level_info": {
+      "current_level": 6,
+      "current_min": 0,
+      "current_exp": 0,
+      "next_exp": 0
+     },
+     "official_verify": {
+      "type": 0,
+      "desc": "2025百大UP主、2023年度原创栏目奖UP主、知名出行UP主"
+     },
+     "vip": {
+      "vipType": 2,
+      "vipStatus": 1
+     }
+    },
+    "content": {
+     "message": "示例评论：在电视上看真的很震撼。",
+     "max_line": 6,
+     "jump_url": {}
+    },
+    "replies": [
+     {
+      "rpid": 276153283217,
+      "oid": 114942367762120,
+      "type": 1,
+      "mid": 10012,
+      "root": 277469767504,
+      "parent": 277469767504,
+      "dialog": 276153283217,
+      "count": 0,
+      "rcount": 0,
+      "state": 0,
+      "fansgrade": 0,
+      "attr": 0,
+      "ctime": 1759242800,
+      "mid_str": "10012",
+      "oid_str": "114942367762120",
+      "rpid_str": "276153283217",
+      "root_str": "277469767504",
+      "parent_str": "277469767504",
+      "dialog_str": "276153283217",
+      "like": 43,
+      "action": 0,
+      "member": {
+       "mid": "10012",
+       "uname": "示例用户12",
+       "sex": "保密",
+       "sign": "",
+       "avatar": "https://i2.hdslb.com/bfs/fixture/face-57.jpg",
+       "rank": "10000",
+       "level_info": {
+        "current_level": 6,
+        "current_min": 0,
+        "current_exp": 0,
+        "next_exp": 0
+       },
+       "official_verify": {
+        "type": -1,
+        "desc": ""
+       },
+       "vip": {
+        "vipType": 2,
+        "vipStatus": 1
+       }
+      },
+      "content": {
+       "message": "示例评论：想问一下这是在哪里拍的？",
+       "max_line": 2,
+       "jump_url": {}
+      },
+      "replies": null,
+      "assist": 0,
+      "up_action": {
+       "like": false,
+       "reply": false
+      },
+      "invisible": false,
+      "reply_control": {
+       "max_line": 2,
+       "time_desc": "428天前发布",
+       "translation_switch": 1,
+       "support_share": true
+      },
+      "folder": {
+       "has_folded": false,
+       "is_folded": false,
+       "rule": ""
+      }
+     }
+    ],
+    "assist": 0,
+    "up_action": {
+     "like": false,
+     "reply": false
+    },
+    "invisible": false,
+    "reply_control": {
+     "is_up_top": true,
+     "max_line": 6,
+     "sub_reply_entry_text": "共10条回复",
+     "sub_reply_title_text": "相关回复共10条",
+     "time_desc": "430天前发布",
+     "translation_switch": 1,
+     "support_share": true
+    },
+    "folder": {
+     "has_folded": false,
+     "is_folded": false,
+     "rule": ""
+    }
+   }
+  ],
+  "upper": {
+   "mid": 10001
+  },
+  "assist": 0,
+  "blacklist": 0,
+  "vote": 0
+ }
+}

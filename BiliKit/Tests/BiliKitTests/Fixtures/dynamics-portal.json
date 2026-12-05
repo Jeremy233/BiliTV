@@ -1,0 +1,73 @@
+{
+ "code": 0,
+ "message": "0",
+ "ttl": 1,
+ "data": {
+  "live_users": {
+   "count": 2,
+   "group": "default",
+   "items": [
+    {
+     "face": "https://i0.hdslb.com/bfs/face/fake-face-10003.jpg",
+     "is_reserve_recall": false,
+     "jump_url": "https://live.bilibili.com/600001?broadcast_type=0&is_room_feed=1",
+     "mid": 10003,
+     "room_id": 600001,
+     "title": "示例直播间",
+     "uname": "UP主3"
+    },
+    {
+     "face": "https://i0.hdslb.com/bfs/face/fake-face-10006.jpg",
+     "is_reserve_recall": false,
+     "jump_url": "https://live.bilibili.com/600003",
+     "mid": "10006",
+     "room_id": "600003",
+     "title": "另一个直播间",
+     "uname": "UP主6"
+    }
+   ]
+  },
+  "my_info": {
+   "face": "https://i0.hdslb.com/bfs/face/fake-face-10009.jpg",
+   "follower": 1,
+   "following": 3,
+   "level_info": {
+    "current_level": 5
+   },
+   "mid": 10009,
+   "name": "示例用户",
+   "official": {
+    "type": -1
+   },
+   "vip": {
+    "status": 0
+   }
+  },
+  "up_list": {
+   "has_more": true,
+   "items": [
+    {
+     "face": "https://i0.hdslb.com/bfs/face/fake-face-10002.jpg",
+     "has_update": true,
+     "is_reserve_recall": false,
+     "mid": 10002,
+     "uname": "UP主2"
+    },
+    {
+     "face": "https://i0.hdslb.com/bfs/face/fake-face-10004.jpg",
+     "has_update": false,
+     "is_reserve_recall": false,
+     "mid": 10004,
+     "uname": "UP主4"
+    },
+    {
+     "face": "https://i0.hdslb.com/bfs/face/fake-face-10007.jpg",
+     "has_update": 1,
+     "mid": 10007,
+     "uname": "UP主7"
+    }
+   ],
+   "offset": "3"
+  }
+ }
+}

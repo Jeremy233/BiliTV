@@ -1,0 +1,74 @@
+{
+ "code": 0,
+ "data": {
+  "list": [
+   {
+    "badge": "出品",
+    "badge_info": {
+     "bg_color": "#00C0FF",
+     "bg_color_night": "#0B91BE",
+     "text": "出品"
+    },
+    "badge_type": 1,
+    "cover": "https://i0.hdslb.com/bfs/archive/fake-cover-1.jpg",
+    "desc": "更新至第202话",
+    "enable_vt": false,
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "77.5亿"
+    },
+    "new_ep": {
+     "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-2.jpg",
+     "index_show": "更新至第202话"
+    },
+    "rank": 1,
+    "rating": "9.7分",
+    "season_id": 28747,
+    "ss_horizontal_cover": "https://i0.hdslb.com/bfs/archive/fake-cover-3.jpg",
+    "stat": {
+     "danmaku": 45131123,
+     "follow": 18183128,
+     "series_follow": 18182949,
+     "view": 7745171333
+    },
+    "title": "示例标题1",
+    "url": "https://www.bilibili.com/bangumi/play/ss28747"
+   },
+   {
+    "badge": "出品",
+    "badge_info": {
+     "bg_color": "#00C0FF",
+     "bg_color_night": "#0B91BE",
+     "text": "出品"
+    },
+    "badge_type": 1,
+    "cover": "https://i0.hdslb.com/bfs/archive/fake-cover-4.jpg",
+    "desc": "更新至第111话",
+    "enable_vt": false,
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "23亿"
+    },
+    "new_ep": {
+     "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-5.jpg",
+     "index_show": "更新至第111话"
+    },
+    "rank": 2,
+    "rating": "9.6分",
+    "season_id": 45969,
+    "ss_horizontal_cover": "https://i0.hdslb.com/bfs/archive/fake-cover-6.jpg",
+    "stat": {
+     "danmaku": 4324007,
+     "follow": 7347734,
+     "series_follow": 7347679,
+     "view": 2303978165
+    },
+    "title": "示例标题2",
+    "url": "https://www.bilibili.com/bangumi/play/ss45969"
+   }
+  ],
+  "note": "『国创』投稿在 2026年11月30日 - 2026年12月03日 的数据综合得分，每小时更新一次",
+  "season_type": 4
+ },
+ "message": "success"
+}

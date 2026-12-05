@@ -1,0 +1,512 @@
+{
+ "code": 0,
+ "message": "OK",
+ "ttl": 1,
+ "data": {
+  "seid": "14518583863904363074",
+  "page": 1,
+  "pagesize": 20,
+  "next": 2,
+  "numResults": 1000,
+  "numPages": 50,
+  "suggest_keyword": "",
+  "rqt_type": "search",
+  "exp_list": {
+   "100010": true,
+   "105208": true,
+   "106002": true,
+   "5512": true,
+   "65785102": true,
+   "6602": true,
+   "70529100": true,
+   "72412101": true,
+   "78772100": true,
+   "81242102": true,
+   "81701100": true,
+   "81989101": true,
+   "82674101": true,
+   "83521100": true,
+   "83750100": true,
+   "85126103": true,
+   "85200100": true,
+   "85919101": true,
+   "87616104": true,
+   "88399102": true,
+   "88583100": true,
+   "89799107": true,
+   "89864104": true,
+   "90354100": true,
+   "90776103": true,
+   "90782109": true,
+   "91015102": true,
+   "91145106": true,
+   "91481103": true,
+   "91681104": true,
+   "92279103": true,
+   "92819102": true,
+   "92850100": true,
+   "92866101": true,
+   "92879103": true,
+   "92895108": true,
+   "92954101": true,
+   "93110101": true,
+   "9902": true,
+   "9924": true,
+   "9931": true,
+   "9941": true,
+   "9961": true
+  },
+  "is_hit_web_inf": false,
+  "egg_hit": 0,
+  "pageinfo": {
+   "tv": {
+    "numResults": 0,
+    "pages": 0,
+    "total": 0
+   },
+   "user": {
+    "numResults": 0,
+    "pages": 0,
+    "total": 0
+   },
+   "movie": {
+    "numResults": 0,
+    "pages": 0,
+    "total": 0
+   },
+   "operation_card": {
+    "numResults": 0,
+    "pages": 0,
+    "total": 0
+   },
+   "upuser": {
+    "numResults": 0,
+    "pages": 0,
+    "total": 0
+   },
+   "bangumi": {
+    "numResults": 0,
+    "pages": 0,
+    "total": 0
+   },
+   "activity": {
+    "numResults": 0,
+    "pages": 0,
+    "total": 0
+   },
+   "live_all": {
+    "numResults": 13,
+    "pages": 1,
+    "total": 13
+   },
+   "media_bangumi": {
+    "numResults": 1,
+    "pages": 1,
+    "total": 1
+   },
+   "pgc": {
+    "numResults": 0,
+    "pages": 0,
+    "total": 0
+   },
+   "live_user": {
+    "numResults": 0,
+    "pages": 0,
+    "total": 0
+   },
+   "live_master": {
+    "numResults": 0,
+    "pages": 0,
+    "total": 0
+   },
+   "video": {
+    "numResults": 1000,
+    "pages": 50,
+    "total": 1000
+   },
+   "media_ft": {
+    "numResults": 0,
+    "pages": 0,
+    "total": 0
+   },
+   "live_room": {
+    "numResults": 13,
+    "pages": 1,
+    "total": 13
+   },
+   "special": {
+    "numResults": 0,
+    "pages": 0,
+    "total": 0
+   },
+   "topic": {
+    "numResults": 0,
+    "pages": 0,
+    "total": 0
+   },
+   "bili_user": {
+    "numResults": 1000,
+    "pages": 50,
+    "total": 1000
+   },
+   "article": {
+    "numResults": 1000,
+    "pages": 50,
+    "total": 1000
+   },
+   "clustering_card": {
+    "numResults": 0,
+    "pages": 0,
+    "total": 0
+   },
+   "related_search": {
+    "numResults": 0,
+    "pages": 0,
+    "total": 0
+   },
+   "live": {
+    "numResults": 13,
+    "pages": 1,
+    "total": 13
+   }
+  },
+  "top_tlist": {
+   "card": 0,
+   "tv": 0,
+   "user": 0,
+   "movie": 0,
+   "operation_card": 0,
+   "upuser": 0,
+   "bangumi": 0,
+   "activity": 0,
+   "media_bangumi": 1,
+   "pgc": 0,
+   "live_user": 0,
+   "live_master": 0,
+   "video": 1000,
+   "media_ft": 0,
+   "live_room": 13,
+   "special": 0,
+   "topic": 0,
+   "bili_user": 1000,
+   "article": 1000,
+   "clustering_card": 0,
+   "related_search": 0,
+   "live": 13
+  },
+  "show_column": 0,
+  "show_module_list": [
+   "brand_ad",
+   "tips",
+   "esports",
+   "media_bangumi",
+   "web_game",
+   "activity",
+   "card",
+   "media_ft",
+   "bili_user",
+   "user",
+   "star",
+   "video"
+  ],
+  "app_display_option": {
+   "is_search_page_grayed": 0
+  },
+  "in_black_key": 0,
+  "in_white_key": 0,
+  "result": [
+   {
+    "result_type": "brand_ad",
+    "data": []
+   },
+   {
+    "result_type": "tips",
+    "data": []
+   },
+   {
+    "result_type": "esports",
+    "data": []
+   },
+   {
+    "result_type": "media_bangumi",
+    "data": [
+     {
+      "type": "media_bangumi",
+      "media_id": 28223043,
+      "title": "示例标题<em class=\"keyword\">关键词</em>1",
+      "org_title": "Sample Title<em class=\"keyword\">关键词</em>1",
+      "media_type": 4,
+      "cv": "示例文本1",
+      "staff": "示例文本1",
+      "season_id": 28747,
+      "is_avid": false,
+      "hit_columns": [],
+      "hit_epids": "",
+      "season_type": 4,
+      "season_type_name": "国创",
+      "selection_style": "grid",
+      "ep_size": 203,
+      "url": "https://www.bilibili.com/bangumi/play/ss28747",
+      "button_text": "立即观看",
+      "is_follow": 0,
+      "is_selection": 1,
+      "eps": [
+       {
+        "id": 900001,
+        "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-1.jpg",
+        "title": "示例标题2",
+        "url": "https://www.bilibili.com/bangumi/play/ep900001",
+        "release_date": "",
+        "badges": null,
+        "index_title": "示例文本1",
+        "long_title": "示例文本1"
+       },
+       {
+        "id": 900002,
+        "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-2.jpg",
+        "title": "示例标题3",
+        "url": "https://www.bilibili.com/bangumi/play/ep900002",
+        "release_date": "",
+        "badges": [
+         {
+          "text": "限免",
+          "text_color": "#FFFFFF",
+          "text_color_night": "#E5E5E5",
+          "bg_color": "#FF7F24",
+          "bg_color_night": "#D66011",
+          "border_color": "#FF7F24",
+          "border_color_night": "#D66011",
+          "bg_style": 1
+         }
+        ],
+        "index_title": "示例文本2",
+        "long_title": "示例文本2"
+       }
+      ],
+      "badges": [
+       {
+        "text": "出品",
+        "text_color": "#FFFFFF",
+        "text_color_night": "#E5E5E5",
+        "bg_color": "#00C0FF",
+        "bg_color_night": "#0B91BE",
+        "border_color": "#00C0FF",
+        "border_color_night": "#0B91BE",
+        "bg_style": 1
+       }
+      ],
+      "cover": "https://i0.hdslb.com/bfs/archive/fake-cover-3.jpg",
+      "areas": "中国大陆",
+      "styles": "小说改/玄幻/热血/励志",
+      "goto_url": "https://www.bilibili.com/bangumi/play/ss28747",
+      "desc": "示例文本1",
+      "pubtime": 1595606400,
+      "media_mode": 2,
+      "fix_pubtime_str": "",
+      "media_score": {
+       "score": 9.7,
+       "user_count": 497322
+      },
+      "display_info": [
+       {
+        "text": "出品",
+        "text_color": "#FFFFFF",
+        "text_color_night": "#E5E5E5",
+        "bg_color": "#00C0FF",
+        "bg_color_night": "#0B91BE",
+        "border_color": "#00C0FF",
+        "border_color_night": "#0B91BE",
+        "bg_style": 1
+       }
+      ],
+      "pgc_season_id": 28747,
+      "corner": 13,
+      "index_show": "更新至第202话"
+     }
+    ]
+   },
+   {
+    "result_type": "web_game",
+    "data": []
+   },
+   {
+    "result_type": "activity",
+    "data": []
+   },
+   {
+    "result_type": "card",
+    "data": []
+   },
+   {
+    "result_type": "media_ft",
+    "data": []
+   },
+   {
+    "result_type": "bili_user",
+    "data": []
+   },
+   {
+    "result_type": "user",
+    "data": []
+   },
+   {
+    "result_type": "star",
+    "data": []
+   },
+   {
+    "result_type": "video",
+    "data": [
+     {
+      "type": "video",
+      "id": 900003,
+      "author": "UP主1",
+      "mid": 10001,
+      "typeid": "253",
+      "typename": "动漫杂谈",
+      "arcurl": "http://www.bilibili.com/video/av900003",
+      "aid": 900003,
+      "bvid": "BV1FAKE00004X",
+      "title": "示例标题<em class=\"keyword\">关键词</em>4",
+      "description": "示例文本1",
+      "pic": "//i0.hdslb.com/bfs/archive/fake-cover-4.jpg",
+      "play": 1333913,
+      "video_review": 4272,
+      "favorites": 33854,
+      "tag": "示例文本1",
+      "review": 1171,
+      "pubdate": 1780653900,
+      "senddate": 1784624418,
+      "duration": "128:7",
+      "badgepay": false,
+      "hit_columns": [
+       "title",
+       "description",
+       "tag"
+      ],
+      "view_type": "",
+      "is_pay": 0,
+      "is_union_video": 0,
+      "rec_tags": null,
+      "new_rec_tags": [],
+      "like": 29220,
+      "upic": "https://i0.hdslb.com/bfs/face/fake-face-1.jpg",
+      "corner": "",
+      "cover": "",
+      "desc": "",
+      "url": "",
+      "rec_reason": "",
+      "danmaku": 4272,
+      "biz_data": null,
+      "is_charge_video": 0,
+      "vt": 0,
+      "enable_vt": 0,
+      "vt_display": "",
+      "subtitle": "",
+      "episode_count_text": "",
+      "release_status": 0,
+      "is_intervene": 0,
+      "area": 0,
+      "style": 0,
+      "cate_name": "",
+      "is_live_room_inline": 0,
+      "live_status": 0,
+      "live_time": "",
+      "online": 0,
+      "rank_index": 1,
+      "rank_offset": 1,
+      "roomid": 0,
+      "short_id": 0,
+      "spread_id": 0,
+      "tags": "",
+      "uface": "",
+      "uid": 0,
+      "uname": "",
+      "user_cover": "",
+      "parent_area_id": 0,
+      "parent_area_name": "",
+      "watched_show": null,
+      "cny_flag": 0,
+      "card_status": 0
+     },
+     {
+      "type": "live_room",
+      "id": 900005,
+      "author": "UP主2",
+      "mid": 10002,
+      "typeid": "",
+      "typename": "",
+      "arcurl": "",
+      "aid": 0,
+      "bvid": "",
+      "title": "示例标题5",
+      "description": "",
+      "pic": "//i0.hdslb.com/bfs/archive/fake-cover-5.jpg",
+      "play": null,
+      "video_review": 0,
+      "favorites": 0,
+      "tag": "",
+      "review": 0,
+      "pubdate": 0,
+      "senddate": 0,
+      "duration": "",
+      "badgepay": false,
+      "hit_columns": [],
+      "view_type": "",
+      "is_pay": 0,
+      "is_union_video": 0,
+      "rec_tags": null,
+      "new_rec_tags": null,
+      "like": 0,
+      "upic": "",
+      "corner": "",
+      "cover": "//i0.hdslb.com/bfs/archive/fake-cover-5.jpg",
+      "desc": "",
+      "url": "",
+      "rec_reason": "",
+      "danmaku": 0,
+      "biz_data": null,
+      "is_charge_video": 0,
+      "vt": 0,
+      "enable_vt": 0,
+      "vt_display": "",
+      "subtitle": "",
+      "episode_count_text": "",
+      "release_status": 0,
+      "is_intervene": 0,
+      "area": 6,
+      "style": 1,
+      "cate_name": "颜值",
+      "is_live_room_inline": 0,
+      "live_status": 1,
+      "live_time": "2026-12-03 10:20:10",
+      "online": 27582,
+      "rank_index": 2,
+      "rank_offset": 1,
+      "roomid": 900005,
+      "short_id": 0,
+      "spread_id": 0,
+      "tags": "示例文本1",
+      "uface": "//i0.hdslb.com/bfs/face/fake-face-2.jpg",
+      "uid": 10002,
+      "uname": "UP主2",
+      "user_cover": "//i0.hdslb.com/bfs/archive/fake-cover-6.jpg",
+      "parent_area_id": 1,
+      "parent_area_name": "娱乐",
+      "watched_show": {
+       "switch": true,
+       "num": 1029,
+       "text_small": "1029",
+       "text_large": "1029人看过",
+       "icon": "https://i0.hdslb.com/bfs/live/a725a9e61242ef44d764ac911691a7ce07f36c1d.png",
+       "icon_location": "",
+       "icon_web": "https://i0.hdslb.com/bfs/live/8d9d0f33ef8bf6f308742752d13dd0df731df19c.png"
+      },
+      "cny_flag": 0,
+      "card_status": 1
+     }
+    ]
+   }
+  ],
+  "is_search_page_grayed": 0
+ }
+}

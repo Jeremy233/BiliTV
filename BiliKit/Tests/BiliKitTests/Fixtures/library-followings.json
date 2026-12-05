@@ -1,0 +1,16 @@
+{
+ "code": 0,
+ "message": "0",
+ "ttl": 1,
+ "data": {
+  "list": [
+   {"mid": 10003, "attribute": 2, "mtime": 1700000000, "tag": null, "special": 0, "uname": "示例用户3",
+    "face": "https://i0.hdslb.com/bfs/fixture/face-3.jpg", "sign": "示例签名", "face_nft": 0,
+    "official_verify": {"type": 0, "desc": "示例认证"}, "vip": {"vipType": 1, "vipStatus": 1}},
+   {"mid": "10004", "attribute": 2, "mtime": "1690000000", "uname": "示例用户4", "face": "//i1.hdslb.com/bfs/fixture/face-4.jpg",
+    "sign": "", "official_verify": {"type": -1, "desc": ""}}
+  ],
+  "re_version": 0,
+  "total": 3
+ }
+}

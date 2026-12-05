@@ -11,7 +11,9 @@ DashTrack(s) ──► Downloader.fetchMeta (init + sidx) ──► SIDXParser �
                                     Downloader.fetch (pieces × CDN nodes × worker connections) ◄── urgent / startup / prefetch
 ```
 
-tvOS 17+ and macOS 14+, with no third-party dependencies. It builds for `generic/platform=tvOS`, and `swift test` runs 59 tests that all pass.
+tvOS 17+ and macOS 14+, with no third-party dependencies. It builds for `generic/platform=tvOS`, and `swift test` runs 108 tests that all pass.
+
+How it compares with BiliFast's Dart port of the same engine, and what was measured, is in [docs/engine/comparison.md](../docs/engine/comparison.md) and [docs/engine/results.md](../docs/engine/results.md).
 
 ## Use from the app
 
@@ -30,7 +32,7 @@ v.width = stream.width; v.height = stream.height; v.frameRate = stream.frameRate
 v.initRange = ByteRange(start: init.lowerBound, end: init.upperBound)   // segmentBase.initialization (inclusive)
 v.indexRange = ByteRange(start: idx.lowerBound, end: idx.upperBound)    // segmentBase.indexRange (inclusive)
 v.dynamicRange = .pq / .hlg; v.dolbyVision = DolbyVisionInfo(profile: 5, level: 6)   // for HDR / DV
-let masterURL = try await session.prepare(tracks: [v, a])
+let masterURL = try await session.prepare(tracks: [v, a], startPosition: 0)   // primes the start; omit when unknown
 player.replaceCurrentItem(with: AVPlayerItem(url: masterURL))
 
 // Optional, but auto concurrency and deadlines work much better with it:
@@ -70,7 +72,9 @@ Left out as browser-only: `enabled`, `liveEnabled`, `episodeEnabled`, `blockInte
 | `Transport.swift` | (new) | Connection strategies: `URLSessionTransport(.shared / .perWorker)` and `NWHTTP1Transport` |
 | `HLSGenerator.swift` | (new) | Master playlist (CODECS, SUPPLEMENTAL-CODECS, VIDEO-RANGE, audio groups) and media playlists (`EXT-X-MAP` + `EXT-X-BYTERANGE`) |
 | `LocalProxy.swift` | (new) | Network.framework HTTP/1.1 server with keep-alive, Range, HEAD and 416 support, init patching, priority and prefetch policy, and an `AsyncStream` of stats |
-| `PlaybackSession.swift` | (new) | Glue that turns DashTracks into a master URL |
+| `PlaybackSession.swift` | (new) | Glue that turns DashTracks into a master URL, and primes the start segment |
+| `NodeMemory.swift` | (BiliFast) | Node speeds and first bytes kept per network across videos and launches, in `Caches/BTRCore/node-memory.json` through an injectable `NodeMemoryStore` |
+| `PlaybackBench.swift` | (new) | An emulated AVPlayer that times start, fill and seeks through the proxy, for `btr-bench sim` and `bili-play --bench` |
 
 ## What was ported as-is
 
@@ -122,6 +126,12 @@ These parts keep BTR's constants and logic:
 6. **Deadlines are fixed per request.** BTR's deadline functions re-read the playhead and rate on every check. Here a deadline is a fixed timestamp computed when the request arrives.
 7. **The init segment is patched.** Bilibili sends HEVC as `hev1` and Dolby Vision possibly as `dvhe`, but Apple's HLS stack expects `hvc1` / `dvh1`. The proxy rewrites the stsd sample-entry fourcc (same size) and the generator rewrites CODECS to match.
 8. **Not ported:** live, settings UI, page hooks, the secondary buffer, diagnostics, the international-site block, and Safari / userscript shims.
+9. **Seeks stop the old position's downloads.** AVPlayer hangs up on segments it no longer wants. The proxy reads each client connection on its own and cancels the request's handler when the client goes; the Downloader counts the player reads following each in-flight download, so when the last one goes, the download stops if it lies outside its file's window (or carries on as prefetch inside it). A stopped download is forgotten at once, so a later request starts afresh. With every segment request the proxy also tells the file its window (the segment before, that segment and the prefetch window after it), which after a jump stops prefetch at the old position. A request within one segment back or two ahead is not a jump. `newVideo()` stops the last video's downloads.
+10. **From BiliFast:**
+    - **Node memory** (above). A remembered speed stops standing in once the video has measured the node or seen it fail. A node that fails silently before delivering is remembered at half speed.
+    - **Ban probation.** A node banned for silent failures alone gets a trial copy on a prefetch piece 15 s after the ban, then 30 s, 60 s and every 2 minutes. A success heals its silent strikes.
+    - **Priming the start's video segment.**
+    - **Audio first.** Audio reads rank above video reads of their class, a joined prefetch is re-ranked as a read, and audio ranges up to 256 KiB are one request.
 
 ## Real multiple TCP connections
 
@@ -171,6 +181,8 @@ Options:
 
 The bench prints only the host, never the full URL. Query strings in error messages are masked, and nothing is written to disk. Don't paste bench output that contains signed URLs into the repo.
 
+`btr-bench sim` runs the whole engine against a simulated CDN instead (no network); see [docs/engine/results.md](../docs/engine/results.md).
+
 The bench sends `Referer: https://www.bilibili.com/` and a Safari UA itself, so these URLs work. A mcdn/PCDN relay URL (`…mcdn.bilivideo.cn:4483/v1/resource/…`) is fine too: relays are never host-swapped.
 
 For each run, the output shows:
@@ -204,7 +216,7 @@ For each run, the output shows:
 
 - `RangeCoreTests`: parsers, split arithmetic, concat length checks, the BTR range-cache tests.
 - `SIDXParserTests`: a synthetic ftyp/moov/sidx/moof fixture, v0 and v1 boxes, hierarchical references, malformed input, layout location, init patching.
-- `CDNResolverTests`: the ported BTR resolver and ban tests, JSON host config, back-off and recovery.
+- `CDNResolverTests`: the ported BTR resolver and ban tests, JSON host config, back-off and recovery, ban probation.
 - `HLSGeneratorTests`: snapshots for SDR HEVC + AAC, DV profile 5 + E-AC-3, DV profile 8.1/8.2/8.4 supplemental codecs, HLG, multiple audio groups.
 - `DownloaderTests` (mock transport):
   - parallel, in-order delivery
@@ -219,7 +231,11 @@ For each run, the output shows:
   - worker-to-slot mapping
   - the metadata race
   - the auto-concurrency ladder, trial rollback, and startup step-down
-- `SettingsAndPrefetchTests`: BTR defaults and normalization, lenient decoding, time-based prefetch (window from the requested segment or the playhead, real uneven durations, fallback to a segment count, edge cases, a live proxy run with a runtime change), audio passthrough when 音频加速 is off, and the per-video memory cap, trim and clear.
+  - connection counters, a banned node's trial copy
+- `SettingsAndPrefetchTests`: BTR defaults and normalization, lenient decoding, time-based prefetch (window from the requested segment or the playhead, real uneven durations, fallback to a segment count, edge cases, a live proxy run with a runtime change), audio passthrough when 音频加速 is off, audio first, and the per-video memory cap, trim and clear.
+- `SeekTests`: a read the player waits on is never stopped, an abandoned read outside the window stops and one inside finishes as prefetch, retargeting, a cancelled follower leaves the others their bytes, `newVideo()` stops downloads, jump tolerance, the proxy's retarget on a jump and on a hang-up, priming.
+- `NodeMemoryTests`: per network, ageing, saving at most every 30 s, the eight latest networks, the file store, the network signature, remembered speeds in the resolver and in piece assignment, the round trip through the Downloader.
+- `PlaybackBenchTests`: playlist parsing and an emulated playback through mock CDN, Downloader and proxy.
 - `LocalProxyTests`: a local file served over byte ranges (closed, open-ended, clamped, 416, full 200, HEAD, 404, 24 concurrent requests) and the full pipeline: mock CDN → Downloader → sidx → HLS → proxy → URLSession, with the init patch and a prefetch hit.
 
 ## Open risks

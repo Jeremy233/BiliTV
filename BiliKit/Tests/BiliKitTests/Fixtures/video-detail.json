@@ -1,0 +1,951 @@
+{
+ "code": 0,
+ "message": "OK",
+ "ttl": 1,
+ "data": {
+  "View": {
+   "bvid": "BV19u8BzREBk",
+   "aid": 114942367762120,
+   "videos": 1,
+   "tid": 250,
+   "tid_v2": 2158,
+   "tname": "",
+   "tname_v2": "",
+   "copyright": 1,
+   "pic": "http://i2.hdslb.com/bfs/fixture/img-1.jpg",
+   "title": "示例：大西洋孤岛上的火山",
+   "pubdate": 1753934400,
+   "ctime": 1753884856,
+   "desc": "示例简介：使用相机拍摄。",
+   "desc_v2": [
+    {
+     "raw_text": "示例简介：使用相机拍摄。",
+     "type": 1,
+     "biz_id": 0
+    }
+   ],
+   "state": 0,
+   "duration": 1375,
+   "mission_id": 4041561,
+   "rights": {
+    "bp": 0,
+    "elec": 0,
+    "download": 1,
+    "movie": 0,
+    "pay": 0,
+    "hd5": 1,
+    "no_reprint": 1,
+    "autoplay": 1,
+    "ugc_pay": 0,
+    "is_cooperation": 0,
+    "ugc_pay_preview": 0,
+    "no_background": 0,
+    "clean_mode": 0,
+    "is_stein_gate": 0,
+    "is_360": 0,
+    "no_share": 0,
+    "arc_pay": 0,
+    "free_watch": 0
+   },
+   "owner": {
+    "mid": 10001,
+    "name": "示例用户1",
+    "face": "https://i2.hdslb.com/bfs/fixture/face-2.jpg"
+   },
+   "stat": {
+    "aid": 114942367762120,
+    "view": 4356907,
+    "danmaku": 8561,
+    "reply": 3614,
+    "favorite": 93670,
+    "coin": 101932,
+    "share": 30490,
+    "now_rank": 0,
+    "his_rank": 31,
+    "like": 219487,
+    "dislike": 0,
+    "evaluation": "",
+    "vt": 0
+   },
+   "argue_info": {
+    "argue_msg": "",
+    "argue_type": 0,
+    "argue_link": ""
+   },
+   "dynamic": "",
+   "cid": 31381131141,
+   "dimension": {
+    "width": 3840,
+    "height": 2160,
+    "rotate": 0
+   },
+   "season_id": 897604,
+   "premiere": null,
+   "teenage_mode": 0,
+   "is_chargeable_season": false,
+   "is_story": false,
+   "is_upower_exclusive": false,
+   "is_upower_play": false,
+   "is_upower_preview": false,
+   "enable_vt": 0,
+   "vt_display": "",
+   "is_upower_exclusive_with_qa": false,
+   "is_hua_sheng": false,
+   "no_cache": false,
+   "pages": [
+    {
+     "cid": 31381131141,
+     "page": 1,
+     "from": "vupload",
+     "part": "示例：大西洋孤岛上的火山",
+     "duration": 1375,
+     "vid": "",
+     "weblink": "",
+     "dimension": {
+      "width": 3840,
+      "height": 2160,
+      "rotate": 0
+     },
+     "first_frame": "http://i2.hdslb.com/bfs/fixture/img-3.jpg",
+     "ctime": 1753884856
+    }
+   ],
+   "subtitle": {
+    "allow_submit": false,
+    "list": []
+   },
+   "ugc_season": {
+    "id": 897604,
+    "title": "示例合集 4K HDR",
+    "cover": "https://archive.biliimg.com/bfs/fixture/img-4.jpg",
+    "mid": 10001,
+    "intro": "示例合集简介",
+    "sign_state": 0,
+    "attribute": 140,
+    "stat": {
+     "season_id": 897604,
+     "view": 95970249,
+     "danmaku": 363195,
+     "reply": 96579,
+     "fav": 1974082,
+     "coin": 3063335,
+     "share": 1136074,
+     "now_rank": 0,
+     "his_rank": 0,
+     "like": 4726314,
+     "vt": 0,
+     "vv": 95970249
+    },
+    "ep_count": 31,
+    "season_type": 1,
+    "is_pay_season": false,
+    "enable_vt": 0,
+    "sections": [
+     {
+      "season_id": 897604,
+      "id": 1037754,
+      "title": "正片",
+      "type": 1,
+      "episodes": [
+       {
+        "season_id": 897604,
+        "section_id": 1037754,
+        "id": 16548455,
+        "aid": 262599742,
+        "cid": 888260879,
+        "title": "合集第1",
+        "attribute": 0,
+        "arc": {
+         "aid": 262599742,
+         "videos": 0,
+         "type_id": 0,
+         "type_name": "",
+         "copyright": 0,
+         "pic": "http://i1.hdslb.com/bfs/fixture/img-5.jpg",
+         "title": "合集第1",
+         "pubdate": 1668177832,
+         "ctime": 1668177832,
+         "desc": "",
+         "state": 0,
+         "duration": 1418,
+         "rights": {
+          "bp": 0,
+          "elec": 0,
+          "download": 0,
+          "movie": 0,
+          "pay": 0,
+          "hd5": 0,
+          "no_reprint": 0,
+          "autoplay": 0,
+          "ugc_pay": 0,
+          "is_cooperation": 0,
+          "ugc_pay_preview": 0,
+          "arc_pay": 0,
+          "free_watch": 0
+         },
+         "author": {
+          "mid": 10001,
+          "name": "示例用户1",
+          "face": "https://i2.hdslb.com/bfs/fixture/face-2.jpg"
+         },
+         "stat": {
+          "aid": 262599742,
+          "view": 3216605,
+          "danmaku": 8508,
+          "reply": 2507,
+          "fav": 79925,
+          "coin": 107726,
+          "share": 63181,
+          "now_rank": 0,
+          "his_rank": 73,
+          "like": 139786,
+          "dislike": 0,
+          "evaluation": "",
+          "argue_msg": "",
+          "vt": 0,
+          "vv": 3216605
+         },
+         "dynamic": "",
+         "dimension": {
+          "width": 0,
+          "height": 0,
+          "rotate": 0
+         },
+         "desc_v2": null,
+         "is_chargeable_season": false,
+         "is_blooper": false,
+         "enable_vt": 0,
+         "vt_display": "",
+         "type_id_v2": 0,
+         "type_name_v2": "",
+         "is_lesson_video": 0
+        },
+        "page": {
+         "cid": 888260879,
+         "page": 1,
+         "from": "vupload",
+         "part": "P1",
+         "duration": 1418,
+         "vid": "",
+         "weblink": "",
+         "dimension": {
+          "width": 3840,
+          "height": 1920,
+          "rotate": 0
+         }
+        },
+        "bvid": "BV1NY411f7rf",
+        "pages": [
+         {
+          "cid": 888260879,
+          "page": 1,
+          "from": "vupload",
+          "part": "P1",
+          "duration": 1418,
+          "vid": "",
+          "weblink": "",
+          "dimension": {
+           "width": 3840,
+           "height": 1920,
+           "rotate": 0
+          }
+         }
+        ]
+       },
+       {
+        "season_id": 897604,
+        "section_id": 1037754,
+        "id": 16548454,
+        "aid": 902983955,
+        "cid": 899421703,
+        "title": "合集第2",
+        "attribute": 0,
+        "arc": {
+         "aid": 902983955,
+         "videos": 0,
+         "type_id": 0,
+         "type_name": "",
+         "copyright": 0,
+         "pic": "http://i0.hdslb.com/bfs/fixture/img-6.jpg",
+         "title": "合集第2",
+         "pubdate": 1669119401,
+         "ctime": 1669119401,
+         "desc": "",
+         "state": 0,
+         "duration": 1110,
+         "rights": {
+          "bp": 0,
+          "elec": 0,
+          "download": 0,
+          "movie": 0,
+          "pay": 0,
+          "hd5": 0,
+          "no_reprint": 0,
+          "autoplay": 0,
+          "ugc_pay": 0,
+          "is_cooperation": 0,
+          "ugc_pay_preview": 0,
+          "arc_pay": 0,
+          "free_watch": 0
+         },
+         "author": {
+          "mid": 10001,
+          "name": "示例用户1",
+          "face": "https://i2.hdslb.com/bfs/fixture/face-2.jpg"
+         },
+         "stat": {
+          "aid": 902983955,
+          "view": 1482553,
+          "danmaku": 9460,
+          "reply": 1547,
+          "fav": 25003,
+          "coin": 48558,
+          "share": 23255,
+          "now_rank": 0,
+          "his_rank": 0,
+          "like": 59989,
+          "dislike": 0,
+          "evaluation": "",
+          "argue_msg": "",
+          "vt": 0,
+          "vv": 1482553
+         },
+         "dynamic": "",
+         "dimension": {
+          "width": 0,
+          "height": 0,
+          "rotate": 0
+         },
+         "desc_v2": null,
+         "is_chargeable_season": false,
+         "is_blooper": false,
+         "enable_vt": 0,
+         "vt_display": "",
+         "type_id_v2": 0,
+         "type_name_v2": "",
+         "is_lesson_video": 0
+        },
+        "page": {
+         "cid": 899421703,
+         "page": 1,
+         "from": "vupload",
+         "part": "P1",
+         "duration": 1110,
+         "vid": "",
+         "weblink": "",
+         "dimension": {
+          "width": 3840,
+          "height": 1920,
+          "rotate": 0
+         }
+        },
+        "bvid": "BV1qP4y1R7Gs",
+        "pages": [
+         {
+          "cid": 899421703,
+          "page": 1,
+          "from": "vupload",
+          "part": "P1",
+          "duration": 1110,
+          "vid": "",
+          "weblink": "",
+          "dimension": {
+           "width": 3840,
+           "height": 1920,
+           "rotate": 0
+          }
+         }
+        ]
+       },
+       {
+        "season_id": 897604,
+        "section_id": 1037754,
+        "id": 33334148,
+        "aid": 487299583,
+        "cid": 1165186820,
+        "title": "合集第3",
+        "attribute": 0,
+        "arc": {
+         "aid": 487299583,
+         "videos": 0,
+         "type_id": 0,
+         "type_name": "",
+         "copyright": 0,
+         "pic": "http://i2.hdslb.com/bfs/fixture/img-7.jpg",
+         "title": "合集第3",
+         "pubdate": 1686895610,
+         "ctime": 1686895610,
+         "desc": "",
+         "state": 0,
+         "duration": 1143,
+         "rights": {
+          "bp": 0,
+          "elec": 0,
+          "download": 0,
+          "movie": 0,
+          "pay": 0,
+          "hd5": 0,
+          "no_reprint": 0,
+          "autoplay": 0,
+          "ugc_pay": 0,
+          "is_cooperation": 0,
+          "ugc_pay_preview": 0,
+          "arc_pay": 0,
+          "free_watch": 0
+         },
+         "author": {
+          "mid": 10001,
+          "name": "示例用户1",
+          "face": "https://i2.hdslb.com/bfs/fixture/face-2.jpg"
+         },
+         "stat": {
+          "aid": 487299583,
+          "view": 1586021,
+          "danmaku": 6016,
+          "reply": 1713,
+          "fav": 38406,
+          "coin": 60189,
+          "share": 31117,
+          "now_rank": 0,
+          "his_rank": 0,
+          "like": 91198,
+          "dislike": 0,
+          "evaluation": "",
+          "argue_msg": "",
+          "vt": 0,
+          "vv": 1586021
+         },
+         "dynamic": "",
+         "dimension": {
+          "width": 0,
+          "height": 0,
+          "rotate": 0
+         },
+         "desc_v2": null,
+         "is_chargeable_season": false,
+         "is_blooper": false,
+         "enable_vt": 0,
+         "vt_display": "",
+         "type_id_v2": 0,
+         "type_name_v2": "",
+         "is_lesson_video": 0
+        },
+        "page": {
+         "cid": 1165186820,
+         "page": 1,
+         "from": "vupload",
+         "part": "P1",
+         "duration": 1143,
+         "vid": "",
+         "weblink": "",
+         "dimension": {
+          "width": 3840,
+          "height": 1920,
+          "rotate": 0
+         }
+        },
+        "bvid": "BV1KN411C7Kj",
+        "pages": [
+         {
+          "cid": 1165186820,
+          "page": 1,
+          "from": "vupload",
+          "part": "P1",
+          "duration": 1143,
+          "vid": "",
+          "weblink": "",
+          "dimension": {
+           "width": 3840,
+           "height": 1920,
+           "rotate": 0
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "is_season_display": true,
+   "honor_reply": {
+    "honor": [
+     {
+      "aid": 114942367762120,
+      "type": 3,
+      "desc": "全站排行榜最高第31名",
+      "weekly_recommend_num": 0
+     },
+     {
+      "aid": 114942367762120,
+      "type": 7,
+      "desc": "热门收录",
+      "weekly_recommend_num": 0
+     }
+    ]
+   },
+   "like_icon": "",
+   "need_jump_bv": false,
+   "disable_show_up_info": false,
+   "is_story_play": 1,
+   "is_view_self": false
+  },
+  "Card": {
+   "card": {
+    "mid": "10001",
+    "name": "示例用户1",
+    "approve": false,
+    "sex": "男",
+    "rank": "10000",
+    "face": "https://i2.hdslb.com/bfs/fixture/face-2.jpg",
+    "face_nft": 0,
+    "face_nft_type": 0,
+    "DisplayRank": "0",
+    "regtime": 0,
+    "spacesta": 0,
+    "birthday": "",
+    "place": "",
+    "description": "",
+    "article": 0,
+    "attentions": [],
+    "fans": 4934135,
+    "friend": 237,
+    "attention": 237,
+    "sign": "示例签名",
+    "level_info": {
+     "current_level": 6,
+     "current_min": 0,
+     "current_exp": 0,
+     "next_exp": 0
+    },
+    "Official": {
+     "role": 1,
+     "title": "示例认证",
+     "desc": "",
+     "type": 0
+    },
+    "official_verify": {
+     "type": 0,
+     "desc": "示例认证"
+    },
+    "vip": {
+     "type": 2,
+     "status": 1,
+     "due_date": 0,
+     "vip_pay_type": 1,
+     "theme_type": 0,
+     "label": {
+      "path": "http://i0.hdslb.com/bfs/fixture/img-8.jpg",
+      "text": "年度大会员",
+      "label_theme": "annual_vip",
+      "text_color": "#FFFFFF",
+      "bg_style": 1,
+      "bg_color": "#FB7299",
+      "border_color": "",
+      "use_img_label": true,
+      "img_label_uri_hans": "https://i0.hdslb.com/bfs/fixture/img-9.jpg",
+      "img_label_uri_hant": "",
+      "img_label_uri_hans_static": "https://i0.hdslb.com/bfs/fixture/img-10.jpg",
+      "img_label_uri_hant_static": "https://i0.hdslb.com/bfs/fixture/img-11.jpg",
+      "label_id": -22,
+      "img_label_uri_i18n": "",
+      "img_label_uri_i18n_static": "",
+      "label_type": 2
+     },
+     "avatar_subscript": 1,
+     "nickname_color": "#FB7299",
+     "role": 3,
+     "avatar_subscript_url": "",
+     "tv_vip_status": 1,
+     "tv_vip_pay_type": 0,
+     "tv_due_date": 1822406400,
+     "avatar_icon": {
+      "icon_type": 1,
+      "icon_resource": {}
+     },
+     "ott_info": {
+      "vip_type": 1,
+      "pay_type": 0,
+      "pay_channel_id": "",
+      "status": 1,
+      "overdue_time": 1822406400
+     },
+     "super_vip": {
+      "is_super_vip": true
+     },
+     "vipType": 2,
+     "vipStatus": 1
+    },
+    "is_senior_member": 0
+   },
+   "space": {
+    "s_img": "https://i0.hdslb.com/bfs/fixture/img-12.jpg",
+    "l_img": "https://i0.hdslb.com/bfs/fixture/img-13.jpg"
+   },
+   "following": false,
+   "archive_count": 358,
+   "article_count": 0,
+   "follower": 4934135,
+   "like_num": 13660406
+  },
+  "Tags": [
+   {
+    "tag_id": 0,
+    "tag_name": "发现《示例曲目》",
+    "music_id": "MA000000000000000000",
+    "tag_type": "bgm",
+    "jump_url": "https://music.bilibili.com/bfs/fixture/img-14.jpg"
+   },
+   {
+    "tag_id": 1279324,
+    "tag_name": "示例话题",
+    "music_id": "",
+    "tag_type": "topic",
+    "jump_url": "https://m.bilibili.com/bfs/fixture/img-15.jpg"
+   },
+   {
+    "tag_id": 6776,
+    "tag_name": "旅行",
+    "music_id": "",
+    "tag_type": "old_channel",
+    "jump_url": ""
+   },
+   {
+    "tag_id": 25450,
+    "tag_name": "摄影",
+    "music_id": "",
+    "tag_type": "old_channel",
+    "jump_url": ""
+   },
+   {
+    "tag_id": 23132,
+    "tag_name": "松下",
+    "music_id": "",
+    "tag_type": "old_channel",
+    "jump_url": ""
+   },
+   {
+    "tag_id": 164936,
+    "tag_name": "葡萄牙",
+    "music_id": "",
+    "tag_type": "old_channel",
+    "jump_url": ""
+   },
+   {
+    "tag_id": 40944,
+    "tag_name": "火山",
+    "music_id": "",
+    "tag_type": "old_channel",
+    "jump_url": ""
+   },
+   {
+    "tag_id": 230367,
+    "tag_name": "大西洋",
+    "music_id": "",
+    "tag_type": "old_channel",
+    "jump_url": ""
+   }
+  ],
+  "Reply": {
+   "page": null,
+   "replies": []
+  },
+  "Related": [
+   {
+    "aid": 115182835664345,
+    "videos": 1,
+    "tid": 250,
+    "tname": "出行",
+    "copyright": 1,
+    "pic": "http://i1.hdslb.com/bfs/fixture/img-16.jpg",
+    "title": "相关视频4",
+    "pubdate": 1757550841,
+    "ctime": 1757550841,
+    "desc": "",
+    "state": 0,
+    "duration": 67,
+    "rights": {
+     "bp": 0,
+     "elec": 0,
+     "download": 0,
+     "movie": 0,
+     "pay": 0,
+     "hd5": 1,
+     "no_reprint": 1,
+     "autoplay": 1,
+     "ugc_pay": 0,
+     "is_cooperation": 0,
+     "ugc_pay_preview": 0,
+     "no_background": 0,
+     "arc_pay": 0,
+     "pay_free_watch": 0
+    },
+    "owner": {
+     "mid": 10002,
+     "name": "示例用户2",
+     "face": "https://i1.hdslb.com/bfs/fixture/face-17.jpg"
+    },
+    "stat": {
+     "aid": 115182835664345,
+     "view": 449673,
+     "danmaku": 327,
+     "reply": 1427,
+     "favorite": 5025,
+     "coin": 196,
+     "share": 1311,
+     "now_rank": 0,
+     "his_rank": 0,
+     "like": 10516,
+     "dislike": 0,
+     "vt": 0,
+     "vv": 449673,
+     "fav_g": 1,
+     "like_g": 0
+    },
+    "dynamic": "",
+    "cid": 32301191151,
+    "dimension": {
+     "width": 1440,
+     "height": 2560,
+     "rotate": 0
+    },
+    "short_link_v2": "https://b23.tv/bfs/fixture/img-18.jpg",
+    "first_frame": "http://i0.hdslb.com/bfs/fixture/img-19.jpg",
+    "cover43": "http://i1.hdslb.com/bfs/fixture/img-20.jpg",
+    "tidv2": 2160,
+    "tnamev2": "城市出行",
+    "pid_v2": 1022,
+    "pid_name_v2": "旅游出行",
+    "attribute_v3": 4,
+    "current_state": 0,
+    "global_state": 0,
+    "bvid": "BV1bFHhzgEbC",
+    "season_type": 0,
+    "is_ogv": false,
+    "enable_vt": 0
+   },
+   {
+    "aid": 115140875780375,
+    "videos": 1,
+    "tid": 250,
+    "tname": "出行",
+    "copyright": 1,
+    "pic": "http://i2.hdslb.com/bfs/fixture/img-21.jpg",
+    "title": "相关视频5",
+    "pubdate": 1756958400,
+    "ctime": 1756915648,
+    "desc": "",
+    "state": 0,
+    "duration": 1762,
+    "mission_id": 4041491,
+    "rights": {
+     "bp": 0,
+     "elec": 0,
+     "download": 0,
+     "movie": 0,
+     "pay": 0,
+     "hd5": 1,
+     "no_reprint": 1,
+     "autoplay": 1,
+     "ugc_pay": 0,
+     "is_cooperation": 0,
+     "ugc_pay_preview": 0,
+     "no_background": 0,
+     "arc_pay": 0,
+     "pay_free_watch": 0
+    },
+    "owner": {
+     "mid": 10001,
+     "name": "示例用户1",
+     "face": "https://i2.hdslb.com/bfs/fixture/face-2.jpg"
+    },
+    "stat": {
+     "aid": 115140875780375,
+     "view": 11501397,
+     "danmaku": 26982,
+     "reply": 12424,
+     "favorite": 205735,
+     "coin": 322706,
+     "share": 85026,
+     "now_rank": 0,
+     "his_rank": 10,
+     "like": 514063,
+     "dislike": 0,
+     "vt": 0,
+     "vv": 11501397,
+     "fav_g": 26020,
+     "like_g": 10581
+    },
+    "dynamic": "",
+    "cid": 32137741058,
+    "dimension": {
+     "width": 3840,
+     "height": 2160,
+     "rotate": 0
+    },
+    "season_id": 897604,
+    "short_link_v2": "https://b23.tv/bfs/fixture/img-22.jpg",
+    "first_frame": "http://i2.hdslb.com/bfs/fixture/img-23.jpg",
+    "cover43": "http://i1.hdslb.com/bfs/fixture/img-24.jpg",
+    "tidv2": 2126,
+    "tnamev2": "户外探险",
+    "pid_v2": 1016,
+    "pid_name_v2": "户外潮流",
+    "attribute_v3": 4,
+    "current_state": 0,
+    "global_state": 0,
+    "bvid": "BV1uparzhEjs",
+    "season_type": 1,
+    "is_ogv": false,
+    "enable_vt": 0
+   },
+   {
+    "aid": 116483237615734,
+    "videos": 1,
+    "tid": 228,
+    "tname": "人文历史",
+    "copyright": 1,
+    "pic": "http://i2.hdslb.com/bfs/fixture/img-25.jpg",
+    "title": "相关视频6",
+    "pubdate": 1777393281,
+    "ctime": 1777393270,
+    "desc": "",
+    "state": 0,
+    "duration": 62,
+    "rights": {
+     "bp": 0,
+     "elec": 0,
+     "download": 0,
+     "movie": 0,
+     "pay": 0,
+     "hd5": 0,
+     "no_reprint": 0,
+     "autoplay": 1,
+     "ugc_pay": 0,
+     "is_cooperation": 0,
+     "ugc_pay_preview": 0,
+     "no_background": 0,
+     "arc_pay": 0,
+     "pay_free_watch": 0
+    },
+    "owner": {
+     "mid": 10003,
+     "name": "示例用户3",
+     "face": "https://i2.hdslb.com/bfs/fixture/face-26.jpg"
+    },
+    "stat": {
+     "aid": 116483237615734,
+     "view": 128137,
+     "danmaku": 50,
+     "reply": 176,
+     "favorite": 1149,
+     "coin": 21,
+     "share": 119,
+     "now_rank": 0,
+     "his_rank": 0,
+     "like": 1871,
+     "dislike": 0,
+     "vt": 0,
+     "vv": 128137,
+     "fav_g": 0,
+     "like_g": 0
+    },
+    "dynamic": "",
+    "cid": 37921620527,
+    "dimension": {
+     "width": 1920,
+     "height": 1080,
+     "rotate": 0
+    },
+    "short_link_v2": "https://b23.tv/bfs/fixture/img-27.jpg",
+    "up_from_v2": 35,
+    "first_frame": "http://i1.hdslb.com/bfs/fixture/img-28.jpg",
+    "cover43": "http://i0.hdslb.com/bfs/fixture/img-29.jpg",
+    "tidv2": 2094,
+    "tnamev2": "科学科普",
+    "pid_v2": 1010,
+    "pid_name_v2": "知识",
+    "attribute_v3": 4,
+    "current_state": 0,
+    "global_state": 0,
+    "bvid": "BV1Lt9yBnEbu",
+    "season_type": 0,
+    "is_ogv": false,
+    "enable_vt": 0
+   },
+   {
+    "aid": 114699903437831,
+    "videos": 1,
+    "tid": 250,
+    "tname": "出行",
+    "copyright": 1,
+    "pic": "http://i2.hdslb.com/bfs/fixture/img-30.jpg",
+    "title": "相关视频7",
+    "pubdate": 1750237200,
+    "ctime": 1750182057,
+    "desc": "",
+    "state": 0,
+    "duration": 198,
+    "mission_id": 4037537,
+    "rights": {
+     "bp": 0,
+     "elec": 0,
+     "download": 0,
+     "movie": 0,
+     "pay": 0,
+     "hd5": 1,
+     "no_reprint": 1,
+     "autoplay": 1,
+     "ugc_pay": 0,
+     "is_cooperation": 0,
+     "ugc_pay_preview": 0,
+     "no_background": 0,
+     "arc_pay": 0,
+     "pay_free_watch": 0
+    },
+    "owner": {
+     "mid": 10004,
+     "name": "示例用户4",
+     "face": "https://i2.hdslb.com/bfs/fixture/face-31.jpg"
+    },
+    "stat": {
+     "aid": 114699903437831,
+     "view": 7197396,
+     "danmaku": 2808,
+     "reply": 3586,
+     "favorite": 21919,
+     "coin": 4057,
+     "share": 2485,
+     "now_rank": 0,
+     "his_rank": 46,
+     "like": 132573,
+     "dislike": 0,
+     "vt": 0,
+     "vv": 7197396,
+     "fav_g": 358,
+     "like_g": 60
+    },
+    "dynamic": "",
+    "cid": 30553278541,
+    "dimension": {
+     "width": 1920,
+     "height": 1080,
+     "rotate": 0
+    },
+    "short_link_v2": "https://b23.tv/bfs/fixture/img-32.jpg",
+    "first_frame": "http://i2.hdslb.com/bfs/fixture/img-33.jpg",
+    "cover43": "http://i0.hdslb.com/bfs/fixture/img-34.jpg",
+    "tidv2": 2126,
+    "tnamev2": "户外探险",
+    "pid_v2": 1016,
+    "pid_name_v2": "户外潮流",
+    "attribute_v3": 4,
+    "current_state": 0,
+    "global_state": 0,
+    "bvid": "BV1DRNBzoEC1",
+    "season_type": 0,
+    "is_ogv": true,
+    "enable_vt": 0
+   }
+  ]
+ }
+}

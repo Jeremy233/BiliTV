@@ -1,0 +1,110 @@
+{
+ "code": 0,
+ "data": {
+  "layout_variant": "original",
+  "modules": [
+   {
+    "headers": [],
+    "items": [
+     {
+      "big_cover": "https://i0.hdslb.com/bfs/bangumi/image/5f4094dc3030dc336a1229573a519c937f06b3d5.png",
+      "cover": "https://i0.hdslb.com/bfs/bangumi/image/51f072d93430badd7418b7f109e764994ffedaa7.png",
+      "link": "https://www.bilibili.com/blackboard/era/1kO2OlzPApGa4hXG.html",
+      "play_title": "投稿安利动画，解锁现金好礼！",
+      "rank_id": 0,
+      "text": [],
+      "title": "十二月动画种草激励计划"
+     },
+     {
+      "big_cover": "https://i0.hdslb.com/bfs/bangumi/image/37f4000598043ef82d15019425bf7c2b9f57ed53.png",
+      "cover": "https://i0.hdslb.com/bfs/bangumi/image/81df95737dbdb6042e7bbfac76fee4b7983318c3.png",
+      "link": "https://www.bilibili.com/bangumi/play/ss28621",
+      "play_btn": 1,
+      "play_title": "美少女枪手们的日常",
+      "rank_id": 0,
+      "season_id": 28621,
+      "text": [],
+      "title": "美妙射击部",
+      "title_logo": "https://i0.hdslb.com/bfs/bangumi/image/a5ffbf9ce455ad7009d080152da04267f05672ff.png",
+      "user_status": {
+       "follow": 0
+      }
+     },
+     {
+      "big_cover": "https://i0.hdslb.com/bfs/bangumi/image/50de893ad53f0be2eeedb197a738759dd3c23533.png",
+      "cover": "https://i0.hdslb.com/bfs/bangumi/image/6c159daae1c9223206c7106f21bcd52b7cfad73d.png",
+      "link": "https://www.bilibili.com/bangumi/play/ss113353",
+      "play_btn": 1,
+      "play_title": "我嘴笨，跟我的拳头说去吧",
+      "rank_id": 0,
+      "season_id": 113353,
+      "text": [],
+      "title": "最后可以再拜托您一件事吗？",
+      "title_logo": "https://i0.hdslb.com/bfs/bangumi/image/469ef0d563d486f4f787b8fa18a492af5e87fbc6.png",
+      "user_status": {
+       "follow": 0
+      }
+     }
+    ],
+    "module_id": 2230,
+    "remove_rank_no": false,
+    "size": 7,
+    "spmid": "",
+    "style": "web_banner_v4",
+    "title": "26-9 Web 番剧 Banner",
+    "wids": []
+   },
+   {
+    "headers": [
+     {
+      "icon": "",
+      "title": "查看全部",
+      "url": "https://www.bilibili.com/v/popular/rank/bangumi"
+     }
+    ],
+    "icon": "http://i0.hdslb.com/bfs/bangumi/image/1ad7635251cc60e8846b269c3218698d9c0321ad.png",
+    "items": [
+     {
+      "brief": "主角工藤新一原本是一位颇具名声的高中生侦探，在目击黑暗组织的地下交易后，正准备追踪时却被突袭击...",
+      "cover": "http://i0.hdslb.com/bfs/bangumi/image/38e2a273f528fd01c34f1fc4df0f69c64487efad.png",
+      "evaluate": "主角工藤新一原本是一位颇具名声的高中生侦探，在目击黑暗组织的地下交易后，正准备追踪时却被突袭击昏，并被灌下代号为“APTX4869”的不明药物。后来虽然幸免于死，但身体就此缩小为小学时期的模样。之后他...",
+      "hover": {
+       "img": "http://i0.hdslb.com/bfs/archive/30b505f97b8af2ad7734f396ecd343a3a9519107.png",
+       "text": [
+        "漫画改",
+        "推理",
+        "更新至第1281话"
+       ]
+      },
+      "link": "https://www.bilibili.com/bangumi/play/ss33378",
+      "rank_id": 0,
+      "rank_tag": "",
+      "rating": "9.4",
+      "rating_count": 104896,
+      "season_id": 33378,
+      "season_type": 1,
+      "stat": {
+       "danmaku": 0,
+       "duration": 0,
+       "view": 1528395917
+      },
+      "sub_title": "真相永远只有一个",
+      "text": [],
+      "title": "名侦探柯南",
+      "user_status": {
+       "follow": 0
+      }
+     }
+    ],
+    "module_id": 1784,
+    "remove_rank_no": false,
+    "size": 42,
+    "spmid": "hotlist",
+    "style": "web_rank_v3",
+    "title": "番剧热播榜",
+    "wids": []
+   }
+  ]
+ },
+ "message": "success"
+}

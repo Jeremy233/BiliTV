@@ -1,0 +1,117 @@
+{
+ "code": 0,
+ "message": "success",
+ "result": [
+  {
+   "date": "11-28",
+   "date_ts": 1795795200,
+   "day_of_week": 6,
+   "episodes": [
+    {
+     "cover": "https://i0.hdslb.com/bfs/bangumi/image/b362c3987cdfa12ba8c503e7a0f3702fe91f7483.jpg",
+     "delay": 0,
+     "delay_id": 0,
+     "delay_index": "",
+     "delay_reason": "",
+     "ep_cover": "http://i0.hdslb.com/bfs/archive/fbbd23d46ef2b13dec58d66f286fe80ff947af99.jpg",
+     "episode_id": 7332921,
+     "follows": "-",
+     "icon_font": {
+      "name": "playdata-square-line@500",
+      "text": "-"
+     },
+     "plays": "-",
+     "pub_index": "第23话",
+     "pub_time": "17:00",
+     "pub_ts": 1795856400,
+     "published": 1,
+     "season_id": 324706,
+     "square_cover": "https://i0.hdslb.com/bfs/bangumi/image/face3326abe6461c3bef38ef3e86d72a3c3776d0.png",
+     "title": "好奇心俱乐部（ Question Club）"
+    },
+    {
+     "cover": "http://i0.hdslb.com/bfs/bangumi/image/38e2a273f528fd01c34f1fc4df0f69c64487efad.png",
+     "delay": 1,
+     "delay_id": 554,
+     "delay_index": "第1282话",
+     "delay_reason": "数码修复，本周停更",
+     "ep_cover": "http://i0.hdslb.com/bfs/bangumi/image/6c108526eade13d04882b803f1d1e0dfe2a1886e.png",
+     "episode_id": 0,
+     "follows": "-",
+     "icon_font": {
+      "name": "playdata-square-line@500",
+      "text": "-"
+     },
+     "plays": "-",
+     "pub_index": "",
+     "pub_time": "19:30",
+     "pub_ts": 1795865400,
+     "published": 0,
+     "season_id": 33378,
+     "square_cover": "https://i0.hdslb.com/bfs/bangumi/image/a8d4dad96d5eef87c1ef985c29f42d4189992f84.png",
+     "title": "名侦探柯南"
+    }
+   ],
+   "is_today": 0
+  },
+  {
+   "date": "12-3",
+   "date_ts": 1796227200,
+   "day_of_week": 4,
+   "episodes": [],
+   "is_today": 1
+  },
+  {
+   "date": "12-4",
+   "date_ts": 1796313600,
+   "day_of_week": 5,
+   "episodes": [
+    {
+     "cover": "https://i0.hdslb.com/bfs/bangumi/image/b362c3987cdfa12ba8c503e7a0f3702fe91f7483.jpg",
+     "delay": 0,
+     "delay_id": 0,
+     "delay_index": "",
+     "delay_reason": "",
+     "ep_cover": "https://i0.hdslb.com/bfs/bangumi/image/fbbd23d46ef2b13dec58d66f286fe80ff947af99.jpg",
+     "episode_id": 7332923,
+     "follows": "-",
+     "icon_font": {
+      "name": "playdata-square-line@500",
+      "text": "-"
+     },
+     "plays": "-",
+     "pub_index": "第25话",
+     "pub_time": "17:00",
+     "pub_ts": 1796374800,
+     "published": 0,
+     "season_id": 324706,
+     "square_cover": "https://i0.hdslb.com/bfs/bangumi/image/face3326abe6461c3bef38ef3e86d72a3c3776d0.png",
+     "title": "好奇心俱乐部（ Question Club）"
+    },
+    {
+     "cover": "https://i0.hdslb.com/bfs/bangumi/image/c5940db72f8c1eb230f1e1c4fee65dc4e722e90e.jpg",
+     "delay": 0,
+     "delay_id": 0,
+     "delay_index": "",
+     "delay_reason": "",
+     "ep_cover": "https://i0.hdslb.com/bfs/bangumi/image/749f12cf2ccafe65d9ba3990a5886736b37f0296.jpg",
+     "episode_id": 7333210,
+     "follows": "-",
+     "icon_font": {
+      "name": "playdata-square-line@500",
+      "text": "-"
+     },
+     "plays": "-",
+     "pub_index": "第25话",
+     "pub_time": "17:00",
+     "pub_ts": 1796374800,
+     "published": 0,
+     "season_id": 324710,
+     "square_cover": "https://i0.hdslb.com/bfs/bangumi/image/bbee1a7631592bfa52677767be945a04f82190f0.png",
+     "title": "好奇心俱乐部（ Question Club）中文配音"
+    }
+   ],
+   "is_today": 0
+  }
+ ]
+}

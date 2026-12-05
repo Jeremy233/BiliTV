@@ -1,0 +1,73 @@
+{
+ "code": 0,
+ "message": "success",
+ "result": {
+  "list": [
+   {
+    "badge": "大会员",
+    "badge_info": {
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "text": "大会员"
+    },
+    "badge_type": 0,
+    "copyright": "bilibili",
+    "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-1.jpg",
+    "enable_vt": false,
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "15.3亿"
+    },
+    "new_ep": {
+     "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-2.jpg",
+     "index_show": "更新至第1281话"
+    },
+    "rank": 1,
+    "rating": "9.4分",
+    "season_id": 33378,
+    "ss_horizontal_cover": "http://i0.hdslb.com/bfs/archive/fake-cover-3.jpg",
+    "stat": {
+     "danmaku": 306793342,
+     "follow": 5259685,
+     "series_follow": 9423836,
+     "view": 1528399610
+    },
+    "title": "示例标题1",
+    "url": "https://www.bilibili.com/bangumi/play/ss33378"
+   },
+   {
+    "badge": "大会员",
+    "badge_info": {
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "text": "大会员"
+    },
+    "badge_type": 0,
+    "copyright": "bilibili",
+    "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-4.jpg",
+    "enable_vt": false,
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "11.7亿"
+    },
+    "new_ep": {
+     "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-5.jpg",
+     "index_show": "全873话"
+    },
+    "rank": 2,
+    "rating": "9.8分",
+    "season_id": 6262,
+    "ss_horizontal_cover": "http://i0.hdslb.com/bfs/archive/fake-cover-5.jpg",
+    "stat": {
+     "danmaku": 3632449,
+     "follow": 1290352,
+     "series_follow": 4325049,
+     "view": 1170336336
+    },
+    "title": "示例标题2",
+    "url": "https://www.bilibili.com/bangumi/play/ss6262"
+   }
+  ],
+  "note": ""
+ }
+}

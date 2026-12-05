@@ -1,0 +1,17 @@
+{
+ "code": 0,
+ "message": "0",
+ "ttl": 1,
+ "data": {
+  "count": 3,
+  "list": [
+   {"id": 1000001, "fid": 10000, "mid": 10001, "attr": 0, "title": "默认收藏夹", "cover": "http://i0.hdslb.com/bfs/fixture/fav-1.jpg",
+    "upper": {"mid": 10001, "name": "示例用户1", "face": "https://i0.hdslb.com/bfs/fixture/face-1.jpg"}, "cover_type": 2, "intro": "",
+    "ctime": 1700000000, "mtime": 1700000000, "state": 0, "fav_state": 0, "media_count": 12},
+   {"id": "1000002", "fid": 10001, "mid": 10001, "attr": 1, "title": "私密收藏夹", "cover": "", "cover_type": 2, "intro": "",
+    "ctime": 1700000000, "mtime": 1700000000, "state": 0, "fav_state": 0, "media_count": "3"},
+   {"id": null, "title": "没有 id 的条目会被跳过"}
+  ],
+  "has_more": true
+ }
+}

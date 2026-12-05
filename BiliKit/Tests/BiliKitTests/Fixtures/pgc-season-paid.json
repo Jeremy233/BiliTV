@@ -1,0 +1,593 @@
+{
+ "code": 0,
+ "message": "success",
+ "result": {
+  "actors": "汤姆·赫兰德\n赞达亚",
+  "alias": "",
+  "areas": [
+   {
+    "id": 3,
+    "name": "美国"
+   }
+  ],
+  "bkg_cover": "https://i0.hdslb.com/bfs/bangumi/image/af5e5a4fc3f568f7ecf82556976954dbea6fcf4e.jpg",
+  "cover": "https://i0.hdslb.com/bfs/bangumi/image/9954badce3067b8a4e54f941e5bcb0a91bed0072.png",
+  "delivery_fragment_video": false,
+  "episodes": [
+   {
+    "aid": 117591138044946,
+    "badge": "付费",
+    "badge_info": {
+     "bg_color": "#999999",
+     "bg_color_night": "#727272",
+     "text": "受限"
+    },
+    "badge_type": 2,
+    "bvid": "BV1KmWu6iEvN",
+    "cid": 43511644345,
+    "cover": "https://i0.hdslb.com/bfs/bangumi/image/0ad88dbe80911909a3ac4fe8512fe5a1fd8dadc2.png",
+    "dimension": {
+     "height": 804,
+     "rotate": 0,
+     "width": 1920
+    },
+    "duration": 8705000,
+    "ep_id": 7573614,
+    "from": "bangumi",
+    "id": 7573614,
+    "is_view_hide": false,
+    "link": "https://www.bilibili.com/bangumi/play/ep7573614?theme=movie",
+    "long_title": "",
+    "pub_time": 1794533400,
+    "pv": 0,
+    "release_date": "",
+    "rights": {
+     "allow_dm": 0,
+     "allow_download": 0,
+     "area_limit": 1,
+     "cache_auth": 0
+    },
+    "section_type": 0,
+    "share_url": "https://www.bilibili.com/bangumi/play/ep7573614",
+    "short_link": "https://b23.tv/ep7573614",
+    "show_title": "原版",
+    "status": 8,
+    "subtitle": "已观看1181.9万次",
+    "title": "原版",
+    "vid": ""
+   }
+  ],
+  "evaluate": "彼得·帕克（汤姆·霍兰德 饰）自愿让全世界遗忘自己，转眼已是四年。失去挚友、挚爱与亲人的陪伴，他独自重返街头，以全职蜘蛛",
+  "hide_ep_vv_vt_dm": 1,
+  "icon_font": {
+   "name": "playdata-square-line@500",
+   "text": "1181.9万"
+  },
+  "jp_title": "",
+  "link": "http://www.bilibili.com/bangumi/media/md382737089/",
+  "media_id": 382737089,
+  "mode": 2,
+  "new_ep": {
+   "desc": "2026年07月29日上映",
+   "id": 7814757,
+   "is_new": 0,
+   "title": "独家物料"
+  },
+  "payment": {
+   "discount": 100,
+   "pay_type": {
+    "allow_discount": 0,
+    "allow_pack": 0,
+    "allow_ticket": 0,
+    "allow_time_limit": 1,
+    "allow_vip_discount": 1,
+    "forbid_bb": 0
+   },
+   "price": "6.0",
+   "promotion": "成为大会员可优惠观看本片！",
+   "view_start_time": 0,
+   "vip_discount": 80,
+   "vip_first_promotion": "",
+   "vip_price": "4.8",
+   "vip_promotion": ""
+  },
+  "positive": {
+   "id": 453669,
+   "title": "正片"
+  },
+  "publish": {
+   "is_finish": 1,
+   "is_started": 1,
+   "pub_time": "2026-11-13 00:00:01",
+   "pub_time_show": "2026年11月13日",
+   "unknow_pub_date": 0,
+   "weekday": 0
+  },
+  "rating": {
+   "count": 3136,
+   "score": 9.5
+  },
+  "record": "电审(进)字[2026]第58号        \n10417040037172703",
+  "rights": {
+   "allow_bp": 0,
+   "allow_bp_rank": 0,
+   "allow_download": 0,
+   "allow_review": 1,
+   "area_limit": 328,
+   "ban_area_show": 1,
+   "can_watch": 1,
+   "copyright": "bilibili",
+   "forbid_pre": 0,
+   "freya_white": 0,
+   "is_cover_show": 0,
+   "is_preview": 1,
+   "is_sponsor": 0,
+   "only_vip_download": 0,
+   "resource": "",
+   "watch_platform": 0
+  },
+  "season_id": 218526,
+  "season_title": "蜘蛛侠：崭新之日",
+  "seasons": [
+   {
+    "badge": "会员特价",
+    "badge_info": {
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "text": "会员特价"
+    },
+    "badge_type": 0,
+    "cover": "http://i0.hdslb.com/bfs/bangumi/image/6ffbb45d895427ee443e23c3881771bcb7a93bde.png",
+    "horizontal_cover_1610": "http://i0.hdslb.com/bfs/bangumi/image/1e1a4c35f8afd2a10754b4f27f07275078bc78b4.png",
+    "horizontal_cover_169": "http://i0.hdslb.com/bfs/bangumi/image/e8fee99223379eb84dcb46c28f3b539e54a09e23.png",
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "1250.8万"
+    },
+    "media_id": 28235804,
+    "new_ep": {
+     "cover": "http://i0.hdslb.com/bfs/archive/2d87370314786e90e5d5232e919c466456ae24f0.png",
+     "id": 446573,
+     "index_show": "2002年8月7日上映"
+    },
+    "season_id": 40100,
+    "season_title": "蜘蛛侠",
+    "season_type": 2,
+    "stat": {
+     "favorites": 352140,
+     "series_follow": 1329456,
+     "views": 12508090,
+     "vt": 0
+    }
+   },
+   {
+    "badge": "会员特价",
+    "badge_info": {
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "text": "会员特价"
+    },
+    "badge_type": 0,
+    "cover": "http://i0.hdslb.com/bfs/bangumi/image/66add320301f8e9ea41f0b57f097e040fccbc58c.png",
+    "horizontal_cover_1610": "https://i0.hdslb.com/bfs/bangumi/image/ad25dae0d9f2424eb625f811bb08123592d8b7c2.png",
+    "horizontal_cover_169": "https://i0.hdslb.com/bfs/bangumi/image/5b3b8a13d7df77bfbc3b37a47c140ec8b62e398d.png",
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "866.3万"
+    },
+    "media_id": 28235806,
+    "new_ep": {
+     "cover": "https://i0.hdslb.com/bfs/bangumi/image/ad25dae0d9f2424eb625f811bb08123592d8b7c2.png",
+     "id": 446619,
+     "index_show": "2004年8月5日上映"
+    },
+    "season_id": 40102,
+    "season_title": "蜘蛛侠2",
+    "season_type": 2,
+    "stat": {
+     "favorites": 128897,
+     "series_follow": 1329456,
+     "views": 8663121,
+     "vt": 0
+    }
+   },
+   {
+    "badge": "会员特价",
+    "badge_info": {
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "text": "会员特价"
+    },
+    "badge_type": 0,
+    "cover": "http://i0.hdslb.com/bfs/bangumi/image/2d345f289ddacd691d8923ef5437fd0e7081afd0.png",
+    "horizontal_cover_1610": "http://i0.hdslb.com/bfs/bangumi/image/0b108cb089cb76cc27f18a97831a00953a4f5846.png",
+    "horizontal_cover_169": "http://i0.hdslb.com/bfs/bangumi/image/e5dbd6450964daf67c24a7fd90bfad4c7c2e5689.png",
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "783.2万"
+    },
+    "media_id": 28235810,
+    "new_ep": {
+     "cover": "http://i0.hdslb.com/bfs/archive/6951e334fe0224359087d074972d193a13e2d450.png",
+     "id": 446672,
+     "index_show": "2007年5月1日上映"
+    },
+    "season_id": 40106,
+    "season_title": "蜘蛛侠3",
+    "season_type": 2,
+    "stat": {
+     "favorites": 129485,
+     "series_follow": 1329456,
+     "views": 7831851,
+     "vt": 0
+    }
+   },
+   {
+    "badge": "会员特价",
+    "badge_info": {
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "text": "会员特价"
+    },
+    "badge_type": 0,
+    "cover": "http://i0.hdslb.com/bfs/bangumi/image/aa1a9a8b0496dc186d77bdbdda6d2ebff1d9d5f6.png",
+    "horizontal_cover_1610": "http://i0.hdslb.com/bfs/bangumi/image/a8d3f8b148d3ddf96d361a8091e1222d617b8d8d.png",
+    "horizontal_cover_169": "http://i0.hdslb.com/bfs/bangumi/image/38b93f85ce3610a8a739298a3f29489ff2967f1a.png",
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "2782.5万"
+    },
+    "media_id": 28235811,
+    "new_ep": {
+     "cover": "http://i0.hdslb.com/bfs/archive/718e0252ee8bab6a02c73fef370ea339253bddf9.png",
+     "id": 446673,
+     "index_show": "2012年8月27日上映"
+    },
+    "season_id": 40107,
+    "season_title": "超凡蜘蛛侠",
+    "season_type": 2,
+    "stat": {
+     "favorites": 202058,
+     "series_follow": 1329456,
+     "views": 27824587,
+     "vt": 0
+    }
+   },
+   {
+    "badge": "会员特价",
+    "badge_info": {
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "text": "会员特价"
+    },
+    "badge_type": 0,
+    "cover": "http://i0.hdslb.com/bfs/bangumi/image/9475e4844555567a7eae8c3f5e1570daf5a98031.png",
+    "horizontal_cover_1610": "",
+    "horizontal_cover_169": "",
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "2469.3万"
+    },
+    "media_id": 28234227,
+    "new_ep": {
+     "cover": "http://i0.hdslb.com/bfs/archive/07256b26d6257928b6a3863b54890d97feed562c.jpg",
+     "id": 401571,
+     "index_show": "2017年9月8日上映"
+    },
+    "season_id": 38539,
+    "season_title": "蜘蛛侠：英雄归来",
+    "season_type": 2,
+    "stat": {
+     "favorites": 293915,
+     "series_follow": 1329456,
+     "views": 24693088,
+     "vt": 0
+    }
+   },
+   {
+    "badge": "会员特价",
+    "badge_info": {
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "text": "会员特价"
+    },
+    "badge_type": 0,
+    "cover": "http://i0.hdslb.com/bfs/bangumi/37ecc29ada354bc61b9e237203fff3f4f358f731.jpg",
+    "horizontal_cover_1610": "https://i0.hdslb.com/bfs/bangumi/image/5384c8f7bb599faef1b101fb05657c94ef08f674.png",
+    "horizontal_cover_169": "https://i0.hdslb.com/bfs/bangumi/image/0f9ad13851af17d8fae8a3812a0fc7908debbf2a.png",
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "1523.8万"
+    },
+    "media_id": 28222518,
+    "new_ep": {
+     "cover": "http://i0.hdslb.com/bfs/archive/92b49579376c379ccd812e1764d8d9495d4f2215.jpg",
+     "id": 283947,
+     "index_show": "2019年6月28日上映"
+    },
+    "season_id": 28515,
+    "season_title": "蜘蛛侠：英雄远征",
+    "season_type": 2,
+    "stat": {
+     "favorites": 307537,
+     "series_follow": 1329456,
+     "views": 15237953,
+     "vt": 0
+    }
+   },
+   {
+    "badge": "会员特价",
+    "badge_info": {
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "text": "会员特价"
+    },
+    "badge_type": 0,
+    "cover": "https://i0.hdslb.com/bfs/bangumi/image/69a954a5035321abf7bb19873225e8cf4abd62b9.png",
+    "horizontal_cover_1610": "https://i0.hdslb.com/bfs/bangumi/image/e91006479e15ca4ac404bbb2fcc15c899d50fc27.png",
+    "horizontal_cover_169": "https://i0.hdslb.com/bfs/bangumi/image/90cbe7dc9591feeee40d64aa3fef95bb0c5f1e01.png",
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "1530.6万"
+    },
+    "media_id": 28338997,
+    "new_ep": {
+     "cover": "http://i0.hdslb.com/bfs/archive/c27514a3ff41fed848e76639549b461ada09eb7a.png",
+     "id": 731907,
+     "index_show": "2018年12月14日上映"
+    },
+    "season_id": 44140,
+    "season_title": "蜘蛛侠：平行宇宙",
+    "season_type": 2,
+    "stat": {
+     "favorites": 271149,
+     "series_follow": 1329456,
+     "views": 15306300,
+     "vt": 0
+    }
+   },
+   {
+    "badge": "会员特价",
+    "badge_info": {
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "text": "会员特价"
+    },
+    "badge_type": 0,
+    "cover": "https://i0.hdslb.com/bfs/bangumi/image/f7ae0ce4ff8f8b03463e714dcb606b10165c5d20.png",
+    "horizontal_cover_1610": "https://i0.hdslb.com/bfs/bangumi/image/339c410f6b851106c3033ba56c053894960856c8.png",
+    "horizontal_cover_169": "https://i0.hdslb.com/bfs/bangumi/image/fe13ccbaccd24aaa1540ade1b7ca6826e15161fe.png",
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "2803.1万"
+    },
+    "media_id": 20199282,
+    "new_ep": {
+     "cover": "http://i0.hdslb.com/bfs/archive/d96d01a78427c0d9dbd08ba2af1d2c1b0be06285.png",
+     "id": 767358,
+     "index_show": "2023年6月2日上映"
+    },
+    "season_id": 45426,
+    "season_title": "蜘蛛侠：纵横宇宙",
+    "season_type": 2,
+    "stat": {
+     "favorites": 286613,
+     "series_follow": 1329456,
+     "views": 28030798,
+     "vt": 0
+    }
+   },
+   {
+    "badge": "会员特价",
+    "badge_info": {
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "text": "会员特价"
+    },
+    "badge_type": 0,
+    "cover": "https://i0.hdslb.com/bfs/bangumi/image/9954badce3067b8a4e54f941e5bcb0a91bed0072.png",
+    "horizontal_cover_1610": "https://i0.hdslb.com/bfs/bangumi/image/47c77b37e3bbe7d7a20cbd65f62985946e5c437f.png",
+    "horizontal_cover_169": "https://i0.hdslb.com/bfs/bangumi/image/44e80b377e60b5a9096b70d6c79080c74ce12b94.png",
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "1181.9万"
+    },
+    "media_id": 382737089,
+    "new_ep": {
+     "cover": "https://i0.hdslb.com/bfs/bangumi/image/70d60a5183d6a035319544c563a78c5951eccc6b.png",
+     "id": 7814757,
+     "index_show": "2026年7月29日上映"
+    },
+    "season_id": 218526,
+    "season_title": "蜘蛛侠：崭新之日",
+    "season_type": 2,
+    "stat": {
+     "favorites": 128024,
+     "series_follow": 1329456,
+     "views": 11818704,
+     "vt": 0
+    }
+   },
+   {
+    "badge": "大会员",
+    "badge_info": {
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "text": "大会员"
+    },
+    "badge_type": 0,
+    "cover": "https://i0.hdslb.com/bfs/bangumi/image/b9cb8325ab4e8bbc7a2aa5b4d04021e6be163293.png",
+    "horizontal_cover_1610": "https://i0.hdslb.com/bfs/bangumi/image/01f5acb571a220a1c1a36b0579281f4356f1b6f1.png",
+    "horizontal_cover_169": "https://i0.hdslb.com/bfs/bangumi/image/f688fd3d7da65a56d8025f02ab48dbcaa63a0378.png",
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "680万"
+    },
+    "media_id": 425897773,
+    "new_ep": {
+     "cover": "http://i0.hdslb.com/bfs/archive/fadb4b1b3b611e84f11f0a0c905ce7425b9e6181.jpg",
+     "id": 5756494,
+     "index_show": "全8集"
+    },
+    "season_id": 261497,
+    "season_title": "暗影蜘蛛侠（彩色版）",
+    "season_type": 5,
+    "stat": {
+     "favorites": 98491,
+     "series_follow": 1329456,
+     "views": 6799976,
+     "vt": 0
+    }
+   },
+   {
+    "badge": "大会员",
+    "badge_info": {
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "text": "大会员"
+    },
+    "badge_type": 0,
+    "cover": "https://i0.hdslb.com/bfs/bangumi/image/b9cb8325ab4e8bbc7a2aa5b4d04021e6be163293.png",
+    "horizontal_cover_1610": "https://i0.hdslb.com/bfs/bangumi/image/01f5acb571a220a1c1a36b0579281f4356f1b6f1.png",
+    "horizontal_cover_169": "https://i0.hdslb.com/bfs/bangumi/image/f688fd3d7da65a56d8025f02ab48dbcaa63a0378.png",
+    "icon_font": {
+     "name": "playdata-square-line@500",
+     "text": "177.1万"
+    },
+    "media_id": 456161291,
+    "new_ep": {
+     "cover": "http://i0.hdslb.com/bfs/archive/d668eb2b508e2c69d7b31058c847406619c5e018.jpg",
+     "id": 5756413,
+     "index_show": "全8集"
+    },
+    "season_id": 291690,
+    "season_title": "暗影蜘蛛侠（黑白版）",
+    "season_type": 5,
+    "stat": {
+     "favorites": 33805,
+     "series_follow": 1329456,
+     "views": 1771487,
+     "vt": 0
+    }
+   }
+  ],
+  "section": [
+   {
+    "attr": 0,
+    "episode_id": 0,
+    "episode_ids": [],
+    "episodes": [
+     {
+      "aid": 116277297284582,
+      "badge": "",
+      "badge_info": {
+       "bg_color": "#FB7299",
+       "bg_color_night": "#D44E7D",
+       "text": ""
+      },
+      "badge_type": 0,
+      "bvid": "BV1TxQdBeEz2",
+      "cid": 36908370082,
+      "cover": "http://i0.hdslb.com/bfs/archive/6387246b43df98aa66cba4247340d63db7735851.jpg",
+      "dimension": {
+       "height": 720,
+       "rotate": 0,
+       "width": 1280
+      },
+      "duration": 153000,
+      "ep_id": 3372237,
+      "from": "bangumi",
+      "icon_font": {
+       "name": "playdata-square-line@500",
+       "text": "418.1万"
+      },
+      "id": 3372237,
+      "is_view_hide": false,
+      "link": "https://www.bilibili.com/bangumi/play/ep3372237?theme=movie",
+      "long_title": "预告 社区好邻居又又又回来了",
+      "pub_time": 1774251180,
+      "pv": 0,
+      "release_date": "",
+      "rights": {
+       "allow_dm": 1,
+       "allow_download": 0,
+       "area_limit": 0,
+       "cache_auth": 0
+      },
+      "section_type": 1,
+      "share_url": "https://www.bilibili.com/bangumi/play/ep3372237",
+      "short_link": "https://b23.tv/ep3372237",
+      "show_title": "PV1 预告 社区好邻居又又又回来了",
+      "stat": {
+       "coin": 1639,
+       "danmakus": 570,
+       "likes": 17549,
+       "play": 4180502,
+       "reply": 2612,
+       "vt": 0
+      },
+      "status": 2,
+      "subtitle": "已观看1181.9万次",
+      "title": "PV1",
+      "vid": ""
+     }
+    ],
+    "id": 453674,
+    "title": "预告花絮",
+    "type": 1,
+    "type2": 0
+   }
+  ],
+  "series": {
+   "display_type": 0,
+   "series_id": 5894,
+   "series_title": "蜘蛛侠"
+  },
+  "share_url": "https://www.bilibili.com/bangumi/play/ss218526",
+  "show": {
+   "wide_screen": 1
+  },
+  "show_season_type": 2,
+  "square_cover": "https://i0.hdslb.com/bfs/bangumi/image/a63c0abfdb5794c4224f629412130e6a3c08187f.png",
+  "staff": "导演: 德斯汀·丹尼尔·克雷顿\n编剧: 克里斯·麦克纳,埃里克·萨默斯",
+  "stat": {
+   "coins": 16080,
+   "danmakus": 24670,
+   "favorite": 24346,
+   "favorites": 128025,
+   "follow_text": "132.9万系列追剧",
+   "likes": 119256,
+   "reply": 6578,
+   "share": 6712,
+   "views": 11818704,
+   "vt": 0
+  },
+  "status": 8,
+  "styles": [
+   "剧情",
+   "冒险",
+   "动作"
+  ],
+  "subtitle": "已观看1181.9万次",
+  "title": "蜘蛛侠：崭新之日",
+  "total": 1,
+  "type": 2,
+  "up_info": {
+   "mid": 1,
+   "uname": "测试账号",
+   "avatar": "https://i0.hdslb.com/bfs/face/fake.jpg",
+   "follower": 0,
+   "is_follow": 0
+  },
+  "user_status": {
+   "area_limit": 0,
+   "ban_area_show": 0,
+   "follow": 0,
+   "follow_status": 0,
+   "login": 0,
+   "pay": 0,
+   "pay_pack_paid": 0,
+   "sponsor": 0
+  }
+ }
+}

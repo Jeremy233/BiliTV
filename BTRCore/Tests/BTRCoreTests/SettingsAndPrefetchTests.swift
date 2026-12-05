@@ -167,6 +167,86 @@ final class SettingsAndPrefetchTests: XCTestCase {
         XCTAssertGreaterThan(again.pieceCount, 1)
     }
 
+    /// BiliTV: an audio read takes the next connection before video of its class, and a small one is one piece.
+    func testAudioGoesFirstAndSmallAudioIsOnePiece() async throws {
+        let mock = MockTransport()
+        let host = "upos-sz-mirrorali.bilivideo.com"
+        var s = DownloaderSettings()
+        s.autoConcurrency = false
+        s.concurrency = 1
+        s.mode = .custom
+        s.customHosts = [host]
+        let d = Downloader(transport: mock, settings: s)
+        let audioURL = URL(string: "https://\(host)/upgcxcode/00/00/1/1-1-30280.m4s?deadline=0&upsig=REDACTED")!
+        await d.register(id: "v", source: MediaSource(primary: mediaURL(host)))
+        await d.register(id: "a", source: MediaSource(primary: audioURL), isAudio: true)
+        let held = try await d.acquire(.normal, priority: 0, deadline: nil, group: nil)
+        let video = Task { try await d.fetch(id: "v", range: ByteRange(start: 0, length: 64 * 1024), priority: .urgent) }
+        try await Task.sleep(nanoseconds: 20_000_000)
+        let audio = Task { try await d.fetch(id: "a", range: ByteRange(start: 0, length: 200 * 1024), priority: .urgent) }
+        try await Task.sleep(nanoseconds: 20_000_000)
+        await d.release(held)
+        let a = try await audio.value
+        _ = try await video.value
+        XCTAssertEqual(mock.allRequests().first?.path, audioURL.path, "queued later, served first")
+        XCTAssertEqual(a.pieceCount, 1)
+        XCTAssertEqual(a.data, Fixture.pattern(0, 200 * 1024))
+        await d.update { $0.concurrency = 8 }
+        let v = try await d.fetch(id: "v", range: ByteRange(start: 1024 * 1024, length: 200 * 1024), priority: .urgent)
+        XCTAssertGreaterThan(v.pieceCount, 1, "video of the same size is still split")
+    }
+
+    /// A prefetch AVPlayer joins ranks as the read it now is: an audio prefetch the player waits on goes before
+    /// video reads, as an audio read would.
+    func testJoinedAudioPrefetchGoesBeforeVideoReads() async throws {
+        let mock = MockTransport()
+        let host = "upos-sz-mirrorali.bilivideo.com"
+        var s = DownloaderSettings()
+        s.autoConcurrency = false
+        s.concurrency = 1
+        s.mode = .custom
+        s.customHosts = [host]
+        let d = Downloader(transport: mock, settings: s)
+        let audioURL = URL(string: "https://\(host)/upgcxcode/00/00/1/1-1-30280.m4s?deadline=0&upsig=REDACTED")!
+        await d.register(id: "v", source: MediaSource(primary: mediaURL(host)))
+        await d.register(id: "a", source: MediaSource(primary: audioURL), isAudio: true)
+        let held = try await d.acquire(.normal, priority: 0, deadline: nil, group: nil)
+        let range = ByteRange(start: 0, length: 100 * 1024)
+        await d.prefetch(id: "a", range: range)
+        try await Task.sleep(nanoseconds: 20_000_000)
+        let video = Task { try await d.fetch(id: "v", range: ByteRange(start: 0, length: 64 * 1024), priority: .urgent) }
+        try await Task.sleep(nanoseconds: 20_000_000)
+        let audio = Task { try await d.fetch(id: "a", range: range, priority: .urgent) }
+        try await Task.sleep(nanoseconds: 20_000_000)
+        await d.release(held)
+        _ = try await (audio.value, video.value)
+        XCTAssertEqual(mock.allRequests().first?.path, audioURL.path)
+    }
+
+    /// With 音频加速 off a startup audio read queues as urgent (BTR: no startup class for plain audio).
+    func testPlainAudioQueuesAsUrgent() async throws {
+        let mock = MockTransport()
+        let host = "upos-sz-mirrorali.bilivideo.com"
+        var s = DownloaderSettings()
+        s.autoConcurrency = false
+        s.concurrency = 1
+        s.audioAcceleration = false
+        s.mode = .custom
+        s.customHosts = [host]
+        let d = Downloader(transport: mock, settings: s)
+        let audioURL = URL(string: "https://\(host)/upgcxcode/00/00/1/1-1-30280.m4s?deadline=0&upsig=REDACTED")!
+        await d.register(id: "v", source: MediaSource(primary: mediaURL(host)))
+        await d.register(id: "a", source: MediaSource(primary: audioURL), isAudio: true)
+        let held = try await d.acquire(.normal, priority: 0, deadline: nil, group: nil)
+        let video = Task { try await d.fetch(id: "v", range: ByteRange(start: 0, length: 64 * 1024), priority: .urgent) }
+        try await Task.sleep(nanoseconds: 20_000_000)
+        let audio = Task { try await d.fetch(id: "a", range: ByteRange(start: 0, length: 64 * 1024), priority: .startup) }
+        try await Task.sleep(nanoseconds: 20_000_000)
+        await d.release(held)
+        _ = try await (audio.value, video.value)
+        XCTAssertEqual(mock.allRequests().first?.path, audioURL.path)
+    }
+
     func testPerVideoMemoryCapTrimAndClear() async throws {
         let mock = MockTransport()
         var s = DownloaderSettings()

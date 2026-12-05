@@ -1,0 +1,57 @@
+{
+ "code": 0,
+ "message": "0",
+ "ttl": 1,
+ "data": {
+  "aids": [
+   117280222481058,
+   48169960
+  ],
+  "page": {
+   "num": 1,
+   "size": 2,
+   "total": 41
+  },
+  "archives": [
+   {
+    "aid": 117280222481058,
+    "title": "系列视频19",
+    "pubdate": 1789560059,
+    "ctime": 1789554698,
+    "state": 0,
+    "pic": "http://i0.hdslb.com/bfs/fixture/img-67.jpg",
+    "duration": 815,
+    "stat": {
+     "view": 680986
+    },
+    "bvid": "BV1XAew6mE6W",
+    "ugc_pay": 0,
+    "interactive_video": false,
+    "enable_vt": 0,
+    "vt_display": "",
+    "playback_position": 0,
+    "upMid": 10001
+   },
+   {
+    "aid": 48169960,
+    "title": "系列视频20",
+    "pubdate": 1554296592,
+    "ctime": 1554296592,
+    "state": 0,
+    "pic": "http://i1.hdslb.com/bfs/fixture/img-69.jpg",
+    "duration": 869,
+    "stat": {
+     "view": 61925
+    },
+    "bvid": "BV1Lb411W7yc",
+    "ugc_pay": 0,
+    "interactive_video": false,
+    "enable_vt": 0,
+    "vt_display": "",
+    "playback_position": 0,
+    "desc": "希望能通过这期视频让大家了解到拍立得和改装后背的乐趣～！\n本期视频没有彩蛋哦！\n特别鸣谢 Shure提供的麦克风MV88+  \n                 TenGuSan提供的彩蛋素材 丁叔",
+    "upMid": 10001
+   }
+  ]
+ }
+}

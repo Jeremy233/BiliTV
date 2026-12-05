@@ -72,6 +72,56 @@ final class CDNResolverTests: XCTestCase {
         XCTAssertTrue(plain.allows(hw), "without a ban list nothing is banned")
     }
 
+    /// BiliTV (after BiliFast `BanProbation`).
+    func testBannedNodeGetsATrialNowAndThenAndASuccessLiftsTheBan() {
+        let clock = TestClock()
+        let bans = BanList(now: clock.clock)
+        let hw = mediaURL("upos-sz-mirrorhw.bilivideo.com")
+        bans.record(hw, receivedBytes: 0, error: dead)
+        bans.record(hw, receivedBytes: 0, error: dead)
+        XCTAssertFalse(bans.allows(hw))
+        XCTAssertFalse(bans.probationDue(hw))
+        clock.ms += BanList.probationFirstMs
+        XCTAssertTrue(bans.probationDue(hw))
+        let r = CDNResolver(source: MediaSource(primary: mediaURL("upos-sz-mirrorali.bilivideo.com")), mode: .mainland, bans: bans, now: clock.clock)
+        XCTAssertEqual(r.probationCandidate().map(CDN.host), "upos-sz-mirrorhw.bilivideo.com")
+        XCTAssertNil(r.probationCandidate(), "one trial per turn")
+        clock.ms += 2 * BanList.probationFirstMs - 1
+        XCTAssertFalse(bans.probationDue(hw))
+        clock.ms += 1
+        XCTAssertTrue(bans.probationDue(hw), "the next turn waits twice as long")
+        bans.success(hw)
+        XCTAssertTrue(bans.allows(hw), "a success heals the silent strikes")
+        XCTAssertFalse(bans.probationDue(hw))
+        bans.record(hw, receivedBytes: 0, error: dead)
+        XCTAssertTrue(bans.allows(hw), "strikes start over")
+    }
+
+    /// A node banned for refusing an address that works elsewhere is not on probation: silence alone is.
+    func testRefusingNodeIsNotOnProbation() {
+        let clock = TestClock()
+        let bans = BanList(now: clock.clock)
+        bans.success(mediaURL("upos-sz-mirrorhw.bilivideo.com"))
+        let refusing = mediaURL("upos-sz-mirrorali.bilivideo.com")
+        bans.record(refusing, receivedBytes: 0, error: TransferFailure(.http(412)))
+        bans.record(refusing, receivedBytes: 0, error: TransferFailure(.http(412)))
+        XCTAssertFalse(bans.allowsNode(refusing))
+        clock.ms += BanList.probationCapMs
+        XCTAssertFalse(bans.probationDue(refusing))
+    }
+
+    func testRefusedAddressIsNotOnProbation() {
+        let clock = TestClock()
+        let bans = BanList(now: clock.clock)
+        let good = mediaURL("upos-sz-mirrorali.bilivideo.com")
+        bans.success(good)
+        let badAddress = URL(string: "https://upos-sz-mirrorali.bilivideo.com/upgcxcode/00/00/1/1-1-30280.m4s?deadline=0&os=x&upsig=REDACTED")!
+        bans.record(badAddress, receivedBytes: 0, error: refused)
+        bans.record(badAddress, receivedBytes: 0, error: refused)
+        clock.ms += BanList.probationCapMs
+        XCTAssertFalse(bans.probationDue(badAddress))
+    }
+
     func testRefusedAddressIsDroppedNotTheNode() {
         let bans = BanList()
         let good = mediaURL("upos-sz-mirrorali.bilivideo.com")

@@ -1,0 +1,72 @@
+{
+ "code": 0,
+ "message": "OK",
+ "ttl": 1,
+ "data": {
+  "archives": [
+   {
+    "aid": 900001,
+    "bvid": "BV1FAKE00002X",
+    "cid": 900003,
+    "title": "示例标题1",
+    "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-1.jpg",
+    "duration": 267,
+    "pubdate": 1788156777,
+    "stat": {
+     "view": 4083393,
+     "like": 178492,
+     "danmaku": 1707
+    },
+    "author": {
+     "mid": 10001,
+     "name": "UP主1"
+    },
+    "trackid": "",
+    "goto": "av",
+    "rec_reason": ""
+   },
+   {
+    "aid": 900004,
+    "bvid": "BV1FAKE00005X",
+    "cid": 900006,
+    "title": "示例标题2",
+    "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-2.jpg",
+    "duration": 91,
+    "pubdate": 1786957200,
+    "stat": {
+     "view": 2144879,
+     "like": 294779,
+     "danmaku": 5435
+    },
+    "author": {
+     "mid": 10002,
+     "name": "UP主2"
+    },
+    "trackid": "",
+    "goto": "av",
+    "rec_reason": ""
+   },
+   {
+    "aid": 900007,
+    "bvid": "BV1FAKE00008X",
+    "cid": 900009,
+    "title": "示例标题3",
+    "cover": "http://i0.hdslb.com/bfs/archive/fake-cover-3.jpg",
+    "duration": 2683,
+    "pubdate": 1796222977,
+    "stat": {
+     "view": 2946,
+     "like": 322,
+     "danmaku": 181
+    },
+    "author": {
+     "mid": 10003,
+     "name": "UP主3"
+    },
+    "trackid": "",
+    "goto": "av",
+    "rec_reason": ""
+   }
+  ]
+ }
+}

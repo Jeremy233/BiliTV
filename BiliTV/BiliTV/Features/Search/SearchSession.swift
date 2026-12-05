@@ -1,0 +1,109 @@
+import Foundation
+import Observation
+import BiliKit
+
+/// The kinds of result, in the order of the segmented control. Raw values are what
+/// `-searchSegment` takes.
+enum SearchSegment: String, CaseIterable, Hashable {
+    case all, video, bangumi, film, live, user
+
+    var title: String {
+        switch self {
+        case .all: "综合"
+        case .video: "视频"
+        case .bangumi: "番剧"
+        case .film: "影视"
+        case .live: "直播"
+        case .user: "UP 主"
+        }
+    }
+}
+
+/// Everything found for one keyword. Each kind loads the first time it is shown and keeps its pages
+/// and the item that last had focus, so switching segments back and forth loses nothing.
+@MainActor @Observable
+final class SearchSession {
+    let keyword: String
+    /// 综合: the uploaders and seasons that came with its first page of videos.
+    let overviewExtras = SearchOverviewExtras()
+    let overview: SearchPagedList<VideoCard, Int>
+    private(set) var videos: SearchPagedList<VideoCard, Int>
+    private(set) var order: VideoSearchOrder = .relevance
+    private(set) var duration: VideoSearchDuration = .all
+    let bangumi: SearchPagedList<SeasonResult, Int>
+    let films: SearchPagedList<SeasonResult, Int>
+    let live: SearchPagedList<LiveRoomCard, Int>
+    let users: SearchPagedList<SearchUser, Int>
+    /// Accessibility id of the result focus last left, per segment.
+    var lastFocused: [SearchSegment: String] = [:]
+
+    @ObservationIgnored private let service: any SearchService
+
+    init(keyword: String, service: any SearchService) {
+        self.keyword = keyword
+        self.service = service
+        let extras = overviewExtras
+        overview = SearchPagedList { page in
+            guard let page else {
+                let first = try await service.overview(keyword)
+                await MainActor.run { extras.users = first.users; extras.seasons = first.seasons }
+                return (first.videos.items, first.videos.hasMore ? 2 : nil)
+            }
+            let more = try await service.videos(keyword, order: .relevance, duration: .all, page: page)
+            return (more.items, more.hasMore ? page + 1 : nil)
+        }
+        videos = Self.videoList(keyword, order: .relevance, duration: .all, service: service)
+        bangumi = SearchPagedList { page in
+            let result = try await service.bangumi(keyword, page: page ?? 1)
+            return (result.items, result.hasMore ? (page ?? 1) + 1 : nil)
+        }
+        films = SearchPagedList { page in
+            let result = try await service.films(keyword, page: page ?? 1)
+            return (result.items, result.hasMore ? (page ?? 1) + 1 : nil)
+        }
+        live = SearchPagedList { page in
+            let result = try await service.liveRooms(keyword, page: page ?? 1)
+            return (result.items, result.hasMore ? (page ?? 1) + 1 : nil)
+        }
+        users = SearchPagedList { page in
+            let result = try await service.users(keyword, page: page ?? 1)
+            return (result.items, result.hasMore ? (page ?? 1) + 1 : nil)
+        }
+    }
+
+    /// Changes the sort order or the duration filter of 视频 and starts over.
+    func filterVideos(order: VideoSearchOrder, duration: VideoSearchDuration) {
+        guard order != self.order || duration != self.duration else { return }
+        self.order = order
+        self.duration = duration
+        videos = Self.videoList(keyword, order: order, duration: duration, service: service)
+        lastFocused[.video] = nil
+    }
+
+    /// Loads the first page of a segment unless it already has one.
+    func loadIfNeeded(_ segment: SearchSegment) async {
+        switch segment {
+        case .all: await overview.loadIfNeeded()
+        case .video: await videos.loadIfNeeded()
+        case .bangumi: await bangumi.loadIfNeeded()
+        case .film: await films.loadIfNeeded()
+        case .live: await live.loadIfNeeded()
+        case .user: await users.loadIfNeeded()
+        }
+    }
+
+    private static func videoList(_ keyword: String, order: VideoSearchOrder, duration: VideoSearchDuration,
+                                  service: any SearchService) -> SearchPagedList<VideoCard, Int> {
+        SearchPagedList { page in
+            let result = try await service.videos(keyword, order: order, duration: duration, page: page ?? 1)
+            return (result.items, result.hasMore ? (page ?? 1) + 1 : nil)
+        }
+    }
+}
+
+/// The uploaders and seasons that arrive with the first page of 综合.
+@MainActor @Observable
+final class SearchOverviewExtras {
+    var users: [SearchUser] = []
+    var seasons: [SeasonResult] = []
+}

@@ -1,0 +1,20 @@
+{
+ "code": 0,
+ "message": "0",
+ "ttl": 1,
+ "data": {
+  "code": 0,
+  "model_result": {
+   "result_type": 2,
+   "summary": "示例总结：视频介绍了一座大西洋孤岛上的火山与居民生活。",
+   "outline": [
+    {"title": "抵达孤岛", "part_outline": [{"timestamp": 0, "content": "乘船出发"}, {"timestamp": 95, "content": "登岛与住处"}], "timestamp": 0},
+    {"title": "登上火山口", "part_outline": [{"timestamp": 768, "content": "火山口全景"}, {"timestamp": 900, "content": ""}], "timestamp": 760}
+   ]
+  },
+  "stid": "0",
+  "status": 0,
+  "like_num": 0,
+  "dislike_num": 0
+ }
+}

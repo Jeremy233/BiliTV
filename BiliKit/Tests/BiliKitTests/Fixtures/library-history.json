@@ -1,0 +1,46 @@
+{
+ "code": 0,
+ "message": "0",
+ "ttl": 1,
+ "data": {
+  "cursor": {"max": 1000000005, "view_at": 1700000000, "business": "article", "ps": 30},
+  "tab": [{"type": "archive", "name": "视频"}, {"type": "live", "name": "直播"}, {"type": "article", "name": "专栏"}],
+  "list": [
+   {
+    "title": "示例多P视频", "long_title": "", "cover": "http://i0.hdslb.com/bfs/fixture/h-1.jpg", "covers": null, "uri": "",
+    "history": {"oid": 1000000001, "epid": 0, "bvid": "BV1xx411c7aa", "page": 2, "cid": 2000000001, "part": "第二部分", "business": "archive", "dt": 2},
+    "videos": 3, "author_name": "示例用户1", "author_face": "https://i0.hdslb.com/bfs/fixture/face-1.jpg", "author_mid": 10001,
+    "view_at": 1700000400, "progress": 120, "badge": "", "show_title": "", "duration": 600, "current": "", "total": 0,
+    "new_desc": "", "is_finish": 0, "is_fav": 0, "kid": 1000000001, "tag_name": "知识", "live_status": 0
+   },
+   {
+    "title": "示例已看完视频", "long_title": "", "cover": "//i1.hdslb.com/bfs/fixture/h-2.jpg", "covers": null, "uri": "",
+    "history": {"oid": "1000000002", "epid": 0, "bvid": "BV1xx411c7bb", "page": 1, "cid": 2000000002, "part": "", "business": "archive", "dt": 33},
+    "videos": 1, "author_name": "示例用户2", "author_face": "", "author_mid": "10002",
+    "view_at": 1700000300, "progress": -1, "badge": "", "show_title": "", "duration": 95, "kid": 1000000002, "tag_name": "生活", "live_status": 0
+   },
+   {
+    "title": "示例番剧", "long_title": "示例副标题", "cover": "http://i0.hdslb.com/bfs/fixture/h-3.jpg", "covers": null,
+    "uri": "https://www.bilibili.com/bangumi/play/ep300001",
+    "history": {"oid": 3000, "epid": 300001, "bvid": "BV1xx411c7cc", "page": 1, "cid": 2000000003, "part": "", "business": "pgc", "dt": 1},
+    "videos": 1, "author_name": "", "author_face": "", "author_mid": 0,
+    "view_at": 1700000200, "progress": 600, "badge": "番剧", "show_title": "第3话 示例标题", "duration": 1420, "kid": 3000, "tag_name": "", "live_status": 0
+   },
+   {
+    "title": "示例直播间", "long_title": "", "cover": "http://i0.hdslb.com/bfs/fixture/h-4.jpg", "covers": null,
+    "uri": "https://live.bilibili.com/900001",
+    "history": {"oid": 900001, "epid": 0, "bvid": "", "page": 0, "cid": 0, "part": "", "business": "live", "dt": 4},
+    "videos": 0, "author_name": "示例主播", "author_face": "https://i0.hdslb.com/bfs/fixture/face-4.jpg", "author_mid": 10004,
+    "view_at": 1700000100, "progress": 0, "badge": "直播中", "show_title": "", "duration": 0, "kid": 900001, "tag_name": "单机游戏", "live_status": 1
+   },
+   {
+    "title": "示例专栏", "long_title": "", "cover": "", "covers": ["http://i0.hdslb.com/bfs/fixture/h-5.jpg"],
+    "uri": "https://www.bilibili.com/read/cv5000",
+    "history": {"oid": 5000, "epid": 0, "bvid": "", "page": 0, "cid": 0, "part": "", "business": "article", "dt": 7},
+    "videos": 0, "author_name": "示例作者", "author_face": "", "author_mid": 10005,
+    "view_at": 1700000000, "progress": 0, "badge": "专栏", "show_title": "", "duration": 0, "kid": 5000, "tag_name": "", "live_status": 0
+   },
+   {"title": "缺少 history 的条目会被跳过"}
+  ]
+ }
+}

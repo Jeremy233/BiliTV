@@ -90,6 +90,6 @@ public struct QRLogin: Sendable {
             return StoredCookie(name: item.name, value: raw, expires: expires,
                                 secure: item.name == "SESSDATA", httpOnly: item.name == "SESSDATA")
         }
-        try await client.cookies.merge(cookies)
+        await client.cookies.merge(cookies)
     }
 }

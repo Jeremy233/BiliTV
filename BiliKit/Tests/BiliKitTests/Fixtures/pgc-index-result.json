@@ -1,0 +1,93 @@
+{
+ "code": 0,
+ "data": {
+  "has_next": 1,
+  "list": [
+   {
+    "badge": "大会员",
+    "badge_info": {
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "text": "大会员"
+    },
+    "badge_type": 0,
+    "cover": "http://i0.hdslb.com/bfs/bangumi/image/6c1ca4159442a6de3577bbee5e583be72b00499f.jpg",
+    "first_ep": {
+     "cover": "http://i0.hdslb.com/bfs/bangumi/544fe8b9bd30f3fd01cc1fa5982099f4244d10f7.jpg",
+     "ep_id": 15014
+    },
+    "index_show": "全11话",
+    "is_finish": 1,
+    "link": "https://www.bilibili.com/bangumi/play/ss835",
+    "media_id": 835,
+    "order": "553.9万追番",
+    "order_type": "3",
+    "score": "9.6",
+    "season_id": 835,
+    "season_status": 13,
+    "season_type": 1,
+    "subTitle": "难忘的催泪夏天",
+    "title": "我们仍未知道那天所看见的花的名字。",
+    "title_icon": ""
+   },
+   {
+    "badge": "",
+    "badge_info": {
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "text": ""
+    },
+    "badge_type": 0,
+    "cover": "http://i0.hdslb.com/bfs/bangumi/c71ef4b7f85053f2f4ff7ffd8d746c9f7e0b791f.jpg",
+    "first_ep": {
+     "cover": "http://i0.hdslb.com/bfs/bangumi/3a4ad6bd56b2056e28cb6c1c24ba161b5a92d744.jpg",
+     "ep_id": 12514
+    },
+    "index_show": "全13话",
+    "is_finish": 1,
+    "link": "https://www.bilibili.com/bangumi/play/ss688",
+    "media_id": 688,
+    "order": "276万追番",
+    "order_type": "3",
+    "score": "9.6",
+    "season_id": 688,
+    "season_status": 2,
+    "season_type": 1,
+    "subTitle": "这个直球速度不一般",
+    "title": "邻座的怪同学",
+    "title_icon": ""
+   },
+   {
+    "badge": "",
+    "badge_info": {
+     "bg_color": "#FB7299",
+     "bg_color_night": "#D44E7D",
+     "text": ""
+    },
+    "badge_type": 0,
+    "cover": "http://i0.hdslb.com/bfs/bangumi/10d63b650e4b033e305f67dac47f3d0df0b94623.jpg",
+    "first_ep": {
+     "cover": "https://i0.hdslb.com/bfs/bangumi/image/104c59664efcf2fdaaf3bc2af50544e06c62594d.png",
+     "ep_id": 15660
+    },
+    "index_show": "全92话",
+    "is_finish": 1,
+    "link": "https://www.bilibili.com/bangumi/play/ss877",
+    "media_id": 877,
+    "order": "212万追番",
+    "order_type": "3",
+    "score": "9.8",
+    "season_id": 877,
+    "season_status": 2,
+    "season_type": 1,
+    "subTitle": "经典少年漫改编动画",
+    "title": "全职猎人",
+    "title_icon": ""
+   }
+  ],
+  "num": 1,
+  "size": 20,
+  "total": 930
+ },
+ "message": "success"
+}

@@ -1,0 +1,18 @@
+{
+ "code": 0,
+ "message": "OK",
+ "ttl": 1,
+ "data": {
+  "roomStatus": 1,
+  "roundStatus": 0,
+  "liveStatus": 0,
+  "url": "https://live.bilibili.com/bfs/fixture/img-59.jpg",
+  "title": "示例直播间",
+  "cover": "https://i0.hdslb.com/bfs/fixture/img-60.jpg",
+  "online": 3693,
+  "roomid": 900001,
+  "broadcast_type": 0,
+  "online_hidden": 0,
+  "link": "https://live.bilibili.com/bfs/fixture/img-59.jpg"
+ }
+}

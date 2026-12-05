@@ -2,6 +2,8 @@ import Foundation
 
 // Ported from Bilibili-thread-ripper (MIT, © 2026 Bilibili-thread-ripper contributors),
 // https://github.com/MrTangLuyao/Bilibili-thread-ripper — see THIRD-PARTY-NOTICES.md.
+// BanList probation and the healing of silent strikes are derived from BiliFast (GPL-3.0,
+// https://github.com/KaiC5504/BiliFast, ban_list.dart) — see THIRD_PARTY_NOTICES.md.
 
 // Port of BTR src/cdn-resolver.js: built-in upos host lists, host swapping, the per-video
 // ban list and the per-representation resolver (health, speed routes, candidate ordering).
@@ -132,19 +134,31 @@ public let systemMilliseconds: MillisecondClock = { Double(DispatchTime.now().up
 /// Per-video ban list (BTR `createBanList`). Two empty failures ban; 4xx blame is assigned to
 /// node, address or the pair depending on what has delivered. Not thread-safe: owned by the
 /// `Downloader` actor (or one test).
+///
+/// BiliTV (after BiliFast's `BanProbation`): a node banned for silent failures gets a trial copy
+/// now and then (`probationDue`), 15 s after the ban and then twice as long each time, up to
+/// 2 minutes, and a success heals its silent strikes. BTR kept it out for the rest of the video.
 public final class BanList {
     public let limit: Int
     public var onBan: ((_ host: String, _ strikes: Int, _ kind: String) -> Void)?
+    public static let probationFirstMs = 15_000.0
+    public static let probationCapMs = 120_000.0
+    let now: MillisecondClock
     private var emptyReplies: [String: Int] = [:]
     private var emptyOrder: [String] = []
     private var goodNodes = Set<String>(), goodAddresses = Set<String>(), reported = Set<String>()
     private var banned = Set<String>()
+    /// Banned node → when its next trial copy may go, and the wait after that one.
+    private var turns: [String: (at: Double, wait: Double)] = [:]
 
-    public init(limit: Int = 2) { self.limit = max(1, limit) }
+    public init(limit: Int = 2, now: @escaping MillisecondClock = systemMilliseconds) {
+        self.limit = max(1, limit); self.now = now
+    }
 
     private func judge(_ url: URL) -> Bool {
         var strikes: [String: Int] = [:]
         var order: [String] = []
+        var refusals = Set<String>()
         for key in emptyOrder {
             let count = emptyReplies[key] ?? 0
             let parts = key.components(separatedBy: "\n")
@@ -157,14 +171,19 @@ public final class BanList {
             if !blamed.isEmpty {
                 if strikes[blamed] == nil { order.append(blamed) }
                 strikes[blamed, default: 0] += count
+                if !refused.isEmpty { refusals.insert(blamed) }
             }
         }
         banned = Set(order.filter { strikes[$0]! >= limit })
+        // Probation is for silence alone: a node that refused gets no trial (BiliTV).
+        turns = turns.filter { banned.contains("node:\($0.key)") && !refusals.contains("node:\($0.key)") }
+        reported = reported.filter { banned.contains($0) }
         var added = false
         for key in order where banned.contains(key) && !reported.contains(key) {
             reported.insert(key)
             added = true
             let isNode = key.hasPrefix("node:")
+            if isNode && !refusals.contains(key) { turns[String(key.dropFirst(5))] = (now() + Self.probationFirstMs, Self.probationFirstMs) }
             onBan?(isNode ? String(key.dropFirst(5)) : CDN.host(of: url), strikes[key]!, isNode ? "node" : "address")
         }
         return added
@@ -190,9 +209,31 @@ public final class BanList {
 
     public func success(_ url: URL) {
         let node = CDN.host(of: url), address = CDN.address(of: url)
-        guard !node.isEmpty, !(goodNodes.contains(node) && goodAddresses.contains(address)) else { return }
+        guard !node.isEmpty else { return }
+        // BiliTV: a node that delivers again is alive; its silent strikes (network blips, a dead spell) heal.
+        let silent = emptyOrder.filter { $0.hasPrefix(node + "\n") && $0.hasSuffix("\n") }
+        guard !silent.isEmpty || !(goodNodes.contains(node) && goodAddresses.contains(address)) else { return }
+        for key in silent { emptyReplies[key] = nil }
+        emptyOrder.removeAll { silent.contains($0) }
         goodNodes.insert(node); goodAddresses.insert(address)
         _ = judge(url)
+    }
+
+    /// BiliTV: `url`'s node is banned for silent failures alone (not its address or the pair) and its next trial
+    /// copy may go now.
+    public func probationDue(_ url: URL) -> Bool {
+        let n = CDN.host(of: url), a = CDN.address(of: url)
+        guard banned.contains("node:\(n)"), !banned.contains("address:\(a)"), !banned.contains("pair:\(n) \(a)"),
+              let turn = turns[n] else { return false }
+        return now() >= turn.at
+    }
+
+    /// A trial copy on `url`'s node is under way: the next one waits twice as long (up to the cap).
+    public func takeProbation(_ url: URL) {
+        let n = CDN.host(of: url)
+        guard let turn = turns[n] else { return }
+        let wait = min(Self.probationCapMs, turn.wait * 2)
+        turns[n] = (now() + wait, wait)
     }
 
     public func allows(_ url: URL) -> Bool {
@@ -205,7 +246,7 @@ public final class BanList {
 
     public func reset() {
         emptyReplies.removeAll(); emptyOrder.removeAll(); goodNodes.removeAll(); goodAddresses.removeAll()
-        reported.removeAll(); banned.removeAll()
+        reported.removeAll(); banned.removeAll(); turns.removeAll()
     }
 }
 
@@ -239,15 +280,19 @@ public final class CDNResolver {
     public let hostConfig: CDNHostConfig
     public let bans: BanList?
     let now: MillisecondClock
+    /// BiliTV: a node's speed remembered from earlier videos (`NodeMemory`), by host; 0 = unknown. A remembered node
+    /// counts as measured until this video measures it: no warm-up range goes wide for it and no range explores it.
+    let priors: (String) -> Double
 
     private var health: [URL: Health] = [:]
     private var routes: [String: Route] = [:]
     private var cursor = 0, mediaRangeCount = 0, rangeCursor = 0
 
     public init(source: MediaSource, mode: CDNMode, customHosts: [String] = [], hosts: CDNHostConfig = .builtIn,
-                bans: BanList? = nil, now: @escaping MillisecondClock = systemMilliseconds) {
+                bans: BanList? = nil, now: @escaping MillisecondClock = systemMilliseconds,
+                priors: @escaping (String) -> Double = { _ in 0 }) {
         self.source = source; self.mode = mode; self.customHosts = customHosts
-        self.hostConfig = hosts; self.bans = bans; self.now = now
+        self.hostConfig = hosts; self.bans = bans; self.now = now; self.priors = priors
     }
 
     private func routeKey(_ url: URL) -> String { (url.host ?? "") + (url.port.map { ":\($0)" } ?? "") + url.path }
@@ -256,11 +301,25 @@ public final class CDNResolver {
         guard let m = measurement(url), m.lastMeasuredAt > 0 else { return false }
         return t - m.lastMeasuredAt < Self.measurementTTLms
     }
+    /// BiliTV: hosts this video has measured or seen fail (their remembered speed no longer stands in), and hosts
+    /// that have delivered in this video.
+    private var measuredHosts = Set<String>(), deliveredHosts = Set<String>()
+    private func prior(_ url: URL) -> Double {
+        let host = CDN.host(of: url)
+        return measuredHosts.contains(host) ? 0 : priors(host)
+    }
+    /// The host has delivered a piece in this video.
+    public func hasDelivered(_ url: URL) -> Bool { deliveredHosts.contains(CDN.host(of: url)) }
+    /// Measured within the TTL, or remembered.
+    private func known(_ url: URL, _ t: Double) -> Bool { measuredNow(url, t) || prior(url) > 0 }
+    /// Proven addresses first, then by speed: this video's fresh measurement, else the remembered one, else a stale one.
     private func bySpeed(_ a: URL, _ b: URL) -> Bool {
         let am = measurement(a) ?? Route(), bm = measurement(b) ?? Route()
         let asucc = am.lastSuccessAt > 0, bsucc = bm.lastSuccessAt > 0
         if asucc != bsucc { return asucc }
-        return am.bps > bm.bps
+        let t = now()
+        func rank(_ u: URL, _ m: Route) -> Double { measuredNow(u, t) ? m.bps : prior(u) > 0 ? prior(u) : m.bps }
+        return rank(a, am) > rank(b, bm)
     }
     private func notBlocked(_ t: Double) -> (URL) -> Bool { { (self.health[$0]?.blockedUntil ?? 0) <= t } }
 
@@ -298,7 +357,8 @@ public final class CDNResolver {
     }
 
     /// Nodes to spread one range over: all on the first range, measured-fastest plus one
-    /// exploration slot after warm-up (1 range on mainland, 4 elsewhere).
+    /// exploration slot after warm-up (1 range on mainland, 4 elsewhere). With remembered nodes
+    /// the warm-up is skipped.
     public func rangeCandidates() -> [URL] {
         let t = now()
         let pool = urls().filter(notBlocked(t)).sorted(by: bySpeed)
@@ -307,12 +367,12 @@ public final class CDNResolver {
         let width = min(firstRange ? pool.count : 6, pool.count)
         var selected: [URL]
         let warmup = mode == .mainland ? 1 : 4
-        if mediaRangeCount < warmup {
+        if mediaRangeCount < warmup && !pool.contains(where: { prior($0) > 0 }) {
             selected = Array(pool.prefix(width))
             rangeCursor = width % pool.count
         } else {
-            let measured = pool.filter { measuredNow($0, t) }
-            let rest = pool.filter { !measuredNow($0, t) }
+            let measured = pool.filter { known($0, t) }
+            let rest = pool.filter { !known($0, t) }
             let places = min(rest.count, max(1, width - measured.count))
             let explore = (0..<places).map { rest[(rangeCursor + $0) % rest.count] }
             rangeCursor = (rangeCursor + places) % max(1, pool.count)
@@ -323,12 +383,15 @@ public final class CDNResolver {
         return selected
     }
 
-    /// First request: races Bilibili's own addresses too (except custom mode); max 8.
+    /// First request: races Bilibili's own addresses too (except custom mode); max 8. BiliTV: remembered
+    /// nodes first, fastest first, so the race for init and index starts on the nodes that served this network.
     public func startupCandidates() -> [URL] {
         let t = now()
         let customActive = mode == .custom && !customHosts.map(RangeCore.normalizeCdnHost).filter { !$0.isEmpty }.isEmpty
         let originals = customActive ? [] : ([source.primary] + source.backups.map { Optional($0) }).compactMap(CDN.safeMediaURL)
-        return Array(unbanned(CDN.unique(originals + allURLs())).filter(notBlocked(t)).prefix(8))
+        let list = unbanned(CDN.unique(originals + allURLs())).filter(notBlocked(t))
+        let remembered = list.filter { prior($0) > 0 }.sorted { prior($0) > prior($1) }
+        return Array((remembered + list.filter { prior($0) <= 0 }).prefix(8))
     }
 
     public func rescueCandidates() -> [URL] {
@@ -336,9 +399,18 @@ public final class CDNResolver {
         return urls().filter(notBlocked(t)).sorted(by: bySpeed)
     }
 
+    /// BiliTV: a banned node whose trial turn has come (taking the turn), for one extra copy of a prefetch piece.
+    public func probationCandidate() -> URL? {
+        guard let bans, let url = allURLs().first(where: { !bans.allows($0) && bans.probationDue($0) }) else { return nil }
+        bans.takeProbation(url)
+        return url
+    }
+
     /// A completed transfer; `bps` is 0 when too short to measure.
     public func success(_ url: URL, bps: Double) {
         bans?.success(url)
+        deliveredHosts.insert(CDN.host(of: url))
+        if bps > 0 { measuredHosts.insert(CDN.host(of: url)) }
         let old = measurement(url) ?? Route()
         let t = now()
         let measured = bps > 0
@@ -352,6 +424,7 @@ public final class CDNResolver {
     /// Speed of a transfer cut off before its end (lost hedge race).
     public func sample(_ url: URL, bps: Double) {
         guard bps > 0 else { return }
+        measuredHosts.insert(CDN.host(of: url))
         let old = measurement(url) ?? Route()
         routes[routeKey(url)] = Route(lastSuccessAt: old.lastSuccessAt, lastMeasuredAt: now(),
                                       bps: old.bps > 0 ? old.bps * 0.65 + bps * 0.35 : bps)
@@ -360,6 +433,7 @@ public final class CDNResolver {
     /// Exponential back-off: 3 s × 2^min(failures,4), capped at 60 s.
     public func failure(_ url: URL, error: TransferFailure, receivedBytes: Int = 0) {
         if error.isCancelled { return }
+        measuredHosts.insert(CDN.host(of: url))
         bans?.record(url, receivedBytes: receivedBytes, error: error)
         var h = health[url] ?? Health()
         h.failures += 1
@@ -367,8 +441,8 @@ public final class CDNResolver {
         health[url] = h
     }
 
-    /// Measured bytes/s of an address; 0 when unknown or stale.
-    public func speed(_ url: URL) -> Double { measuredNow(url, now()) ? measurement(url)?.bps ?? 0 : 0 }
+    /// Measured bytes/s of an address, else the remembered one (BiliTV); 0 when unknown or stale.
+    public func speed(_ url: URL) -> Double { measuredNow(url, now()) ? measurement(url)?.bps ?? 0 : prior(url) }
 
     public func status() -> [CDNNodeStatus] {
         let t = now()

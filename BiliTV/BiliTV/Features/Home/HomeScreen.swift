@@ -1,0 +1,404 @@
+import SwiftUI
+import BiliKit
+
+/// 首页 (SPEC 6.1): the hero over the first row (继续观看, or 为你推荐 when there is nothing to resume),
+/// the shelves of followed uploaders, 稍后再看 and live streamers, and the endless 为你推荐 grid.
+///
+/// ⏯ in the first row brings a new batch of recommendations. Below the first row, ⏯ and Back both
+/// bring focus back to it (SPEC 4); from there Back opens the sidebar.
+struct HomeScreen: View {
+    @Environment(\.services) private var services
+    @Environment(PlayerCoordinator.self) private var player
+    @Environment(FollowStore.self) private var follows
+    @Environment(AccountStore.self) private var account
+    @Environment(AmbientLight.self) private var ambient: AmbientLight?
+    /// Optional: SwiftUI resolves navigation destinations in a pass where the tab's navigator is missing.
+    @Environment(Navigator.self) private var navigator: Navigator?
+    @State private var model: HomeModel?
+    /// The item the hero shows and whether focus is in the first row. Only small views and modifiers
+    /// read it, never this body.
+    @State private var hero = HomeHeroState()
+    /// Moves focus; never read (see `FocusTracker`): `tracker` says where focus is.
+    @FocusState private var focus: HomeFocus?
+    @State private var tracker = FocusTracker<HomeFocus>()
+
+    var body: some View {
+        ScreenScroll {
+            VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+                if let model {
+                    ZStack(alignment: .topLeading) { top(model) }
+                        // Content arriving fades in over the placeholders (SPEC 3.5).
+                        .animation(Theme.Motion.fade, value: model.firstRow.phase)
+                    shelves(model)
+                    recommendations(model)
+                } else {
+                    HomeHeroSkeleton()
+                }
+            }
+            .padding(.bottom, Theme.Metrics.safeV)
+        }
+        .onAppear { tracker.onMove = { old, new in focusMoved(from: old, to: new) } }
+        .modifier(FirstRowEffects(hero: hero, back: backToFirstRow))
+        // Focus coming into the page (the sidebar closing) lands on the item the hero shows: at launch
+        // the first item of the first row.
+        .modifier(HeroDefaultFocus(hero: hero, focus: $focus))
+        .screenID("home")
+        .onPlayPauseCommand(perform: playPause)
+        .navigationDestination(for: HomeDestination.self) { destination in
+            switch destination {
+            case .following: FollowingScreen()
+            case .watchLater: WatchLaterScreen()
+            case .live: LiveScreen()
+            }
+        }
+        .task(id: account.isLoggedIn) {
+            if model == nil { model = HomeModel(service: services.home) }
+            // At launch the account store may not have asked yet; asking here keeps a signed-in
+            // user from seeing the signed-out page first.
+            let loggedIn = account.isLoggedIn ? true : await services.auth.currentCredentials() != nil
+            guard !Task.isCancelled else { return }
+            model?.load(loggedIn: loggedIn)
+        }
+        .onChange(of: firstRowIDs, initial: true) { _, ids in
+            guard let first = ids.first, !ids.contains(hero.shown ?? "") else { return }
+            // A new first row (loaded, 换一批, signed in): the hero shows its first item, and focus that
+            // was in the old row, or on 扫码登录, goes there too.
+            hero.show(first)
+            if tracker.current?.row == .first { focus = .first(first) }
+            if ambient?.source == nil, let item = model?.firstRow.items.first {
+                // The room is lit before focus first reaches the row (the sidebar is open at launch).
+                ambient?.focus(imageURL: item.lockup(isFollowed: false).coverURL, tint: nil)
+            }
+        }
+        .onChange(of: player.current) { previous, current in
+            guard previous != nil, current == nil else { return }
+            // The player reports the final position as it closes; read the history once it has.
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                await model?.refreshProgress()
+            }
+        }
+    }
+
+    // MARK: - Hero and first row
+
+    @ViewBuilder private func top(_ model: HomeModel) -> some View {
+        switch model.firstRow {
+        case .loading:
+            HomeHeroSkeleton()
+        case let .resume(items):
+            heroArea(items, kind: .resume, model: model)
+        case let .recommended(items):
+            heroArea(items, kind: .recommended, model: model)
+        case .empty:
+            // Nothing else is on the page: the state sits in the middle of the screen. EmptyStateView has
+            // no room for the action, so this is the same system view with one.
+            ContentUnavailableView {
+                Label("暂时没有推荐", systemImage: "sparkles.tv")
+            } description: {
+                Text("稍后再来看看，或者换一批试试。")
+            } actions: {
+                Button("换一批", systemImage: "arrow.clockwise") { Task { await model.shuffle() } }
+            }
+            .frame(maxWidth: .infinity)
+            .containerRelativeFrame(.vertical)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("home.empty")
+        case let .failed(message):
+            ErrorStateView(message: message) { model.reload() }
+                .containerRelativeFrame(.vertical)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("home.error")
+        }
+    }
+
+    private func heroArea(_ items: [HomeStageItem], kind: HomeHero.Kind, model: HomeModel) -> some View {
+        HomeHero(items: items, kind: kind, model: model, hero: hero, showsLogin: !account.isLoggedIn, focus: $focus,
+                 tracker: tracker, play: { play($0) }, menu: { firstRowMenu($0, kind: kind, model: model) },
+                 login: account.requireLogin)
+    }
+
+    /// Focus moved on the page: the hero follows the first row, and the light and Back change as focus
+    /// crosses into or out of it. The page scrolls by focus alone: scrolling it again here ran a second
+    /// animation over the system's, and the page lurched at its start.
+    private func focusMoved(from old: HomeFocus?, to new: HomeFocus?) {
+        // A video resumed in a later part needs a prewarm of its own: the lockup warms the first part.
+        if case let .first(id)? = old, let request = laterPartRequest(id) { player.cancelPrewarm(request) }
+        if case let .first(id)? = new, let request = laterPartRequest(id) { player.prewarm(request) }
+        guard let new else { return }
+        if case let .first(id) = new, let item = model?.firstRow.items.first(where: { $0.id == id }) {
+            hero.follow(item)
+        } else {
+            hero.stop()
+        }
+        let first = new.row == .first
+        if first != hero.inFirstRow {
+            withAnimation(.easeInOut(duration: 0.6)) { hero.inFirstRow = first }
+        }
+    }
+
+    private var firstRowIDs: [String] { model?.firstRow.items.map(\.id) ?? [] }
+
+    /// A video the history left in a later part. The lockup prewarms the first part of every video.
+    private func laterPartRequest(_ id: String) -> PlayRequest? {
+        guard let card = model?.firstRow.items.first(where: { $0.id == id })?.card, (card.page ?? 1) > 1 else { return nil }
+        return .video(card)
+    }
+
+    /// Resumes a first-row item, or plays it from the start.
+    private func play(_ item: HomeStageItem, fromStart: Bool = false) {
+        var request: PlayRequest
+        switch item.target {
+        case let .video(card):
+            request = .video(card)
+        case let .episode(epID):
+            request = .episode(epID: epID, title: item.title, cover: item.coverURL(width: 1344, height: 756))
+            request.startPosition = item.progress.map(Double.init)
+            // What the lockup shows, in memory already: the player's curtain draws it at once.
+            request.thumbnail = item.coverURL(width: 672, height: 378)
+            request.sourceID = item.id
+        }
+        if fromStart { request.startPosition = nil }
+        player.play(request)
+    }
+
+    private func firstRowMenu(_ item: HomeStageItem, kind: HomeHero.Kind, model: HomeModel) -> [MenuAction] {
+        switch kind {
+        case .resume:
+            return [MenuAction(id: "restart", title: "从头播放", systemImage: "arrow.counterclockwise") { play(item, fromStart: true) }]
+        case .recommended:
+            guard let card = item.card else { return [] }
+            return [notInterested(card, model: model)]
+        }
+    }
+
+    /// Back below the first row (SPEC 4), and ⏯ there: focus goes back to the item the hero shows, and
+    /// the page scrolls back up with it.
+    private func backToFirstRow() {
+        focus = (hero.shown ?? firstRowIDs.first).map(HomeFocus.first)
+    }
+
+    // MARK: - Shelves
+
+    @ViewBuilder private func shelves(_ model: HomeModel) -> some View {
+        if !model.following.isEmpty {
+            Shelf("关注更新", name: "following", items: HomeShelfSlot.slots(model.following)) { slot in
+                if let card = slot.item {
+                    VideoLockup(model: LockupModel(card, meta: HomeFormat.ago(card.published))) { player.play(.video(card)) }
+                        .videoContextMenu(card)
+                        .focused($focus, equals: .shelf(.following, card.bvid))
+                        .tracksFocus(.shelf(.following, card.bvid), in: tracker)
+                } else {
+                    HomeShowAllCard(title: "全部") { navigator?.push(HomeDestination.following) }
+                        .focused($focus, equals: .shelf(.following, "all"))
+                        .tracksFocus(.shelf(.following, "all"), in: tracker)
+                        .accessibilityIdentifier("home.followingAll")
+                }
+            }
+        }
+        if !model.watchLater.isEmpty {
+            Shelf("稍后再看", name: "watchLater", items: HomeShelfSlot.slots(model.watchLater)) { slot in
+                if let card = slot.item {
+                    VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { player.play(.video(card)) }
+                        .videoContextMenu(card)
+                        .focused($focus, equals: .shelf(.watchLater, card.bvid))
+                        .tracksFocus(.shelf(.watchLater, card.bvid), in: tracker)
+                } else {
+                    HomeShowAllCard(title: "全部 \(model.watchLaterTotal) 个") { navigator?.push(HomeDestination.watchLater) }
+                        .focused($focus, equals: .shelf(.watchLater, "all"))
+                        .tracksFocus(.shelf(.watchLater, "all"), in: tracker)
+                        .accessibilityIdentifier("home.watchLaterAll")
+                }
+            }
+        }
+        if !model.live.isEmpty {
+            Shelf("正在直播", name: "live", note: "\(model.live.count) 位关注的主播", items: HomeShelfSlot.slots(model.live)) { slot in
+                if let room = slot.item {
+                    AvatarLockup(model: AvatarModel(id: "\(room.roomID)", name: room.streamerName,
+                                                    avatarURL: room.streamerFace.flatMap(Self.avatar), subtitle: room.areaName,
+                                                    isLive: true)) {
+                        player.play(.live(roomID: room.roomID, title: room.title, cover: room.coverURL(width: 1280, height: 720)))
+                    }
+                    .focused($focus, equals: .shelf(.live, "\(room.roomID)"))
+                    .tracksFocus(.shelf(.live, "\(room.roomID)"), in: tracker)
+                } else {
+                    HomeShowAllCard(title: "全部", round: true) { navigator?.push(HomeDestination.live) }
+                        .focused($focus, equals: .shelf(.live, "all"))
+                        .tracksFocus(.shelf(.live, "all"), in: tracker)
+                        .accessibilityIdentifier("home.liveAll")
+                }
+            }
+        }
+    }
+
+    // MARK: - Recommendations
+
+    @ViewBuilder private func recommendations(_ model: HomeModel) -> some View {
+        switch model.firstRow {
+        case .resume, .recommended:
+            VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
+                HomeGridHeader(title: model.resume.isEmpty ? "更多推荐" : "为你推荐", hero: hero)
+                HomeGrid(model: model) { card in
+                    VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { player.play(.video(card)) }
+                        .videoContextMenu(card, extra: [notInterested(card, model: model)])
+                        .focused($focus, equals: .grid(card.bvid))
+                        .tracksFocus(.grid(card.bvid), in: tracker)
+                }
+            }
+            .padding(.horizontal, Theme.Metrics.safeH)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("home.recommendations")
+        case .loading:
+            VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
+                SectionHeader(title: "为你推荐")
+                GridSkeleton()
+            }
+            .padding(.horizontal, Theme.Metrics.safeH)
+        case .empty, .failed:
+            EmptyView()
+        }
+    }
+
+    /// 不感兴趣: the card folds away, the next one takes its place and focus.
+    private func notInterested(_ card: VideoCard, model: HomeModel) -> MenuAction {
+        MenuAction(id: "dislike", title: "不感兴趣", systemImage: "hand.thumbsdown") {
+            let inRow = firstRowIDs.contains(card.bvid)
+            let next = Self.neighbour(of: card.bvid, in: inRow ? firstRowIDs : model.gridCards.map(\.bvid))
+            Task {
+                // First the menu hands focus back to the card.
+                await waitForFocus(inRow ? .first(card.bvid) : .grid(card.bvid), timeout: .seconds(2))
+                // Focus moves on before the card goes, so it never falls back to the top of the page;
+                // in the first row the hero shows the next card at once, as its own is gone.
+                if let next {
+                    let target: HomeFocus = inRow ? .first(next) : .grid(next)
+                    if inRow { hero.show(next) }
+                    focus = target
+                    await waitForFocus(target, timeout: .seconds(1))
+                }
+                withAnimation(Theme.Motion.glide) { model.dismiss(card) }
+            }
+            Task {
+                do {
+                    try await model.reportNotInterested(card)
+                    ToastCenter.shared.show(account.isLoggedIn ? "将减少此类推荐" : "已从推荐中移除", systemImage: "hand.thumbsdown")
+                } catch {
+                    ToastCenter.shared.show(actionErrorText(error), systemImage: "exclamationmark.triangle")
+                }
+            }
+        }
+    }
+
+    /// Returns once focus is on `target`, or after `timeout`.
+    private func waitForFocus(_ target: HomeFocus, timeout: Duration) async {
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        while tracker.current != target, clock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    /// The item after `id`, or the one before it when `id` is the last.
+    private static func neighbour(of id: String, in ids: [String]) -> String? {
+        guard let index = ids.firstIndex(of: id) else { return nil }
+        if index + 1 < ids.count { return ids[index + 1] }
+        return index > 0 ? ids[index - 1] : nil
+    }
+
+    // MARK: - Play/pause
+
+    private func playPause() {
+        guard let model else { return }
+        guard hero.inFirstRow else { return backToFirstRow() }
+        Task {
+            await model.shuffle()
+            // With 继续观看 in the first row the new batch is further down: say so.
+            if !model.resume.isEmpty { ToastCenter.shared.show("已换一批推荐", systemImage: "arrow.clockwise") }
+        }
+    }
+
+    /// Avatars from Bilibili's image service at the size they are shown.
+    private static func avatar(_ url: URL) -> URL? {
+        URL(string: "\(url.absoluteString)@320w_320h_1c.webp")
+    }
+}
+
+/// The recommendation grid in a view of its own, so more recommendations arriving rebuild the grid
+/// and not the whole page.
+private struct HomeGrid<Cell: View>: View {
+    let model: HomeModel
+    @ViewBuilder let cell: (VideoCard) -> Cell
+
+    var body: some View {
+        let cards = model.gridCards
+        if !cards.isEmpty {
+            LockupGrid(items: cards, prefetch: { $0.coverURL(width: 672, height: 378) }) { card in
+                cell(card).onAppear { Task { await model.feed.loadMore(after: card) } }
+            }
+            if model.feed.isLoadingMore { GridSkeleton(rows: 1) }
+        } else if case let .failed(message) = model.feed.phase {
+            ErrorStateView(message: message) { Task { await model.feed.reload() } }
+        } else if model.feed.phase == .loading || !model.resumeLoaded {
+            GridSkeleton()
+        }
+    }
+}
+
+/// What follows focus crossing into or out of the first row: the light is stronger while focus is in
+/// it (SPEC 3.4), and below it Back brings focus back up (SPEC 4) instead of opening the sidebar. Read
+/// here, crossing the row rebuilds this modifier and not the page.
+private struct FirstRowEffects: ViewModifier {
+    let hero: HomeHeroState
+    let back: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .ambientBackground(intensity: hero.inFirstRow ? 0.62 : 0.34)
+            .onExitCommand(perform: hero.inFirstRow ? nil : back)
+    }
+}
+
+/// The title over the recommendation grid, with what ⏯ does from where focus is.
+private struct HomeGridHeader: View {
+    let title: String
+    let hero: HomeHeroState
+
+    var body: some View {
+        SectionHeader(title: title, note: hero.inFirstRow ? "按播放键换一批" : "按播放键回到顶部")
+    }
+}
+
+/// Where the trailing cards of the shelves go.
+enum HomeDestination: Hashable {
+    case following, watchLater, live
+}
+
+/// A shelf's items followed by its trailing card.
+struct HomeShelfSlot<Item: Identifiable>: Identifiable {
+    /// Nil for the trailing card.
+    let item: Item?
+
+    var id: String { item.map { "\($0.id)" } ?? "all" }
+
+    static func slots(_ items: [Item]) -> [HomeShelfSlot] { items.map { HomeShelfSlot(item: $0) } + [HomeShelfSlot(item: nil)] }
+}
+
+/// The card at the end of a shelf that opens the whole list: "全部 ›", "全部 23 个 ›".
+struct HomeShowAllCard: View {
+    let title: String
+    /// Round, for a row of avatars.
+    var round = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Text(title)
+                Image(systemName: "chevron.right").imageScale(.small)
+            }
+            .font(.callout)
+            .frame(width: round ? 150 : 220, height: round ? 150 : (Theme.Metrics.columnWidth(4) * 9 / 16).rounded())
+            .reportsFocus()
+        }
+        .buttonBorderShape(round ? .circle : .roundedRectangle)
+    }
+}

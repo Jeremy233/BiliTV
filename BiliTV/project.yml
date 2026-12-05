@@ -2,8 +2,9 @@ name: BiliTV
 options:
   bundleIdPrefix: com.example
   deploymentTarget:
-    tvOS: "17.0"
+    tvOS: "26.0"
   createIntermediateGroups: true
+  developmentLanguage: zh-Hans
 
 settings:
   base:
@@ -35,8 +36,8 @@ targets:
     settings:
       base:
         PRODUCT_NAME: BiliTV
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "0.2.0"
+        CURRENT_PROJECT_VERSION: "2"
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: BiliTV/Resources/Info.plist
         TARGETED_DEVICE_FAMILY: "3"
@@ -51,18 +52,43 @@ targets:
           UIColorName: LaunchBackground
           UIImageName: LaunchLogo
         UIRequiredDeviceCapabilities: [arm64]
+        # Picture in picture, and playback that continues while it shows.
+        UIBackgroundModes: [audio]
         # Local BTR proxy is plain http://127.0.0.1; Bilibili CDNs sometimes hand out http URLs too.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: BiliTV runs a local proxy to stream video.
 
+  # End-to-end tests: drive the app in the tvOS simulator with the remote (see docs/design/ARCHITECTURE.md).
+  BiliTVUITests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources:
+      - path: BiliTVUITests
+    dependencies:
+      - target: BiliTV
+    # The app's team and bundle id, so the tests can also run on a real Apple TV.
+    configFiles:
+      Debug: Config/Base.xcconfig
+      Release: Config/Base.xcconfig
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: $(inherited).uitests
+        TEST_TARGET_NAME: BiliTV
+
 schemes:
   BiliTV:
     build:
       targets:
         BiliTV: all
+        BiliTVUITests: [test]
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - BiliTVUITests
     archive:
       config: Release
