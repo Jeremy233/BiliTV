@@ -215,7 +215,8 @@ final class PlayerTests: BiliTVTestCase {
         play()
         openInfoTab(showing: "player.like")
         settle(1)
-        let titleFirst = element("player.like").frame
+        // Waited for: on a busy machine the panel's elements drop out of the snapshot for a moment.
+        let titleFirst = waitFor("player.like", timeout: 5).frame
         attachScreenshot("first-open")
         press(.down)
         assertFocused("player.like")
@@ -229,7 +230,7 @@ final class PlayerTests: BiliTVTestCase {
         openInfoTab(showing: "player.like")
         settle(1)
         attachScreenshot("second-open")
-        let titleSecond = element("player.like").frame
+        let titleSecond = waitFor("player.like", timeout: 5).frame
         XCTAssertEqual(titleSecond.minY, titleFirst.minY, accuracy: 4, "点赞 moved from \(titleFirst) to \(titleSecond) on the second opening")
         press(.down)
         settle(1)
@@ -245,7 +246,7 @@ final class PlayerTests: BiliTVTestCase {
             play("play:BV1mock0011")
             openInfoTab(showing: marker)
             settle(1)
-            let first = element(marker).frame
+            let first = waitFor(marker, timeout: 5).frame
             press(.menu)
             settle(1.5)
             press(.menu)
@@ -253,7 +254,7 @@ final class PlayerTests: BiliTVTestCase {
             openInfoTab(showing: marker)
             settle(1)
             attachScreenshot("second-\(marker)")
-            let second = element(marker).frame
+            let second = waitFor(marker, timeout: 5).frame
             XCTAssertEqual(second.minY, first.minY, accuracy: 4, "\(marker) moved from \(first) to \(second) on the second opening")
         }
     }
