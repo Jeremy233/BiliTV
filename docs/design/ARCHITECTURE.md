@@ -503,10 +503,13 @@ any root.
   search results' grids are `eager` too.
 - A grid built whole keeps what it has built, and a feed that grows a page at a time builds without
   end: in the simulator five pages of 首页, a cover for each video, took the app from 294 to 904 MB.
-  So in an eager `LockupGrid` a lockup out of view draws an empty frame of its own size
-  (`lockupOutOfView`, read by `VideoLockup` and `PosterLockup`): its button stays for focus, its
-  picture and words go, and it draws again from the image cache as it comes back. Fourteen pages
-  then cost about what a lazy grid costs (636 MB against 583, mostly the image cache). Measure with
+  So in 首页's grid (`LockupGrid(eager: true, standsInOutOfView: true)`) a lockup out of view draws
+  an empty frame of its own size (`lockupOutOfView`, read by `VideoLockup` and `PosterLockup`): its
+  button stays for focus, its picture and words go, and it draws again from the image cache as it
+  comes back. Fourteen pages then cost about what a lazy grid costs (636 MB against 583, mostly the
+  image cache). Not in the search results: Back from deep in them is the system's (the page's
+  `onExitCommand` did not see the press in testing), and with the rows above standing empty it left
+  focus on the result. Measure with
   `footprint -p <pid>` on the simulator's app process while a UI test scrolls.
 - Never start a repeat-forever animation from `onAppear` (a pulsing skeleton, a spinning ring).
   When such a view is replaced soon after it appears, the animation leaks into the views that

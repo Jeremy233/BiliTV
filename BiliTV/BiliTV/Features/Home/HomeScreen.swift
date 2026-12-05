@@ -334,7 +334,7 @@ private struct HomeGrid<Cell: View>: View {
             // Built with the page: Down pressed quickly from the top outran the page's scrolling and
             // found no row built below the grid's first one (see `eager`).
             LockupGrid(items: cards, onNearEnd: { loadMore(after: cards) }, prefetch: { $0.coverURL(width: 672, height: 378) },
-                       eager: true, content: cell)
+                       eager: true, standsInOutOfView: true, content: cell)
             if model.feed.isLoadingMore { GridSkeleton(rows: 1) }
         } else if case let .failed(message) = model.feed.phase {
             ErrorStateView(message: message) { Task { await model.feed.reload() } }
