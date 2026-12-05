@@ -85,7 +85,8 @@ final class PlaybackSession {
     @ObservationIgnored private var itemObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
     @ObservationIgnored private var timeControlObservation: NSKeyValueObservation?
-    @ObservationIgnored private var readyObservation: NSKeyValueObservation?
+    /// Asks every tenth of a second whether the first frame is ready, until it is.
+    @ObservationIgnored private var revealTask: Task<Void, Never>?
     @ObservationIgnored private var timeObserver: Any?
     /// Where the item started when it resumed from history, for "从头播放".
     @ObservationIgnored private var resumedAt: Double?
@@ -141,9 +142,6 @@ final class PlaybackSession {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         chrome = PlayerChrome(session: self)
         chrome.install()
-        readyObservation = controller.observe(\.isReadyForDisplay, options: [.new]) { [weak self] _, _ in
-            DispatchQueue.main.async { self?.revealPicture() }
-        }
     }
 
     // MARK: - What is playing
@@ -264,6 +262,8 @@ final class PlaybackSession {
         target = next
         phase = .preparing
         // Another item: its poster fades in over the picture of the last one.
+        revealTask?.cancel()
+        revealTask = nil
         if !inPlace, showsPicture { withAnimation(Theme.Motion.fade) { showsPicture = false } }
         // Where `begin` will put the playhead, as far as is known before the duration is: the engine
         // fetches that part first.
@@ -457,8 +457,30 @@ final class PlaybackSession {
     }
 
     /// The first frame is on screen and playback is under way: the poster gives way to the picture.
+    ///
+    /// Playback can start a moment before the first frame is ready; then readiness is asked for again
+    /// every tenth of a second. It is not observed: `isReadyForDisplay` follows the controller's own
+    /// picture view (`playerLayerView.readyForDisplay`), so observing it observed that view's layer,
+    /// and when the system let go of the layer (the player closing, another video starting) with the
+    /// observation still on it, the app aborted (`NSKVODeallocate` in a Core Animation commit, three
+    /// times on the Apple TV).
     private func revealPicture() {
-        guard !showsPicture, phase == .playing, controller.isReadyForDisplay, player.timeControlStatus == .playing else { return }
+        guard !showsPicture, !isClosed, phase == .playing, player.timeControlStatus == .playing else { return }
+        guard controller.isReadyForDisplay else {
+            guard revealTask == nil else { return }
+            revealTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    guard let self, !Task.isCancelled else { return }
+                    if self.controller.isReadyForDisplay {
+                        self.revealTask = nil
+                        self.revealPicture()
+                        return
+                    }
+                }
+            }
+            return
+        }
         withAnimation(Theme.Motion.fade) { showsPicture = true }
     }
 
@@ -859,6 +881,8 @@ final class PlaybackSession {
         guard !isClosed else { return }
         isClosed = true
         loadTask?.cancel()
+        revealTask?.cancel()
+        revealTask = nil
         finishItem()
         danmaku.detach()
         captions.detach()
