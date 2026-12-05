@@ -297,7 +297,8 @@ struct SearchLiveRoomItem: Decodable {
                             cover: BiliFormat.imageURL(Lenient.text(user_cover) ?? cover),
                             streamerName: BiliFormat.stripHTML(uname ?? ""), streamerMID: uid?.value ?? 0,
                             streamerFace: BiliFormat.imageURL(uface),
-                            viewersText: watched ?? online?.value.map(BiliFormat.count),
+                            // `online` alone is a bare number: "17" read as nothing on a card.
+                            viewersText: watched ?? online?.value.map { "\(BiliFormat.count($0))人在看" },
                             area: Lenient.text(cate_name).map(BiliFormat.stripHTML), isLive: live_status?.value == 1)
     }
 }

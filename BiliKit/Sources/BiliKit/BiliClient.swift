@@ -78,7 +78,9 @@ public final class BiliClient: Sendable {
     }
 
     func get<T: Decodable>(_ type: T.Type, _ base: String, query: [String: String] = [:]) async throws -> T {
-        try await getEnvelope(type, base, query: query).unwrap()
+        let data = try await getData(base, query: query)
+        if let voucher = Self.voucher(in: data) { throw BiliError.riskControl(voucher: voucher) }
+        return try decoder.decode(Envelope<T>.self, from: data).unwrap()
     }
 
     /// GET a WBI-signed endpoint. On a `v_voucher` answer, refreshes keys and retries once.
@@ -87,17 +89,20 @@ public final class BiliClient: Sendable {
             let keys = try await wbi.current()
             let signed = WBISigner.sign(query, imgKey: keys.img, subKey: keys.sub)
             let data = try await getData(base, query: signed)
-            do {
-                return try decoder.decode(Envelope<T>.self, from: data).unwrap()
-            } catch {
-                // A risk-control answer is `code:0, data:{v_voucher}` and won't decode as T.
-                guard let probe = try? decoder.decode(VoucherProbe.self, from: data),
-                      probe.code == 0, let v = probe.data?.v_voucher else { throw error }
-                await wbi.invalidate()
-                if attempt == 1 { throw BiliError.riskControl(voucher: v) }
-            }
+            guard let v = Self.voucher(in: data) else { return try decoder.decode(Envelope<T>.self, from: data).unwrap() }
+            await wbi.invalidate()
+            if attempt == 1 { throw BiliError.riskControl(voucher: v) }
         }
         throw BiliError.invalidResponse
+    }
+
+    /// The voucher of a risk-control answer, `code:0, data:{v_voucher}`; nil for any other answer.
+    /// Looked for before the answer is decoded: a type whose every field is optional decodes the
+    /// refusal as an empty result, and 综合 search said 没有找到 where it had been refused.
+    static func voucher(in data: Data) -> String? {
+        guard data.range(of: Data("v_voucher".utf8)) != nil,
+              let probe = try? JSONDecoder().decode(VoucherProbe.self, from: data), probe.code == 0 else { return nil }
+        return probe.data?.v_voucher
     }
 
     /// POST `application/x-www-form-urlencoded`. Write endpoints need `csrf` = the `bili_jct` cookie;
