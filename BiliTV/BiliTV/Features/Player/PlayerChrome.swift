@@ -497,6 +497,10 @@ private final class PanelTabController: UIViewController {
         set {}
     }
 
+    /// Where focus goes coming in from the tab row: wherever the page says (选集 starts on the video
+    /// playing), not the container's first item.
+    override var preferredFocusEnvironments: [UIFocusEnvironment] { [host] }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         onVisibilityChange?(true)
