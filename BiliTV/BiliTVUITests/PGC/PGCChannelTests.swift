@@ -11,7 +11,7 @@ final class PGCChannelTests: BiliTVTestCase {
     }
 
     /// Focus starts on 播放 of the first featured season; Right walks its buttons, then turns the
-    /// stage to the next season; Left turns it back.
+    /// stage to the next season; Left turns it back, and from the first season goes to the sidebar.
     func testFeaturedAreaPagesWithLeftAndRight() {
         open()
         assertFocused("pgc.play")
@@ -31,6 +31,12 @@ final class PGCChannelTests: BiliTVTestCase {
         press(.left)
         XCTAssertEqual(element("pgc.featured").label, first, "Left did not turn the stage back")
         assertFocused("pgc.info")
+        // On the first season Left goes on from 播放 to the sidebar, not around to the last season.
+        press(.left, times: 2)
+        assertFocused("pgc.play")
+        press(.left)
+        XCTAssertTrue(focusedIdentifier.hasPrefix("tab."), "Left from the first season's 播放 went to \(focusedIdentifier)")
+        XCTAssertEqual(element("pgc.featured").label, first, "Left turned the stage around")
     }
 
     /// Right from the last button of a season that cannot play here turns to one that can, and focus
