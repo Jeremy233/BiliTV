@@ -102,8 +102,10 @@ struct SearchResultsView: View {
                     if !list.items.isEmpty {
                         VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
                             if !extras.users.isEmpty || !extras.seasons.isEmpty { SectionHeader(title: "视频") }
+                            // Built with the page, under the shelves: Down pressed quickly from the
+                            // top found no row built below the grid's first one (see `eager`).
                             LockupGrid(items: list.items, onNearEnd: { Task { await list.loadMore() } },
-                                       prefetch: { $0.coverURL(width: 672, height: 378) }) { videoLockup($0) }
+                                       prefetch: { $0.coverURL(width: 672, height: 378) }, eager: true) { videoLockup($0) }
                         }
                         .padding(.horizontal, Theme.Metrics.safeH)
                     }

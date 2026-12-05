@@ -331,15 +331,22 @@ private struct HomeGrid<Cell: View>: View {
     var body: some View {
         let cards = model.gridCards
         if !cards.isEmpty {
-            LockupGrid(items: cards, prefetch: { $0.coverURL(width: 672, height: 378) }) { card in
-                cell(card).onAppear { Task { await model.feed.loadMore(after: card) } }
-            }
+            // Built with the page: Down pressed quickly from the top outran the page's scrolling and
+            // found no row built below the grid's first one (see `eager`).
+            LockupGrid(items: cards, onNearEnd: { loadMore(after: cards) }, prefetch: { $0.coverURL(width: 672, height: 378) },
+                       eager: true, content: cell)
             if model.feed.isLoadingMore { GridSkeleton(rows: 1) }
         } else if case let .failed(message) = model.feed.phase {
             ErrorStateView(message: message) { Task { await model.feed.reload() } }
         } else if model.feed.phase == .loading || !model.resumeLoaded {
             GridSkeleton()
         }
+    }
+
+    /// The next page, once one of the grid's last two rows comes into view.
+    private func loadMore(after cards: [VideoCard]) {
+        guard let last = cards.last else { return }
+        Task { await model.feed.loadMore(after: last) }
     }
 }
 

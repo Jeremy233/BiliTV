@@ -103,6 +103,13 @@ struct LockupGrid<Data: RandomAccessCollection, Content: View>: View where Data.
     var prefetch: ((Data.Element) -> URL?)? = nil
     /// The size `prefetch` decodes to: the lockup's `RemoteImage.maxPixel`.
     var prefetchPixels = 840
+    /// Builds every item with the page instead of as the page scrolls near it. Focus can only move to
+    /// a lockup that is built, and a lazy grid builds rows only as the page scrolls toward them: under
+    /// a tall part of a page (首页's shelves) Down pressed faster than the page scrolled found no row
+    /// to go to, and focus stopped in the grid's first rows. Built at once, an item still counts as
+    /// appearing (`onNearEnd`, `prefetch`) when it comes into view, so a feed does not load every
+    /// page at once. For a grid that grows a page at a time, under other rows.
+    var eager = false
     @ViewBuilder let content: (Data.Element) -> Content
 
     var body: some View {
@@ -110,19 +117,63 @@ struct LockupGrid<Data: RandomAccessCollection, Content: View>: View where Data.
         let all = Array(items)
         let tail = Set(all.suffix(columns * 2).map(\.id))
         let index = prefetch == nil ? [:] : Dictionary(all.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(width), spacing: Theme.Metrics.gutter, alignment: .top), count: columns),
-                  alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
-            ForEach(items) { item in
-                content(item)
-                    .onAppear {
-                        if tail.contains(item.id) { onNearEnd?() }
-                        if let prefetch, let i = index[item.id] {
-                            let ahead = all[min(i + 1, all.count)..<min(i + 1 + columns * 2, all.count)].compactMap(prefetch)
-                            ImagePipeline.shared.prefetch(ahead, maxPixel: prefetchPixels)
-                        }
-                    }
+        let appeared = { (item: Data.Element) in
+            if tail.contains(item.id) { onNearEnd?() }
+            if let prefetch, let i = index[item.id] {
+                let ahead = all[min(i + 1, all.count)..<min(i + 1 + columns * 2, all.count)].compactMap(prefetch)
+                ImagePipeline.shared.prefetch(ahead, maxPixel: prefetchPixels)
             }
         }
-        .focusSection()
+        if eager {
+            EagerColumns(columns: columns, width: width) {
+                ForEach(items) { item in
+                    content(item).onScrollVisibilityChange(threshold: 0.01) { visible in if visible { appeared(item) } }
+                }
+            }
+            .focusSection()
+        } else {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(width), spacing: Theme.Metrics.gutter, alignment: .top), count: columns),
+                      alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+                ForEach(items) { item in
+                    content(item).onAppear { appeared(item) }
+                }
+            }
+            .focusSection()
+        }
+    }
+}
+
+/// `LockupGrid`'s columns with every item built at once. One `ForEach` of children, so an item that
+/// moves to another row (one before it removed) keeps its identity, and focus with it.
+private struct EagerColumns: Layout {
+    let columns: Int
+    let width: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let heights = rowHeights(subviews)
+        let height = heights.reduce(0, +) + Theme.Metrics.rowSpacing * CGFloat(max(heights.count - 1, 0))
+        return CGSize(width: CGFloat(columns) * width + CGFloat(columns - 1) * Theme.Metrics.gutter, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for (row, height) in rowHeights(subviews).enumerated() {
+            for column in 0..<columns where row * columns + column < subviews.count {
+                // Centred in its column and at the top of its row, as `LazyVGrid` places them.
+                let subview = subviews[row * columns + column]
+                let proposal = ProposedViewSize(width: width, height: nil)
+                let x = bounds.minX + CGFloat(column) * (width + Theme.Metrics.gutter) + (width - subview.sizeThatFits(proposal).width) / 2
+                subview.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: proposal)
+            }
+            y += height + Theme.Metrics.rowSpacing
+        }
+    }
+
+    private func rowHeights(_ subviews: Subviews) -> [CGFloat] {
+        stride(from: 0, to: subviews.count, by: columns).map { start in
+            subviews[start..<min(start + columns, subviews.count)]
+                .map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
+                .max() ?? 0
+        }
     }
 }

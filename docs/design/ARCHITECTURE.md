@@ -336,7 +336,7 @@ global tint turns every button label pink.
 | `PosterLockup(model:width:action:)` | A 2:3 poster for anime, film and TV. |
 | `AvatarLockup(model:size:action:)` | A round avatar; draws the live ring when `isLive`. |
 | `Shelf(_:name:note:items:onShowAll:content:)` | A titled horizontal row. |
-| `LockupGrid(items:columns:onNearEnd:content:)` | A lazy grid, 4, 5 or 6 columns. |
+| `LockupGrid(items:columns:onNearEnd:content:)` | A lazy grid, 4, 5 or 6 columns. `eager: true` builds every item with the page (see Focus, below). |
 | `SectionHeader(title:note:)` | The title above a row or grid. |
 | `GlassSegmented(selection:choices:)` | Segmented picker at the top of a screen. |
 | `FilterMenuButton(title:selection:choices:)` | A button that opens a menu to pick one value. |
@@ -490,6 +490,13 @@ any root.
   the twelve destinations folded into about seven.
 - Give every row of a screen `.focusSection()` (`Shelf` and `LockupGrid` have it), so Down reaches
   the next row even when nothing is straight below the focused item.
+- Focus can only move to a view that is built, and a lazy stack or grid builds its items only as
+  the page scrolls near them. The page scrolls after focus, and pressed quickly Down outruns it: a
+  lazy grid under tall rows (首页's hero and shelves, the search results' shelves) stopped focus in
+  its first row, because the rows below were not built yet. Such a grid is `LockupGrid(eager: true)`:
+  all its items are built with the page, and it loads more and prefetches as items come into view
+  (`onScrollVisibilityChange`), not as they are built. A grid at the top of its page keeps up lazily
+  (`QuickInputTests` flicks Down with `pressQuickly` and compares with the same presses made slowly).
 - Never start a repeat-forever animation from `onAppear` (a pulsing skeleton, a spinning ring).
   When such a view is replaced soon after it appears, the animation leaks into the views that
   replace it: they look normal but never show focus, although the system has focused them. Loading
@@ -730,6 +737,9 @@ Does not work or is not available:
 - Touch-surface gestures. `XCUIRemote` has button presses only, so swipes, the click-wheel scrub
   gesture and the parallax tilt of a focused item cannot be driven.
 - Holding a direction for accelerated scrolling. Press repeatedly (`press(.down, times: 6)`).
+- Pressing as fast as a person in a hurry. The scripted remote waits for the app to go idle after
+  each press, which spaces presses about 0.24 s apart on the Apple TV; `pressQuickly(.down, times: 4)`
+  switches that wait off (a private method of XCTest, found by name) and sends them back to back.
 - The Siri, TV, volume and power buttons.
 - Text entry in the system keyboard: move focus over the on-screen keys and press Select, or pass
   the text in with a launch argument.

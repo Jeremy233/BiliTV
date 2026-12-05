@@ -53,12 +53,15 @@ extension MockCatalog {
         }
     }
 
-    /// Followed streamers who are live.
+    /// Followed streamers who are live. `-homeManyLive`: thirty, as many as the app asks for, so the
+    /// shelf is a lazy one.
     static var homeLive: [LiveRoomCard] {
-        liveRooms.enumerated().map { index, room in
-            LiveRoomCard(roomID: Int(room.id) ?? 7000 + index, title: "\(room.name)的直播间", cover: URL(string: "mock://cover/\(index + 2)"),
-                         streamerName: room.name, streamerMID: 7100 + index, streamerFace: room.avatarURL,
-                         viewersText: "\(BiliFormat.count(12_000 + index * 4_700))人看过", area: room.subtitle, isLive: true)
+        let count = LaunchOptions.flag("-homeManyLive") ? 30 : liveRooms.count
+        return (0..<count).map { index in
+            let room = liveRooms[index % liveRooms.count]
+            return LiveRoomCard(roomID: 7000 + index, title: "\(room.name)的直播间", cover: URL(string: "mock://cover/\(index % liveRooms.count + 2)"),
+                                streamerName: room.name, streamerMID: 7100 + index, streamerFace: room.avatarURL,
+                                viewersText: "\(BiliFormat.count(12_000 + index * 4_700))人看过", area: room.subtitle, isLive: true)
         }
     }
 }

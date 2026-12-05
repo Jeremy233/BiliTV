@@ -174,9 +174,10 @@ struct MockHomeService: HomeService {
         return MockState.isEmpty ? [] : MockCatalog.homeLive
     }
 
+    /// Thirty a page, as the site answers.
     func recommended(refresh: Int) async throws -> [VideoCard] {
         try await MockState.gate()
-        return MockState.isEmpty ? [] : MockCatalog.videos(12, offset: 5 + (refresh - 1) * 12, tag: "rec\(refresh)-")
+        return MockState.isEmpty ? [] : MockCatalog.videos(30, offset: 5 + (refresh - 1) * 30, tag: "rec\(refresh)-")
     }
 
     func markNotInterested(_ card: VideoCard) async throws {}

@@ -1,4 +1,5 @@
 import XCTest
+import ObjectiveC
 
 /// Base class for end-to-end tests. Launches the app with mock data and drives it the way a person
 /// does: with the remote. Find things by accessibility identifier (see `Identifiers.swift` in the app):
@@ -45,6 +46,13 @@ class BiliTVTestCase: XCTestCase {
             remote.press(button)
             settle()
         }
+    }
+
+    /// Presses a remote button `times` times as fast as a thumb flicks: without the wait for the app
+    /// to go idle that the scripted remote makes after each press, which spaces presses about 0.24 s
+    /// apart on the Apple TV, slower than a person in a hurry.
+    func pressQuickly(_ button: XCUIRemote.Button, times: Int) {
+        IdleWait.off { for _ in 0..<times { remote.press(button) } }
     }
 
     /// Holds Select, which opens a long-press menu.
@@ -164,5 +172,26 @@ class BiliTVTestCase: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+}
+
+/// The test runner's wait for the app to go idle after each event, switched off for a moment. It is a
+/// private method of XCTest, found by name; should an Xcode rename it, presses simply stay paced.
+private enum IdleWait {
+    static func off(_ body: () -> Void) {
+        guard let process: AnyClass = NSClassFromString("XCUIApplicationProcess") else { return body() }
+        var count: UInt32 = 0
+        guard let methods = class_copyMethodList(process, &count) else { return body() }
+        defer { free(methods) }
+        let skip: @convention(block) (AnyObject) -> Bool = { _ in true }
+        let imp = imp_implementationWithBlock(skip)
+        var replaced: [(Method, IMP)] = []
+        for method in UnsafeBufferPointer(start: methods, count: Int(count))
+        where NSStringFromSelector(method_getName(method)).hasPrefix("waitForQuiescence") {
+            replaced.append((method, method_setImplementation(method, imp)))
+        }
+        print("IdleWait off: \(replaced.map { NSStringFromSelector(method_getName($0.0)) })")
+        defer { for (method, original) in replaced { method_setImplementation(method, original) } }
+        body()
     }
 }
