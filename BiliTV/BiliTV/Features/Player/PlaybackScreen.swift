@@ -11,6 +11,7 @@ struct PlaybackScreen: View {
     @Environment(AccountStore.self) private var account
     @Environment(FollowStore.self) private var follows
     @Environment(PlayerCoordinator.self) private var coordinator
+    @Environment(Navigator.self) private var navigator: Navigator?
     @State private var session: PlaybackSession?
 
     var body: some View {
@@ -42,7 +43,7 @@ struct PlaybackScreen: View {
             await parked.close()
         }
         let s = PlaybackSession(request: request, target: target, services: services, account: account, follows: follows,
-                                coordinator: coordinator)
+                                coordinator: coordinator, navigator: navigator)
         session = s
         s.start()
     }

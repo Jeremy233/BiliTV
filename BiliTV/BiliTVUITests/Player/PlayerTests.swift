@@ -54,6 +54,14 @@ final class PlayerTests: BiliTVTestCase {
         XCTAssertTrue(element(marker).exists, "the tab with \(marker) did not open", file: file, line: line)
     }
 
+    /// From 简介's tab row down to 点赞: the uploader's row comes first.
+    private func downToActions(file: StaticString = #filePath, line: UInt = #line) {
+        press(.down)
+        assertFocused("player.uploader", file: file, line: line)
+        press(.down)
+        assertFocused("player.like", file: file, line: line)
+    }
+
     /// Shows the transport bar and moves right along its items until the one called `title` has focus.
     private func focusTransportItem(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
         press(.up)
@@ -180,8 +188,7 @@ final class PlayerTests: BiliTVTestCase {
         play()
         openInfoTab(showing: "player.like")
         attachScreenshot("intro")
-        press(.down)
-        assertFocused("player.like")
+        downToActions()
         attachScreenshot("intro-like-focused")
         // Hold Select on 点赞: the ring runs around 点赞, 投币 and 收藏; a frame half-way through.
         var midway: XCUIScreenshot?
@@ -204,6 +211,60 @@ final class PlayerTests: BiliTVTestCase {
         assertFocused("player.like")
     }
 
+    /// 简介's uploader row, over the actions: 关注 follows at once, and the uploader opens their page
+    /// with the player closing over it. Back from that page is the page the video was played from,
+    /// with focus on its card. The video is played from a card, as a person would: started with
+    /// `-route`, the sidebar still has focus under the player, and Back there leaves the app.
+    func testUploaderRowFollowsAndOpensTheUploadersPage() {
+        launch()
+        waitFor("screen.home")
+        enterContent()
+        let card = focusedIdentifier
+        press(.select)
+        waitFor("player")
+        waitForDisappearance(of: "player.loading", timeout: 30)
+        settle(2)
+        openInfoTab(showing: "player.like")
+        press(.down)
+        assertFocused("player.uploader")
+        XCTAssertLessThan(element("player.uploader").frame.maxY, element("player.like").frame.minY, "the uploader is not above the actions")
+        attachScreenshot("uploader-focused")
+        press(.right)
+        assertFocused("player.followUploader")
+        XCTAssertFalse(element("player.followUploader").label.contains("已关注"), "the mock uploader is followed already")
+        press(.select)
+        waitFor("toast", timeout: 4)
+        XCTAssertTrue(element("player.followUploader").label.contains("已关注"), "关注 says \(element("player.followUploader").label)")
+        attachScreenshot("followed")
+        press(.left)
+        assertFocused("player.uploader")
+        press(.select)
+        waitFor("screen.uploader", timeout: 8)
+        waitForDisappearance(of: "player", timeout: 8)
+        settle(1)
+        XCTAssertTrue(waitForFocus(), "nothing has focus on the uploader's page")
+        XCTAssertFalse(focusedIdentifier.hasPrefix("tab."), "focus went to the sidebar, not into the uploader's page")
+        attachScreenshot("uploader-page")
+        press(.menu)
+        waitForDisappearance(of: "screen.uploader", timeout: 8)
+        waitFor("screen.home", timeout: 8)
+        assertFocusArrives(on: card)
+    }
+
+    /// Signed out, 关注 asks for the QR login inside the player.
+    func testFollowingTheUploaderSignedOutAsksForTheLogin() {
+        play(extra: ["-loggedOut"])
+        openInfoTab(showing: "player.like")
+        press(.down)
+        press(.right)
+        assertFocused("player.followUploader")
+        press(.select)
+        waitFor("screen.login", timeout: 8)
+        press(.menu)
+        waitForDisappearance(of: "screen.login")
+        assertFocused("player.followUploader")
+    }
+
     /// 简介 opened a second time looks as it did the first time: the card under the tab row, its
     /// title at the top, 点赞 under it. (On the Apple TV the second opening showed the card pushed
     /// up past the top of the screen, with only the row of actions left in view.)
@@ -213,8 +274,7 @@ final class PlayerTests: BiliTVTestCase {
         settle(1)
         let titleFirst = element("player.like").frame
         attachScreenshot("first-open")
-        press(.down)
-        assertFocused("player.like")
+        downToActions()
         attachScreenshot("first-like")
         // Back closes the panel, then the bar; the picture plays on.
         press(.menu)
@@ -227,7 +287,7 @@ final class PlayerTests: BiliTVTestCase {
         attachScreenshot("second-open")
         let titleSecond = element("player.like").frame
         XCTAssertEqual(titleSecond.minY, titleFirst.minY, accuracy: 4, "点赞 moved from \(titleFirst) to \(titleSecond) on the second opening")
-        press(.down)
+        press(.down, times: 2)
         settle(1)
         attachScreenshot("second-like")
         XCTAssertGreaterThan(element("player.like").frame.minY, 200, "the actions went up past the tab row: \(element("player.like").frame)")
@@ -237,8 +297,7 @@ final class PlayerTests: BiliTVTestCase {
     func testDescriptionExpands() {
         play()
         openInfoTab(showing: "player.like")
-        press(.down)
-        assertFocused("player.like")
+        downToActions()
         press(.down)
         assertFocused("player.description")
         press(.select)
@@ -253,7 +312,7 @@ final class PlayerTests: BiliTVTestCase {
     func testCoinDialog() {
         play()
         openInfoTab(showing: "player.like")
-        press(.down)
+        downToActions()
         press(.right)
         assertFocused("player.coin")
         press(.select)
@@ -267,7 +326,7 @@ final class PlayerTests: BiliTVTestCase {
     func testFavouriteFolderPicker() {
         play()
         openInfoTab(showing: "player.like")
-        press(.down)
+        downToActions()
         press(.right, times: 2)
         assertFocused("player.favorite")
         press(.select)
@@ -286,7 +345,7 @@ final class PlayerTests: BiliTVTestCase {
     func testShareCode() {
         play()
         openInfoTab(showing: "player.like")
-        press(.down)
+        downToActions()
         press(.right, times: 4)
         assertFocused("player.share")
         press(.select)
@@ -304,8 +363,7 @@ final class PlayerTests: BiliTVTestCase {
         play()
         openInfoTab(showing: "player.like")
         XCTAssertTrue(element("player.summary").exists, "简介 has no AI 总结")
-        press(.down)
-        assertFocused("player.like")
+        downToActions()
         press(.down, times: 2)      // past the description
         XCTAssertTrue(focusedIdentifier.hasPrefix("player.summary."), "focus is on \(focusedIdentifier), not on a point of the summary")
         settle(1)
@@ -523,8 +581,7 @@ final class PlayerTests: BiliTVTestCase {
         XCTAssertTrue(app.staticTexts["扫码登录后查看全部评论"].exists, "the login note is missing under the comments")
         attachScreenshot("comments-logged-out")
         for _ in 0..<5 where !element("player.like").exists { press(.left); settle(1.2) }
-        press(.down)
-        assertFocused("player.like")
+        downToActions()
         press(.select)
         waitFor("screen.login", timeout: 8)
         attachScreenshot("login-in-player")
@@ -617,7 +674,7 @@ final class PlayerTests: BiliTVTestCase {
     func testBackOnASheetsButtonClosesOnlyTheSheet() {
         play()
         openInfoTab(showing: "player.like")
-        press(.down)
+        downToActions()
         press(.right, times: 2)
         assertFocused("player.favorite")
         press(.select)

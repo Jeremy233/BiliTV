@@ -32,6 +32,8 @@ final class PlaybackSession {
     @ObservationIgnored let account: AccountStore
     @ObservationIgnored let follows: FollowStore
     @ObservationIgnored let coordinator: PlayerCoordinator
+    /// The app's navigation, for leaving the player for another page (the uploader's).
+    @ObservationIgnored let navigator: Navigator?
     @ObservationIgnored let settings = SettingsStore.shared
 
     private(set) var phase: Phase = .preparing
@@ -117,13 +119,14 @@ final class PlaybackSession {
     static let nextEpisodeLead = 15.0
 
     init(request: PlayRequest, target: PlaybackTarget, services: AppServices, account: AccountStore, follows: FollowStore,
-         coordinator: PlayerCoordinator) {
+         coordinator: PlayerCoordinator, navigator: Navigator? = nil) {
         self.request = request
         self.target = target
         self.services = services
         self.account = account
         self.follows = follows
         self.coordinator = coordinator
+        self.navigator = navigator
         quality = SettingsStore.shared.startQuality
         playMode = SettingsStore.shared.autoplayNext ? .autoNext : .pauseAtEnd
         queue = request.queue.isEmpty ? PlaybackSession.launchQueue() : request.queue
@@ -280,6 +283,8 @@ final class PlaybackSession {
                 p = try await services.proxy.prepare(playInfo, startPosition: startPosition, configuration: settings.proxy)
             case let .episode(epID):
                 if season?.episode(id: epID) == nil {
+                    // The streams are asked for now, next to the season, not after it.
+                    await services.proxy.prewarmEpisode(epID: epID)
                     let loaded = try await services.browse.season(episodeID: epID)
                     season = loaded
                     seasonFollowed = loaded.user.isFollowing
@@ -387,13 +392,18 @@ final class PlaybackSession {
             let loaded = await infoResult
             guard !Task.isCancelled, self.target == target else { return }
             info = loaded
-            await captions.setTracks(loaded?.subtitles ?? [], turnOn: settings.subtitlesOn, language: settings.subtitleLanguage)
+            // Before the subtitles, which may be downloaded here: the jump to where the account
+            // stopped last time should not wait for them (and is not made at all once 15 s have played).
             applyResumeFromHistory(loaded)
             chrome.refreshChapters()
+            await captions.setTracks(loaded?.subtitles ?? [], turnOn: settings.subtitlesOn, language: settings.subtitleLanguage)
+            guard !Task.isCancelled, self.target == target else { return }
             chrome.refreshMenus()
             watching = await watchingResult ?? nil
             if let bvid = target.bvid, account.isLoggedIn, let mid = detail?.owner.mid {
-                summary = try? await services.interact.aiSummary(bvid: bvid, cid: cid, uploaderMID: mid)
+                let loadedSummary = try? await services.interact.aiSummary(bvid: bvid, cid: cid, uploaderMID: mid)
+                guard !Task.isCancelled, self.target == target else { return }
+                summary = loadedSummary
                 chrome.refreshTabs()
             }
         }
@@ -615,6 +625,15 @@ final class PlaybackSession {
               player.rate > 0, let left = remaining(at: time), left <= Self.upNextLead, left >= Self.upNextLeast, time > Self.upNextLead,
               let next = nextUp() else { return }
         ending = .nextUp(next, countdown: left)
+        prewarm(next)
+    }
+
+    /// The card is up: the next video's addresses are fetched while the last seconds play, so it
+    /// starts without the two requests `prepare` would make first.
+    private func prewarm(_ next: PlayerNextUp) {
+        guard case let .video(bvid, page) = next.target else { return }
+        let proxy = services.proxy
+        Task { await proxy.prewarm(bvid: bvid, page: page) }
     }
 
     private func itemEnded() {
@@ -641,6 +660,7 @@ final class PlaybackSession {
             // The end came without the card (a very short item, or a jump to the end): offer it now,
             // with its whole countdown.
             ending = .nextUp(next, countdown: Self.upNextLead)
+            prewarm(next)
             countdownTask?.cancel()
             countdownTask = Task {
                 try? await Task.sleep(for: .seconds(Self.upNextLead))
@@ -816,6 +836,18 @@ final class PlaybackSession {
                 ToastCenter.shared.show(actionErrorText(error), systemImage: "exclamationmark.triangle")
             }
         }
+    }
+
+    // MARK: - Leaving for another page
+
+    /// 简介's uploader: the player closes over the uploader's page. Opened from that very page, the
+    /// player only closes, so Back does not walk through the same page twice.
+    func openUploader(_ owner: VideoOwner) {
+        guard owner.mid > 0, let navigator else { return }
+        if case let .uploader(mid, _)? = navigator.top, mid == owner.mid {} else {
+            navigator.push(.uploader(mid: owner.mid, name: owner.name))
+        }
+        coordinator.stop()
     }
 
     // MARK: - Picture in picture
