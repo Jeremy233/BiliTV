@@ -92,7 +92,8 @@ struct VideoDetailScreen: View {
             }
             if let list = VideoDetailEpisodes(detail: detail, showing: bvid) { episodes(list) }
             if !detail.related.isEmpty {
-                Shelf("相关推荐", name: "related", items: Array(detail.related.prefix(20))) { card in
+                Shelf("相关推荐", name: "related", items: Array(detail.related.prefix(20)),
+                      prefetch: { $0.coverURL(width: 672, height: 378) }) { card in
                     VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { player.play(.video(card)) }
                         .onPlayPauseCommand { player.play(.video(card)) }
                         .videoContextMenu(card)

@@ -266,7 +266,8 @@ private struct ChannelShelves: View {
                 }
             }
             if !model.ranking.isEmpty {
-                Shelf("热播榜", name: "ranking", note: "近三日", items: Array(model.ranking.prefix(10))) { card in
+                Shelf("热播榜", name: "ranking", note: "近三日", items: Array(model.ranking.prefix(10)),
+                      prefetch: PGCText.posterURL, prefetchPixels: 780) { card in
                     PGCRankedPosterLockup(rank: card.rank ?? 0, model: PosterModel.pgc(card)) { open(card.seasonID) }
                 }
             }
@@ -274,7 +275,7 @@ private struct ChannelShelves: View {
                 todayShelf
             }
             if !model.recommended.isEmpty {
-                Shelf("猜你喜欢", name: "recommended", items: model.recommended) { card in
+                Shelf("猜你喜欢", name: "recommended", items: model.recommended, prefetch: PGCText.posterURL, prefetchPixels: 780) { card in
                     PosterLockup(model: PosterModel.pgc(card)) { open(card.seasonID) }
                 }
             }

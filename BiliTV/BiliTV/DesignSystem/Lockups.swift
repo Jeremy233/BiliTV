@@ -5,6 +5,13 @@ import BiliKit
 // focus is the system's lift, tilt and highlight on the artwork and nothing else, drawn by the system
 // at full frame rate and following the thumb on the remote. The caption steps down out of the way
 // with the same timing. Every lockup reports to `AmbientLight` when it gains focus.
+//
+// The button's label holds the artwork and nothing else. The caption is drawn over the lower part
+// of the button, not in its label: on every move of focus SwiftUI marks everything inside every
+// focusable button on the page as possibly changed and checks it again, whether or not that button
+// is the one focus left or reached, and with the title, the uploader and the numbers in the label
+// that was most of what a move of focus cost (ARCHITECTURE, "Focus"). The button is still as large
+// as the whole lockup, so focus moves and the page scrolls as if the caption were in it.
 
 // MARK: - Models
 
@@ -76,6 +83,72 @@ struct AvatarModel: Identifiable, Hashable {
     var accessibilityID: String { isLive ? "live.\(id)" : "user.\(id)" }
 }
 
+// MARK: - The frame of a lockup
+
+/// Whether a lockup's button has focus, for the caption drawn over it. The button reports it
+/// (`onFocusReport`) and only the caption reads it, so a move of focus redraws two captions and
+/// nothing else of the lockups.
+@MainActor @Observable
+final class LockupFocus {
+    var isFocused = false
+    /// The colour of the loaded artwork, for the ambient light. Nothing on screen reads it.
+    @ObservationIgnored var tint: Color?
+}
+
+/// What every lockup is built on: a borderless button as large as the whole lockup, whose label is
+/// the artwork alone, and the caption drawn over the button's lower part. Give the artwork
+/// `.hoverEffect(.highlight)` and `.reportsFocus()`; the caption reads `focus.isFocused` in a view
+/// of its own.
+///
+///     Lockup(artwork: CGSize(width: 410, height: 231), shape: .roundedRectangle(radius: 16),
+///            spokenText: card.title, identifier: "video.\(card.bvid)", action: play) {
+///         Cover(card).hoverEffect(.highlight).reportsFocus()
+///     } caption: { focus in
+///         Caption(card, focus: focus)
+///     }
+struct Lockup<Artwork: View, Caption: View>: View {
+    /// The size of the artwork; the caption starts `spacing` under it.
+    let artwork: CGSize
+    var spacing: CGFloat = 18
+    /// The lockup's width when it is wider than its artwork (an avatar with its name).
+    var width: CGFloat? = nil
+    var alignment: HorizontalAlignment = .leading
+    let shape: ButtonBorderShape
+    /// What the button says for the whole lockup: the caption is not in its label.
+    let spokenText: String
+    let identifier: String
+    let action: () -> Void
+    /// Called as the lockup gains (true) or loses focus, outside the button's label.
+    var onFocusChange: ((Bool, LockupFocus) -> Void)? = nil
+    @ViewBuilder let content: (LockupFocus) -> Artwork
+    @ViewBuilder let caption: (LockupFocus) -> Caption
+
+    @State private var focus = LockupFocus()
+
+    var body: some View {
+        VStack(alignment: alignment, spacing: spacing) {
+            // Where the artwork is: the button behind draws it.
+            Color.clear.frame(width: artwork.width, height: artwork.height)
+            caption(focus)
+        }
+        .frame(width: width ?? artwork.width, alignment: Alignment(horizontal: alignment, vertical: .center))
+        .background {
+            Button(action: action) {
+                content(focus).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Alignment(horizontal: alignment, vertical: .top))
+            }
+            .buttonStyle(.borderless)
+            // The shape of the lift.
+            .buttonBorderShape(shape)
+            .onFocusReport { focused in
+                focus.isFocused = focused
+                onFocusChange?(focused, focus)
+            }
+            .accessibilityLabel(spokenText)
+            .accessibilityIdentifier(identifier)
+        }
+    }
+}
+
 // MARK: - Video
 
 /// A 16:9 video with its caption.
@@ -88,76 +161,73 @@ struct VideoLockup: View {
     var width: CGFloat = Theme.Metrics.columnWidth(4)
     let action: () -> Void
 
-    var body: some View {
-        Button(action: action) { VideoLockupLabel(model: model, width: width) }
-            .buttonStyle(.borderless)
-            // The shape of the lift.
-            .buttonBorderShape(.roundedRectangle(radius: Theme.Metrics.coverRadius))
-            .accessibilityIdentifier(model.accessibilityID)
-    }
-}
-
-private struct VideoLockupLabel: View {
-    let model: LockupModel
-    let width: CGFloat
-
-    @Environment(\.isFocused) private var isFocused
     @Environment(AmbientLight.self) private var ambient: AmbientLight?
     @Environment(PlayerCoordinator.self) private var player: PlayerCoordinator?
-    @State private var tint: Color?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            RemoteImage(url: model.coverURL) { loaded in
-                tint = loaded.tint
-                if isFocused { ambient?.focus(imageURL: model.coverURL, tint: loaded.tint) }
+        let height = (width * 9 / 16).rounded()
+        Lockup(artwork: CGSize(width: width, height: height), shape: .roundedRectangle(radius: Theme.Metrics.coverRadius),
+               spokenText: [model.badge, model.title, model.ownerName, model.meta, model.durationText].compactMap { $0 }.joined(separator: "，"),
+               identifier: model.accessibilityID, action: action, onFocusChange: focusChanged) { focus in
+            CoverArtwork(url: model.coverURL, size: CGSize(width: width, height: height), topLeading: model.badge,
+                         topLeadingIsLive: model.badgeIsLive, bottomTrailing: model.durationText, progress: model.progress) { loaded in
+                focus.tint = loaded.tint
+                if focus.isFocused { ambient?.focus(imageURL: model.coverURL, tint: loaded.tint) }
             }
-            .frame(width: width, height: (width * 9 / 16).rounded())
-            .overlay(alignment: .topLeading) { if let badge = model.badge { TagLabel(text: badge, prominent: model.badgeIsLive).padding(12) } }
-            .overlay(alignment: .bottomTrailing) { if let text = model.durationText { TagLabel(text: text).padding(12) } }
-            .overlay(alignment: .bottom) { if let progress = model.progress { ProgressLine(value: progress) } }
-            .clipShape(.rect(cornerRadius: Theme.Metrics.coverRadius, style: .continuous))
+            .frame(width: width, height: height)
             .hoverEffect(.highlight)
-
-            VStack(alignment: .leading, spacing: 10) {
-                Text(model.title)
-                    .font(Theme.Typography.cardTitle)
-                    .foregroundStyle(isFocused ? Color.white : Theme.Palette.restingTitle)
-                    .lineLimit(2, reservesSpace: true)
-                    .multilineTextAlignment(.leading)
-                if model.ownerName != nil || model.meta != nil {
-                    HStack(spacing: 10) {
-                        if let name = model.ownerName {
-                            if model.ownerFace != nil { AvatarImage(url: model.ownerFace, size: 30) }
-                            if model.isFollowed { Circle().fill(Theme.Palette.primaryText).frame(width: 8, height: 8) }
-                            Text(name).foregroundStyle(Theme.Palette.secondaryText)
-                        }
-                        if let meta = model.meta {
-                            Text(model.ownerName == nil ? meta : "· \(meta)").foregroundStyle(Theme.Palette.secondaryText)
-                        }
-                    }
-                    .font(Theme.Typography.meta)
-                    .lineLimit(1)
-                }
-            }
-            .padding(.horizontal, 6)
-            .offset(y: isFocused ? Theme.Metrics.liftOffset(width * 9 / 16) : 0)
-            .animation(Theme.Motion.focus, value: isFocused)
+            .reportsFocus()
+        } caption: { focus in
+            VideoLockupCaption(model: model, lift: Theme.Metrics.liftOffset(width * 9 / 16), focus: focus)
         }
-        .frame(width: width, alignment: .leading)
-        .onChange(of: isFocused) { _, focused in
-            if focused { ambient?.focus(imageURL: model.coverURL, tint: tint) }
-            prewarm(focused)
-        }
-        .reportsFocus()
     }
 
-    /// While focus rests on a video its play information is fetched, so Select starts it sooner
-    /// (SPEC 6.18). A lockup with an identifier of its own is a live room or an episode, not a video.
-    private func prewarm(_ focused: Bool) {
+    /// The room takes the cover's light, and while focus rests on a video its play information is
+    /// fetched, so Select starts it sooner (SPEC 6.18). A lockup with an identifier of its own is a
+    /// live room or an episode, not a video.
+    private func focusChanged(_ focused: Bool, _ focus: LockupFocus) {
+        if focused { ambient?.focus(imageURL: model.coverURL, tint: focus.tint) }
         guard model.identifier == nil else { return }
         let request = PlayRequest(kind: .video(bvid: model.id, page: nil))
         if focused { player?.prewarm(request) } else { player?.cancelPrewarm(request) }
+    }
+}
+
+/// Title, uploader and numbers under the cover.
+private struct VideoLockupCaption: View {
+    let model: LockupModel
+    /// How far the caption steps down while the cover is lifted.
+    let lift: CGFloat
+    let focus: LockupFocus
+
+    var body: some View {
+        let isFocused = focus.isFocused
+        VStack(alignment: .leading, spacing: 10) {
+            Text(model.title)
+                .font(Theme.Typography.cardTitle)
+                .foregroundStyle(Color.white)
+                // Opacity, not a colour: a new colour has the text drawn again.
+                .opacity(isFocused ? 1 : Theme.Palette.restingTitleOpacity)
+                .lineLimit(2, reservesSpace: true)
+                .multilineTextAlignment(.leading)
+            if model.ownerName != nil || model.meta != nil {
+                HStack(spacing: 10) {
+                    if let name = model.ownerName {
+                        if model.ownerFace != nil { AvatarImage(url: model.ownerFace, size: 30) }
+                        if model.isFollowed { Circle().fill(Theme.Palette.primaryText).frame(width: 8, height: 8) }
+                        Text(name).foregroundStyle(Theme.Palette.secondaryText)
+                    }
+                    if let meta = model.meta {
+                        Text(model.ownerName == nil ? meta : "· \(meta)").foregroundStyle(Theme.Palette.secondaryText)
+                    }
+                }
+                .font(Theme.Typography.meta)
+                .lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 6)
+        .offset(y: isFocused ? lift : 0)
+        .animation(Theme.Motion.focus, value: isFocused)
     }
 }
 
@@ -167,54 +237,54 @@ private struct VideoLockupLabel: View {
 struct PosterLockup: View {
     let model: PosterModel
     var width: CGFloat = Theme.Metrics.columnWidth(6)
+    /// What the button says instead of the badge, title and subtitle ("第 3 名，…").
+    var spokenText: String? = nil
     let action: () -> Void
 
+    @Environment(AmbientLight.self) private var ambient: AmbientLight?
+
     var body: some View {
-        Button(action: action) { PosterLockupLabel(model: model, width: width) }
-            .buttonStyle(.borderless)
-            .buttonBorderShape(.roundedRectangle(radius: Theme.Metrics.posterRadius))
-            .accessibilityIdentifier(model.accessibilityID)
+        let height = (width * 1.5).rounded()
+        Lockup(artwork: CGSize(width: width, height: height), spacing: 16, shape: .roundedRectangle(radius: Theme.Metrics.posterRadius),
+               spokenText: spokenText ?? [model.badge, model.title, model.subtitle].compactMap { $0 }.joined(separator: "，"),
+               identifier: model.accessibilityID, action: action, onFocusChange: { focused, focus in
+                   if focused { ambient?.focus(imageURL: model.posterURL, tint: focus.tint) }
+               }) { focus in
+            CoverArtwork(url: model.posterURL, size: CGSize(width: width, height: height), radius: Theme.Metrics.posterRadius,
+                         maxPixel: 780, topTrailing: model.badge, progress: model.progress) { loaded in
+                focus.tint = loaded.tint
+                if focus.isFocused { ambient?.focus(imageURL: model.posterURL, tint: loaded.tint) }
+            }
+            .frame(width: width, height: height)
+            .hoverEffect(.highlight)
+            .reportsFocus()
+        } caption: { focus in
+            PosterLockupCaption(model: model, lift: Theme.Metrics.liftOffset(width * 1.5), focus: focus)
+        }
     }
 }
 
-private struct PosterLockupLabel: View {
+private struct PosterLockupCaption: View {
     let model: PosterModel
-    let width: CGFloat
-
-    @Environment(\.isFocused) private var isFocused
-    @Environment(AmbientLight.self) private var ambient: AmbientLight?
-    @State private var tint: Color?
+    let lift: CGFloat
+    let focus: LockupFocus
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            RemoteImage(url: model.posterURL, maxPixel: 780) { loaded in
-                tint = loaded.tint
-                if isFocused { ambient?.focus(imageURL: model.posterURL, tint: loaded.tint) }
+        let isFocused = focus.isFocused
+        VStack(alignment: .leading, spacing: 6) {
+            Text(model.title)
+                .font(Theme.Typography.cardTitle)
+                .foregroundStyle(Color.white)
+                // Opacity, not a colour: a new colour has the text drawn again.
+                .opacity(isFocused ? 1 : Theme.Palette.restingTitleOpacity)
+                .lineLimit(1)
+            if let subtitle = model.subtitle {
+                Text(subtitle).font(Theme.Typography.meta).foregroundStyle(Theme.Palette.secondaryText).lineLimit(1)
             }
-            .frame(width: width, height: (width * 1.5).rounded())
-            .overlay(alignment: .topTrailing) { if let badge = model.badge { TagLabel(text: badge).padding(10) } }
-            .overlay(alignment: .bottom) { if let progress = model.progress { ProgressLine(value: progress) } }
-            .clipShape(.rect(cornerRadius: Theme.Metrics.posterRadius, style: .continuous))
-            .hoverEffect(.highlight)
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text(model.title)
-                    .font(Theme.Typography.cardTitle)
-                    .foregroundStyle(isFocused ? Color.white : Theme.Palette.restingTitle)
-                    .lineLimit(1)
-                if let subtitle = model.subtitle {
-                    Text(subtitle).font(Theme.Typography.meta).foregroundStyle(Theme.Palette.secondaryText).lineLimit(1)
-                }
-            }
-            .padding(.horizontal, 4)
-            .offset(y: isFocused ? Theme.Metrics.liftOffset(width * 1.5) : 0)
-            .animation(Theme.Motion.focus, value: isFocused)
         }
-        .frame(width: width, alignment: .leading)
-        .onChange(of: isFocused) { _, focused in
-            if focused { ambient?.focus(imageURL: model.posterURL, tint: tint) }
-        }
-        .reportsFocus()
+        .padding(.horizontal, 4)
+        .offset(y: isFocused ? lift : 0)
+        .animation(Theme.Motion.focus, value: isFocused)
     }
 }
 
@@ -226,59 +296,52 @@ struct AvatarLockup: View {
     var size: CGFloat = 150
     let action: () -> Void
 
+    @Environment(AmbientLight.self) private var ambient: AmbientLight?
+
     var body: some View {
-        Button(action: action) { AvatarLockupLabel(model: model, size: size) }
-            .buttonStyle(.borderless)
-            // Without this the lift is a rounded square.
-            .buttonBorderShape(.circle)
-            .accessibilityIdentifier(model.accessibilityID)
+        // Without the circle the lift is a rounded square.
+        Lockup(artwork: CGSize(width: size, height: size), spacing: 22, width: size + 26, alignment: .center, shape: .circle,
+               spokenText: [model.isLive ? "直播中" : nil, model.name, model.subtitle].compactMap { $0 }.joined(separator: "，"),
+               identifier: model.accessibilityID, action: action, onFocusChange: { focused, focus in
+                   if focused { ambient?.focus(imageURL: model.avatarURL, tint: model.isLive ? Theme.Palette.accent : focus.tint) }
+               }) { focus in
+            // Still: a turning ring had to be redrawn by the app 30 times a second, and stuttered.
+            // One flat accent, as everywhere "直播中" is shown (SPEC 3.1). The ring lifts with the
+            // avatar it surrounds.
+            CoverArtwork(url: model.avatarURL, size: CGSize(width: size, height: size), radius: size / 2, maxPixel: 320,
+                         ring: model.isLive) { focus.tint = $0.tint }
+                .frame(width: size, height: size)
+                .hoverEffect(.highlight)
+                .overlay(alignment: .bottom) {
+                    if model.isLive { TagLabel(text: "直播中", prominent: true).offset(y: 12) }
+                }
+                .reportsFocus()
+        } caption: { focus in
+            AvatarLockupCaption(model: model, lift: Theme.Metrics.liftOffset(size), focus: focus)
+        }
     }
 }
 
-private struct AvatarLockupLabel: View {
+private struct AvatarLockupCaption: View {
     let model: AvatarModel
-    let size: CGFloat
-
-    @Environment(\.isFocused) private var isFocused
-    @Environment(AmbientLight.self) private var ambient: AmbientLight?
-    @State private var tint: Color?
+    let lift: CGFloat
+    let focus: LockupFocus
 
     var body: some View {
-        VStack(spacing: 22) {
-            ZStack {
-                RemoteImage(url: model.avatarURL, maxPixel: 320) { tint = $0.tint }
-                    .frame(width: size - (model.isLive ? 22 : 0), height: size - (model.isLive ? 22 : 0))
-                    .clipShape(.circle)
-                if model.isLive {
-                    // Still: a turning ring had to be redrawn by the app 30 times a second, and stuttered.
-                    // One flat accent, as everywhere "直播中" is shown (SPEC 3.1).
-                    Circle().strokeBorder(Theme.Palette.accent, lineWidth: 5)
-                }
+        let isFocused = focus.isFocused
+        VStack(spacing: 4) {
+            Text(model.name)
+                .font(Theme.Typography.cardTitle)
+                .foregroundStyle(Color.white)
+                // Opacity, not a colour: a new colour has the text drawn again.
+                .opacity(isFocused ? 1 : Theme.Palette.restingTitleOpacity)
+                .lineLimit(1)
+            if let subtitle = model.subtitle {
+                Text(subtitle).font(Theme.Typography.meta).foregroundStyle(Theme.Palette.secondaryText).lineLimit(1)
             }
-            .frame(width: size, height: size)
-            // The ring lifts with the avatar it surrounds.
-            .hoverEffect(.highlight)
-            .overlay(alignment: .bottom) {
-                if model.isLive { TagLabel(text: "直播中", prominent: true).offset(y: 12) }
-            }
-
-            VStack(spacing: 4) {
-                Text(model.name)
-                    .font(Theme.Typography.cardTitle)
-                    .foregroundStyle(isFocused ? Color.white : Theme.Palette.restingTitle)
-                    .lineLimit(1)
-                if let subtitle = model.subtitle {
-                    Text(subtitle).font(Theme.Typography.meta).foregroundStyle(Theme.Palette.secondaryText).lineLimit(1)
-                }
-            }
-            .offset(y: isFocused ? Theme.Metrics.liftOffset(size) : 0)
-            .animation(Theme.Motion.focus, value: isFocused)
         }
-        .frame(width: size + 26)
-        .onChange(of: isFocused) { _, focused in
-            if focused { ambient?.focus(imageURL: model.avatarURL, tint: model.isLive ? Theme.Palette.accent : tint) }
-        }
-        .reportsFocus()
+        .offset(y: isFocused ? lift : 0)
+        .animation(Theme.Motion.focus, value: isFocused)
     }
 }
 
