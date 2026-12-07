@@ -19,6 +19,12 @@ class BiliTVTestCase: XCTestCase {
     override func setUp() {
         super.setUp()
         continueAfterFailure = false
+        // An Apple TV that has gone to sleep refuses to launch an app ("System is asleep"). With
+        // `BILITV_WAKE` set in the test run's environment, Home wakes it first.
+        if ProcessInfo.processInfo.environment["BILITV_WAKE"] != nil {
+            XCUIRemote.shared.press(.home)
+            Thread.sleep(forTimeInterval: 4)
+        }
     }
 
     // MARK: - Launch
