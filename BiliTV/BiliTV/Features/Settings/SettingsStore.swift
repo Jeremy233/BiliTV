@@ -17,6 +17,7 @@ enum SettingsKeys {
     static let audioMode = "settings.audioMode"
     static let subtitlesOn = "settings.subtitlesOn"
     static let subtitleLanguage = "settings.subtitleLanguage"
+    static let homeLayout = "settings.homeLayout"
 
     /// The proxy settings as the playback services read them, off the main actor.
     static func proxyConfiguration(_ defaults: UserDefaults = .standard) -> ProxyConfiguration {
@@ -123,6 +124,18 @@ final class SettingsStore {
     var subtitlesOn: Bool { didSet { defaults.set(subtitlesOn, forKey: SettingsKeys.subtitlesOn) } }
     var subtitleLanguage: SettingsSubtitleLanguage { didSet { defaults.set(subtitleLanguage.rawValue, forKey: SettingsKeys.subtitleLanguage) } }
 
+    // MARK: 首页
+
+    /// Which sections 首页 shows, in what order. With `-useMocks` or `-homeLayout` it is not saved, so
+    /// tests on a device never change the owner's page.
+    var homeLayout: HomeLayout {
+        didSet {
+            guard !LaunchOptions.useMocks, LaunchOptions.value("-homeLayout") == nil,
+                  let data = try? JSONEncoder().encode(homeLayout) else { return }
+            defaults.set(data, forKey: SettingsKeys.homeLayout)
+        }
+    }
+
     // MARK: Network
 
     var proxy: ProxyConfiguration { didSet { save(proxy) } }
@@ -148,6 +161,14 @@ final class SettingsStore {
         subtitleLanguage = defaults.string(forKey: SettingsKeys.subtitleLanguage).flatMap(SettingsSubtitleLanguage.init(rawValue:)) ?? .chinese
         proxy = SettingsKeys.proxyConfiguration(defaults)
         showStats = defaults.object(forKey: SettingsKeys.showStats) as? Bool ?? false
+        homeLayout = Self.loadHomeLayout(defaults)
+    }
+
+    private static func loadHomeLayout(_ defaults: UserDefaults) -> HomeLayout {
+        if let spec = LaunchOptions.value("-homeLayout") { return HomeLayout(spec: spec) ?? .standard }
+        guard !LaunchOptions.useMocks, let data = defaults.data(forKey: SettingsKeys.homeLayout),
+              let stored = try? JSONDecoder().decode(HomeLayout.self, from: data) else { return .standard }
+        return stored
     }
 
     /// `-qn <n>` (debug runs) wins over the setting.

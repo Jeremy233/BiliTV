@@ -40,11 +40,42 @@ final class SettingsTests: BiliTVTestCase {
         settle(0.8)
     }
 
+    /// 首页: Select turns a section off, the arrow beside a row moves it up with focus staying on the
+    /// arrow, and 首页 follows at once: 继续观看 off and 稍后再看 first make 稍后再看 the first row,
+    /// with 关注更新 under it. (With `-useMocks` the layout is not saved.)
+    func testHomePageTurnsOffAndMovesSections() {
+        openSettings()
+        open("settings.home", screen: "settingsHome")
+        assertRow("settings.home.resume")
+        press(.select)
+        XCTAssertTrue(element("settings.home.resume").label.contains("关"), "继续观看 says \(element("settings.home.resume").label)")
+        move(to: "settings.home.watchLater")
+        press(.right)
+        assertRow("settings.home.watchLater.up")
+        press(.select, times: 2)
+        assertRow("settings.home.watchLater.up")
+        XCTAssertLessThan(element("settings.home.watchLater").frame.minY, element("settings.home.resume").frame.minY,
+                          "稍后再看 did not move to the top")
+        attachScreenshot("home-layout")
+        press(.menu)
+        waitForDisappearance(of: "screen.settingsHome")
+        openSidebar()
+        for _ in 0..<14 where focusedIdentifier != "tab.home" { press(.up) }
+        press(.select)
+        waitFor("home.hero")
+        enterContent()
+        XCTAssertTrue(focusedIdentifier.contains("later"), "the first row shows \(focusedIdentifier), not 稍后再看")
+        XCTAssertFalse(element("shelf.resume").exists, "继续观看 is off but shows")
+        press(.down)
+        XCTAssertTrue(focusedIdentifier.contains("follow"), "under 稍后再看 is \(focusedIdentifier), not 关注更新")
+        attachScreenshot("home-after")
+    }
+
     func testEveryPageOpensAndBackReturnsToItsRow() {
         openSettings()
         settle(0.8)
         attachScreenshot("root")
-        let pages = [("settings.playback", "settingsPlayback"), ("settings.sponsorSkip", "sponsorSkip"),
+        let pages = [("settings.home", "settingsHome"), ("settings.playback", "settingsPlayback"), ("settings.sponsorSkip", "sponsorSkip"),
                      ("settings.danmaku", "settingsDanmaku"), ("settings.subtitles", "settingsSubtitles"),
                      ("settings.network", "settingsNetwork"), ("settings.about", "settingsAbout")]
         for (row, screen) in pages {
