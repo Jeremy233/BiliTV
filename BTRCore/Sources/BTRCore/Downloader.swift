@@ -1072,6 +1072,10 @@ public actor Downloader {
         var out = Data(capacity: range.length), total: Int?, hosts: [String] = []
         var lastError: Error = TransferFailure(.network, "no URL")
         for url in urls {
+            // A URL that failed after passing on every byte leaves nothing to ask the next one for.
+            if out.count >= range.length {
+                return FetchResult(data: out.prefix(range.length), total: total, hosts: hosts, pieceCount: 1, fromCache: false)
+            }
             let ask = ByteRange(start: range.start + out.count, end: range.end)
             let recorder = ByteRecorder(clock: clock)
             let key = ObjectIdentifier(recorder)

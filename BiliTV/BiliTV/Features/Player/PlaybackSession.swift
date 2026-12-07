@@ -52,7 +52,7 @@ final class PlaybackSession {
     private(set) var speed: Float = 1
     /// The "接下来播放" card or the finished state. Danmaku step back meanwhile.
     private(set) var ending: PlayerEnding? {
-        didSet { if (ending == nil) != (oldValue == nil) { UIView.animate(withDuration: 0.3) { [danmaku, ending] in danmaku.view.alpha = ending == nil ? 1 : 0 } } }
+        didSet { if (ending == nil) != (oldValue == nil) { chrome?.updateDanmakuVisibility() } }
     }
     /// The QR login over the player, for an action that needs an account.
     var showsLogin = false
@@ -87,7 +87,10 @@ final class PlaybackSession {
     @ObservationIgnored private var itemObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
     @ObservationIgnored private var timeControlObservation: NSKeyValueObservation?
-    @ObservationIgnored private var readyObservation: NSKeyValueObservation?
+    /// The part whose danmaku are loaded.
+    @ObservationIgnored private var danmakuCID = 0
+    /// Checks for the first frame until the picture shows (`revealPicture()`).
+    @ObservationIgnored private var revealTask: Task<Void, Never>?
     @ObservationIgnored private var timeObserver: Any?
     /// Where the item started when it resumed from history, for "从头播放".
     @ObservationIgnored private var resumedAt: Double?
@@ -144,9 +147,6 @@ final class PlaybackSession {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         chrome = PlayerChrome(session: self)
         chrome.install()
-        readyObservation = controller.observe(\.isReadyForDisplay, options: [.new]) { [weak self] _, _ in
-            DispatchQueue.main.async { self?.revealPicture() }
-        }
     }
 
     // MARK: - What is playing
@@ -350,9 +350,14 @@ final class PlaybackSession {
         let cid = p.cid
         let bvid = target.bvid
         let page = currentPart?.page ?? 1
-        danmaku.reload { index in
-            let resolved = cid > 0 ? cid : try await danmakuService.cid(bvid: bvid ?? "", page: page)
-            return try await danmakuService.segment(cid: resolved, index: index)
+        // Another quality, a lower one after a failure or renewed addresses of the same part keep
+        // the comments on screen: reloading them took every comment off at each of those.
+        if cid <= 0 || cid != danmakuCID {
+            danmaku.reload { index in
+                let resolved = cid > 0 ? cid : try await danmakuService.cid(bvid: bvid ?? "", page: page)
+                return try await danmakuService.segment(cid: resolved, index: index)
+            }
+            danmakuCID = cid
         }
         DanmakuMaskView.begin(on: danmaku.view, player: player, aid: aid, cid: self.cid)
         resumedAt = nil
@@ -442,6 +447,7 @@ final class PlaybackSession {
                                                                     object: item, queue: .main) { _ in
             Task { await stallProxy.reportStall() }
         })
+        watchForFirstFrame()
         timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
             DispatchQueue.main.async {
                 guard let self, player.timeControlStatus == .playing else { return }
@@ -461,6 +467,21 @@ final class PlaybackSession {
                 self.offerUpNext(at: time.seconds)
                 self.chrome.refreshContextualActions(at: time.seconds)
                 if let deadline = self.sleepDeadline, Date() >= deadline { self.sleepTimerFired() }
+            }
+        }
+    }
+
+    /// Asks the system player ten times a second, until the picture shows, whether its first frame
+    /// is ready. Not key-value observing its `isReadyForDisplay`, which follows the player layer
+    /// inside the system player, so the observation most likely reached that layer; it was never
+    /// removed. Three crashes on the Apple TV (2026-12-07) were a layer freed while still key-value
+    /// observed, during playback of real videos.
+    private func watchForFirstFrame() {
+        revealTask?.cancel()
+        revealTask = Task { [weak self] in
+            while let self, !Task.isCancelled, !self.isClosed, !self.showsPicture {
+                self.revealPicture()
+                try? await Task.sleep(for: .milliseconds(100))
             }
         }
     }
@@ -890,7 +911,9 @@ final class PlaybackSession {
         guard !isClosed else { return }
         isClosed = true
         loadTask?.cancel()
+        revealTask?.cancel()
         finishItem()
+        DanmakuMaskView.end(on: danmaku.view)
         danmaku.detach()
         captions.detach()
         monitor.detach()

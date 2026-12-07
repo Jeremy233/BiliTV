@@ -15,6 +15,7 @@ struct BiliTVApp: App {
     init() {
         FramePacingProbe.shared.startIfAsked()
         #if DEBUG
+        ExceptionLog.install()
         BTRLog.handler = { print("[BTR] \($0)") }
         print("[Display] eligibleForHDR=\(AVPlayer.eligibleForHDRPlayback)")
         #endif

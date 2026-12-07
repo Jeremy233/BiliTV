@@ -57,10 +57,12 @@ final class LiveDanmakuLayer {
 
     var isEnabled: Bool { settings.enabled }
 
-    /// Turns danmaku on or off everywhere: the setting is the one the video player uses.
+    /// Turns danmaku on or off everywhere: the setting is the one the video player uses, kept by
+    /// `SettingsStore`. Written past it, the stored value and the store's drifted apart, and the
+    /// store's next save put back whatever it held.
     func setEnabled(_ on: Bool) {
         settings.enabled = on
-        UserDefaults.standard.set(on, forKey: DanmakuSettings.Keys.enabled)
+        SettingsStore.shared.danmaku.enabled = on
         view.isHidden = !on
         if !on { clear() }
     }

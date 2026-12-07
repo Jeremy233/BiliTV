@@ -120,7 +120,10 @@ public final class BTRPlaybackSession: @unchecked Sendable {
                 await downloader.prime(id: l.track.id, range: l.segments[at].range)
             }
         }
-        return proxy.url(for: "/master.m3u8")!
+        // Closed while this was under way (the player left during loading): the proxy has stopped.
+        try Task.checkCancellation()
+        guard let master = proxy.url(for: "/master.m3u8") else { throw TransferFailure(.cancelled, "the proxy stopped") }
+        return master
     }
 
     func load(_ t: DashTrack) async throws -> Loaded {

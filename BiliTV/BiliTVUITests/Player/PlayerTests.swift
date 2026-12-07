@@ -127,6 +127,57 @@ final class PlayerTests: BiliTVTestCase {
         attachScreenshot("subtitles-with-bar")
     }
 
+    /// The danmaku on screen, as the debug build says: count, and whether they can be seen. Faded
+    /// out, the view is not in the element tree at all.
+    private var danmaku: (count: Int, shown: Bool) {
+        let view = element("player.danmakuView")
+        guard view.exists else { return (0, false) }
+        let parts = (view.value as? String ?? "").split(separator: " ")
+        return (Int(parts.first ?? "") ?? 0, parts.last == "shown")
+    }
+
+    /// A subtitle line coming or going leaves the danmaku where they are. The mock subtitles change
+    /// every five seconds with a gap between lines; each change used to take every comment off the
+    /// screen at once.
+    func testSubtitleLinesLeaveTheDanmakuOnScreen() {
+        play(extra: ["-danmaku", "on", "-subtitles", "on"])
+        let deadline = Date().addingTimeInterval(20)
+        while danmaku.count < 5, Date() < deadline { settle(0.5) }
+        XCTAssertGreaterThanOrEqual(danmaku.count, 5, "the danmaku did not come")
+        var counts: [Int] = []
+        let end = Date().addingTimeInterval(12)
+        while Date() < end {
+            counts.append(danmaku.count)
+            settle(0.3)
+        }
+        XCTAssertGreaterThanOrEqual(counts.min() ?? 0, 3, "the danmaku went off the screen as the subtitles changed: \(counts)")
+        attachScreenshot("danmaku-with-subtitles")
+    }
+
+    /// Danmaku step back while an info tab is open, also after moving along the tab row, and come
+    /// back when the panel closes, each time.
+    func testDanmakuComeBackAfterTheInfoTabs() {
+        play(extra: ["-danmaku", "on"])
+        XCTAssertTrue(danmaku.shown, "the danmaku are hidden before any tab opened")
+        for round in 1...2 {
+            openInfoTab(showing: "player.like")
+            settle(1)
+            XCTAssertFalse(danmaku.shown, "round \(round): the danmaku show over an open tab")
+            press(.up)
+            for button in [XCUIRemote.Button.right, .left, .right, .left] { press(button); settle(0.8) }
+            // Back until the panel has closed (from the tab row it can take two), and no further:
+            // one more closes the player.
+            for _ in 0..<3 where element("player.like").exists { press(.menu); settle(1.2) }
+            XCTAssertFalse(element("player.like").exists, "round \(round): the panel did not close")
+            XCTAssertTrue(player.exists, "round \(round): Back closed the player, not the panel")
+            // Closed from the tab row, the system never tells the tab it went: the danmaku come back
+            // with the control bar going at the latest.
+            waitForTheBarToHide()
+            attachScreenshot("round-\(round)-closed")
+            XCTAssertTrue(danmaku.shown, "round \(round): the danmaku stayed hidden after the panel closed")
+        }
+    }
+
     /// 弹幕 is a switch: one press turns danmaku off, the next on again; the item shows which.
     func testDanmakuMenu() {
         play(extra: ["-danmaku", "on"])

@@ -28,6 +28,17 @@ final class DanmakuView: UIView {
         container.frame = bounds
         CATransaction.commit()
     }
+
+    #if DEBUG
+    // UI tests read from here how many comments are up and whether they can be seen:
+    // `player.danmakuView`, "12 shown". (`player.danmaku` is the live room's 弹幕 button.)
+    override var isAccessibilityElement: Bool { get { true } set {} }
+    override var accessibilityIdentifier: String? { get { "player.danmakuView" } set {} }
+    override var accessibilityValue: String? {
+        get { "\(container.sublayers?.count ?? 0) \(isHidden || alpha < 0.5 ? "hidden" : "shown")" }
+        set {}
+    }
+    #endif
 }
 
 /// Lays danmaku out over a video. (A live room has its own, `LiveDanmakuLayer`.)
@@ -39,6 +50,8 @@ final class DanmakuController {
     private struct Active {
         let layer: CALayer
         let end: Double
+        /// The bottom of the comment on screen.
+        let bottom: CGFloat
     }
 
     let view = DanmakuView()
@@ -56,6 +69,8 @@ final class DanmakuController {
     private var segments: [Int: [Danmaku]] = [:]
     private var loading: Set<Int> = []
     private var failed: [Int: Date] = [:]
+    /// How many times a segment came back empty.
+    private var emptyAnswers: [Int: Int] = [:]
     /// Bumped by `reload`, so a segment of the previous part arriving late is dropped.
     private var generation = 0
     /// Everything with progress ≤ this (video seconds) has been considered for display.
@@ -70,9 +85,11 @@ final class DanmakuController {
     private var layoutSize: CGSize = .zero
     private var layoutFraction: Double = 0
 
-    /// While subtitles show, danmaku keep out of the band they sit in (with `avoidSubtitles`).
+    /// While subtitles show, danmaku keep out of the band they sit in (with `avoidSubtitles`). A
+    /// subtitle line coming or going changes only the lanes: it used to lay everything out again,
+    /// which took every comment off the screen at each line of the subtitles.
     var subtitlesVisible = false {
-        didSet { if subtitlesVisible != oldValue { layoutSize = .zero; relayoutIfNeeded() } }
+        didSet { if subtitlesVisible != oldValue { relayoutIfNeeded() } }
     }
 
     static let fixedDuration = 4.0
@@ -128,6 +145,7 @@ final class DanmakuController {
         segments = [:]
         loading = []
         failed = [:]
+        emptyAnswers = [:]
         lastTick = -1
         emittedUntil = -1
         clearAll()
@@ -171,8 +189,10 @@ final class DanmakuController {
         let now = player.currentTime().seconds
         guard now.isFinite else { return }
 
-        // Seek (or a big jump): start over from here.
-        if lastTick >= 0, now < lastTick - 0.5 || now > lastTick + 2.5 {
+        // Seek (or a big jump): start over from here. Forward, the time of a tick or two at the
+        // playback rate does not count: at 2× a hitch of the main thread looked like a seek.
+        let rate = max(1, Double(player.rate))
+        if lastTick >= 0, now < lastTick - 0.5 || now > lastTick + 2.5 * rate {
             clearAll()
             emittedUntil = now - 2.5
         }
@@ -223,6 +243,13 @@ final class DanmakuController {
 
     private func didLoad(_ index: Int, _ list: [Danmaku]) {
         loading.remove(index)
+        // An empty answer may be a refusal dressed as success: ask twice more, 15 s apart, before
+        // taking it. Kept at once, it left six minutes of the part without danmaku.
+        if list.isEmpty, emptyAnswers[index, default: 0] < 2 {
+            emptyAnswers[index, default: 0] += 1
+            failed[index] = Date()
+            return
+        }
         // Reverse (6) and advanced (7) comments are not drawn, so they are not kept either.
         let usable = list.filter { Self.isShown($0.displayMode) && $0.pool != 2 }
         segments[index] = usable
@@ -270,16 +297,31 @@ final class DanmakuController {
 
     private func relayoutIfNeeded() {
         let size = view.bounds.size
-        guard size != layoutSize || areaFraction != layoutFraction, size.width > 0 else { return }
-        layoutSize = size
-        layoutFraction = areaFraction
-        laneHeight = (baseFontSize * settings.fontScale * 1.75).rounded()
-        let lanes = max(1, Int((size.height * areaFraction) / laneHeight))
-        scrollLanes = Array(repeating: nil, count: lanes)
-        topLanes = Array(repeating: -1, count: lanes)
-        bottomLanes = Array(repeating: -1, count: lanes)
-        clearAll()
+        guard size.width > 0 else { return }
+        if size != layoutSize {
+            // A new size: everything is laid out again from scratch.
+            layoutSize = size
+            layoutFraction = areaFraction
+            laneHeight = (baseFontSize * settings.fontScale * 1.75).rounded()
+            let lanes = laneCount
+            scrollLanes = Array(repeating: nil, count: lanes)
+            topLanes = Array(repeating: -1, count: lanes)
+            bottomLanes = Array(repeating: -1, count: lanes)
+            clearAll()
+        } else if areaFraction != layoutFraction {
+            // Only the area: the comments on screen stay, but those reaching into a band that is
+            // no longer theirs go, and the lanes follow the new height. The bottom lanes count up
+            // from the area's bottom edge, which moved: they start over.
+            layoutFraction = areaFraction
+            let lanes = laneCount
+            scrollLanes = Array(scrollLanes.prefix(lanes)) + Array(repeating: nil, count: max(0, lanes - scrollLanes.count))
+            topLanes = Array(topLanes.prefix(lanes)) + Array(repeating: -1, count: max(0, lanes - topLanes.count))
+            bottomLanes = Array(repeating: -1, count: lanes)
+            removeBelow(layoutSize.height * areaFraction)
+        }
     }
+
+    private var laneCount: Int { max(1, Int((layoutSize.height * areaFraction) / laneHeight)) }
 
     /// Bilibili's "25" (standard size) at 100 %, on a 1920-pt wide screen. The default 125 % gives the
     /// prototype's 35 pt.
@@ -347,15 +389,26 @@ final class DanmakuController {
         layer.position = position
         // A fixed comment is only seen while its animation holds it at full opacity.
         if mode != .scroll { layer.opacity = 0 }
-        add(layer, anim: anim, end: end)
+        add(layer, anim: anim, end: end, bottom: position.y + h)
     }
 
-    private func add(_ layer: CALayer, anim: CAAnimation, end: Double) {
+    private func add(_ layer: CALayer, anim: CAAnimation, end: Double, bottom: CGFloat) {
         CATransaction.begin(); CATransaction.setDisableActions(true)
         layer.add(anim, forKey: "d")
         view.container.addSublayer(layer)
         CATransaction.commit()
-        active.append(Active(layer: layer, end: end))
+        active.append(Active(layer: layer, end: end, bottom: bottom))
+    }
+
+    /// Takes off the comments that reach below `y`, and only those.
+    private func removeBelow(_ y: CGFloat) {
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        active.removeAll { a in
+            guard a.bottom > y else { return false }
+            a.layer.removeFromSuperlayer()
+            return true
+        }
+        CATransaction.commit()
     }
 
     /// A lane is free when the previous comment's tail has fully entered the screen by `start`

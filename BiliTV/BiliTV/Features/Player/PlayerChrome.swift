@@ -28,8 +28,10 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
     private var captionBottom: NSLayoutConstraint?
     private var statsView: UIView?
     private let dim = UIView()
-    /// How many of the app's info tabs are on screen (one while the panel shows one of them).
-    private var visibleTabs = 0
+    /// The app's info tabs on screen (one while the panel shows one of them). A set, not a count:
+    /// the system can tell a tab it appears twice before it tells it once that it went, and a count
+    /// then stayed above zero, with the danmaku hidden until the player closed.
+    private var visibleTabs: Set<PlayerInfoTab> = []
     private var tabs: [PlayerInfoTab: UIViewController] = [:]
     private var tabOrder: [PlayerInfoTab] = []
     private var actionKeys: [String] = []
@@ -144,10 +146,11 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         if url == artworkURL { publishArtwork(); return }
         artworkURL = url
         artwork = nil
-        Task {
-            guard let loaded = await ImagePipeline.shared.image(for: url, maxPixel: 1280), artworkURL == url else { return }
-            artwork = loaded.image
-            publishArtwork()
+        // Weak: the chrome must not outlive its session, which it holds unowned.
+        Task { [weak self] in
+            guard let loaded = await ImagePipeline.shared.image(for: url, maxPixel: 1280), let self, self.artworkURL == url else { return }
+            self.artwork = loaded.image
+            self.publishArtwork()
         }
     }
 
@@ -251,6 +254,9 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         guard order != tabOrder else { return }
         tabOrder = order
         controller.customInfoViewControllers = order.map(tab)
+        // A tab taken away while it showed is not always told it disappeared.
+        visibleTabs.formIntersection(order)
+        updateDanmakuVisibility()
     }
 
     private func tab(_ kind: PlayerInfoTab) -> UIViewController {
@@ -263,20 +269,37 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         case .comments: AnyView(PlayerCommentsTab(session: session))
         }
         let host = PanelTabController(rootView: AnyView(content.playerEnvironment(session)))
-        host.onVisibilityChange = { [weak self] visible in self?.tabVisibilityChanged(visible) }
+        host.onVisibilityChange = { [weak self] visible in self?.tabVisibilityChanged(kind, visible) }
         host.title = kind.title
         tabs[kind] = host
         return host
     }
 
     /// While one of the app's tabs is open the picture dims and danmaku step back.
-    private func tabVisibilityChanged(_ visible: Bool) {
-        visibleTabs = max(0, visibleTabs + (visible ? 1 : -1))
-        let open = visibleTabs > 0
-        UIView.animate(withDuration: 0.35) { [dim, session] in
-            dim.alpha = open ? PlayerPanelMetrics.dim : 0
-            session.danmaku.view.alpha = open || session.ending != nil ? 0 : 1
-        }
+    private func tabVisibilityChanged(_ tab: PlayerInfoTab, _ visible: Bool) {
+        if visible { visibleTabs.insert(tab) } else { visibleTabs.remove(tab) }
+        let open = !visibleTabs.isEmpty
+        UIView.animate(withDuration: 0.35) { [dim] in dim.alpha = open ? PlayerPanelMetrics.dim : 0 }
+        updateDanmakuVisibility()
+    }
+
+    /// The control bar is going, and the info panel with it. The system does not always tell a tab
+    /// that it went: after focus has been up on the tab row, closing the panel sends nothing, and the
+    /// picture stayed dim with the danmaku hidden until the player closed (seen on the Apple TV,
+    /// `PlayerTests.testDanmakuComeBackAfterTheInfoTabs`).
+    private func tabsWentAway() {
+        guard !visibleTabs.isEmpty else { return }
+        visibleTabs.removeAll()
+        UIView.animate(withDuration: 0.35) { [dim] in dim.alpha = 0 }
+        updateDanmakuVisibility()
+    }
+
+    /// Danmaku step back while a tab is open or the end of the item shows. The one place that says
+    /// so: the tab and the end each set it on their own before, and the end going away showed the
+    /// danmaku over an open tab.
+    func updateDanmakuVisibility() {
+        let shown = visibleTabs.isEmpty && session.ending == nil
+        UIView.animate(withDuration: 0.3) { [session] in session.danmaku.view.alpha = shown ? 1 : 0 }
     }
 
     // MARK: - Transport bar: 弹幕, 画质, 更多
@@ -402,6 +425,7 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
                                           with coordinator: AVPlayerViewControllerAnimationCoordinator) {
         MainActor.assumeIsolated {
             session.transportBar(visible: visible)
+            if !visible { tabsWentAway() }
             captionBottom?.constant = -(visible ? Self.captionInsetWithBar : Self.captionInset)
             coordinator.addCoordinatedAnimations({ [weak self] in
                 self?.controller.contentOverlayView?.layoutIfNeeded()
