@@ -283,7 +283,7 @@ struct LibraryFolderContent: View {
             case .page: LockupGrid(items: cells, onNearEnd: loadMore, prefetch: cover) { lockup($0.item) }
             case .pane: FolderPaneGrid(items: cells, columns: layout.columns, onNearEnd: loadMore, prefetch: cover) { lockup($0.item) }
             }
-            if model.isLoadingMore { FolderGridSkeleton(columns: layout.columns, rows: 1) }
+            LoadingMoreRow(isLoading: { model.isLoadingMore }) { FolderGridSkeleton(columns: layout.columns, rows: 1) }
         }
     }
 

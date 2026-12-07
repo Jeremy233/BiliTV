@@ -44,9 +44,8 @@ struct HistoryScreen: View {
             if hasAppeared { Task { await model.refresh(services.library, reorder: tracker.current == nil) } }
             hasAppeared = true
         }
-        .onChange(of: player.current == nil) { _, closed in
+        .onPlayerClosed {
             // The player reports its last position as it closes; read it back once it has landed.
-            guard closed else { return }
             Task {
                 try? await Task.sleep(for: .seconds(1.5))
                 await model.refresh(services.library, reorder: tracker.current == nil)
@@ -144,7 +143,7 @@ struct HistoryScreen: View {
                 .padding(.top, isFirst ? Theme.Metrics.headerSpacing : Theme.Metrics.rowSpacing)
                 .transition(.opacity)
             }
-            if model.isLoadingMore {
+            LoadingMoreRow(isLoading: { model.isLoadingMore }) {
                 GridSkeleton(columns: 4, rows: 1).padding(.top, Theme.Metrics.rowSpacing)
             }
         }

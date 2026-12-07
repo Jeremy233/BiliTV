@@ -33,7 +33,6 @@ public struct RangePiece: Hashable, Sendable {
     public let index: Int
     public let range: ByteRange
     public var start: Int { range.start }
-    public var end: Int { range.end }
     public var length: Int { range.length }
 }
 
@@ -88,18 +87,6 @@ public enum RangeCore {
             guard r.location != NSNotFound, let rr = Range(r, in: s) else { return "" }
             return String(s[rr])
         }
-    }
-
-    /// `"0-99"` → 0...99.
-    public static func parseByteRange(_ value: String) -> ByteRange? {
-        guard let c = captures(#"^(\d+)-(\d+)$"#, value), let s = Int(c[0]), let e = Int(c[1]), e >= s else { return nil }
-        return ByteRange(start: s, end: e)
-    }
-
-    /// `"bytes=0-99"` → 0...99 (closed ranges only, as BTR).
-    public static func parseRangeHeader(_ value: String) -> ByteRange? {
-        guard let r = parseRequestRange(value), let end = r.end else { return nil }
-        return ByteRange(start: r.start, end: end)
     }
 
     /// `"bytes=0-99"` or `"bytes=100-"`. Suffix ranges (`bytes=-500`) and multi-ranges are not supported.
@@ -182,11 +169,6 @@ public enum RangeCore {
         return matches(mediaSuffix, url.path) && matches(mediaHost, host)
     }
 
-    public static func isBilibiliMediaURL(_ string: String) -> Bool {
-        guard let url = URL(string: string) else { return false }
-        return isBilibiliMediaURL(url)
-    }
-
     /// A host typed by hand for custom mode. Only Bilibili media hosts survive: signed
     /// addresses must never be sent anywhere else. Returns "" when refused.
     public static func normalizeCdnHost(_ value: String) -> String {
@@ -195,13 +177,6 @@ public enum RangeCore {
         let withScheme = text.range(of: #"^[a-z][a-z\d+.-]*://"#, options: .regularExpression) != nil ? text : "https://\(text)"
         guard let host = URLComponents(string: withScheme)?.host?.lowercased(), !host.isEmpty else { return "" }
         return matches(hostLabels, host) && matches(mediaHost, host) ? host : ""
-    }
-
-    /// Bytes/s as the BTR panels print it.
-    public static func formatSpeed(_ bps: Double) -> String {
-        let v = max(0, bps)
-        if v >= 1_048_576 { return String(format: v >= 10 * 1_048_576 ? "%.0f MB/s" : "%.1f MB/s", v / 1_048_576) }
-        return "\(Int((v / 1024).rounded())) KB/s"
     }
 }
 
@@ -222,6 +197,13 @@ public final class RangeCache {
     /// Bytes `start...end` and the file's total length, or nil when not fully held.
     public func get(_ key: String, start: Int, end: Int) -> (bytes: Data, total: Int)? {
         guard var file = files[key], end >= start, end < file.total else { return nil }
+        // The usual hit, a range stored and asked for whole (a prefetched segment): no copy.
+        if let i = file.pieces.firstIndex(where: { $0.start == start && $0.end == end }) {
+            clock += 1
+            file.pieces[i].used = clock
+            files[key] = file
+            return (file.pieces[i].bytes, file.total)
+        }
         var output = Data(count: end - start + 1)
         var used: [Int] = []
         var at = start
@@ -261,7 +243,9 @@ public final class RangeCache {
         if at <= end { gaps.append((at, end)) }
         for (from, to) in gaps {
             let s = bytes.startIndex + (from - start)
-            f.pieces.append(Piece(start: from, end: to, bytes: Data(bytes[s..<(s + to - from + 1)]), used: clock))
+            // Nothing of it held yet (the usual case): keep the caller's buffer rather than a copy of it.
+            let whole = from == start && to == end && bytes.startIndex == 0
+            f.pieces.append(Piece(start: from, end: to, bytes: whole ? bytes : Data(bytes[s..<(s + to - from + 1)]), used: clock))
             size += to - from + 1
         }
         f.pieces.sort { $0.start < $1.start }

@@ -30,8 +30,6 @@ public struct PlayerExtras: Sendable {
         self.subtitlesNeedLogin = subtitlesNeedLogin; self.resumeCID = resumeCID; self.resumeSeconds = resumeSeconds
         self.isInteractive = isInteractive
     }
-
-    public var hasSubtitles: Bool { !subtitles.isEmpty || subtitlesNeedLogin }
 }
 
 public struct VideoChapter: Sendable, Hashable {
@@ -43,9 +41,6 @@ public struct VideoChapter: Sendable, Hashable {
     public init(title: String, start: Int, end: Int, thumbnail: URL? = nil) {
         self.title = title; self.start = start; self.end = end; self.thumbnail = thumbnail
     }
-
-    /// "12:48".
-    public var startText: String { BiliFormat.duration(start) }
 }
 
 /// AI 视频总结: a summary paragraph plus an outline with jump points.
@@ -95,7 +90,7 @@ struct PlayerV2DTO: Decodable {
         struct Track: Decodable { let lan: String?; let lan_doc: String?; let subtitle_url: String?; let type: FlexInt? }
         let subtitles: LossyArray<Track>?
     }
-    struct Interaction: Decodable { let graph_version: FlexInt? }
+    struct Interaction: Decodable {}
 
     /// Milliseconds.
     let last_play_time: FlexInt?

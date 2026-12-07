@@ -59,8 +59,7 @@ struct WatchLaterScreen: View {
             if hasAppeared { Task { await refresh() } }
             hasAppeared = true
         }
-        .onChange(of: player.current == nil) { _, closed in
-            guard closed else { return }
+        .onPlayerClosed {
             Task {
                 try? await Task.sleep(for: .seconds(1.5))
                 await refresh()

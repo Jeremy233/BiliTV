@@ -20,6 +20,9 @@ commands:
   dm <BV> [--page N] [--seg N] [--login]
                    fetch one 6-min danmaku segment and print stats + a few samples
                    (anonymous unless --login; logged-in segments are much fuller)
+  browse <what> [arg]
+                   one-line checks of an endpoint: home | follow | toview | relation <BV> |
+                   folders | users <keyword> | followed | coinprobe [BV] | correspond
   logout           delete stored cookies
 
 Cookies are stored only in the Keychain (service "BiliKit"); they are never written to disk or printed.
@@ -55,9 +58,8 @@ guard let command = args.first else {
 }
 
 // Keychain only – login cookies must never land in a file (repo privacy rule).
-// `dm` (unless `--login`) and `browse related|season` need no login: use an anonymous in-memory
-// jar (no Keychain prompt).
-let anonymous = (command == "dm" && !dmWithLogin) || (command == "browse" && args.count >= 2 && ["related", "season"].contains(args[1]))
+// `dm` (unless `--login`) needs no login: use an anonymous in-memory jar (no Keychain prompt).
+let anonymous = command == "dm" && !dmWithLogin
 let client = anonymous ? BiliClient(persistence: MemoryCookiePersistence())
                        : BiliClient(persistence: KeychainCookiePersistence())
 
@@ -202,34 +204,12 @@ func printAudio(_ s: DashStream, tag: String) {
     }
     switch what {
     case "home": show(try await client.recommended())
-    case "related": show(try await client.related(bvid: arg ?? "BV11f4y1K7Wx"))
-    case "season":
-        let v = try await client.view(bvid: arg ?? "BV11f4y1K7Wx")
-        print("  pages: \(v.pages?.count ?? 0)  \(v.pages?.map(\.part).prefix(4).joined(separator: " | ") ?? "")")
-        if let s = v.ugcSeason {
-            print("  合集 \(s.id) \(s.title): \(s.sections?.count ?? 0) sections, \(s.episodes.count) episodes (ep_count \(s.epCount ?? -1))")
-            show(s.episodes.map(\.card))
-        } else { print("  no ugc_season") }
     case "follow": let p = try await client.followedVideos(); show(p.cards); print("  next offset: \(p.nextOffset != nil)")
-    case "search": let p = try await client.searchVideos(arg ?? "4K"); show(p.cards); print("  page \(p.page)/\(p.numPages)")
-    case "history": let p = try await client.history(); show(p.cards); print("  more: \(p.next != nil)")
     case "toview": show(try await client.watchLater())
     case "relation": print("  \(try await client.relation(bvid: arg ?? "BV19u8BzREBk"))")
     case "folders":
         let mid = try await client.nav().mid ?? 0
         for f in try await client.favFolders(mid: mid) { print("  folder \(f.title) items=\(f.mediaCount)") }
-        if let f = try await client.favFolders(mid: mid).first { show(try await client.favContents(folderID: f.id).cards) }
-    case "comments":
-        let v = try await client.view(bvid: arg ?? "BV19u8BzREBk")
-        let p = try await client.comments(aid: v.aid)
-        print("  total \(p.total) next \(p.nextPage.map(String.init) ?? "-")")
-        for c in p.comments.prefix(4) { print("  [\(c.likes)] \(c.userName): \(c.message.prefix(40))  replies=\(c.replyCount)/\(c.replies.count)") }
-    case "up":
-        let mid = Int(arg ?? "") ?? 946974
-        let c = try await client.uploaderCard(mid: mid)
-        print("  \(c.name) fans=\(c.fans) videos=\(c.archiveCount ?? -1) following=\(c.following) face=\(c.face != nil)")
-        let p = try await client.uploaderVideos(mid: mid)
-        show(p.cards); print("  next \(p.nextPage.map(String.init) ?? "-")")
     case "coinprobe":
         // Sends a coin request for a video that doesn't exist (aid 0): nothing can be spent, but
         // the error code shows whether the request passed the auth checks (-401 = rejected).
@@ -238,18 +218,10 @@ func printAudio(_ s: DashStream, tag: String) {
         let aid = arg != nil ? try await client.view(bvid: bv).aid : 0
         do { try await client.addCoins(aid: aid, bvid: bv, count: 1, alsoLike: false); print("  unexpected success") }
         catch { print("  \(error)") }
-    case "popular": show(try await client.popular().cards)
-    case "ranking": show(try await client.ranking(rid: Int(arg ?? "0") ?? 0))
-    case "hot": print("  " + (try await client.hotWords()).prefix(6).joined(separator: " | "))
     case "users":
         let p = try await client.searchUsers(arg ?? "影视飓风")
         for u in p.users.prefix(5) { print("  \(u.mid) \(u.name) fans=\(u.fans) videos=\(u.videos) face=\(u.face != nil)") }
         print("  page \(p.page)/\(p.numPages)")
-    case "subs":
-        let v = try await client.view(bvid: arg ?? "BV1Sv1CzTEX6")
-        let tracks = try await client.subtitleTracks(aid: v.aid, cid: v.cid)
-        for t in tracks { print("  \(t.lan) \(t.name) ai=\(t.isAI) host=\(t.url.host ?? "?")") }
-        if let t = tracks.first { let l = try await client.subtitleLines(t); print("  \(l.count) lines; first: \(l.first.map { "\($0.from)-\($0.to) \($0.text)" } ?? "-")") }
     case "followed":
         let mid = try await client.nav().mid ?? 0
         let start = Date()
@@ -259,14 +231,7 @@ func printAudio(_ s: DashStream, tag: String) {
         // Read-only check of the refresh handshake: is the RSA path accepted and refresh_csrf returned?
         let r = try await client.checkRefreshHandshake()
         print("  refresh needed: \(r.needed)  refresh_csrf found: \(r.csrfFound)  refresh_token stored: \(await client.refreshToken != nil)")
-    case "dmfilter":
-        // Counts only: the blocklist itself is the user's private data.
-        let rules = try await client.danmakuFilterRules()
-        var kinds: [String: Int] = [:]
-        for r in rules { kinds["\(r.kind)", default: 0] += 1 }
-        print("  \(rules.count) rules: \(kinds.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))")
-        if let u = rules.first(where: { $0.kind == .user }) { print("  user rule looks like a midHash: \(u.filter.allSatisfy(\.isHexDigit)) (len \(u.filter.count))") }
-    default: throw CLIError("browse home|follow|search <kw>|history|toview|relation <bv>|folders|comments <bv>|up <mid>")
+    default: throw CLIError("browse home|follow|toview|relation <bv>|folders|users <kw>|followed|coinprobe [bv]|correspond")
     }
 }
 

@@ -234,15 +234,6 @@ extension BiliClient {
     public func clearHistory() async throws {
         try await postAction("https://api.bilibili.com/x/v2/history/clear", form: ["business": ""])
     }
-
-    /// Whether recording of new history is paused (历史记录 → 暂停记录).
-    public func isHistoryPaused() async throws -> Bool {
-        try await get(FlexBool.self, "https://api.bilibili.com/x/v2/history/shadow").value
-    }
-
-    public func setHistoryPaused(_ paused: Bool) async throws {
-        try await postAction("https://api.bilibili.com/x/v2/history/shadow/set", form: ["switch": paused ? "true" : "false"])
-    }
 }
 
 // MARK: - Watch later
@@ -255,11 +246,6 @@ extension BiliClient {
     /// Removes the videos already watched to the end.
     public func removeWatchedFromWatchLater() async throws {
         try await postAction("https://api.bilibili.com/x/v2/history/toview/clear", form: ["clean_type": "2"])
-    }
-
-    /// Empties the list.
-    public func clearWatchLater() async throws {
-        try await postAction("https://api.bilibili.com/x/v2/history/toview/clear", form: ["clean_type": "0"])
     }
 }
 
@@ -292,14 +278,6 @@ public struct FavFolderPage: Sendable {
 
 public enum FavOrder: Sendable, Hashable, CaseIterable {
     case recentlyAdded, mostPlayed, newest
-
-    public var title: String {
-        switch self {
-        case .recentlyAdded: "最近收藏"
-        case .mostPlayed: "最多播放"
-        case .newest: "最近投稿"
-        }
-    }
 
     var param: String {
         switch self {
@@ -358,15 +336,6 @@ extension BiliClient {
     public func subscribedFavFolders(mid: Int, page: Int = 1, pageSize: Int = 20) async throws -> FavFolderPage {
         try await get(FavFolderListDTO.self, "https://api.bilibili.com/x/v3/fav/folder/collected/list", query: [
             "up_mid": String(mid), "pn": String(page), "ps": String(pageSize), "platform": "web",
-        ]).page(requested: page)
-    }
-
-    /// The videos of a folder, sorted and optionally filtered by a keyword.
-    public func favFolderVideos(folderID: Int, order: FavOrder = .recentlyAdded, keyword: String = "",
-                                page: Int = 1, pageSize: Int = 20) async throws -> SpacePage {
-        try await get(FavResourceList.self, "https://api.bilibili.com/x/v3/fav/resource/list", query: [
-            "media_id": String(folderID), "pn": String(page), "ps": String(pageSize), "keyword": keyword,
-            "order": order.param, "type": "0", "tid": "0", "platform": "web",
         ]).page(requested: page)
     }
 }
@@ -438,13 +407,6 @@ public enum NotInterestedReason: Sendable, Hashable, CaseIterable {
     case content
     case uploader
 
-    public var title: String {
-        switch self {
-        case .content: "内容不感兴趣"
-        case .uploader: "不想看此UP主"
-        }
-    }
-
     var id: String {
         switch self {
         case .content: "1"
@@ -457,12 +419,6 @@ extension BiliClient {
     /// 不感兴趣 on a home-feed video, as the web home page sends it. `trackID` is the feed item's `track_id`.
     public func markNotInterested(aid: Int, ownerMID: Int, trackID: String? = nil, reason: NotInterestedReason = .content) async throws {
         try await postAction("https://api.bilibili.com/x/web-interface/feedback/dislike",
-                             form: Self.dislikeForm(aid: aid, ownerMID: ownerMID, trackID: trackID, reason: reason))
-    }
-
-    /// Takes a `markNotInterested` back.
-    public func undoNotInterested(aid: Int, ownerMID: Int, trackID: String? = nil, reason: NotInterestedReason = .content) async throws {
-        try await postAction("https://api.bilibili.com/x/web-interface/feedback/dislike/cancel",
                              form: Self.dislikeForm(aid: aid, ownerMID: ownerMID, trackID: trackID, reason: reason))
     }
 

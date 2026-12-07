@@ -93,3 +93,22 @@ final class PlayerCoordinator {
     /// Call it when the lockup loses focus: stops a prewarm that has not finished.
     func cancelPrewarm(_ request: PlayRequest) { PlaybackPrewarmer.shared.cancel(request) }
 }
+
+extension View {
+    /// Runs `action` when the player closes. The modifier reads the player, not the page: a page that
+    /// read it was built again in the frame the player opened and in the one it closed.
+    func onPlayerClosed(_ action: @escaping () -> Void) -> some View {
+        modifier(PlayerClosedModifier(action: action))
+    }
+}
+
+private struct PlayerClosedModifier: ViewModifier {
+    @Environment(PlayerCoordinator.self) private var player
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        content.onChange(of: player.current == nil) { _, closed in
+            if closed { action() }
+        }
+    }
+}

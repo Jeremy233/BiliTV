@@ -39,7 +39,7 @@ player.replaceCurrentItem(with: AVPlayerItem(url: masterURL))
 await session.proxy.updatePlayback(position: player.currentTime().seconds, rate: Double(player.rate))
 await downloader.reportBuffer(ahead: bufferedAheadSeconds, playing: player.rate > 0)
 await downloader.reportStall()                      // on AVPlayerItemPlaybackStalled
-for await s in session.proxy.statsStream() { … }    // speed, per-CDN status, active connections
+let s = await session.proxy.stats()                 // speed, per-CDN status, active connections
 ```
 
 **ATS:** the app's Info.plist needs `NSAppTransportSecurity → NSAllowsLocalNetworking = YES`. Without it, AVPlayer refuses the proxy's `http://127.0.0.1` URLs.
@@ -65,8 +65,8 @@ Left out as browser-only: `enabled`, `liveEnabled`, `episodeEnabled`, `blockInte
 | File | From BTR | What |
 |---|---|---|
 | `RangeCore.swift` | `src/range-core.js` | Parses `Range` and `Content-Range`, `splitRange` (128 KiB default floor, never below 32 KiB, at most 512 pieces), `concatChunks` (checks the total length), byte-capped LRU `RangeCache`, host normalization |
-| `SIDXParser.swift` | `src/sidx.js` | Parses sidx v0 and v1 into absolute segment ranges and durations, `segmentIndex(at:)`, plus `locateLayout` (init and index ranges from the file head) and `InitSegmentPatcher` |
-| `CDNResolver.swift` | `src/cdn-resolver.js` | The 9 mainland and 4 overseas upos hosts (also in `Resources/cdn-hosts.json`, loadable with `CDNHostConfig.load(from:)`), host swap that strips the port, Akamai and relay rules, `BanList`, and a resolver with back-off, speed routes and candidate ordering |
+| `SIDXParser.swift` | `src/sidx.js` | Parses sidx v0 and v1 into absolute segment ranges and durations, plus `locateLayout` (init and index ranges from the file head) and `InitSegmentPatcher` |
+| `CDNResolver.swift` | `src/cdn-resolver.js` | The 9 mainland and 4 overseas upos hosts (`CDNHostConfig.builtIn`), host swap that strips the port, Akamai and relay rules, `BanList`, and a resolver with back-off, speed routes and candidate ordering |
 | `AutoConcurrency.swift` | `createAutoConcurrency` | Steps the thread count along the ladder 8/12/16/24/32/48/64 with trials, rests and 412/429 pushback. Each new session starts at 16 |
 | `Downloader.swift` | `idm-downloader.js` | An actor with a 3-class priority queue (urgent / startup / normal), aging and deadline urgency, piece assignment weighted by measured speed, hedging, resume, 3 rounds of retries, a range cache, sharing of identical in-flight requests and promotion, and stats |
 | `Transport.swift` | (new) | Connection strategies: `URLSessionTransport(.shared / .perWorker)` and `NWHTTP1Transport` |
@@ -210,7 +210,7 @@ For each run, the output shows:
    ```
 
 3. Port the changes that apply to a proxy that AVPlayer drives. Skip page, MSE, live and UI code.
-4. Update the version and commit at the top of this README and in `THIRD-PARTY-NOTICES.md`, plus `Resources/cdn-hosts.json` if the host lists changed.
+4. Update the version and commit at the top of this README and in `THIRD-PARTY-NOTICES.md`, plus `CDNHostConfig.builtIn` if the host lists changed.
 
 ## Tests
 

@@ -32,9 +32,6 @@ final class SponsorSkipPlayback {
         self.service = service
     }
 
-    /// Whether a contextual-button key is one of this feature's.
-    static func owns(_ key: String) -> Bool { key.hasPrefix(keyPrefix) }
-
     private var clock: Double { ProcessInfo.processInfo.systemUptime }
 
     /// An item started (`PlaybackSession.begin`). Looks up the part's segments when 空降助手 is on

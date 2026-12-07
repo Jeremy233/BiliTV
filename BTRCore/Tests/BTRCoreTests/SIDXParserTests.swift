@@ -15,7 +15,6 @@ final class SIDXParserTests: XCTestCase {
         XCTAssertEqual(index.segments.map(\.startTime), [0, 2, 4])
         XCTAssertEqual(index.segments.last?.endTime, 5.5)
         XCTAssertEqual(index.segments[1].durationSeconds, 2)
-        XCTAssertEqual(index.totalDuration, 5.5)
     }
 
     func testParsesVersion1FirstOffsetAndSkipsHierarchicalRefs() throws {
@@ -45,16 +44,6 @@ final class SIDXParserTests: XCTestCase {
         var bad = Fixture.sidx(refs: [.init(size: 10, duration: 1)])
         bad[8] = 2 // version 2
         XCTAssertNil(SIDXParser.parse(Data(bad)))
-    }
-
-    func testSegmentIndexAt() throws {
-        let index = try XCTUnwrap(SIDXParser.parse(Data(Fixture.sidx(refs: (0..<5).map { _ in .init(size: 10, duration: 2000) }))))
-        XCTAssertEqual(SIDXParser.segmentIndex(at: 0, in: index.segments), 0)
-        XCTAssertEqual(SIDXParser.segmentIndex(at: 3.9, in: index.segments), 1)
-        XCTAssertEqual(SIDXParser.segmentIndex(at: 4, in: index.segments), 2)
-        XCTAssertEqual(SIDXParser.segmentIndex(at: 999, in: index.segments), 4)
-        XCTAssertEqual(SIDXParser.segmentIndex(at: -5, in: index.segments), 0)
-        XCTAssertEqual(SIDXParser.segmentIndex(at: 1, in: []), -1)
     }
 
     func testLocatesInitAndIndexRanges() throws {

@@ -268,7 +268,6 @@ public final class NWHTTP1Transport: RangeTransport, @unchecked Sendable {
     public var name: String { "nw-http1" }
     private let lock = NSLock()
     private var idle: [String: NWSocket] = [:]
-    private var counter = 0
 
     public init() {}
 

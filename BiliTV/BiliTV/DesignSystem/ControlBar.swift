@@ -31,13 +31,6 @@ struct ControlBar<Leading: View, Trailing: View>: View {
     }
 }
 
-extension ControlBar where Leading == EmptyView {
-    /// Only actions on the right.
-    init(@ViewBuilder trailing: () -> Trailing) {
-        self.init(leading: { EmptyView() }, trailing: trailing)
-    }
-}
-
 extension ControlBar where Trailing == EmptyView {
     /// Only a segmented control on the left.
     init(@ViewBuilder leading: () -> Leading) {

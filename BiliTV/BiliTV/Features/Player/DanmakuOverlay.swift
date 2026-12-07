@@ -4,11 +4,10 @@ import BiliKit
 
 /// Danmaku renderer driven by Core Animation.
 ///
-/// The container layer's local time follows a clock: the video time for a video (`speed` = playback
-/// rate, `timeOffset` = current item time), or the wall clock for a live room. Every comment is a
-/// bitmap layer whose animation has `beginTime` = the comment's own start, so the render server moves
-/// it in lock-step with the clock, with no per-frame work in the app. Pause, rate and seek only touch
-/// the container's timing.
+/// The container layer's local time follows the video (`speed` = playback rate, `timeOffset` =
+/// current item time). Every comment is a bitmap layer whose animation has `beginTime` = the
+/// comment's own start, so the render server moves it in lock-step with the clock, with no
+/// per-frame work in the app. Pause, rate and seek only touch the container's timing.
 @MainActor
 final class DanmakuView: UIView {
     let container = CALayer()
@@ -31,11 +30,10 @@ final class DanmakuView: UIView {
     }
 }
 
-/// Lays danmaku out over a video or a live room.
+/// Lays danmaku out over a video. (A live room has its own, `LiveDanmakuLayer`.)
 ///
-/// Video: `init(settings:loadSegment:)`, then `attach(to:)` the player; `reload(loadSegment:)` when
-/// the part changes. Live: `init(settings:)` and hand each batch that arrives to `show(_:)`.
-/// Either way, put `view` over the picture and call `detach()` when done.
+/// `init(settings:loadSegment:)`, then `attach(to:)` the player; `reload(loadSegment:)` when the
+/// part changes. Put `view` over the picture and call `detach()` when done.
 @MainActor
 final class DanmakuController {
     private struct Active {
@@ -45,7 +43,7 @@ final class DanmakuController {
 
     let view = DanmakuView()
     private(set) var settings: DanmakuSettings
-    private var loadSegment: (@Sendable (Int) async throws -> [Danmaku])?
+    private var loadSegment: @Sendable (Int) async throws -> [Danmaku]
     /// The account's block list (keywords and users); nil lets everything through.
     var isBlocked: ((Danmaku) -> Bool)?
 
@@ -53,9 +51,6 @@ final class DanmakuController {
     private var timeObserver: Any?
     private var rateObservation: NSKeyValueObservation?
     private var statusObservation: NSKeyValueObservation?
-    /// Live rooms: housekeeping without a player.
-    private var liveTimer: Timer?
-    private let isLive: Bool
 
     /// Loaded segments (1-based index → comments sorted by time).
     private var segments: [Int: [Danmaku]] = [:]
@@ -85,30 +80,11 @@ final class DanmakuController {
     /// The lowest the danmaku area reaches while subtitles show, as a fraction of the height.
     static let subtitleBandTop = 0.74
 
-    /// A video: comments come from 6-minute segments on the player's timeline.
+    /// Comments come from 6-minute segments on the player's timeline.
     init(settings: DanmakuSettings, loadSegment: @escaping @Sendable (Int) async throws -> [Danmaku]) {
         self.settings = settings
         self.loadSegment = loadSegment
-        isLive = false
         applyAppearance()
-    }
-
-    /// A live room: no timeline; `show(_:)` sends comments across as they arrive.
-    init(settings: DanmakuSettings) {
-        self.settings = settings
-        isLive = true
-        applyAppearance()
-        liveTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.liveTick() }
-        }
-    }
-
-    var isEnabled: Bool { settings.enabled }
-
-    func setEnabled(_ on: Bool) {
-        var s = settings
-        s.enabled = on
-        apply(s)
     }
 
     /// Takes new settings at once: area, size, speed and filters apply to what comes next.
@@ -120,7 +96,7 @@ final class DanmakuController {
             || new.avoidSubtitles != old.avoidSubtitles {
             layoutSize = .zero
             clearAll()
-            if new.enabled, !isLive, let player { emittedUntil = player.currentTime().seconds - 2; tick() }
+            if new.enabled, let player { emittedUntil = player.currentTime().seconds - 2; tick() }
         }
     }
 
@@ -162,8 +138,6 @@ final class DanmakuController {
         timeObserver = nil
         rateObservation = nil
         statusObservation = nil
-        liveTimer?.invalidate()
-        liveTimer = nil
         clearAll()
     }
 
@@ -188,26 +162,6 @@ final class DanmakuController {
 
     private var containerTime: Double {
         view.container.convertTime(CACurrentMediaTime(), from: nil)
-    }
-
-    // MARK: - Live
-
-    /// Sends comments that just arrived across the screen, spread over the next moment so a burst
-    /// does not start in one column.
-    func show(_ items: [Danmaku]) {
-        guard isLive, settings.enabled else { return }
-        relayoutIfNeeded()
-        guard layoutSize.width > 0 else { return }
-        let now = containerTime
-        let usable = items.filter { settings.allows($0) && !(isBlocked?($0) ?? false) }
-        for (i, item) in usable.enumerated() {
-            place(item, start: now + Self.lookahead + Double(i) * 0.12, now: now)
-        }
-    }
-
-    private func liveTick() {
-        relayoutIfNeeded()
-        removeExpired(now: containerTime)
     }
 
     // MARK: - Tick
@@ -240,8 +194,10 @@ final class DanmakuController {
         }
     }
 
+    /// With danmaku off nothing is fetched: turning them on fetches the segment then.
     private func ensureSegments(around t: Double) {
-        guard let load = loadSegment else { return }
+        guard settings.enabled else { return }
+        let load = loadSegment
         let idx = BiliClient.danmakuSegmentIndex(at: t)
         var want = [idx]
         // Prefetch the next segment 30 s before it starts.
@@ -267,13 +223,18 @@ final class DanmakuController {
 
     private func didLoad(_ index: Int, _ list: [Danmaku]) {
         loading.remove(index)
-        let usable = list.filter { $0.displayMode != nil && $0.pool != 2 }
+        // Reverse (6) and advanced (7) comments are not drawn, so they are not kept either.
+        let usable = list.filter { Self.isShown($0.displayMode) && $0.pool != 2 }
         segments[index] = usable
         // Catch up on what this segment would have shown in the last few seconds.
         if let now = player?.currentTime().seconds, now.isFinite, settings.enabled {
             let lo = max(now - 3, Double(index - 1) * BiliClient.danmakuSegmentSeconds)
             emitFrom(list: usable, from: lo, to: min(emittedUntil, now + Self.lookahead), now: now)
         }
+    }
+
+    private static func isShown(_ mode: Danmaku.Mode?) -> Bool {
+        mode == .scroll || mode == .top || mode == .bottom
     }
 
     // MARK: - Emission
@@ -325,25 +286,24 @@ final class DanmakuController {
     private var baseFontSize: CGFloat { 28 * max(0.5, layoutSize.width / 1920) }
 
     private func place(_ d: Danmaku, start: Double, now: Double) {
-        guard let mode = d.displayMode else { return }
+        guard let mode = d.displayMode, Self.isShown(mode) else { return }
         // Too old to be worth showing (a fixed comment that is almost over, etc.).
         if mode != .scroll, start + Self.fixedDuration - 0.5 < now { return }
         if mode == .scroll, start + settings.scrollDuration - 1 < now { return }
         if settings.maxOnScreen > 0, active.count >= settings.maxOnScreen { return }
 
         let fontSize = (baseFontSize * CGFloat(d.fontSize) / 25 * settings.fontScale).rounded()
-        guard let image = DanmakuRenderer.render(d.content, fontSize: fontSize, color: d.color,
-                                                 scale: view.traitCollection.displayScale) else { return }
-        let w = image.size.width, h = image.size.height
+        // Measured first and drawn only once it has a lane. At a dense moment most comments find
+        // none, and the drawing (the text twice, each with a shadow) is the expensive part: after a
+        // seek it used to be done for every comment of the last seconds in one turn of the main thread.
+        guard let measured = DanmakuRenderer.measure(d.content, fontSize: fontSize, color: d.color) else { return }
+        let w = measured.size.width, h = measured.size.height
         let W = layoutSize.width
         let dur = settings.scrollDuration
 
-        let layer = CALayer()
-        layer.contents = image.cgImage
-        layer.contentsScale = image.scale
-        layer.bounds = CGRect(x: 0, y: 0, width: w, height: h)
-        layer.anchorPoint = CGPoint(x: 0, y: 0)
-
+        let position: CGPoint
+        let anim: CABasicAnimation
+        let end: Double
         switch mode {
         case .scroll:
             // Speed so that the whole travel (W + w) takes `dur`.
@@ -351,8 +311,8 @@ final class DanmakuController {
             guard let lane = freeScrollLane(start: start, width: w, speed: speed) else { return }
             scrollLanes[lane] = (start, w, speed)
             let y = CGFloat(lane) * laneHeight + (laneHeight - h) / 2
-            layer.position = CGPoint(x: W, y: y)   // model value: parked off-screen right
-            let anim = CABasicAnimation(keyPath: "position.x")
+            position = CGPoint(x: W, y: y)   // model value: parked off-screen right
+            anim = CABasicAnimation(keyPath: "position.x")
             anim.fromValue = W
             anim.toValue = -w
             anim.beginTime = start
@@ -360,26 +320,34 @@ final class DanmakuController {
             anim.fillMode = .both
             anim.isRemovedOnCompletion = false
             anim.timingFunction = CAMediaTimingFunction(name: .linear)
-            add(layer, anim: anim, end: start + dur)
-        case .top, .bottom:
+            end = start + dur
+        default:
             let lanes = mode == .top ? topLanes : bottomLanes
             guard let lane = lanes.firstIndex(where: { $0 <= start }) else { return }
             if mode == .top { topLanes[lane] = start + Self.fixedDuration } else { bottomLanes[lane] = start + Self.fixedDuration }
             let areaH = layoutSize.height * areaFraction
             let rowY = mode == .top ? CGFloat(lane) * laneHeight : areaH - CGFloat(lane + 1) * laneHeight
-            layer.position = CGPoint(x: (W - w) / 2, y: rowY + (laneHeight - h) / 2)
-            layer.opacity = 0
-            let anim = CABasicAnimation(keyPath: "opacity")
+            position = CGPoint(x: (W - w) / 2, y: rowY + (laneHeight - h) / 2)
+            anim = CABasicAnimation(keyPath: "opacity")
             anim.fromValue = 1
             anim.toValue = 1
             anim.beginTime = start
             anim.duration = Self.fixedDuration
             anim.fillMode = .removed
             anim.isRemovedOnCompletion = false
-            add(layer, anim: anim, end: start + Self.fixedDuration)
-        default:
-            return
+            end = start + Self.fixedDuration
         }
+
+        let image = DanmakuRenderer.draw(measured, scale: view.traitCollection.displayScale)
+        let layer = CALayer()
+        layer.contents = image.cgImage
+        layer.contentsScale = image.scale
+        layer.bounds = CGRect(x: 0, y: 0, width: w, height: h)
+        layer.anchorPoint = CGPoint(x: 0, y: 0)
+        layer.position = position
+        // A fixed comment is only seen while its animation holds it at full opacity.
+        if mode != .scroll { layer.opacity = 0 }
+        add(layer, anim: anim, end: end)
     }
 
     private func add(_ layer: CALayer, anim: CAAnimation, end: Double) {
@@ -431,8 +399,21 @@ final class DanmakuController {
 /// Draws one comment into a bitmap (SPEC 6.14): the system font at medium weight (苹方 for Chinese)
 /// in the comment's colour over a soft dark shadow, no outline. The shadow is drawn into the
 /// bitmap once, so it costs nothing while the comment travels.
+/// Measuring and drawing are apart: a comment is measured to find it a lane, and drawn only if it
+/// gets one.
 enum DanmakuRenderer {
-    static func render(_ text: String, fontSize: CGFloat, color: UInt32, scale: CGFloat) -> UIImage? {
+    /// A comment that has been measured and not drawn yet. Finding it a lane needs only its size.
+    struct Measured {
+        fileprivate let text: String
+        fileprivate let attributes: [NSAttributedString.Key: Any]
+        fileprivate let near: CGFloat
+        fileprivate let far: CGFloat
+        fileprivate let pad: CGFloat
+        /// In points, shadows included: the size of the picture `draw` makes.
+        let size: CGSize
+    }
+
+    static func measure(_ text: String, fontSize: CGFloat, color: UInt32) -> Measured? {
         let s = text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
         guard !s.isEmpty else { return nil }
         let font = UIFont.systemFont(ofSize: fontSize, weight: .medium)
@@ -443,16 +424,24 @@ enum DanmakuRenderer {
         let near = max(1.5, fontSize / 18), far = max(4, fontSize / 5)
         let pad = ceil(far + near)
         let canvas = CGSize(width: ceil(size.width) + pad * 2, height: ceil(size.height) + pad * 2)
+        return Measured(text: s, attributes: attributes, near: near, far: far, pad: pad, size: canvas)
+    }
+
+    static func draw(_ m: Measured, scale: CGFloat) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
         format.opaque = false
-        return UIGraphicsImageRenderer(size: canvas, format: format).image { ctx in
+        // Comment colours are plain sRGB. Left to itself the renderer may pick an extended-range
+        // bitmap on a wide-colour display: twice the memory per comment, for nothing.
+        format.preferredRange = .standard
+        return UIGraphicsImageRenderer(size: m.size, format: format).image { ctx in
             let cg = ctx.cgContext
-            let origin = CGPoint(x: pad, y: pad)
-            cg.setShadow(offset: CGSize(width: 0, height: near / 2), blur: far, color: UIColor(white: 0, alpha: 0.45).cgColor)
-            (s as NSString).draw(at: origin, withAttributes: attributes)
-            cg.setShadow(offset: CGSize(width: 0, height: near / 2), blur: near * 2, color: UIColor(white: 0, alpha: 0.7).cgColor)
-            (s as NSString).draw(at: origin, withAttributes: attributes)
+            let origin = CGPoint(x: m.pad, y: m.pad)
+            let text = m.text as NSString
+            cg.setShadow(offset: CGSize(width: 0, height: m.near / 2), blur: m.far, color: UIColor(white: 0, alpha: 0.45).cgColor)
+            text.draw(at: origin, withAttributes: m.attributes)
+            cg.setShadow(offset: CGSize(width: 0, height: m.near / 2), blur: m.near * 2, color: UIColor(white: 0, alpha: 0.7).cgColor)
+            text.draw(at: origin, withAttributes: m.attributes)
         }
     }
 

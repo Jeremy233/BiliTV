@@ -2,13 +2,10 @@ import XCTest
 @testable import BTRCore
 
 final class RangeCoreTests: XCTestCase {
-    func testParseByteRangeAndHeaders() {
-        XCTAssertEqual(RangeCore.parseByteRange("0-99"), ByteRange(start: 0, end: 99))
-        XCTAssertNil(RangeCore.parseByteRange("99-0"))
-        XCTAssertNil(RangeCore.parseByteRange("a-b"))
-        XCTAssertEqual(RangeCore.parseRangeHeader("bytes=10-19")?.length, 10)
-        XCTAssertEqual(RangeCore.parseRangeHeader("BYTES=10-19"), ByteRange(start: 10, end: 19))
-        XCTAssertNil(RangeCore.parseRangeHeader("bytes=10-"), "BTR only accepts closed ranges")
+    func testParseRequestRange() {
+        XCTAssertEqual(RangeCore.parseRequestRange("bytes=10-19"), RequestedRange(start: 10, end: 19))
+        XCTAssertEqual(RangeCore.parseRequestRange("BYTES=10-19"), RequestedRange(start: 10, end: 19))
+        XCTAssertNil(RangeCore.parseRequestRange("bytes=19-10"))
         XCTAssertEqual(RangeCore.parseRequestRange("bytes=10-"), RequestedRange(start: 10, end: nil))
         XCTAssertNil(RangeCore.parseRequestRange("bytes=-500"))
         XCTAssertNil(RangeCore.parseRequestRange("bytes=0-1,5-6"))
@@ -44,8 +41,8 @@ final class RangeCoreTests: XCTestCase {
         let p = RangeCore.splitRange(start: 10, end: 10 + 1_000_002, concurrency: 4, minChunkBytes: 64 * 1024)
         XCTAssertEqual(p.count, 4)
         XCTAssertEqual(p.first?.start, 10)
-        XCTAssertEqual(p.last?.end, 10 + 1_000_002)
-        for (a, b) in zip(p, p.dropFirst()) { XCTAssertEqual(a.end + 1, b.start) }
+        XCTAssertEqual(p.last?.range.end, 10 + 1_000_002)
+        for (a, b) in zip(p, p.dropFirst()) { XCTAssertEqual(a.range.end + 1, b.start) }
         // 1_000_003 = 4 × 250_000 + 3: the first three pieces get one extra byte.
         XCTAssertEqual(p.map(\.length), [250_001, 250_001, 250_001, 250_000])
         XCTAssertEqual(p.map(\.index), [0, 1, 2, 3])
@@ -63,21 +60,15 @@ final class RangeCoreTests: XCTestCase {
     }
 
     func testMediaURLAndCdnHost() {
-        XCTAssertTrue(RangeCore.isBilibiliMediaURL("https://upos-sz-mirrorali.bilivideo.com/a/b.m4s?x=1"))
-        XCTAssertTrue(RangeCore.isBilibiliMediaURL("https://upos-hz-mirrorakam.akamaized.net/a/b.m4s"))
-        XCTAssertFalse(RangeCore.isBilibiliMediaURL("http://upos-sz-mirrorali.bilivideo.com/a/b.m4s"))
-        XCTAssertFalse(RangeCore.isBilibiliMediaURL("https://evil.example.com/a/b.m4s"))
-        XCTAssertFalse(RangeCore.isBilibiliMediaURL("https://upos-sz-mirrorali.bilivideo.com/a/b.mp3"))
+        XCTAssertTrue(RangeCore.isBilibiliMediaURL(URL(string: "https://upos-sz-mirrorali.bilivideo.com/a/b.m4s?x=1")!))
+        XCTAssertTrue(RangeCore.isBilibiliMediaURL(URL(string: "https://upos-hz-mirrorakam.akamaized.net/a/b.m4s")!))
+        XCTAssertFalse(RangeCore.isBilibiliMediaURL(URL(string: "http://upos-sz-mirrorali.bilivideo.com/a/b.m4s")!))
+        XCTAssertFalse(RangeCore.isBilibiliMediaURL(URL(string: "https://evil.example.com/a/b.m4s")!))
+        XCTAssertFalse(RangeCore.isBilibiliMediaURL(URL(string: "https://upos-sz-mirrorali.bilivideo.com/a/b.mp3")!))
         XCTAssertEqual(RangeCore.normalizeCdnHost(" UPOS-SZ-MIRRORALI.bilivideo.com "), "upos-sz-mirrorali.bilivideo.com")
         XCTAssertEqual(RangeCore.normalizeCdnHost("https://upos-sz-mirrorali.bilivideo.com/path"), "upos-sz-mirrorali.bilivideo.com")
         XCTAssertEqual(RangeCore.normalizeCdnHost("example.com"), "")
         XCTAssertEqual(RangeCore.normalizeCdnHost(""), "")
-    }
-
-    func testFormatSpeed() {
-        XCTAssertEqual(RangeCore.formatSpeed(512 * 1024), "512 KB/s")
-        XCTAssertEqual(RangeCore.formatSpeed(1.5 * 1_048_576), "1.5 MB/s")
-        XCTAssertEqual(RangeCore.formatSpeed(12 * 1_048_576), "12 MB/s")
     }
 
     // Ported from BTR dev/shared-core-test.js "range cache: answers only what it holds whole…"

@@ -32,10 +32,16 @@ struct Shelf<Data: RandomAccessCollection, Content: View>: View where Data.Eleme
     var onShowAll: (() -> Void)? = nil
     /// Height of the trailing "全部" item; match the artwork height of the row.
     var showAllHeight: CGFloat = (Theme.Metrics.columnWidth(4) * 9 / 16).rounded()
+    /// The picture an item shows, at the size its lockup asks for. Given, the row is lazy and every
+    /// picture of it loads as the row appears (see `body`).
+    var prefetch: ((Data.Element) -> URL?)? = nil
+    /// The size `prefetch` decodes to: the lockup's `maxPixel`.
+    var prefetchPixels = 840
     @ViewBuilder let content: (Data.Element) -> Content
 
     init(_ title: String, name: String, note: String? = nil, items: Data, onShowAll: (() -> Void)? = nil,
          showAllHeight: CGFloat = (Theme.Metrics.columnWidth(4) * 9 / 16).rounded(),
+         prefetch: ((Data.Element) -> URL?)? = nil, prefetchPixels: Int = 840,
          @ViewBuilder content: @escaping (Data.Element) -> Content) {
         self.title = title
         self.name = name
@@ -43,6 +49,8 @@ struct Shelf<Data: RandomAccessCollection, Content: View>: View where Data.Eleme
         self.items = items
         self.onShowAll = onShowAll
         self.showAllHeight = showAllHeight
+        self.prefetch = prefetch
+        self.prefetchPixels = prefetchPixels
         self.content = content
     }
 
@@ -51,10 +59,12 @@ struct Shelf<Data: RandomAccessCollection, Content: View>: View where Data.Eleme
             SectionHeader(title: title, note: note)
                 .padding(.horizontal, Theme.Metrics.safeH)
             ScrollView(.horizontal) {
-                // A shelf of a dozen or so is built whole, so every cover is loading before it scrolls
-                // into view; a lazy row showed each new card as a grey box first, which flashed when
-                // focus moved quickly. Only long shelves stay lazy.
-                if items.count <= 24 {
+                // Every card alive on a page costs each move of focus (ARCHITECTURE, "Focus"): a lazy
+                // row builds the few in view. Its pictures load as the row appears (`prefetch`), so a
+                // card built as focus moves along shows its cover at once (`CoverArtwork` draws a
+                // picture in memory in its first frame), not a grey box. Without `prefetch` a shelf of
+                // a dozen or so is built whole, which loads its covers the same way.
+                if prefetch == nil, items.count <= 24 {
                     HStack(alignment: .top, spacing: Theme.Metrics.gutter) { cells }
                         .padding(.horizontal, Theme.Metrics.safeH)
                         .padding(.vertical, 30)
@@ -68,9 +78,12 @@ struct Shelf<Data: RandomAccessCollection, Content: View>: View where Data.Eleme
             .padding(.vertical, -30)
         }
         .focusSection()
+        .task(id: prefetchURLs) { ImagePipeline.shared.prefetch(prefetchURLs, maxPixel: prefetchPixels) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("shelf.\(name)")
     }
+
+    private var prefetchURLs: [URL] { prefetch.map { items.compactMap($0) } ?? [] }
 
     @ViewBuilder private var cells: some View {
         ForEach(items) { content($0) }
@@ -82,6 +95,19 @@ struct Shelf<Data: RandomAccessCollection, Content: View>: View where Data.Eleme
                     .frame(width: 220, height: showAllHeight)
             }
         }
+    }
+}
+
+/// What goes under a grid while its next page loads. A view of its own reads the flag: it turns on
+/// in the middle of a scroll, and read by the view that owns the grid it built the whole grid again.
+///
+///     LoadingMoreRow(isLoading: { feed.isLoadingMore }) { GridSkeleton(rows: 1) }
+struct LoadingMoreRow<Placeholder: View>: View {
+    let isLoading: () -> Bool
+    @ViewBuilder let placeholder: () -> Placeholder
+
+    var body: some View {
+        if isLoading() { placeholder() }
     }
 }
 
@@ -116,8 +142,10 @@ struct LockupGrid<Data: RandomAccessCollection, Content: View>: View where Data.
                 content(item)
                     .onAppear {
                         if tail.contains(item.id) { onNearEnd?() }
-                        if let prefetch, let i = index[item.id] {
-                            let ahead = all[min(i + 1, all.count)..<min(i + 1 + columns * 2, all.count)].compactMap(prefetch)
+                        // Once per row, from its first cell: every cell of a row asked for nearly the
+                        // same two rows.
+                        if let prefetch, let i = index[item.id], i % columns == 0 {
+                            let ahead = all[min(i + columns, all.count)..<min(i + columns * 3, all.count)].compactMap(prefetch)
                             ImagePipeline.shared.prefetch(ahead, maxPixel: prefetchPixels)
                         }
                     }

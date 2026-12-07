@@ -311,10 +311,19 @@ extension String {
 
     /// With a space between digits and Chinese characters ("8分钟前" → "8 分钟前"), the way the rest
     /// of the interface sets numbers.
-    var discoverSpacedNumbers: String {
-        replacing(#/(\d)(\p{Han})/#) { "\($0.1) \($0.2)" }
-            .replacing(#/(\p{Han})(\d)/#) { "\($0.1) \($0.2)" }
+    @MainActor var discoverSpacedNumbers: String {
+        replacing(DiscoverPatterns.digitThenHan) { "\($0.1) \($0.2)" }
+            .replacing(DiscoverPatterns.hanThenDigit) { "\($0.1) \($0.2)" }
     }
+}
+
+/// Made once: a regex literal is parsed and compiled every time it is evaluated, and these run for
+/// every cell of a list.
+@MainActor enum DiscoverPatterns {
+    static let digitThenHan = #/(\d)(\p{Han})/#
+    static let hanThenDigit = #/(\p{Han})(\d)/#
+    /// "第12话 归途": the number, the counter, the name.
+    static let episodeTitle = #/^\s*第\s*([0-9.]+)\s*([话集期])\s*[:：·-]?\s*(.*)$/#
 }
 
 /// An image URL with Bilibili's resize suffix, so a list asks for what it shows. `mock://` art

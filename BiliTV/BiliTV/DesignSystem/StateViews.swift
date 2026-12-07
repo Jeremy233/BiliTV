@@ -105,33 +105,3 @@ struct LoginRequiredView: View {
         .frame(maxWidth: .infinity, minHeight: 420)
     }
 }
-
-/// A screen that is not built yet. Feature agents replace every use of this.
-struct PlaceholderScreen: View {
-    let title: String
-    /// Screen name for the accessibility identifier `screen.<name>`. Nil inside the player, where
-    /// the identifier is `player`.
-    let name: String?
-    var systemImage = "hammer"
-    var note = "这个页面还在建设中。"
-
-    var body: some View {
-        if let name { content.screenID(name) } else { content }
-    }
-
-    private var content: some View {
-        ScreenScroll {
-            ContentUnavailableView {
-                Label(title, systemImage: systemImage)
-            } description: {
-                Text(note)
-            } actions: {
-                // tvOS needs something focusable on screen, or Back cannot leave the page.
-                Button("好") {}
-            }
-            .frame(maxWidth: .infinity)
-            .containerRelativeFrame(.vertical)
-        }
-        .ambientBackground(intensity: 0.2)
-    }
-}

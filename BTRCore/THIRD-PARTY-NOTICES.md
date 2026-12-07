@@ -5,7 +5,7 @@
 Source: https://github.com/MrTangLuyao/Bilibili-thread-ripper
 Version: 2026.12.1.1, commit 8e7e7e6244e24076f4b50d8a699f7e8444010acb (2026-12-01)
 
-Portions of `RangeCore.swift`, `SIDXParser.swift`, `CDNResolver.swift`, `AutoConcurrency.swift`, `Downloader.swift`, `BTRSettings.swift`, the bundled `cdn-hosts.json` host list, and the test cases marked "Ported from BTR" are Swift ports of that project's `src/range-core.js`, `src/sidx.js`, `src/cdn-resolver.js`, `src/idm-downloader.js`, `src/bridge.js` (defaults) and `dev/shared-core-test.js`.
+Portions of `RangeCore.swift`, `SIDXParser.swift`, `CDNResolver.swift`, `AutoConcurrency.swift`, `Downloader.swift`, `BTRSettings.swift`, the built-in host list, and the test cases marked "Ported from BTR" are Swift ports of that project's `src/range-core.js`, `src/sidx.js`, `src/cdn-resolver.js`, `src/idm-downloader.js`, `src/bridge.js` (defaults) and `dev/shared-core-test.js`.
 
 ```
 MIT License

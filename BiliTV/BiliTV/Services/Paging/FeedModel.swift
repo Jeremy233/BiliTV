@@ -2,17 +2,9 @@ import Foundation
 import Observation
 import BiliKit
 
-/// Where the next page of a feed starts; each endpoint pages differently.
+/// Where the next page of a feed starts.
 enum PageToken: Sendable {
     case index(Int)
-    case offset(String)
-    case history(HistoryCursor)
-    case page(Int)
-
-    var index: Int? { if case let .index(i) = self { i } else { nil } }
-    var offset: String? { if case let .offset(o) = self { o } else { nil } }
-    var historyCursor: HistoryCursor? { if case let .history(c) = self { c } else { nil } }
-    var page: Int? { if case let .page(p) = self { p } else { nil } }
 }
 
 /// A paged list of videos: first load, infinite scroll, error / not-logged-in states.
@@ -25,7 +17,12 @@ final class FeedModel {
         case failed(String)
     }
 
-    private(set) var cards: [VideoCard] = []
+    private(set) var cards: [VideoCard] = [] {
+        didSet { if hasCards == cards.isEmpty { hasCards = !cards.isEmpty } }
+    }
+    /// Whether there are any cards. A view that only needs to know that reads this, and is not built
+    /// again by every page that arrives.
+    private(set) var hasCards = false
     private(set) var phase: Phase = .idle
     private(set) var isLoadingMore = false
     private var next: PageToken?
@@ -33,8 +30,6 @@ final class FeedModel {
     private let loader: Loader
 
     init(loader: @escaping Loader) { self.loader = loader }
-
-    var hasMore: Bool { next != nil }
 
     func loadIfNeeded() async {
         switch phase {

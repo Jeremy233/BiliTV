@@ -16,7 +16,6 @@ public struct QRLogin: Sendable {
     struct Poll: Decodable {
         let url: String
         let refresh_token: String
-        let timestamp: Int64
         let code: Int
         let message: String
     }

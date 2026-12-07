@@ -110,10 +110,13 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
 
     func refreshStats() {
         statsView?.isHidden = !session.settings.showStats
+        session.monitor.isShown = session.settings.showStats
     }
 
     /// The menus, actions and tabs capture the session that owns the controller: let go of them when
-    /// the session ends, so it and its player are freed.
+    /// the session ends, so it and its player are freed. A request still on its way when the player
+    /// closed (the video's detail, the AI summary) used to put them back afterwards, and the session,
+    /// its player and everything it had loaded then stayed for good: the refreshes check `isClosed`.
     func tearDown() {
         controller.transportBarCustomMenuItems = []
         controller.contextualActions = []
@@ -191,6 +194,7 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
     /// 从头播放 for the first seconds after a resume; 跳过 inside an episode's marked intro or outro
     /// or a 空降助手 segment; 下一集 in the last fifteen seconds before what follows in order.
     func refreshContextualActions(at time: Double) {
+        guard !session.isClosed else { return }
         var keys: [String] = []
         if session.offersRestart { keys.append("restart") }
         if let episode = session.currentEpisode {
@@ -235,6 +239,7 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
 
     /// 简介, then 选集 when there is a list, 推荐 and 评论: four at most (SPEC 6.14).
     func refreshTabs() {
+        guard !session.isClosed else { return }
         var order: [PlayerInfoTab] = [.intro]
         if session.hasEpisodeList { order.append(.episodes) }
         if !(session.detail?.related.isEmpty ?? true) { order.append(.related) }
@@ -280,6 +285,7 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
     /// its image and nothing else (an item without one is left out), so each item's name is drawn
     /// as its image: words the user can read, where the system would put a symbol.
     func refreshMenus() {
+        guard !session.isClosed else { return }
         controller.transportBarCustomMenuItems = [danmakuToggle(), qualityMenu(), moreMenu()].compactMap { $0 }
     }
 

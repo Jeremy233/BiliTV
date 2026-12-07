@@ -59,8 +59,8 @@ struct PGCPlayProbe: Decodable {
 }
 
 extension BiliClient {
-    /// Streams of an episode, like ``fetchPGCPlayURL(epID:qn:fnval:fourk:)``, but a refusal (region,
-    /// 大会员, purchase, DRM) is thrown as ``PGCPlaybackError`` instead of returning a preview.
+    /// Streams of an episode (`pgc/player/web/playurl`: no WBI, payload under `result`). A refusal
+    /// (region, 大会员, purchase, DRM) is thrown as ``PGCPlaybackError`` instead of returning a preview.
     public func pgcPlayURL(episodeID: Int) async throws -> PlayURLData {
         let data = try await getData("https://api.bilibili.com/pgc/player/web/playurl", query: [
             "ep_id": String(episodeID),

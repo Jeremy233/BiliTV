@@ -267,6 +267,10 @@ final class SettingsAndPrefetchTests: XCTestCase {
         XCTAssertEqual(none, 0)
         await d.update { $0.cacheBytes = 3 * 1024 * 1024 }
         _ = try await d.fetch(id: "v", range: ByteRange(start: 0, length: 1024 * 1024), priority: .normal)
+        await d.endVideo()
+        let ended = await d.cacheSize
+        XCTAssertEqual(ended, 0, "closing the player gives the memory back")
+        _ = try await d.fetch(id: "v", range: ByteRange(start: 0, length: 1024 * 1024), priority: .normal)
         await d.newVideo()
         let cleared = await d.cacheSize
         XCTAssertEqual(cleared, 0, "a new video starts with empty memory")

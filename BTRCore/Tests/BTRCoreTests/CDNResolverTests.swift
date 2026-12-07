@@ -13,13 +13,12 @@ final class CDNResolverTests: XCTestCase {
     let akamaiHost = "upos-hz-mirrorakam.akamaized.net"
     func akamaiURL(_ os: String) -> URL { URL(string: "https://\(akamaiHost)/upgcxcode/00/00/1/1-1-30080.m4s?deadline=0&os=\(os)&upsig=REDACTED")! }
 
-    func testBuiltInHostsAndJSON() throws {
+    func testBuiltInHostsAndCustomLists() {
         XCTAssertEqual(CDNHostConfig.builtIn.mainland.count, 9)
         XCTAssertEqual(CDNHostConfig.builtIn.overseas.count, 4)
-        XCTAssertEqual(CDNHostConfig.bundled(), .builtIn, "the shipped JSON matches the built-in list")
-        let custom = try CDNHostConfig.load(from: Data(#"{"overseas":["upos-sz-mirrorcosov.bilivideo.com","evil.example.com"],"extra":1}"#.utf8))
+        let custom = CDNHostConfig(mainland: CDNHostConfig.builtIn.mainland,
+                                   overseas: ["upos-sz-mirrorcosov.bilivideo.com", "evil.example.com"])
         XCTAssertEqual(custom.overseas, ["upos-sz-mirrorcosov.bilivideo.com"], "non-Bilibili hosts are dropped")
-        XCTAssertEqual(custom.mainland, CDNHostConfig.builtIn.mainland, "missing key falls back to built-in")
         let urls = CDN.representationURLs(primary: mediaURL("upos-sz-mirrorali.bilivideo.com"), backups: [], mode: .overseas, hosts: custom)
         XCTAssertEqual(urls.map { CDN.host(of: $0) }, ["upos-sz-mirrorcosov.bilivideo.com"])
     }

@@ -53,7 +53,7 @@ import Testing
         guard case let .live(room) = item.content else { Issue.record("not live: \(item.content)"); return }
         #expect(room.roomID == 600_001 && room.title == "示例直播间")
         #expect(room.cover?.absoluteString == "https://i0.hdslb.com/bfs/live/new_room_cover/fake-live-1.jpg")
-        #expect(room.streamerName == "UP主3" && room.streamerMID == 10003)
+        #expect(room.streamerName == "UP主3" && room.streamerUID == 10003)
         #expect(room.viewersText == "1.2万人看过" && room.area == "单机游戏" && room.isLive)
     }
 
@@ -85,7 +85,7 @@ import Testing
         #expect(portal.uploaders[0].face?.absoluteString == "https://i0.hdslb.com/bfs/face/fake-face-10002.jpg")
         #expect(portal.moreUploaders == "3")
         #expect(portal.liveNow.map(\.roomID) == [600_001, 600_003])
-        #expect(portal.liveNow.map(\.streamerMID) == [10003, 10006])
+        #expect(portal.liveNow.map(\.streamerUID) == [10003, 10006])
         #expect(portal.liveNow[0].title == "示例直播间" && portal.liveNow[0].streamerName == "UP主3")
         #expect(portal.liveNow.allSatisfy { $0.isLive && $0.cover == nil })
     }
@@ -114,6 +114,5 @@ import Testing
 
     @Test func feedTypes() {
         #expect(DynamicFeedType.allCases.map(\.rawValue) == ["all", "video", "pgc"])
-        #expect(DynamicFeedType.allCases.map(\.title) == ["全部", "视频投稿", "追番追剧"])
     }
 }

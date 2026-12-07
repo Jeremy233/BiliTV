@@ -47,9 +47,6 @@ public struct VideoDetail: Sendable, Identifiable {
         self.isRepost = isRepost; self.copyrightNote = copyrightNote; self.isInteractive = isInteractive
         self.notice = notice; self.related = related
     }
-
-    /// "12:34" / "1:02:03".
-    public var durationText: String { BiliFormat.duration(durationSeconds) }
 }
 
 public struct VideoStats: Sendable, Hashable {
@@ -195,12 +192,6 @@ public struct VideoCollection: Sendable, Hashable, Identifiable {
 
     /// Every episode in order, across sections.
     public var episodes: [Episode] { sections.flatMap(\.episodes) }
-
-    /// The same collection as listed on the uploader's space, for paging with `collectionVideos`.
-    public var spaceCollection: UploaderCollection {
-        UploaderCollection(kind: .season, collectionID: id, ownerMID: ownerMID, title: title, cover: cover,
-                           count: episodeCount, intro: intro)
-    }
 }
 
 // MARK: - Decoding

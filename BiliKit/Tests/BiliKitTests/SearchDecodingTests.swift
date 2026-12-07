@@ -65,7 +65,7 @@ import Testing
         #expect(rooms.map(\.roomID) == [900_001, 900_002])
         let room = rooms[0]
         #expect(room.title == "示例标题1" && rooms[1].title == "示例标题关键词2")
-        #expect(room.streamerName == "UP主1" && room.streamerMID == 10001)
+        #expect(room.streamerName == "UP主1" && room.streamerUID == 10001)
         #expect(room.streamerFace?.absoluteString == "https://i0.hdslb.com/bfs/face/fake-face-1.jpg")
         // The streamer's own cover, not the key frame in `cover`.
         #expect(room.cover?.absoluteString == "https://i0.hdslb.com/bfs/archive/fake-cover-2.jpg")
@@ -149,6 +149,5 @@ import Testing
         #expect(VideoSearchOrder.allCases.map(\.rawValue) == ["totalrank", "click", "pubdate", "dm", "stow"])
         #expect(VideoSearchOrder.allCases.map(\.title) == ["综合排序", "最多播放", "最新发布", "最多弹幕", "最多收藏"])
         #expect(VideoSearchDuration.allCases.map(\.rawValue) == [0, 1, 2, 3, 4])
-        #expect(SearchType.allCases.map(\.title) == ["视频", "番剧", "影视", "直播", "用户"])
     }
 }

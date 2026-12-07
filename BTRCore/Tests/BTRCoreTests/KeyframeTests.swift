@@ -114,5 +114,18 @@ final class KeyframeTests: XCTestCase {
 
         let (_, r3) = try await session.data(from: proxy.url(for: "/keyframe/media/i.m4s/9")!)
         XCTAssertEqual((r3 as! HTTPURLResponse).statusCode, 404)
+
+        // The next video at the same quality has the same path: it gets its own frames, not this one's.
+        let next0 = Self.fragment(sizes: [2000, 300])
+        let nextFile = Data(initSeg + next0)
+        let nextURL = FileManager.default.temporaryDirectory.appendingPathComponent("btr-kf-\(UUID().uuidString).m4s")
+        try nextFile.write(to: nextURL)
+        defer { try? FileManager.default.removeItem(at: nextURL) }
+        await proxy.removeAll()
+        await proxy.addResource(path: "/media/i.m4s", ProxyResource(source: FileByteSource(url: nextURL), totalLength: nextFile.count,
+            initRange: ByteRange(start: 0, end: 99), segments: [HLSSegment(range: ByteRange(start: 100, length: next0.count), duration: 5)],
+            patchInitSegment: false, prefetch: false))
+        let (d4, _) = try await session.data(from: proxy.url(for: "/keyframe/media/i.m4s/0")!)
+        XCTAssertEqual(d4, Data(next0.prefix(moofEnd(next0) + 8 + 2000)))
     }
 }

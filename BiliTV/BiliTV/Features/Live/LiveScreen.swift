@@ -213,7 +213,7 @@ struct LiveScreen: View {
                             .focused($focus, equals: "recommended.\(card.roomID)")
                             .tracksFocus("recommended.\(card.roomID)", in: tracker)
                     }
-                    if feed.isLoadingMore { GridSkeleton(rows: 1) }
+                    LoadingMoreRow(isLoading: { feed.isLoadingMore }) { GridSkeleton(rows: 1) }
                     if feed.needsLoginForMore { loginInvitation }
                 }
             } else if feed?.phase == .loaded {

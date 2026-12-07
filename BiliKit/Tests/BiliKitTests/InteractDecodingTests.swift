@@ -12,23 +12,6 @@ final class InteractDecodingTests: XCTestCase {
         XCTAssertEqual(r, VideoRelation(attention: true, favorite: false, like: true, coin: 2))
     }
 
-    func testCommentsPaging() throws {
-        let r = try decode(ReplyList.self, """
-        {"code":0,"data":{"page":{"num":1,"size":2,"count":3},"replies":[
-          {"rpid":1,"ctime":1700000000,"like":10,"rcount":1,"member":{"uname":"a","avatar":"http://i0.hdslb.com/f.jpg"},
-           "content":{"message":"hi"},"replies":[{"rpid":2,"member":{"uname":"b"},"content":{"message":"re"}}]},
-          {"rpid":3,"member":{"uname":"c"},"content":{"message":"x"},"replies":null}
-        ]}}
-        """)
-        let p = r.commentPage(requested: 1)
-        XCTAssertEqual(p.comments.map(\.id), [1, 3])
-        XCTAssertEqual(p.comments[0].replies.map(\.message), ["re"])
-        XCTAssertEqual(p.comments[0].avatar?.absoluteString, "https://i0.hdslb.com/f.jpg")
-        XCTAssertEqual(p.total, 3)
-        XCTAssertEqual(p.nextPage, 2)
-        XCTAssertNil(r.commentPage(requested: 2).nextPage)
-    }
-
     func testSpaceVideos() throws {
         let r = try decode(SpaceArcSearch.self, """
         {"code":0,"data":{"list":{"vlist":[{"bvid":"BV1ee","title":"T","pic":"//i0.hdslb.com/p.jpg","length":"11:47",
@@ -38,18 +21,6 @@ final class InteractDecodingTests: XCTestCase {
         XCTAssertEqual(p.cards.first?.durationText, "11:47")
         XCTAssertEqual(p.cards.first?.viewsText, "34.7万")
         XCTAssertEqual(p.nextPage, 2)
-    }
-
-    func testFavListSkipsNonVideos() throws {
-        let r = try decode(FavResourceList.self, """
-        {"code":0,"data":{"has_more":false,"medias":[
-          {"bvid":"BV1ff","type":2,"title":"V","cover":"http://c.jpg","duration":61,"upper":{"mid":1,"name":"u"},"cnt_info":{"play":5}},
-          {"bvid":"","type":12,"title":"audio"}
-        ]}}
-        """)
-        let p = r.page(requested: 1)
-        XCTAssertEqual(p.cards.map(\.bvid), ["BV1ff"])
-        XCTAssertNil(p.nextPage)
     }
 
     func testWatchLater() throws {

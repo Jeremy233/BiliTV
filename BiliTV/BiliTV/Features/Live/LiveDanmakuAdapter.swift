@@ -19,8 +19,10 @@ final class LiveDanmakuLayer {
 
     private enum Placement { case scroll, top, bottom }
 
+    /// A comment waiting for a lane: measured, and drawn only when it gets one. In a busy room most
+    /// never do, and drawing each on arrival kept the main thread busy with pictures nobody saw.
     private struct Waiting {
-        let image: UIImage
+        let measured: DanmakuRenderer.Measured
         let placement: Placement
         let arrived: CFTimeInterval
     }
@@ -68,14 +70,13 @@ final class LiveDanmakuLayer {
         relayoutIfNeeded()
         guard size.width > 0 else { return }
         let fontSize = (baseFontSize * settings.fontScale).rounded()
-        guard let image = DanmakuRenderer.render(danmaku.text, fontSize: fontSize, color: danmaku.color,
-                                                 scale: view.traitCollection.displayScale) else { return }
+        guard let measured = DanmakuRenderer.measure(danmaku.text, fontSize: fontSize, color: danmaku.color) else { return }
         let placement: Placement = switch danmaku.mode {
         case 4: .bottom
         case 5: .top
         default: .scroll
         }
-        waiting.append(Waiting(image: image, placement: placement, arrived: CACurrentMediaTime()))
+        waiting.append(Waiting(measured: measured, placement: placement, arrived: CACurrentMediaTime()))
         if waiting.count > Self.maxWaiting { waiting.removeFirst(waiting.count - Self.maxWaiting) }
         drain()
         if sweeper == nil {
@@ -160,12 +161,8 @@ final class LiveDanmakuLayer {
 
     private func place(_ item: Waiting, at now: CFTimeInterval) -> Bool {
         if settings.maxOnScreen > 0, onScreen.count >= settings.maxOnScreen { return false }
-        let w = item.image.size.width, h = item.image.size.height
-        let layer = CALayer()
-        layer.contents = item.image.cgImage
-        layer.contentsScale = item.image.scale
-        layer.bounds = CGRect(x: 0, y: 0, width: w, height: h)
-        layer.anchorPoint = .zero
+        let w = item.measured.size.width, h = item.measured.size.height
+        let position: CGPoint
         let animation: CABasicAnimation
         let end: CFTimeInterval
 
@@ -176,7 +173,7 @@ final class LiveDanmakuLayer {
             let speed = Double(size.width + w) / duration
             guard let lane = freeScrollLane(at: now, width: w, speed: speed) else { return false }
             scrollLanes[lane] = Lane(start: now, width: w, speed: speed)
-            layer.position = CGPoint(x: size.width, y: CGFloat(lane) * laneHeight + (laneHeight - h) / 2)
+            position = CGPoint(x: size.width, y: CGFloat(lane) * laneHeight + (laneHeight - h) / 2)
             animation = CABasicAnimation(keyPath: "position.x")
             animation.fromValue = size.width
             animation.toValue = -w
@@ -190,8 +187,7 @@ final class LiveDanmakuLayer {
             if item.placement == .top { topLanes[lane] = now + Self.fixedDuration } else { bottomLanes[lane] = now + Self.fixedDuration }
             let area = size.height * settings.area.fraction
             let row = item.placement == .top ? CGFloat(lane) * laneHeight : area - CGFloat(lane + 1) * laneHeight
-            layer.position = CGPoint(x: (size.width - w) / 2, y: row + (laneHeight - h) / 2)
-            layer.opacity = 0
+            position = CGPoint(x: (size.width - w) / 2, y: row + (laneHeight - h) / 2)
             animation = CABasicAnimation(keyPath: "opacity")
             animation.fromValue = 1
             animation.toValue = 1
@@ -199,6 +195,16 @@ final class LiveDanmakuLayer {
             animation.fillMode = .removed
             end = now + Self.fixedDuration
         }
+
+        // It has a lane: now the picture and its layer are worth making.
+        let image = DanmakuRenderer.draw(item.measured, scale: view.traitCollection.displayScale)
+        let layer = CALayer()
+        layer.contents = image.cgImage
+        layer.contentsScale = image.scale
+        layer.bounds = CGRect(x: 0, y: 0, width: w, height: h)
+        layer.anchorPoint = .zero
+        layer.position = position
+        if item.placement != .scroll { layer.opacity = 0 }
         animation.beginTime = now
         animation.isRemovedOnCompletion = false
         CATransaction.begin(); CATransaction.setDisableActions(true)

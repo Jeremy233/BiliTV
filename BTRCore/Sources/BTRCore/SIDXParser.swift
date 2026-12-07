@@ -23,7 +23,6 @@ public struct SIDXIndex: Hashable, Sendable {
     public let firstOffset: UInt64
     public let timescale: UInt32
     public let segments: [SIDXSegment]
-    public var totalDuration: Double { segments.last.map { $0.endTime - (segments.first?.startTime ?? 0) } ?? 0 }
 }
 
 /// A top-level ISO BMFF box found in a byte buffer.
@@ -144,19 +143,6 @@ public enum SIDXParser {
             boxOffset = boxEnd
         }
         return nil
-    }
-
-    /// Index of the segment playing at `seconds` (binary search, clamped), -1 when empty.
-    public static func segmentIndex(at seconds: Double, in segments: [SIDXSegment]) -> Int {
-        guard !segments.isEmpty else { return -1 }
-        let target = max(0, seconds.isFinite ? seconds : 0)
-        var low = 0, high = segments.count - 1
-        while low <= high {
-            let mid = (low + high) >> 1
-            let s = segments[mid]
-            if target < s.startTime { high = mid - 1 } else if target >= s.endTime { low = mid + 1 } else { return mid }
-        }
-        return max(0, min(segments.count - 1, low))
     }
 }
 
