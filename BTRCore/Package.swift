@@ -9,7 +9,7 @@ let package = Package(
         .executable(name: "btr-bench", targets: ["btr-bench"]),
     ],
     targets: [
-        .target(name: "BTRCore", resources: [.copy("Resources/cdn-hosts.json")]),
+        .target(name: "BTRCore"),
         .executableTarget(name: "btr-bench", dependencies: ["BTRCore"]),
         .testTarget(name: "BTRCoreTests", dependencies: ["BTRCore"], resources: [.copy("InitSegments")]),
     ],

@@ -81,8 +81,8 @@ struct VideoLibraryLiveTests {
         let d = try await Self.detail.value
         let season = try #require(d.collection)
         let page = try await Self.client.uploaderCollections(mid: d.owner.mid)
-        #expect(page.collections.contains { $0.kind == .season && $0.collectionID == season.id })
-        let videos = try await Self.client.collectionVideos(season.spaceCollection)
+        let listed = try #require(page.collections.first { $0.kind == .season && $0.collectionID == season.id })
+        let videos = try await Self.client.collectionVideos(listed)
         #expect(videos.cards.first?.bvid == season.episodes.first?.bvid, "episode order")
         #expect(videos.cards.count == 30 && videos.nextPage == 2)
         let series = try #require(page.collections.first { $0.kind == .series })
@@ -97,7 +97,6 @@ struct VideoLibraryLiveTests {
         let errors: [BiliError?] = [
             await #expect(throws: BiliError.self) { _ = try await c.aiSummary(bvid: d.bvid, cid: d.cid, uploaderMID: d.owner.mid) },
             await #expect(throws: BiliError.self) { _ = try await c.historyEntries() },
-            await #expect(throws: BiliError.self) { _ = try await c.isHistoryPaused() },
             await #expect(throws: BiliError.self) { _ = try await c.followings(mid: d.owner.mid) },
             await #expect(throws: BiliError.self) { _ = try await c.accountProfile() },
         ]

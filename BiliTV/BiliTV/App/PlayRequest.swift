@@ -59,6 +59,23 @@ extension PlayRequest {
 @MainActor @Observable
 final class PlayerCoordinator {
     var current: PlayRequest?
+    /// Where `open(_:)` pushes a video's detail page.
+    @ObservationIgnored private weak var navigator: Navigator?
+
+    init(navigator: Navigator? = nil) {
+        self.navigator = navigator
+    }
+
+    /// A video chosen in a list: played at once, or its detail page opened, as 设置 › 播放 ›
+    /// 选择视频后 says. Anything else plays. Use `play(_:)` where playing is what was asked for
+    /// (播放, 继续观看, 播放全部, ⏯).
+    func open(_ request: PlayRequest) {
+        if case let .video(bvid, _) = request.kind, SettingsStore.shared.videoOpening == .detail, let navigator {
+            navigator.push(.videoDetail(bvid: bvid))
+        } else {
+            play(request)
+        }
+    }
 
     /// True while the player fades out over the page (`PlayerEntrance`), before its cover goes.
     private(set) var isLeaving = false
@@ -92,4 +109,23 @@ final class PlayerCoordinator {
 
     /// Call it when the lockup loses focus: stops a prewarm that has not finished.
     func cancelPrewarm(_ request: PlayRequest) { PlaybackPrewarmer.shared.cancel(request) }
+}
+
+extension View {
+    /// Runs `action` when the player closes. The modifier reads the player, not the page: a page that
+    /// read it was built again in the frame the player opened and in the one it closed.
+    func onPlayerClosed(_ action: @escaping () -> Void) -> some View {
+        modifier(PlayerClosedModifier(action: action))
+    }
+}
+
+private struct PlayerClosedModifier: ViewModifier {
+    @Environment(PlayerCoordinator.self) private var player
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        content.onChange(of: player.current == nil) { _, closed in
+            if closed { action() }
+        }
+    }
 }

@@ -11,7 +11,6 @@ public struct NavInfo: Decodable, Sendable {
     public let isLogin: Bool
     public let mid: Int?
     public let uname: String?
-    public let face: String?
     /// 0 none, 1 active.
     public let vipStatus: Int?
     /// 0 none, 1 monthly, 2 annual or longer.
@@ -21,7 +20,7 @@ public struct NavInfo: Decodable, Sendable {
     public let wbiImg: WbiImg
 
     enum CodingKeys: String, CodingKey {
-        case isLogin, mid, uname, face, vipStatus, vipType, vipDueDate
+        case isLogin, mid, uname, vipStatus, vipType, vipDueDate
         case wbiImg = "wbi_img"
     }
 
@@ -38,6 +37,13 @@ extension BiliClient {
         let env = try JSONDecoder().decode(Envelope<NavInfo>.self, from: data)
         if let p = env.payload, env.code == 0 || env.code == -101 { return p }
         return try env.unwrap()
+    }
+
+    /// The signed-in account's id as the login cookie has it (`DedeUserID`), without a request.
+    /// Nil when signed out. Whether the server still accepts the login is for `nav()` to say.
+    public func storedMID() async -> Int? {
+        guard await cookies.isLoggedIn, let mid = Int(await cookies.value(named: "DedeUserID") ?? ""), mid > 0 else { return nil }
+        return mid
     }
 
     /// Reads login + VIP state (also refreshes the WBI key cache as a side effect).

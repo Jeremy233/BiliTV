@@ -161,25 +161,35 @@ struct MockHomeService: HomeService {
 
     func followedVideos() async throws -> [VideoCard] {
         try await MockState.gate()
+        try await Self.slowShelf()
         return MockState.isEmpty ? [] : MockCatalog.homeFollowing
     }
 
     func watchLater() async throws -> (cards: [VideoCard], total: Int) {
         try await MockState.gate()
+        try await Self.slowShelf()
         return MockState.isEmpty ? ([], 0) : (MockCatalog.homeWatchLater, 23)
     }
 
     func liveNow() async throws -> [LiveRoomCard] {
         try await MockState.gate()
+        try await Self.slowShelf()
         return MockState.isEmpty ? [] : MockCatalog.homeLive
     }
 
+    /// Thirty a page, as the site answers.
     func recommended(refresh: Int) async throws -> [VideoCard] {
         try await MockState.gate()
-        return MockState.isEmpty ? [] : MockCatalog.videos(12, offset: 5 + (refresh - 1) * 12, tag: "rec\(refresh)-")
+        return MockState.isEmpty ? [] : MockCatalog.videos(30, offset: 5 + (refresh - 1) * 30, tag: "rec\(refresh)-")
     }
 
     func markNotInterested(_ card: VideoCard) async throws {}
+
+    /// `-homeSlowShelves <seconds>`: the shelves come in well after the first row and the
+    /// recommendations, as the followed uploaders' feed often does on the real service.
+    private static func slowShelf() async throws {
+        if let seconds = LaunchOptions.value("-homeSlowShelves").flatMap(Double.init) { try await Task.sleep(for: .seconds(seconds)) }
+    }
 }
 
 private extension HomeStageItem {

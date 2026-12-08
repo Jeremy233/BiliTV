@@ -143,8 +143,5 @@ final class LocalProxyTests: XCTestCase {
         let stats = await session.proxy.stats()
         XCTAssertNotNil(stats.downloader)
         XCTAssertFalse(stats.downloader!.nodes.isEmpty)
-        var iterator = session.proxy.statsStream(interval: 0.05).makeAsyncIterator()
-        let live = await iterator.next()
-        XCTAssertNotNil(live?.downloader)
     }
 }

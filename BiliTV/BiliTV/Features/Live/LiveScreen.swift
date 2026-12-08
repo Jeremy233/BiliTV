@@ -207,13 +207,15 @@ struct LiveScreen: View {
             SectionHeader(title: "推荐", note: "按播放键换一批")
             if let feed, !feed.rooms.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
+                    // Built with the page: Back sends focus to the first room, which a lazy grid had
+                    // let go of six rows down, and then nothing happened (see `LockupGrid.eager`).
                     LockupGrid(items: feed.rooms, onNearEnd: { Task { await feed.loadMore() } },
-                               prefetch: { $0.lockupCover }) { card in
+                               prefetch: { $0.lockupCover }, eager: true) { card in
                         LiveRoomLockup(card: card, section: "recommended") { open(card, in: feed.rooms, section: "recommended") }
                             .focused($focus, equals: "recommended.\(card.roomID)")
                             .tracksFocus("recommended.\(card.roomID)", in: tracker)
                     }
-                    if feed.isLoadingMore { GridSkeleton(rows: 1) }
+                    LoadingMoreRow(isLoading: { feed.isLoadingMore }) { GridSkeleton(rows: 1) }
                     if feed.needsLoginForMore { loginInvitation }
                 }
             } else if feed?.phase == .loaded {

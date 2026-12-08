@@ -30,8 +30,6 @@ public struct PlayerExtras: Sendable {
         self.subtitlesNeedLogin = subtitlesNeedLogin; self.resumeCID = resumeCID; self.resumeSeconds = resumeSeconds
         self.isInteractive = isInteractive
     }
-
-    public var hasSubtitles: Bool { !subtitles.isEmpty || subtitlesNeedLogin }
 }
 
 public struct VideoChapter: Sendable, Hashable {
@@ -43,9 +41,6 @@ public struct VideoChapter: Sendable, Hashable {
     public init(title: String, start: Int, end: Int, thumbnail: URL? = nil) {
         self.title = title; self.start = start; self.end = end; self.thumbnail = thumbnail
     }
-
-    /// "12:48".
-    public var startText: String { BiliFormat.duration(start) }
 }
 
 /// AI 视频总结: a summary paragraph plus an outline with jump points.
@@ -95,7 +90,7 @@ struct PlayerV2DTO: Decodable {
         struct Track: Decodable { let lan: String?; let lan_doc: String?; let subtitle_url: String?; let type: FlexInt? }
         let subtitles: LossyArray<Track>?
     }
-    struct Interaction: Decodable { let graph_version: FlexInt? }
+    struct Interaction: Decodable {}
 
     /// Milliseconds.
     let last_play_time: FlexInt?
@@ -125,6 +120,18 @@ struct PlayerV2DTO: Decodable {
                             subtitlesNeedLogin: need_login_subtitle?.value ?? false,
                             resumeCID: cid > 0 ? cid : nil, resumeSeconds: ms > 0 ? ms / 1000 : nil,
                             isInteractive: interaction != nil)
+    }
+}
+
+/// One `x/player/wbi/v2` answer, read once for both of its readers: the player's extras and the
+/// person mask (``DanmakuMaskPlayerDTO``). A mask that does not decode is no mask.
+struct PlayerV2Answer: Decodable, Sendable {
+    let extras: PlayerExtras
+    let mask: DanmakuMaskInfo?
+
+    init(from decoder: Decoder) throws {
+        extras = try PlayerV2DTO(from: decoder).extras
+        mask = (try? DanmakuMaskPlayerDTO(from: decoder))?.info
     }
 }
 
@@ -174,8 +181,16 @@ extension BiliClient {
     /// Chapters, subtitle tracks, resume point and the interactive flag of one part. Works logged out
     /// (the resume point and AI subtitles need login).
     public func playerExtras(aid: Int, cid: Int) async throws -> PlayerExtras {
-        try await getSigned(PlayerV2DTO.self, "https://api.bilibili.com/x/player/wbi/v2",
-                            query: ["aid": String(aid), "cid": String(cid)]).extras
+        try await playerAnswer(aid: aid, cid: cid).extras
+    }
+
+    /// The part's `x/player/wbi/v2` answer, shared with the other reader of it for a few seconds.
+    func playerAnswer(aid: Int, cid: Int) async throws -> PlayerV2Answer {
+        let key = "\(aid)#\(cid)#\(await accountKey())"
+        return try await playerAnswers.value(for: key) { [self] in
+            try await getSigned(PlayerV2Answer.self, "https://api.bilibili.com/x/player/wbi/v2",
+                                query: ["aid": String(aid), "cid": String(cid)])
+        }
     }
 
     /// People watching right now across all platforms ("6", "1000+"); `nil` when the site hides it.

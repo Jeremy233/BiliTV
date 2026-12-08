@@ -80,16 +80,11 @@ enum MockCatalog {
     /// The detail of a mock video. `bvid` is a catalog id, with or without the suffix a feed adds.
     static func detail(bvid: String) throws -> VideoView {
         guard let index = videos.firstIndex(where: { bvid.hasPrefix($0.bvid) }) else { throw URLError(.fileDoesNotExist) }
-        let card = videos[index], row = videoRows[index]
+        let card = videos[index]
         // `VideoView` has no public initialiser, so it is decoded like a real response.
         let json: [String: Any] = [
-            "bvid": bvid, "aid": 900_000 + index, "cid": 800_000 + index, "title": card.title, "duration": row.2,
-            "pic": "mock://cover/\(index)",
-            "owner": ["mid": card.ownerMID, "name": card.ownerName, "face": "mock://avatar/\(card.ownerMID)"],
-            "pages": [["cid": 800_000 + index, "page": 1, "part": card.title, "duration": row.2]],
-            "desc": "这是一段演示用的简介，内容是虚构的。",
-            "pubdate": Int(1_796_000_000 - Double(index) * 5400),
-            "stat": ["view": row.3, "danmaku": row.3 / 120, "like": row.3 / 18, "coin": row.3 / 60, "favorite": row.3 / 40],
+            "bvid": bvid, "aid": 900_000 + index, "cid": 800_000 + index, "title": card.title,
+            "pages": [["cid": 800_000 + index, "page": 1]],
         ]
         return try JSONDecoder().decode(VideoView.self, from: JSONSerialization.data(withJSONObject: json))
     }

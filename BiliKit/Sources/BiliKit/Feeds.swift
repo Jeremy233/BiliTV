@@ -58,9 +58,23 @@ public enum BiliFormat {
         return String(n)
     }
 
+    /// A count the site wrote itself, with ten thousand 万 or more said in 亿, as `count` says it:
+    /// "35579.8万人看过" → "3.6亿人看过". Anything else comes back as it was.
+    public static func siteCount(_ text: String) -> String {
+        guard let match = text.firstMatch(of: /^(\d+(?:\.\d+)?)万/), let wan = Double(match.1), wan >= 10_000 else { return text }
+        return count(Int((wan * 10_000).rounded())) + text[match.range.upperBound...]
+    }
+
     private static func trimmed(_ v: Double) -> String {
         let s = String(format: "%.1f", v)
         return s.hasSuffix(".0") ? String(s.dropLast(2)) : s
+    }
+
+    /// Lists send "75:3" (minutes may exceed 59, seconds unpadded) → "1:15:03".
+    public static func normaliseDuration(_ s: String) -> String {
+        let parts = s.split(separator: ":").compactMap { Int($0) }
+        guard !parts.isEmpty else { return s }
+        return duration(parts.reduce(0) { $0 * 60 + $1 })
     }
 
     /// Search titles come as HTML: `<em class="keyword">4K</em> &amp; …`.
@@ -160,7 +174,7 @@ struct DynamicFeed: Decodable {
             return VideoCard(bvid: bv, title: title, cover: BiliFormat.imageURL(a.cover),
                              ownerName: author?.name ?? "", ownerMID: author?.mid ?? 0,
                              ownerFace: BiliFormat.imageURL(author?.face),
-                             durationText: a.duration_text.map(SearchResult.normaliseDuration), viewsText: a.stat?.play,
+                             durationText: a.duration_text.map(BiliFormat.normaliseDuration), viewsText: a.stat?.play,
                              published: author?.pub_ts?.value.map { Date(timeIntervalSince1970: TimeInterval($0)) })
         }
         return DynamicPage(cards: cards, nextOffset: (has_more ?? false) ? offset.flatMap { $0.isEmpty ? nil : $0 } : nil)
@@ -174,92 +188,6 @@ public struct SearchPage: Sendable {
     public let page: Int
     public let numPages: Int
     public init(cards: [VideoCard], page: Int, numPages: Int) { self.cards = cards; self.page = page; self.numPages = numPages }
-}
-
-struct SearchResult: Decodable {
-    struct Item: Decodable {
-        let type: String?
-        let bvid: String?
-        let title: String?
-        let pic: String?
-        let author: String?
-        let mid: Int?
-        let play: FlexInt?
-        let duration: String?
-        let pubdate: Int?
-    }
-    let page: Int?
-    let numPages: Int?
-    let result: [Item]?
-
-    var searchPage: SearchPage {
-        let cards: [VideoCard] = (result ?? []).compactMap { i in
-            guard (i.type ?? "video") == "video", let bv = i.bvid, !bv.isEmpty, let t = i.title else { return nil }
-            return VideoCard(bvid: bv, title: BiliFormat.stripHTML(t), cover: BiliFormat.imageURL(i.pic),
-                             ownerName: i.author ?? "", ownerMID: i.mid ?? 0,
-                             durationText: i.duration.map(Self.normaliseDuration),
-                             viewsText: i.play?.value.map(BiliFormat.count),
-                             published: i.pubdate.map { Date(timeIntervalSince1970: TimeInterval($0)) })
-        }
-        return SearchPage(cards: cards, page: page ?? 1, numPages: numPages ?? 1)
-    }
-
-    /// Search sends "75:3" (minutes may exceed 59, seconds unpadded).
-    static func normaliseDuration(_ s: String) -> String {
-        let parts = s.split(separator: ":").compactMap { Int($0) }
-        guard !parts.isEmpty else { return s }
-        return BiliFormat.duration(parts.reduce(0) { $0 * 60 + $1 })
-    }
-}
-
-// MARK: - History
-
-public struct HistoryCursor: Sendable, Equatable {
-    public let max: Int
-    public let viewAt: Int
-    public init(max: Int, viewAt: Int) { self.max = max; self.viewAt = viewAt }
-}
-
-public struct HistoryPage: Sendable {
-    public let cards: [VideoCard]
-    /// `nil` when the end was reached.
-    public let next: HistoryCursor?
-    public init(cards: [VideoCard], next: HistoryCursor?) { self.cards = cards; self.next = next }
-}
-
-struct HistoryResult: Decodable {
-    struct Cursor: Decodable { let max: Int?; let view_at: Int? }
-    struct Item: Decodable {
-        struct H: Decodable { let bvid: String?; let business: String?; let page: Int? }
-        let title: String?
-        let cover: String?
-        let author_name: String?
-        let author_mid: Int?
-        let author_face: String?
-        let view_at: Int?
-        let progress: Int?
-        let duration: Int?
-        let history: H?
-    }
-    let cursor: Cursor?
-    let list: [Item]?
-
-    var page: HistoryPage {
-        let cards: [VideoCard] = (list ?? []).compactMap { i in
-            guard i.history?.business == "archive", let bv = i.history?.bvid, !bv.isEmpty, let t = i.title else { return nil }
-            return VideoCard(bvid: bv, title: t, cover: BiliFormat.imageURL(i.cover),
-                             ownerName: i.author_name ?? "", ownerMID: i.author_mid ?? 0,
-                             ownerFace: BiliFormat.imageURL(i.author_face),
-                             durationText: i.duration.map(BiliFormat.duration), durationSeconds: i.duration, viewsText: nil,
-                             published: i.view_at.map { Date(timeIntervalSince1970: TimeInterval($0)) },
-                             progress: i.progress, page: i.history?.page)
-        }
-        let next = cursor.flatMap { c -> HistoryCursor? in
-            guard let m = c.max, m > 0, let v = c.view_at, !(list ?? []).isEmpty else { return nil }
-            return HistoryCursor(max: m, viewAt: v)
-        }
-        return HistoryPage(cards: cards, next: next)
-    }
 }
 
 // MARK: - Requests
@@ -280,21 +208,6 @@ extension BiliClient {
         return try await get(DynamicFeed.self, "https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/all", query: q).page
     }
 
-    /// Video search.
-    public func searchVideos(_ keyword: String, page: Int = 1) async throws -> SearchPage {
-        try await ensureBuvid()
-        return try await getSigned(SearchResult.self, "https://api.bilibili.com/x/web-interface/wbi/search/type", query: [
-            "search_type": "video", "keyword": keyword, "page": String(page),
-        ]).searchPage
-    }
-
-    /// Watch history, newest first (needs login). Pass the previous page's `next` to continue.
-    public func history(after cursor: HistoryCursor? = nil, pageSize: Int = 30) async throws -> HistoryPage {
-        var q = ["ps": String(pageSize), "type": "archive"]
-        if let cursor { q["max"] = String(cursor.max); q["view_at"] = String(cursor.viewAt); q["business"] = "archive" }
-        return try await get(HistoryResult.self, "https://api.bilibili.com/x/web-interface/history/cursor", query: q).page
-    }
-
     /// Search answers -412 without a `buvid3` device cookie; fetch one once and keep it with the others.
     func ensureBuvid() async throws {
         guard await cookies.value(named: "buvid3") == nil else { return }
@@ -303,62 +216,6 @@ extension BiliClient {
         await cookies.merge([StoredCookie(name: "buvid3", value: b3, domain: ".bilibili.com", path: "/",
                                               expires: Date().addingTimeInterval(365 * 86400), secure: false, httpOnly: false)])
     }
-}
-
-// MARK: - Popular & ranking
-
-/// Plain archive lists (`x/web-interface/popular`, `ranking/v2`): numbers may come as strings.
-struct ArchiveList: Decodable {
-    struct Item: Decodable {
-        struct Owner: Decodable { let mid: FlexInt?; let name: String?; let face: String? }
-        struct Stat: Decodable { let view: FlexInt? }
-        let bvid: String?
-        let title: String?
-        let pic: String?
-        let duration: FlexInt?
-        let pubdate: FlexInt?
-        let owner: Owner?
-        let stat: Stat?
-    }
-    let list: [Item]?
-    let no_more: Bool?
-
-    var cards: [VideoCard] { (list ?? []).compactMap(\.card) }
-}
-
-extension ArchiveList.Item {
-    var card: VideoCard? {
-        guard let bv = bvid, !bv.isEmpty, let t = title else { return nil }
-        let d = duration?.value
-        return VideoCard(bvid: bv, title: t, cover: BiliFormat.imageURL(pic), ownerName: owner?.name ?? "",
-                         ownerMID: owner?.mid?.value ?? 0, ownerFace: BiliFormat.imageURL(owner?.face),
-                         durationText: d.map(BiliFormat.duration), durationSeconds: d,
-                         viewsText: stat?.view?.value.map(BiliFormat.count),
-                         published: pubdate?.value.map { Date(timeIntervalSince1970: TimeInterval($0)) })
-    }
-}
-
-/// `x/web-interface/archive/related`: `data` is a plain array of archives (~40).
-struct RelatedList: Decodable {
-    let items: [ArchiveList.Item]
-    init(from decoder: Decoder) throws { items = try decoder.singleValueContainer().decode([ArchiveList.Item].self) }
-    var cards: [VideoCard] { items.compactMap(\.card) }
-}
-
-/// A ranking zone (`rid` of `x/web-interface/ranking/v2`); 0 = 全站.
-public struct RankingZone: Sendable, Hashable, Identifiable {
-    public let rid: Int
-    public let name: String
-    public var id: Int { rid }
-
-    public static let all: [RankingZone] = [
-        .init(rid: 0, name: "全站"), .init(rid: 1, name: "动画"), .init(rid: 3, name: "音乐"),
-        .init(rid: 129, name: "舞蹈"), .init(rid: 4, name: "游戏"), .init(rid: 36, name: "知识"),
-        .init(rid: 188, name: "科技"), .init(rid: 234, name: "运动"), .init(rid: 223, name: "汽车"),
-        .init(rid: 160, name: "生活"), .init(rid: 211, name: "美食"), .init(rid: 217, name: "动物圈"),
-        .init(rid: 119, name: "鬼畜"), .init(rid: 155, name: "时尚"), .init(rid: 5, name: "娱乐"),
-        .init(rid: 181, name: "影视"),
-    ]
 }
 
 // MARK: - Search extras
@@ -405,34 +262,6 @@ struct UserSearchResult: Decodable {
 }
 
 extension BiliClient {
-    /// 综合热门, paged (20 per page).
-    public func popular(page: Int = 1, pageSize: Int = 20) async throws -> (cards: [VideoCard], hasMore: Bool) {
-        let r = try await get(ArchiveList.self, "https://api.bilibili.com/x/web-interface/popular",
-                              query: ["pn": String(page), "ps": String(pageSize)])
-        return (r.cards, !(r.no_more ?? r.cards.isEmpty))
-    }
-
-    /// Videos Bilibili recommends next to this one (the web page's 相关推荐), no login needed.
-    public func related(bvid: String) async throws -> [VideoCard] {
-        try? await ensureBuvid()
-        return try await get(RelatedList.self, "https://api.bilibili.com/x/web-interface/archive/related", query: ["bvid": bvid]).cards
-    }
-
-    /// Top 100 of a zone over the last days.
-    public func ranking(rid: Int = 0) async throws -> [VideoCard] {
-        try await get(ArchiveList.self, "https://api.bilibili.com/x/web-interface/ranking/v2",
-                      query: ["rid": String(rid), "type": "all"]).cards
-    }
-
-    /// Trending search words.
-    public func hotWords(limit: Int = 10) async throws -> [String] {
-        struct R: Decodable { struct W: Decodable { let keyword: String?; let show_name: String? }; let code: Int; let list: [W]? }
-        let r = try decoder.decode(R.self, from: try await getData("https://s.search.bilibili.com/main/hotword",
-                                                                    query: ["limit": String(limit)]))
-        guard r.code == 0 else { throw BiliError.api(code: r.code, message: "hotword") }
-        return (r.list ?? []).compactMap { $0.keyword ?? $0.show_name }.filter { !$0.isEmpty }
-    }
-
     /// Uploader search.
     public func searchUsers(_ keyword: String, page: Int = 1) async throws -> UserSearchPage {
         try await ensureBuvid()

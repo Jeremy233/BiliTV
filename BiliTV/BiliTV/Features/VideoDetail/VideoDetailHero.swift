@@ -1,9 +1,11 @@
 import SwiftUI
 import BiliKit
 
-/// The top of the detail page. The cover sits sharp at the top right (`HeroBackdrop`), reaching up
-/// to the edge of the screen and fading into the light; on the left, what the player's 简介 shows:
-/// the title, the numbers, the description and the uploader, then 播放 and the other actions.
+/// The top of the detail page, in the look of the player's poster while a video loads: the cover
+/// over the whole screen, darkened toward the bottom and the left, and over its lower left what the
+/// player's 简介 shows (the title, the numbers, the description, the uploader), then 播放 and the
+/// other actions. 播放 opens the player over the same picture, at once when the page has loaded the
+/// video meanwhile.
 struct VideoDetailHero: View {
     let detail: VideoDetail
     let kicker: String?
@@ -15,13 +17,17 @@ struct VideoDetailHero: View {
     let play: () -> Void
     let restart: () -> Void
 
-    /// The hero's height on the page, below the top safe area.
-    static let height: CGFloat = 660
-    /// Text stays over the faded part of the artwork.
-    private static let textWidth: CGFloat = 860
+    /// The hero's height on the page, below the top safe area: the screen, less what shows of the
+    /// next row, so it is clear that the page goes on.
+    static let height: CGFloat = 860
+    /// The page starts this far below the top of the screen; the picture reaches up past it.
+    static let topInset: CGFloat = Theme.Metrics.safeV
+    /// Text stays over the darkened left of the picture.
+    private static let textWidth: CGFloat = 940
 
     @State private var isChoosingCoins = false
     @State private var isPickingFolders = false
+    @State private var isReadingDescription = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -44,13 +50,24 @@ struct VideoDetailHero: View {
                 .lineLimit(1)
                 .padding(.top, 14)
             if let description {
-                Text(description)
-                    .font(.body)
-                    .foregroundStyle(Theme.Palette.secondaryText)
-                    .lineLimit(3)
-                    .lineSpacing(4)
-                    .frame(maxWidth: Self.textWidth, alignment: .leading)
-                    .padding(.top, 22)
+                // Three lines; Select shows all of it (SPEC 6.15: as the player's 简介 unfolds it).
+                Button { isReadingDescription = true } label: {
+                    Text(description)
+                        .font(.body)
+                        .lineLimit(3)
+                        .lineSpacing(4)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: Self.textWidth, alignment: .leading)
+                        .reportsFocus()
+                }
+                .buttonStyle(QuietTextButtonStyle())
+                .focused(focus, equals: .description)
+                .tracksFocus(.description, in: tracker)
+                .accessibilityIdentifier("videoDetail.description")
+                .padding(.top, 22)
+                .fullScreenCover(isPresented: $isReadingDescription) {
+                    VideoDescriptionSheet(title: detail.title, text: description)
+                }
             }
             VideoDetailUploaderRow(owner: detail.owner, actions: actions, focus: focus, tracker: tracker)
                 .padding(.top, 34)
@@ -59,10 +76,11 @@ struct VideoDetailHero: View {
         }
         .padding(.horizontal, Theme.Metrics.safeH)
         .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .bottomLeading)
-        .background(alignment: .topTrailing) {
-            HeroBackdrop(url: VideoDetailArt.hero(detail.cover))
-                // Over the top safe area, up to the edge of the screen.
-                .offset(y: -Theme.Metrics.safeV)
+        .background(alignment: .top) {
+            VideoDetailPoster(url: VideoDetailArt.hero(detail.cover))
+                // The whole screen: up over the top safe area, and down under the edge of the next row.
+                .frame(width: Theme.Metrics.screenWidth, height: VideoDetailPoster.height)
+                .offset(y: -Self.topInset)
         }
     }
 
@@ -147,9 +165,45 @@ struct VideoDetailHero: View {
                 .tracksFocus(.watchLater, in: tracker)
                 .accessibilityIdentifier("videoDetail.watchLater")
         }
+        // As wide as the page: the buttons sit on the left, and Up from a video far to the right in
+        // the row below found nothing above it and stayed put.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .focusSection()
         // Coming into the row from above or below, focus lands on 播放.
         .defaultFocus(focus, .play, priority: .userInitiated)
+    }
+}
+
+/// The cover over the whole screen, as the player's poster shows it while a video loads
+/// (`PlaybackPoster`): the same picture at the same size, so the player opens over it without a
+/// change, under the same darkening, and darker still to the left, under the text. Toward the
+/// bottom it darkens and fades out into the page's light, where the rows below begin: ending in
+/// black, it stood as a dark band with a hard edge over the light.
+struct VideoDetailPoster: View {
+    let url: URL?
+
+    static let height: CGFloat = 1080
+
+    var body: some View {
+        RemoteImage(url: url, maxPixel: 1920, showsPlaceholder: false)
+            .overlay { Color.black.opacity(0.25) }
+            .overlay {
+                LinearGradient(stops: [.init(color: .black.opacity(0.6), location: 0), .init(color: .clear, location: 0.6)],
+                               startPoint: .leading, endPoint: .trailing)
+            }
+            .overlay {
+                LinearGradient(stops: [.init(color: .clear, location: 0.35), .init(color: .black.opacity(0.75), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+            .clipped()
+            .mask {
+                LinearGradient(stops: [.init(color: .white, location: 0.62), .init(color: .clear, location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+            // Drawn once into a picture of its own: the page scrolls it without masking it again.
+            .drawingGroup()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
@@ -187,6 +241,8 @@ private struct VideoDetailUploaderRow: View {
                 Button("再想想", role: .cancel) {}
             }
         }
+        // As wide as the page, so Up from the actions far to the right still reaches it.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .focusSection()
     }
 }
@@ -258,5 +314,38 @@ struct VideoDetailSkeleton: View {
 
     private func bar(width: CGFloat, height: CGFloat) -> some View {
         RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.Palette.placeholder).frame(width: width, height: height)
+    }
+}
+
+/// A video's whole description, full screen in the page's light. Back closes it.
+private struct VideoDescriptionSheet: View {
+    let title: String
+    let text: String
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title)
+                .font(Theme.Typography.heroTitle)
+                .foregroundStyle(Theme.Palette.primaryText)
+                .lineLimit(2)
+            Text(text)
+                .font(.body)
+                .foregroundStyle(Theme.Palette.primaryText)
+                .lineSpacing(10)
+                .lineLimit(18)
+                .padding(.top, 44)
+        }
+        .frame(width: 1200, alignment: .leading)
+        // Something has to hold focus, or the remote has nothing to act on.
+        .focusable()
+        .focusEffectDisabled()
+        .padding(.top, 60)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .ambientBackground(intensity: 0.62)
+        .onExitCommand { dismiss() }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("videoDetail.descriptionSheet")
     }
 }

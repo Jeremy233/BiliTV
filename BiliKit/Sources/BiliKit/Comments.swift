@@ -57,13 +57,16 @@ public struct CommentEntry: Sendable, Hashable, Identifiable {
     public let labels: [String]
     /// Video positions written in the text (such as 12:48), for jumping there.
     public let timestamps: [CommentTimestamp]
+    /// The pictures of the emotes written in the text, by their code: "[大哭]".
+    public let emotes: [String: URL]
 
     public init(comment: Comment, mid: Int, level: Int = 0, isPinned: Bool = false, upLiked: Bool = false,
                 upReplied: Bool = false, isByUploader: Bool = false, pictures: [URL] = [], timeText: String = "",
-                replyText: String? = nil, labels: [String] = [], timestamps: [CommentTimestamp] = []) {
+                replyText: String? = nil, labels: [String] = [], timestamps: [CommentTimestamp] = [],
+                emotes: [String: URL] = [:]) {
         self.comment = comment; self.mid = mid; self.level = level; self.isPinned = isPinned; self.upLiked = upLiked
         self.upReplied = upReplied; self.isByUploader = isByUploader; self.pictures = pictures; self.timeText = timeText
-        self.replyText = replyText; self.labels = labels; self.timestamps = timestamps
+        self.replyText = replyText; self.labels = labels; self.timestamps = timestamps; self.emotes = emotes
     }
 }
 
@@ -134,8 +137,11 @@ struct ReplyDTO: Decodable {
     }
     struct Content: Decodable {
         struct Picture: Decodable { let img_src: String? }
+        struct Emote: Decodable { let url: String? }
         let message: String?
         let pictures: LossyArray<Picture>?
+        /// "[大哭]": its picture.
+        let emote: [String: Emote]?
     }
     struct UpAction: Decodable { let like: FlexBool?; let reply: FlexBool? }
     struct Control: Decodable {
@@ -177,7 +183,8 @@ struct ReplyDTO: Decodable {
                             isByUploader: uploaderMID.map { $0 != 0 && $0 == mid } ?? false,
                             pictures: (content?.pictures?.elements ?? []).compactMap { BiliFormat.imageURL($0.img_src) },
                             timeText: reply_control?.time_desc ?? "", replyText: replyText, labels: labels,
-                            timestamps: CommentTimestamp.find(in: comment.message))
+                            timestamps: CommentTimestamp.find(in: comment.message),
+                            emotes: (content?.emote ?? [:]).compactMapValues { BiliFormat.imageURL($0.url) })
     }
 }
 
@@ -208,7 +215,7 @@ struct ReplyMainDTO: Decodable {
 }
 
 struct ReplyThreadDTO: Decodable {
-    struct Page: Decodable { let num: FlexInt?; let size: FlexInt?; let count: FlexInt? }
+    struct Page: Decodable { let size: FlexInt?; let count: FlexInt? }
     struct Upper: Decodable { let mid: FlexInt? }
     let page: Page?
     let replies: LossyArray<ReplyDTO>?

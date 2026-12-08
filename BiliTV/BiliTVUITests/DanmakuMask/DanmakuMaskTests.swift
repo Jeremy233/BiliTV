@@ -25,23 +25,22 @@ final class DanmakuMaskTests: BiliTVTestCase {
                        "the mask is \"\(probeValue)\", not \(state)", file: file, line: line)
     }
 
-    /// Shows the transport bar if need be, opens 更多 (its third item) and moves down to 人像防挡. The
-    /// menu's items are cells; one that is on reads "已选择, <title>, <image>".
+    /// Shows the transport bar if need be, opens 更多 (its third item) and moves down to 人像防挡, a
+    /// switch row of the panel that says 开 or 关. The panel stays open after the switch.
     private func focusTheMenuItem(file: StaticString = #filePath, line: UInt = #line) {
-        let item = app.staticTexts["人像防挡"]
-        if !item.exists {
+        if !element("player.more").exists {
             press(.up)
             settle(1)
             for _ in 0..<4 where !focusedElement.label.contains("更多") { press(.right) }
             press(.select)
-            settle(1.5)
         }
-        XCTAssertTrue(item.waitForExistence(timeout: 5), "the 更多 menu did not open", file: file, line: line)
-        for _ in 0..<8 where !focusedElement.label.contains("人像防挡") { press(.down) }
-        XCTAssertTrue(focusedElement.label.contains("人像防挡"), "focus is on \(focusedElement.label)", file: file, line: line)
+        XCTAssertTrue(element("player.more").waitForExistence(timeout: 5), "the 更多 panel did not open", file: file, line: line)
+        settle(0.8)
+        for _ in 0..<9 where focusedIdentifier != "player.more.danmakuMask" { press(.down) }
+        assertFocused("player.more.danmakuMask", file: file, line: line)
     }
 
-    private var menuItemIsOn: Bool { focusedElement.label.hasPrefix("已选择") }
+    private var menuItemIsOn: Bool { focusedElement.label.contains("开") }
 
     /// With `-danmakuMaskShow` a light veil covers the picture except where the mask's people are, so
     /// the screenshots show the shapes the danmaku are cut around; the subtitles, which are not

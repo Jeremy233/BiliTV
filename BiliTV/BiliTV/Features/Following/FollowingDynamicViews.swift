@@ -27,9 +27,8 @@ extension DynamicItem {
 fileprivate extension DynamicEpisode {
     /// "第 12 话" and "归途" from a feed title such as "第12话 归途"; a title without the episode
     /// number is all name.
-    var parts: (number: String?, name: String?) {
-        let pattern = #/^\s*第\s*([0-9.]+)\s*([话集期])\s*[:：·-]?\s*(.*)$/#
-        if let match = title.wholeMatch(of: pattern) {
+    @MainActor var parts: (number: String?, name: String?) {
+        if let match = title.wholeMatch(of: DiscoverPatterns.episodeTitle) {
             let name = match.3.trimmingCharacters(in: .whitespaces)
             return ("第 \(match.1) \(match.2)", name.isEmpty ? nil : name)
         }

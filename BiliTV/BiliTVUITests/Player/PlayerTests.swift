@@ -51,7 +51,19 @@ final class PlayerTests: BiliTVTestCase {
             press(.right)
             settle(1.2)
         }
-        XCTAssertTrue(element(marker).exists, "the tab with \(marker) did not open", file: file, line: line)
+        guard !element(marker).exists else { return }
+        attachScreenshot("no-\(marker)")
+        let focused = focusedElement
+        XCTFail("the tab with \(marker) did not open; focus is on \(focusedIdentifier) \(focused.exists ? focused.label : "")",
+                file: file, line: line)
+    }
+
+    /// From 简介's tab row down to 点赞: the uploader's row comes first.
+    private func downToActions(file: StaticString = #filePath, line: UInt = #line) {
+        press(.down)
+        assertFocused("player.uploader", file: file, line: line)
+        press(.down)
+        assertFocused("player.like", file: file, line: line)
     }
 
     /// Shows the transport bar and moves right along its items until the one called `title` has focus.
@@ -119,6 +131,57 @@ final class PlayerTests: BiliTVTestCase {
         attachScreenshot("subtitles-with-bar")
     }
 
+    /// The danmaku on screen, as the debug build says: count, and whether they can be seen. Faded
+    /// out, the view is not in the element tree at all.
+    private var danmaku: (count: Int, shown: Bool) {
+        let view = element("player.danmakuView")
+        guard view.exists else { return (0, false) }
+        let parts = (view.value as? String ?? "").split(separator: " ")
+        return (Int(parts.first ?? "") ?? 0, parts.last == "shown")
+    }
+
+    /// A subtitle line coming or going leaves the danmaku where they are. The mock subtitles change
+    /// every five seconds with a gap between lines; each change used to take every comment off the
+    /// screen at once.
+    func testSubtitleLinesLeaveTheDanmakuOnScreen() {
+        play(extra: ["-danmaku", "on", "-subtitles", "on"])
+        let deadline = Date().addingTimeInterval(20)
+        while danmaku.count < 5, Date() < deadline { settle(0.5) }
+        XCTAssertGreaterThanOrEqual(danmaku.count, 5, "the danmaku did not come")
+        var counts: [Int] = []
+        let end = Date().addingTimeInterval(12)
+        while Date() < end {
+            counts.append(danmaku.count)
+            settle(0.3)
+        }
+        XCTAssertGreaterThanOrEqual(counts.min() ?? 0, 3, "the danmaku went off the screen as the subtitles changed: \(counts)")
+        attachScreenshot("danmaku-with-subtitles")
+    }
+
+    /// Danmaku step back while an info tab is open, also after moving along the tab row, and come
+    /// back when the panel closes, each time.
+    func testDanmakuComeBackAfterTheInfoTabs() {
+        play(extra: ["-danmaku", "on"])
+        XCTAssertTrue(danmaku.shown, "the danmaku are hidden before any tab opened")
+        for round in 1...2 {
+            openInfoTab(showing: "player.like")
+            settle(1)
+            XCTAssertFalse(danmaku.shown, "round \(round): the danmaku show over an open tab")
+            press(.up)
+            for button in [XCUIRemote.Button.right, .left, .right, .left] { press(button); settle(0.8) }
+            // Back until the panel has closed (from the tab row it can take two), and no further:
+            // one more closes the player.
+            for _ in 0..<3 where element("player.like").exists { press(.menu); settle(1.2) }
+            XCTAssertFalse(element("player.like").exists, "round \(round): the panel did not close")
+            XCTAssertTrue(player.exists, "round \(round): Back closed the player, not the panel")
+            // Closed from the tab row, the system never tells the tab it went: the danmaku come back
+            // with the control bar going at the latest.
+            waitForTheBarToHide()
+            attachScreenshot("round-\(round)-closed")
+            XCTAssertTrue(danmaku.shown, "round \(round): the danmaku stayed hidden after the panel closed")
+        }
+    }
+
     /// 弹幕 is a switch: one press turns danmaku off, the next on again; the item shows which.
     func testDanmakuMenu() {
         play(extra: ["-danmaku", "on"])
@@ -146,32 +209,65 @@ final class PlayerTests: BiliTVTestCase {
     }
 
     /// 更多 holds, in order, 倍速, 字幕, 播放方式, 弹幕设置, 空降助手, 人像防挡, 统计信息; 倍速 changes the speed.
+    /// 更多 opens the app's list over the picture. A choice in 倍速 applies and comes back to the
+    /// list with focus on 倍速; 弹幕设置 is a list of its own, and a choice there comes back to it;
+    /// Back goes up one level at a time, from the list closes the panel, and the player plays on.
     func testMoreMenu() {
         play()
         focusTransportItem("更多")
         press(.select)
-        settle(1.5)
-        for item in ["倍速", "字幕", "播放方式", "弹幕设置", "空降助手", "人像防挡", "统计信息"] {
-            XCTAssertTrue(app.staticTexts[item].exists, "更多 has no \(item)")
+        waitFor("player.more", timeout: 5)
+        settle(0.8)
+        for row in ["speed", "subtitles", "playMode", "sleepTimer", "danmaku", "sponsorSkip", "danmakuMask", "stats"] {
+            XCTAssertTrue(element("player.more.\(row)").exists, "更多 has no \(row)")
         }
+        assertFocused("player.more.speed")
         attachScreenshot("more-menu")
-        XCTAssertTrue(focusedElement.label.contains("倍速"), "focus is on \(focusedElement.label)")
         press(.select)
-        settle(1.2)
+        waitFor("player.more.speed.0", timeout: 3)
+        settle(0.6)
+        assertFocused("player.more.speed.2")
         attachScreenshot("speed-menu")
-        for _ in 0..<5 where !focusedElement.label.contains("1.5×") { press(.down) }
+        press(.down, times: 2)
         press(.select)
-        settle(1)
+        settle(0.8)
+        assertFocused("player.more.speed")
+        XCTAssertTrue(element("player.more.speed").label.contains("1.5×"), "倍速 says \(element("player.more.speed").label)")
+        attachScreenshot("back-in-more")
+        for _ in 0..<6 where focusedIdentifier != "player.more.danmaku" { press(.down) }
+        press(.select)
+        settle(0.8)
+        assertFocused("player.more.area")
+        press(.down)
+        press(.select)
+        settle(0.6)
+        let chosen = focusedIdentifier
+        XCTAssertTrue(chosen.hasPrefix("player.more.fontScale."), "字号 did not open: focus is on \(chosen)")
+        press(.down)
+        press(.select)
+        settle(0.8)
+        assertFocused("player.more.fontScale")
+        attachScreenshot("back-in-danmaku")
+        press(.menu)
+        settle(0.8)
+        assertFocused("player.more.danmaku")
+        press(.menu)
+        waitForDisappearance(of: "player.more", timeout: 5)
+        XCTAssertTrue(player.exists, "Back from 更多 closed the player")
+        // The setting changed in the panel is the one 设置 keeps: put it back.
         focusTransportItem("更多")
         press(.select)
-        settle(1.5)
-        XCTAssertTrue(app.staticTexts["1.5×"].exists, "倍速 does not say 1.5×")
-        for _ in 0..<4 where !focusedElement.label.contains("空降助手") { press(.down) }
+        waitFor("player.more", timeout: 5)
+        settle(0.8)
+        for _ in 0..<6 where focusedIdentifier != "player.more.danmaku" { press(.down) }
         press(.select)
-        settle(1.2)
-        attachScreenshot("sponsor-skip-menu")
-        press(.menu)
-        press(.menu)
+        settle(0.8)
+        press(.down)
+        press(.select)
+        settle(0.6)
+        press(.up)
+        press(.select)
+        settle(0.6)
     }
 
     // MARK: - Info panel
@@ -180,8 +276,7 @@ final class PlayerTests: BiliTVTestCase {
         play()
         openInfoTab(showing: "player.like")
         attachScreenshot("intro")
-        press(.down)
-        assertFocused("player.like")
+        downToActions()
         attachScreenshot("intro-like-focused")
         // Hold Select on 点赞: the ring runs around 点赞, 投币 and 收藏; a frame half-way through.
         var midway: XCUIScreenshot?
@@ -204,6 +299,122 @@ final class PlayerTests: BiliTVTestCase {
         assertFocused("player.like")
     }
 
+    /// What the debug build says is over the picture: "danmaku shown 12 · dim off".
+    private var overlayState: String { element("player.overlay").value as? String ?? "(no overlay)" }
+
+    /// Danmaku step back and the picture dims while an info tab is open; both come back when the
+    /// panel closes, by Back or by Up from the tab row. As the panel closes, the system moves the tab
+    /// into a hidden container under the player and makes it appear there: counting appearances kept
+    /// the danmaku hidden on the Apple TV once 简介 had been open.
+    func testDanmakuComeBackAfterThePanel() {
+        play(extra: ["-danmaku", "on"])
+        XCTAssertTrue(overlayState.hasPrefix("danmaku shown"), "while playing: \(overlayState)")
+        openInfoTab(showing: "player.like")
+        settle(1)
+        XCTAssertTrue(overlayState.hasPrefix("danmaku hidden") && overlayState.hasSuffix("dim on"), "with 简介 open: \(overlayState)")
+        press(.menu)
+        settle(1.5)
+        XCTAssertTrue(overlayState.hasPrefix("danmaku shown") && overlayState.hasSuffix("dim off"), "after Back: \(overlayState)")
+        // Once more, over to 选集 (the picture stays dim from one tab to the next), closed with Up.
+        openInfoTab(showing: "player.like")
+        press(.right)
+        settle(1)
+        XCTAssertTrue(element("player.episode.BV1mock0011").exists, "选集 did not open")
+        XCTAssertTrue(overlayState.hasSuffix("dim on"), "with 选集 open: \(overlayState)")
+        press(.up)
+        settle(1.5)
+        XCTAssertTrue(overlayState.hasPrefix("danmaku shown") && overlayState.hasSuffix("dim off"), "after Up: \(overlayState)")
+        attachScreenshot("danmaku-back")
+    }
+
+    /// Danmaku keep crossing while subtitles come and go. They used to lay their lanes out again, and
+    /// clear the screen, each time a line appeared or went: every few seconds in a talk. The mock
+    /// subtitles change every 5 s with a short gap between lines.
+    func testDanmakuStayAsSubtitlesChange() {
+        play(extra: ["-danmaku", "on", "-subtitles", "on"])
+        settle(10)
+        var counts: [Int] = []
+        for _ in 0..<12 {
+            // "danmaku shown 12 · dim off"
+            let words = overlayState.split(separator: " ")
+            counts.append(words.count > 2 ? Int(words[2]) ?? -1 : -1)
+            settle(0.4)
+        }
+        XCTAssertGreaterThanOrEqual(counts.min() ?? -1, 4, "danmaku on screen while the subtitles changed: \(counts)")
+    }
+
+    /// 选集 and 推荐 hold one row of covers, and their glass card is as tall as the row with its insets
+    /// (all the card holds). Past two dozen episodes the row is lazy, and a lazy row took the whole
+    /// area under the tab row: on the Apple TV the glass of a 38-video 合集 ran down to the bottom of
+    /// the screen. One launch per tab, as the mock video is short.
+    func testRowTabsFitTheirCard() {
+        let cases = [("play:BV1mock0011", "player.episode.BV1mock0011", "player.episodes"),
+                     ("play:ep91001", "player.episode.ep91001", "player.episodes"),   // 26 episodes
+                     ("play:BV1mock0011", "player.related", "player.related")]
+        for (route, marker, row) in cases {
+            play(route)
+            openInfoTab(showing: marker)
+            settle(1)
+            let height = waitFor(row, timeout: 5).frame.height
+            attachScreenshot("card-\(marker)")
+            XCTAssertLessThan(height, 600, "the card of \(row) is \(height) pt tall")
+        }
+    }
+
+    /// 简介's uploader row, over the actions: 关注 follows at once, and the uploader opens their page
+    /// with the player closing over it. Back from that page is the page the video was played from,
+    /// with focus on its card. The video is played from a card, as a person would: started with
+    /// `-route`, the sidebar still has focus under the player, and Back there leaves the app.
+    func testUploaderRowFollowsAndOpensTheUploadersPage() {
+        launch()
+        waitFor("screen.home")
+        enterContent()
+        let card = focusedIdentifier
+        press(.select)
+        waitFor("player")
+        waitForDisappearance(of: "player.loading", timeout: 30)
+        settle(2)
+        openInfoTab(showing: "player.like")
+        press(.down)
+        assertFocused("player.uploader")
+        XCTAssertLessThan(element("player.uploader").frame.maxY, element("player.like").frame.minY, "the uploader is not above the actions")
+        attachScreenshot("uploader-focused")
+        press(.right)
+        assertFocused("player.followUploader")
+        XCTAssertFalse(element("player.followUploader").label.contains("已关注"), "the mock uploader is followed already")
+        press(.select)
+        waitFor("toast", timeout: 4)
+        XCTAssertTrue(element("player.followUploader").label.contains("已关注"), "关注 says \(element("player.followUploader").label)")
+        attachScreenshot("followed")
+        press(.left)
+        assertFocused("player.uploader")
+        press(.select)
+        waitFor("screen.uploader", timeout: 8)
+        waitForDisappearance(of: "player", timeout: 8)
+        settle(1)
+        XCTAssertTrue(waitForFocus(), "nothing has focus on the uploader's page")
+        XCTAssertFalse(focusedIdentifier.hasPrefix("tab."), "focus went to the sidebar, not into the uploader's page")
+        attachScreenshot("uploader-page")
+        press(.menu)
+        waitForDisappearance(of: "screen.uploader", timeout: 8)
+        waitFor("screen.home", timeout: 8)
+        assertFocusArrives(on: card)
+    }
+
+    /// Signed out, 关注 asks for the QR login inside the player.
+    func testFollowingTheUploaderSignedOutAsksForTheLogin() {
+        play(extra: ["-loggedOut"])
+        openInfoTab(showing: "player.like")
+        press(.down)
+        press(.right)
+        assertFocused("player.followUploader")
+        press(.select)
+        waitFor("screen.login", timeout: 8)
+        press(.menu)
+        waitForDisappearance(of: "screen.login")
+        assertFocused("player.followUploader")
+    }
+
     /// 简介 opened a second time looks as it did the first time: the card under the tab row, its
     /// title at the top, 点赞 under it. (On the Apple TV the second opening showed the card pushed
     /// up past the top of the screen, with only the row of actions left in view.)
@@ -211,10 +422,10 @@ final class PlayerTests: BiliTVTestCase {
         play()
         openInfoTab(showing: "player.like")
         settle(1)
-        let titleFirst = element("player.like").frame
+        // Waited for: on a busy machine the panel's elements drop out of the snapshot for a moment.
+        let titleFirst = waitFor("player.like", timeout: 5).frame
         attachScreenshot("first-open")
-        press(.down)
-        assertFocused("player.like")
+        downToActions()
         attachScreenshot("first-like")
         // Back closes the panel, then the bar; the picture plays on.
         press(.menu)
@@ -225,20 +436,96 @@ final class PlayerTests: BiliTVTestCase {
         openInfoTab(showing: "player.like")
         settle(1)
         attachScreenshot("second-open")
-        let titleSecond = element("player.like").frame
+        let titleSecond = waitFor("player.like", timeout: 5).frame
         XCTAssertEqual(titleSecond.minY, titleFirst.minY, accuracy: 4, "点赞 moved from \(titleFirst) to \(titleSecond) on the second opening")
-        press(.down)
+        press(.down, times: 2)
         settle(1)
         attachScreenshot("second-like")
         XCTAssertGreaterThan(element("player.like").frame.minY, 200, "the actions went up past the tab row: \(element("player.like").frame)")
+    }
+
+    /// Every info tab opened, closed and opened again is where it was the first time (the system
+    /// caches the tabs; 简介 once came back pushed off the top of the screen). One launch per tab: the
+    /// mock video is under two minutes long and would end, and the next one start, before the fourth.
+    func testEveryInfoTabOpensTheSameTwice() {
+        for marker in ["player.like", "player.episode.BV1mock0011", "player.related", "player.comments.sort"] {
+            play("play:BV1mock0011")
+            openInfoTab(showing: marker)
+            settle(1)
+            let first = waitFor(marker, timeout: 5).frame
+            press(.menu)
+            settle(1.5)
+            press(.menu)
+            settle(2)
+            openInfoTab(showing: marker)
+            settle(1)
+            attachScreenshot("second-\(marker)")
+            let second = waitFor(marker, timeout: 5).frame
+            XCTAssertEqual(second.minY, first.minY, accuracy: 4, "\(marker) moved from \(first) to \(second) on the second opening")
+        }
+    }
+
+    /// The sheets over the panel (收藏, 分享, a comment's replies) open the same the second time,
+    /// and Back closes only the sheet each time.
+    func testSheetsOpenTheSameTwice() {
+        play()
+        openInfoTab(showing: "player.like")
+        downToActions()
+        press(.right, times: 2)
+        assertFocused("player.favorite")
+        var frames: [CGRect] = []
+        for _ in 0..<2 {
+            press(.select)
+            waitFor("favorite.sheet", timeout: 6)
+            settle(1)
+            frames.append(element("favorite.sheet").frame)
+            press(.menu)
+            waitForDisappearance(of: "favorite.sheet")
+            assertFocused("player.favorite")
+        }
+        XCTAssertEqual(frames[1].minY, frames[0].minY, accuracy: 4, "收藏 moved from \(frames[0]) to \(frames[1])")
+        press(.right, times: 2)
+        assertFocused("player.share")
+        frames = []
+        for _ in 0..<2 {
+            press(.select)
+            waitFor("share.sheet", timeout: 6)
+            settle(1)
+            frames.append(element("share.sheet").frame)
+            press(.select)
+            waitForDisappearance(of: "share.sheet")
+            assertFocused("player.share")
+        }
+        XCTAssertEqual(frames[1].minY, frames[0].minY, accuracy: 4, "分享 moved from \(frames[0]) to \(frames[1])")
+        attachScreenshot("after-sheets")
+    }
+
+    /// A comment's replies, opened twice from the same comment.
+    func testCommentDetailOpensTheSameTwice() {
+        play()
+        openInfoTab(showing: "player.comments.sort")
+        press(.down)
+        settle(1)
+        let comment = focusedIdentifier
+        XCTAssertTrue(comment.hasPrefix("player.comment."), "focus is on \(comment), not on a comment")
+        var frames: [CGRect] = []
+        for _ in 0..<2 {
+            press(.select)
+            waitFor("comment.detail", timeout: 6)
+            settle(1.5)
+            frames.append(element("comment.detail").frame)
+            press(.menu)
+            waitForDisappearance(of: "comment.detail")
+            assertFocused(comment)
+        }
+        XCTAssertEqual(frames[1].minY, frames[0].minY, accuracy: 4, "the replies moved from \(frames[0]) to \(frames[1])")
     }
 
     /// The description, under the actions, folds out on Select, and back.
     func testDescriptionExpands() {
         play()
         openInfoTab(showing: "player.like")
-        press(.down)
-        assertFocused("player.like")
+        downToActions()
         press(.down)
         assertFocused("player.description")
         press(.select)
@@ -253,7 +540,7 @@ final class PlayerTests: BiliTVTestCase {
     func testCoinDialog() {
         play()
         openInfoTab(showing: "player.like")
-        press(.down)
+        downToActions()
         press(.right)
         assertFocused("player.coin")
         press(.select)
@@ -267,7 +554,7 @@ final class PlayerTests: BiliTVTestCase {
     func testFavouriteFolderPicker() {
         play()
         openInfoTab(showing: "player.like")
-        press(.down)
+        downToActions()
         press(.right, times: 2)
         assertFocused("player.favorite")
         press(.select)
@@ -286,7 +573,7 @@ final class PlayerTests: BiliTVTestCase {
     func testShareCode() {
         play()
         openInfoTab(showing: "player.like")
-        press(.down)
+        downToActions()
         press(.right, times: 4)
         assertFocused("player.share")
         press(.select)
@@ -304,8 +591,7 @@ final class PlayerTests: BiliTVTestCase {
         play()
         openInfoTab(showing: "player.like")
         XCTAssertTrue(element("player.summary").exists, "简介 has no AI 总结")
-        press(.down)
-        assertFocused("player.like")
+        downToActions()
         press(.down, times: 2)      // past the description
         XCTAssertTrue(focusedIdentifier.hasPrefix("player.summary."), "focus is on \(focusedIdentifier), not on a point of the summary")
         settle(1)
@@ -422,12 +708,16 @@ final class PlayerTests: BiliTVTestCase {
         waitForDisappearance(of: "player.finished")
     }
 
+    /// Select on 接下来播放 plays the next video. Danmaku step back while the card shows and come back
+    /// with the next video.
     func testNextUpPlaysTheNextVideo() {
         launch(route: "play:BV1mock0000", extra: ["-playerSeek", "end"] + autoplay)
         waitForTheNextUpCard()
+        XCTAssertTrue(overlayState.hasPrefix("danmaku hidden"), "with 接下来播放 up: \(overlayState)")
         press(.select)
         waitForDisappearance(of: "player.nextUp")
         waitForDisappearance(of: "player.loading", timeout: 30)
+        XCTAssertTrue(overlayState.hasPrefix("danmaku shown"), "on the next video: \(overlayState)")
         press(.up)
         settle(1)
         XCTAssertTrue(text(startingWith: "去地球的尽头 · 第 2 集").exists, "the next video of the 合集 did not start")
@@ -523,8 +813,7 @@ final class PlayerTests: BiliTVTestCase {
         XCTAssertTrue(app.staticTexts["扫码登录后查看全部评论"].exists, "the login note is missing under the comments")
         attachScreenshot("comments-logged-out")
         for _ in 0..<5 where !element("player.like").exists { press(.left); settle(1.2) }
-        press(.down)
-        assertFocused("player.like")
+        downToActions()
         press(.select)
         waitFor("screen.login", timeout: 8)
         attachScreenshot("login-in-player")
@@ -617,7 +906,7 @@ final class PlayerTests: BiliTVTestCase {
     func testBackOnASheetsButtonClosesOnlyTheSheet() {
         play()
         openInfoTab(showing: "player.like")
-        press(.down)
+        downToActions()
         press(.right, times: 2)
         assertFocused("player.favorite")
         press(.select)

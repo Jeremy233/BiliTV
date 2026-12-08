@@ -154,7 +154,7 @@ extension PosterModel {
     /// A season card as a poster: the score in the corner, the episode state underneath.
     static func pgc(_ card: PGCSeasonCard, subtitle: String? = nil, badge: String? = nil) -> PosterModel {
         PosterModel(id: String(card.seasonID), title: card.title,
-                    posterURL: PGCText.image(card.cover, width: 390, height: 585),
+                    posterURL: PGCText.posterURL(card),
                     subtitle: subtitle ?? (card.progressText ?? card.statText).map(PGCText.spaced),
                     badge: badge ?? card.rating.map(PGCText.rating) ?? card.badge?.text)
     }
@@ -180,8 +180,7 @@ struct PGCRankedPosterLockup: View {
                 // The digits' baseline on the poster's lower edge.
                 .offset(y: 34)
                 .accessibilityHidden(true)
-            PosterLockup(model: model, action: action)
-                .accessibilityLabel("第 \(rank) 名，\(model.title)")
+            PosterLockup(model: model, spokenText: "第 \(rank) 名，\(model.title)", action: action)
         }
     }
 }
@@ -193,11 +192,30 @@ struct PGCFollowPosterLockup: View {
     let item: PGCFollowItem
     let action: () -> Void
 
+    @Environment(AmbientLight.self) private var ambient: AmbientLight?
+
+    private var url: URL? { PGCText.image(item.card.cover, width: 390, height: 585) }
+
     var body: some View {
-        Button(action: action) { FollowPosterLabel(item: item).reportsFocus() }
-            .buttonStyle(.borderless)
-            .buttonBorderShape(.roundedRectangle(radius: Theme.Metrics.posterRadius))
-            .accessibilityIdentifier("season.\(item.id)")
+        Lockup(artwork: CGSize(width: PGCMetrics.posterWidth, height: PGCMetrics.posterHeight), spacing: 16,
+               shape: .roundedRectangle(radius: Theme.Metrics.posterRadius),
+               spokenText: [item.pgcHasNewEpisode ? "有新剧集" : nil, item.card.title, item.pgcProgressLine,
+                            item.card.progressText.map(PGCText.spaced)].compactMap { $0 }.joined(separator: "，"),
+               identifier: "season.\(item.id)", action: action, onFocusChange: { focused, focus in
+                   if focused { ambient?.focus(imageURL: url, tint: focus.tint) }
+               }) { focus in
+            CoverArtwork(url: url, size: CGSize(width: PGCMetrics.posterWidth, height: PGCMetrics.posterHeight),
+                         radius: Theme.Metrics.posterRadius, maxPixel: 780, progress: item.pgcWatchedFraction,
+                         dot: item.pgcHasNewEpisode) { loaded in
+                focus.tint = loaded.tint
+                if focus.isFocused { ambient?.focus(imageURL: url, tint: loaded.tint) }
+            }
+            .frame(width: PGCMetrics.posterWidth, height: PGCMetrics.posterHeight)
+            .hoverEffect(.highlight)
+            .reportsFocus()
+        } caption: { focus in
+            FollowPosterCaption(item: item, focus: focus)
+        }
     }
 }
 
@@ -223,55 +241,28 @@ extension PGCFollowItem {
     var pgcProgressLine: String { watchProgress.map(PGCText.spaced) ?? "尚未观看" }
 }
 
-private struct FollowPosterLabel: View {
+private struct FollowPosterCaption: View {
     let item: PGCFollowItem
-
-    @Environment(\.isFocused) private var isFocused
-    @Environment(AmbientLight.self) private var ambient: AmbientLight?
-    @State private var tint: Color?
-
-    private var url: URL? { PGCText.image(item.card.cover, width: 390, height: 585) }
+    let focus: LockupFocus
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            RemoteImage(url: url, maxPixel: 780) { loaded in
-                tint = loaded.tint
-                if isFocused { ambient?.focus(imageURL: url, tint: loaded.tint) }
+        let isFocused = focus.isFocused
+        VStack(alignment: .leading, spacing: 6) {
+            Text(item.card.title)
+                .font(Theme.Typography.cardTitle)
+                .foregroundStyle(Color.white)
+                .opacity(isFocused ? 1 : Theme.Palette.restingTitleOpacity)
+            Group {
+                Text(item.pgcProgressLine)
+                if let latest = item.card.progressText { Text(PGCText.spaced(latest)) }
             }
-            .frame(width: PGCMetrics.posterWidth, height: PGCMetrics.posterHeight)
-            .overlay(alignment: .topTrailing) {
-                if item.pgcHasNewEpisode {
-                    Circle()
-                        .fill(Theme.Palette.accent)
-                        .frame(width: 18, height: 18)
-                        .padding(14)
-                        .accessibilityLabel("有新剧集")
-                }
-            }
-            .overlay(alignment: .bottom) { if let fraction = item.pgcWatchedFraction { ProgressLine(value: fraction) } }
-            .clipShape(.rect(cornerRadius: Theme.Metrics.posterRadius, style: .continuous))
-            .hoverEffect(.highlight)
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text(item.card.title)
-                    .font(Theme.Typography.cardTitle)
-                    .foregroundStyle(isFocused ? Color.white : Theme.Palette.restingTitle)
-                Group {
-                    Text(item.pgcProgressLine)
-                    if let latest = item.card.progressText { Text(PGCText.spaced(latest)) }
-                }
-                .font(Theme.Typography.meta)
-                .foregroundStyle(Theme.Palette.secondaryText)
-            }
-            .lineLimit(1)
-            .padding(.horizontal, 4)
-            .offset(y: isFocused ? Theme.Metrics.liftOffset(PGCMetrics.posterHeight) : 0)
-            .animation(Theme.Motion.focus, value: isFocused)
+            .font(Theme.Typography.meta)
+            .foregroundStyle(Theme.Palette.secondaryText)
         }
-        .frame(width: PGCMetrics.posterWidth, alignment: .leading)
-        .onChange(of: isFocused) { _, focused in
-            if focused { ambient?.focus(imageURL: url, tint: tint) }
-        }
+        .lineLimit(1)
+        .padding(.horizontal, 4)
+        .offset(y: isFocused ? Theme.Metrics.liftOffset(PGCMetrics.posterHeight) : 0)
+        .animation(Theme.Motion.focus, value: isFocused)
     }
 }
 
@@ -287,19 +278,27 @@ struct PGCPageTop<Controls: View>: View {
 
     var body: some View {
         ControlBar {
-            HStack(alignment: .firstTextBaseline, spacing: 20) {
-                Text(title)
-                    .font(.system(.title3, weight: .bold))
-                    .foregroundStyle(Theme.Palette.primaryText)
-                if let note {
-                    Text(note).font(Theme.Typography.meta).foregroundStyle(Theme.Palette.tertiaryText).monospacedDigit()
+            // With five menus on the right the note goes first: "共 930 部" is the least needed.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 20) {
+                    titleText
+                    if let note {
+                        Text(note).font(Theme.Typography.meta).foregroundStyle(Theme.Palette.tertiaryText).monospacedDigit()
+                    }
                 }
+                .fixedSize()
+                titleText.fixedSize()
             }
             .lineLimit(1)
-            .fixedSize()
         } trailing: {
             controls()
         }
+    }
+
+    private var titleText: some View {
+        Text(title)
+            .font(.system(.title3, weight: .bold))
+            .foregroundStyle(Theme.Palette.primaryText)
     }
 }
 

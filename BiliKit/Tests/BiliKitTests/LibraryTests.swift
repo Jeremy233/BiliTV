@@ -84,7 +84,6 @@ import Testing
                                              cover: URL(string: "https://archive.biliimg.com/bfs/fixture/season.jpg"),
                                              count: 31, intro: "示例合集简介"))
         #expect(FavOrder.allCases.map(\.param) == ["mtime", "view", "pubtime"])
-        #expect(FavOrder.allCases.map(\.title) == ["最近收藏", "最多播放", "最近投稿"])
     }
 
     @Test func followings() throws {
@@ -104,6 +103,5 @@ import Testing
         #expect(form["goto"] == "av" && form["id"] == "11" && form["mid"] == "22" && form["reason_id"] == "4")
         #expect(form["track_id"] == "" && form["feedback_page"] == "1" && form["app_id"] == "100" && form["platform"] == "5")
         #expect(BiliClient.dislikeForm(aid: 1, ownerMID: 2, trackID: "t", reason: .content)["reason_id"] == "1")
-        #expect(NotInterestedReason.allCases.map(\.title) == ["内容不感兴趣", "不想看此UP主"])
     }
 }

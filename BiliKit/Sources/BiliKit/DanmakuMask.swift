@@ -458,8 +458,7 @@ extension BiliClient {
     /// The person mask of a part, `nil` when it has none (videos get one some time after upload,
     /// if at all). Works logged out.
     public func danmakuMask(aid: Int, cid: Int) async throws -> DanmakuMaskInfo? {
-        try await getSigned(DanmakuMaskPlayerDTO.self, "https://api.bilibili.com/x/player/wbi/v2",
-                            query: ["aid": String(aid), "cid": String(cid)]).info
+        try await playerAnswer(aid: aid, cid: cid).mask
     }
 
     /// Bytes `start..<end` of a mask file (`end` nil: to the end of the file), with a range request.

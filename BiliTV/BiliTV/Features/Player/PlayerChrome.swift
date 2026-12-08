@@ -28,8 +28,10 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
     private var captionBottom: NSLayoutConstraint?
     private var statsView: UIView?
     private let dim = UIView()
-    /// How many of the app's info tabs are on screen (one while the panel shows one of them).
-    private var visibleTabs = 0
+    /// The app's info tabs on screen (one while the panel shows one of them). A set, not a count:
+    /// the system can tell a tab it appears twice before it tells it once that it went, and a count
+    /// then stayed above zero, with the danmaku hidden until the player closed.
+    private var visibleTabs: Set<PlayerInfoTab> = []
     private var tabs: [PlayerInfoTab: UIViewController] = [:]
     private var tabOrder: [PlayerInfoTab] = []
     private var actionKeys: [String] = []
@@ -89,6 +91,9 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
             bottom,
             caption.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, multiplier: 0.8),
         ])
+        #if DEBUG
+        overlay.addSubview(PlayerOverlayProbe { [weak self] in self?.overlayState ?? "" })
+        #endif
 
         let stats = UIHostingController(rootView: StatsOverlay(monitor: session.monitor))
         statsView = stats.view
@@ -110,17 +115,36 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
 
     func refreshStats() {
         statsView?.isHidden = !session.settings.showStats
+        session.monitor.isShown = session.settings.showStats
     }
 
+    #if DEBUG
+    /// "danmaku shown 12 · dim off": whether danmaku show (and how many are on screen) and whether the
+    /// picture is dimmed, for UI tests.
+    private var overlayState: String {
+        let view = session.danmaku.view
+        let shown = !view.isHidden && view.alpha > 0.01
+        return "danmaku \(shown ? "shown" : "hidden") \(view.container.sublayers?.count ?? 0) · dim \(dim.alpha > 0.01 ? "on" : "off")"
+    }
+    #endif
+
     /// The menus, actions and tabs capture the session that owns the controller: let go of them when
-    /// the session ends, so it and its player are freed.
+    /// the session ends, so it and its player are freed. A request still on its way when the player
+    /// closed (the video's detail, the AI summary) used to put them back afterwards, and the session,
+    /// its player and everything it had loaded then stayed for good: the refreshes check `isClosed`.
     func tearDown() {
         controller.transportBarCustomMenuItems = []
         controller.contextualActions = []
+        // Both make the system player wait on the main thread, 0.25–0.6 s in all at a close in the
+        // simulator (2026-12-07); left to go with the player, the wait was 4 s.
         controller.customInfoViewControllers = []
         controller.player = nil
+        // The tabs' pages hold the session, and the system player may keep the tabs after it lets
+        // them go: emptied, they hold nothing.
+        for tab in tabs.values { (tab as? PanelTabController)?.release() }
         tabs = [:]
         tabOrder = []
+        visibleTabs = []
     }
 
     // MARK: - Title, artwork and chapters
@@ -141,10 +165,11 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         if url == artworkURL { publishArtwork(); return }
         artworkURL = url
         artwork = nil
-        Task {
-            guard let loaded = await ImagePipeline.shared.image(for: url, maxPixel: 1280), artworkURL == url else { return }
-            artwork = loaded.image
-            publishArtwork()
+        // Weak: the chrome must not outlive its session, which it holds unowned.
+        Task { [weak self] in
+            guard let loaded = await ImagePipeline.shared.image(for: url, maxPixel: 1280), let self, self.artworkURL == url else { return }
+            self.artwork = loaded.image
+            self.publishArtwork()
         }
     }
 
@@ -191,6 +216,7 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
     /// 从头播放 for the first seconds after a resume; 跳过 inside an episode's marked intro or outro
     /// or a 空降助手 segment; 下一集 in the last fifteen seconds before what follows in order.
     func refreshContextualActions(at time: Double) {
+        guard !session.isClosed else { return }
         var keys: [String] = []
         if session.offersRestart { keys.append("restart") }
         if let episode = session.currentEpisode {
@@ -235,6 +261,7 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
 
     /// 简介, then 选集 when there is a list, 推荐 and 评论: four at most (SPEC 6.14).
     func refreshTabs() {
+        guard !session.isClosed else { return }
         var order: [PlayerInfoTab] = [.intro]
         if session.hasEpisodeList { order.append(.episodes) }
         if !(session.detail?.related.isEmpty ?? true) { order.append(.related) }
@@ -246,6 +273,9 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         guard order != tabOrder else { return }
         tabOrder = order
         controller.customInfoViewControllers = order.map(tab)
+        // A tab taken away while it showed is not always told it disappeared.
+        visibleTabs.formIntersection(order)
+        updateDanmakuVisibility()
     }
 
     private func tab(_ kind: PlayerInfoTab) -> UIViewController {
@@ -258,20 +288,37 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         case .comments: AnyView(PlayerCommentsTab(session: session))
         }
         let host = PanelTabController(rootView: AnyView(content.playerEnvironment(session)))
-        host.onVisibilityChange = { [weak self] visible in self?.tabVisibilityChanged(visible) }
+        host.onVisibilityChange = { [weak self] visible in self?.tabVisibilityChanged(kind, visible) }
         host.title = kind.title
         tabs[kind] = host
         return host
     }
 
     /// While one of the app's tabs is open the picture dims and danmaku step back.
-    private func tabVisibilityChanged(_ visible: Bool) {
-        visibleTabs = max(0, visibleTabs + (visible ? 1 : -1))
-        let open = visibleTabs > 0
-        UIView.animate(withDuration: 0.35) { [dim, session] in
-            dim.alpha = open ? PlayerPanelMetrics.dim : 0
-            session.danmaku.view.alpha = open || session.ending != nil ? 0 : 1
-        }
+    private func tabVisibilityChanged(_ tab: PlayerInfoTab, _ visible: Bool) {
+        if visible { visibleTabs.insert(tab) } else { visibleTabs.remove(tab) }
+        let open = !visibleTabs.isEmpty
+        UIView.animate(withDuration: 0.35) { [dim] in dim.alpha = open ? PlayerPanelMetrics.dim : 0 }
+        updateDanmakuVisibility()
+    }
+
+    /// The control bar is going, and the info panel with it. The system does not always tell a tab
+    /// that it went: after focus has been up on the tab row, closing the panel sends nothing, and the
+    /// picture stayed dim with the danmaku hidden until the player closed (seen on the Apple TV,
+    /// `PlayerTests.testDanmakuComeBackAfterTheInfoTabs`).
+    private func tabsWentAway() {
+        guard !visibleTabs.isEmpty else { return }
+        visibleTabs.removeAll()
+        UIView.animate(withDuration: 0.35) { [dim] in dim.alpha = 0 }
+        updateDanmakuVisibility()
+    }
+
+    /// Danmaku step back while a tab is open or the end of the item shows. The one place that says
+    /// so: the tab and the end each set it on their own before, and the end going away showed the
+    /// danmaku over an open tab.
+    func updateDanmakuVisibility() {
+        let shown = visibleTabs.isEmpty && session.ending == nil
+        UIView.animate(withDuration: 0.3) { [session] in session.danmaku.view.alpha = shown ? 1 : 0 }
     }
 
     // MARK: - Transport bar: 弹幕, 画质, 更多
@@ -280,7 +327,8 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
     /// its image and nothing else (an item without one is left out), so each item's name is drawn
     /// as its image: words the user can read, where the system would put a symbol.
     func refreshMenus() {
-        controller.transportBarCustomMenuItems = [danmakuToggle(), qualityMenu(), moreMenu()].compactMap { $0 }
+        guard !session.isClosed else { return }
+        controller.transportBarCustomMenuItems = [danmakuToggle(), qualityMenu(), moreButton()].compactMap { $0 }
     }
 
     /// 弹幕: one press turns danmaku on or off; struck through while they are off.
@@ -298,95 +346,33 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         let options = p.availableQualities.compactMap(VideoQuality.init(rawValue:))
         let current = p.quality.flatMap(VideoQuality.init(rawValue:)) ?? session.quality
         guard !options.isEmpty else { return nil }
+        // Weak: the system player keeps the actions in its toolbar after they are taken away, and the
+        // session owns the system player, so an action holding the session kept every closed player
+        // alive (found with `heap` in the simulator, 2026-12-07).
         let session = self.session
         return UIMenu(title: "画质：\(current.label)", image: TransportLabel.image("画质"), children: options.map { q in
-            UIAction(title: q.label, state: q == current ? .on : .off) { _ in session.switchQuality(q) }
+            UIAction(title: q.label, state: q == current ? .on : .off) { [weak session] _ in session?.switchQuality(q) }
         })
     }
 
-    /// 更多, in the order of SPEC 6.14: 倍速, 字幕, 播放方式, 弹幕设置, 空降助手, 人像防挡, 统计信息.
-    private func moreMenu() -> UIMenu {
-        let session = self.session
-        let stats = UIAction(title: "统计信息", image: UIImage(systemName: "chart.bar.xaxis"),
-                             state: session.settings.showStats ? .on : .off) { _ in session.setShowStats(!session.settings.showStats) }
-        let items: [UIMenuElement?] = [speedMenu(), subtitleMenu(), playModeMenu(), danmakuSettingsMenu(), sponsorSkipMenu(),
-                                       DanmakuMaskMenu.toggle(session), stats]
-        return UIMenu(title: "更多", image: TransportLabel.image("更多"), children: items.compactMap { $0 })
+    /// 更多: opens the app's own list over the picture (`PlayerMorePanel`), where a choice goes back
+    /// to the list it came from. A menu of the transport bar closes as soon as anything in it is chosen.
+    private func moreButton() -> UIAction {
+        UIAction(title: "更多", image: TransportLabel.image("更多")) { [weak self] _ in self?.showMore() }
     }
 
-    /// A submenu that picks one value; its subtitle says which.
-    private func picker<V: Equatable>(_ title: String, image: String, _ choices: [(V, String)], current: V,
-                                      set: @escaping (V) -> Void) -> UIMenu {
-        UIMenu(title: title, subtitle: choices.first { $0.0 == current }?.1, image: UIImage(systemName: image),
-               children: choices.map { value, label in
-                   UIAction(title: label, state: value == current ? .on : .off) { _ in set(value) }
-               })
-    }
-
-    private func speedMenu() -> UIMenu {
+    private func showMore() {
+        guard controller.presentedViewController == nil else { return }
         let session = self.session
-        let rates: [(Float, String)] = [0.5, 0.75, 1, 1.25, 1.5, 2].map { ($0, String(format: "%g×", $0)) }
-        return picker("倍速", image: "gauge.with.dots.needle.67percent", rates, current: session.speed) { session.setSpeed($0) }
-    }
-
-    private func subtitleMenu() -> UIMenu? {
-        let captions = session.captions
-        let session = self.session
-        if captions.tracks.isEmpty {
-            guard session.info?.subtitlesNeedLogin == true else { return nil }
-            return UIMenu(title: "字幕", subtitle: "登录后可用", image: UIImage(systemName: "captions.bubble"), children: [
-                UIAction(title: "扫码登录", image: UIImage(systemName: "qrcode")) { _ in session.showsLogin = true },
-            ])
-        }
-        let choices: [(PlayerSubtitleOption?, String)] = [(nil, "关闭")] + captions.tracks.map { ($0, $0.name) }
-        return picker("字幕", image: "captions.bubble", choices, current: captions.current) { session.selectCaptions($0) }
-    }
-
-    /// 播放方式, with 定时暂停 under it.
-    private func playModeMenu() -> UIMenu {
-        let session = self.session
-        let modes = PlayerPlayMode.allCases.map { mode in
-            UIAction(title: mode.label, state: session.playMode == mode ? .on : .off) { _ in session.playMode = mode }
-        }
-        let timers = [UIAction(title: "不开启", state: session.sleepTimer == nil ? .on : .off) { _ in session.setSleepTimer(nil) }]
-            + PlayerSleepTimer.choices.map { timer in
-                UIAction(title: timer.label, state: session.sleepTimer == timer ? .on : .off) { _ in session.setSleepTimer(timer) }
-            }
-        return UIMenu(title: "播放方式", subtitle: session.playMode.label, image: UIImage(systemName: "repeat"), children: [
-            UIMenu(title: "", options: .displayInline, children: modes),
-            UIMenu(title: "定时暂停", options: .displayInline, children: timers),
-        ])
-    }
-
-    /// 弹幕设置: area, size, opacity, speed and density, as in 设置.
-    private func danmakuSettingsMenu() -> UIMenu {
-        let d = session.settings.danmaku
-        let session = self.session
-        func set<V>(_ apply: @escaping (inout DanmakuSettings, V) -> Void) -> (V) -> Void {
-            { value in session.setDanmaku { apply(&$0, value) } }
-        }
-        return UIMenu(title: "弹幕设置", image: UIImage(systemName: "slider.horizontal.3"), children: [
-            picker("显示区域", image: "rectangle.tophalf.filled", DanmakuSettings.Area.allCases.map { ($0, $0.label) }, current: d.area,
-                   set: set { $0.area = $1 }),
-            picker("字号", image: "textformat.size", DanmakuSettings.fontScales, current: d.fontScale, set: set { $0.fontScale = $1 }),
-            picker("不透明度", image: "circle.lefthalf.filled", DanmakuSettings.opacities, current: d.opacity, set: set { $0.opacity = $1 }),
-            picker("速度", image: "hare", DanmakuSettings.speeds, current: d.scrollDuration, set: set { $0.scrollDuration = $1 }),
-            picker("密度", image: "square.grid.3x3", DanmakuSettings.densities, current: d.maxOnScreen, set: set { $0.maxOnScreen = $1 }),
-        ])
-    }
-
-    /// 空降助手: off, or on in one of its modes. While it is off, the menu says what turning it on
-    /// sends, as 设置 does (SPEC 6.20).
-    private func sponsorSkipMenu() -> UIMenu {
-        let s = SponsorSkipSettings.shared
-        let session = self.session
-        let current: SponsorSkipSettings.Mode? = s.isOn ? s.mode : nil
-        let choices: [(SponsorSkipSettings.Mode?, String)] = [(nil, "关闭")] + SponsorSkipSettings.Mode.allCases.map { ($0, $0.label) }
-        let options = UIMenu(title: s.isOn ? "" : "片段数据来自第三方社区。开启后会把在播视频的编号发送给该服务。",
-                             options: .displayInline, children: choices.map { mode, label in
-                                 UIAction(title: label, state: mode == current ? .on : .off) { _ in session.setSponsorSkip(mode) }
-                             })
-        return UIMenu(title: "空降助手", subtitle: current?.label ?? "关闭", image: UIImage(systemName: "forward.end"), children: [options])
+        let host = UIHostingController(rootView: AnyView(
+            PlayerMorePanel(session: session) { [weak controller] then in controller?.dismiss(animated: true, completion: then) }
+                .playerEnvironment(session)
+        ))
+        host.modalPresentationStyle = .overFullScreen
+        // Fades in and out over the picture, as the system's own menus do, rather than sliding up.
+        host.modalTransitionStyle = .crossDissolve
+        host.view.backgroundColor = .clear
+        controller.present(host, animated: true)
     }
 
     // MARK: - AVPlayerViewControllerDelegate
@@ -396,6 +382,7 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
                                           with coordinator: AVPlayerViewControllerAnimationCoordinator) {
         MainActor.assumeIsolated {
             session.transportBar(visible: visible)
+            if !visible { tabsWentAway() }
             captionBottom?.constant = -(visible ? Self.captionInsetWithBar : Self.captionInset)
             coordinator.addCoordinatedAnimations({ [weak self] in
                 self?.controller.contentOverlayView?.layoutIfNeeded()
@@ -449,6 +436,28 @@ private enum TransportLabel {
     }
 }
 
+#if DEBUG
+/// An invisible accessibility element over the picture: UI tests read what `read` says.
+private final class PlayerOverlayProbe: UIView {
+    private let read: () -> String
+
+    init(read: @escaping () -> String) {
+        self.read = read
+        super.init(frame: CGRect(x: 0, y: 0, width: 2, height: 2))
+        isUserInteractionEnabled = false
+        isAccessibilityElement = true
+        accessibilityIdentifier = "player.overlay"
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override var accessibilityValue: String? {
+        get { read() }
+        set {}
+    }
+}
+#endif
+
 /// An info tab: the tab's SwiftUI page in a container of a fixed size, which reports when it is on
 /// screen.
 ///
@@ -501,14 +510,38 @@ private final class PanelTabController: UIViewController {
     /// playing), not the container's first item.
     override var preferredFocusEnvironments: [UIFocusEnvironment] { [host] }
 
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        onVisibilityChange?(true)
+    /// The player has closed: the page goes, and with it what it holds.
+    func release() {
+        onVisibilityChange = nil
+        host.rootView = AnyView(EmptyView())
     }
 
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
+    /// Appearing is not enough to be on screen: as the panel closes, the system moves the tab it
+    /// showed into a hidden container under the player and makes it appear there, `viewDidAppear`
+    /// and all. Counting appearances kept the picture dim and the danmaku hidden after the panel had
+    /// closed (until the control bar went, with `tabsWentAway`).
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        onVisibilityChange?(isOnScreen)
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
         onVisibilityChange?(false)
+    }
+
+    /// In a window, mostly inside it (the closed panel's container sits below the bottom edge), with
+    /// nothing above it hidden or transparent.
+    private var isOnScreen: Bool {
+        guard let window = view.window else { return false }
+        let frame = view.convert(view.bounds, to: window)
+        guard frame.intersection(window.bounds).height >= frame.height / 2 else { return false }
+        var next: UIView? = view
+        while let v = next {
+            if v.isHidden || v.alpha < 0.01 { return false }
+            next = v.superview
+        }
+        return true
     }
 }
 

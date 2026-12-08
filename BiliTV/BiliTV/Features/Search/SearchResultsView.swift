@@ -20,8 +20,12 @@ struct SearchResultsView: View {
     /// Moves focus; never read (see `FocusTracker`): `tracker` says where focus is.
     @FocusState private var focused: String?
     @State private var tracker = FocusTracker<String>()
-    /// Whether focus is on a result. Read only by `SearchEntryFocus`, never by this body.
+    /// Whether focus is on a result. Read only by `SearchEntryFocus` and `SearchBackToKinds`, never by
+    /// this body.
     @State private var place = SearchResultsPlace()
+
+    /// The focus value of the kinds of result on the control bar.
+    private static let kinds = "search.kinds"
 
     private static let durations: [Choice<VideoSearchDuration>] = [
         Choice(.all, "全部"), Choice(.under10, "10 分钟以下"), Choice(.from10To30, "10 到 30 分钟"),
@@ -33,6 +37,7 @@ struct SearchResultsView: View {
             SearchControlBar {
                 GlassSegmented(selection: $segment, choices: SearchSegment.allCases.map { Choice($0, $0.title) })
                     .frame(width: SearchControlBarMetrics.segmentedWidth)
+                    .focused($focused, equals: Self.kinds)
             } trailing: {
                 if segment == .video {
                     FilterMenuButton(title: "排序", selection: Binding(get: { session.order }, set: {
@@ -56,6 +61,7 @@ struct SearchResultsView: View {
         }
         // Down from the keyboard skips the control bar and lands on a result.
         .modifier(SearchEntryFocus(place: place, focus: $focused, entry: entryPoint))
+        .modifier(SearchBackToKinds(place: place) { focused = Self.kinds })
         // Remembered as focus leaves the results (for the control bar, a menu, the player), not at
         // every move between them, which would rebuild the results each time. Set again for each
         // keyword: the reaction belongs to the session on screen.
@@ -76,7 +82,7 @@ struct SearchResultsView: View {
         case .bangumi: grid(session.bangumi, columns: 6, aspect: 1.5, prefetch: Self.posterURL) { poster($0) }
         case .film: grid(session.films, columns: 6, aspect: 1.5, prefetch: Self.posterURL) { poster($0) }
         case .live: grid(session.live, prefetch: { $0.coverURL(width: 672, height: 378) }) { liveLockup($0) }
-        case .user: grid(session.users, columns: 6, aspect: 1, prefetch: Self.avatarURL) { uploaderCard($0) }
+        case .user: grid(session.users, columns: 6, aspect: 1, pixels: 320, prefetch: Self.avatarURL) { uploaderCard($0) }
         }
     }
 
@@ -102,8 +108,10 @@ struct SearchResultsView: View {
                     if !list.items.isEmpty {
                         VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
                             if !extras.users.isEmpty || !extras.seasons.isEmpty { SectionHeader(title: "视频") }
+                            // Built with the page, under the shelves: Down pressed quickly from the
+                            // top found no row built below the grid's first one (see `eager`).
                             LockupGrid(items: list.items, onNearEnd: { Task { await list.loadMore() } },
-                                       prefetch: { $0.coverURL(width: 672, height: 378) }) { videoLockup($0) }
+                                       prefetch: { $0.coverURL(width: 672, height: 378) }, eager: true) { videoLockup($0) }
                         }
                         .padding(.horizontal, Theme.Metrics.safeH)
                     }
@@ -115,7 +123,8 @@ struct SearchResultsView: View {
     }
 
     private func grid<Item: Identifiable & Sendable, Cell: View>(
-        _ list: SearchPagedList<Item, Int>, columns: Int = 4, aspect: CGFloat = 9 / 16, prefetch: @escaping (Item) -> URL?,
+        _ list: SearchPagedList<Item, Int>, columns: Int = 4, aspect: CGFloat = 9 / 16, pixels: Int? = nil,
+        prefetch: @escaping (Item) -> URL?,
         @ViewBuilder cell: @escaping (Item) -> Cell
     ) -> some View {
         Group {
@@ -127,8 +136,11 @@ struct SearchResultsView: View {
             case .loaded where list.items.isEmpty:
                 noResults
             case .loaded:
+                // Built with the page: Back from deep in a lazy grid scrolled the focused result away
+                // as the system took the page to its top, focus went with it, and nothing had focus.
                 LockupGrid(items: list.items, columns: columns, onNearEnd: { Task { await list.loadMore() } }, prefetch: prefetch,
-                           prefetchPixels: columns == 4 ? 840 : 780, content: cell)
+                           // The size the cell's own picture is decoded to, or the prefetch is of no use to it.
+                           prefetchPixels: pixels ?? (columns == 4 ? 840 : 780), eager: true, content: cell)
                     .padding(.horizontal, Theme.Metrics.safeH)
             }
         }
@@ -212,7 +224,7 @@ struct SearchResultsView: View {
 
     private func play(_ card: VideoCard) {
         onOpen()
-        player.play(.video(card))
+        player.open(.video(card))
     }
 
     /// Plays a room with the other live rooms of the list as its neighbours, for channel surfing.
@@ -269,6 +281,18 @@ enum SearchControlBarMetrics {
 @MainActor @Observable
 final class SearchResultsPlace {
     var isInResults = false
+}
+
+/// Back on a result (SPEC 4): focus goes up to the kinds of result on the control bar, and the page
+/// with it; from there Back goes on to the system. Left to the system, Back from deep in the results
+/// sometimes left nothing focused, or the result where it was.
+private struct SearchBackToKinds: ViewModifier {
+    let place: SearchResultsPlace
+    let back: () -> Void
+
+    func body(content: Content) -> some View {
+        content.onExitCommand(perform: place.isInResults ? back : nil)
+    }
 }
 
 /// Where focus lands coming into the results (from the keyboard, from the control bar): on only

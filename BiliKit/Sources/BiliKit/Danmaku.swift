@@ -45,7 +45,7 @@ public struct Danmaku: Sendable, Equatable, Hashable {
     public var seconds: Double { Double(progressMs) / 1000 }
 
     /// The kinds a native renderer can show: scroll (1/2/3), bottom (4), top (5), reverse (6)
-    /// and positioned "advanced" (7, see ``AdvancedDanmaku``). Code (8) and BAS (9) need a script
+    /// and positioned "advanced" (7). Code (8) and BAS (9) need a script
     /// engine and are skipped.
     public var displayMode: Mode? {
         switch mode {
@@ -202,6 +202,4 @@ extension BiliClient {
 public struct PageInfo: Decodable, Sendable {
     public let cid: Int
     public let page: Int
-    public let part: String?
-    public let duration: Int?
 }

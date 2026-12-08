@@ -10,9 +10,7 @@ import Foundation
 
 public enum CDNMode: String, Codable, Sendable { case mainland, overseas, custom }
 
-/// Host lists. `builtIn` holds BTR's 9 mainland + 4 overseas hosts; `load(from:)` reads the
-/// same shape from JSON (`{"mainland":[...],"overseas":[...]}`) so lists can be updated
-/// without shipping code.
+/// Host lists. `builtIn` holds BTR's 9 mainland + 4 overseas hosts. Non-Bilibili hosts are dropped.
 public struct CDNHostConfig: Codable, Hashable, Sendable {
     public var mainland: [String]
     public var overseas: [String]
@@ -32,20 +30,6 @@ public struct CDNHostConfig: Codable, Hashable, Sendable {
             "upos-sz-mirrorcosov.bilivideo.com", "upos-sz-mirroraliov.bilivideo.com",
             "cn-hk-eq-01-01.bilivideo.com", "cn-hk-eq-01-03.bilivideo.com",
         ])
-
-    /// Decode from JSON; unknown keys are ignored and non-Bilibili hosts are dropped.
-    public static func load(from data: Data) throws -> CDNHostConfig {
-        struct Raw: Decodable { var mainland: [String]?; var overseas: [String]? }
-        let raw = try JSONDecoder().decode(Raw.self, from: data)
-        return CDNHostConfig(mainland: raw.mainland ?? builtIn.mainland, overseas: raw.overseas ?? builtIn.overseas)
-    }
-
-    /// The JSON shipped in the package (identical to `builtIn`).
-    public static func bundled() -> CDNHostConfig {
-        guard let url = Bundle.module.url(forResource: "cdn-hosts", withExtension: "json"),
-              let data = try? Data(contentsOf: url), let c = try? load(from: data) else { return builtIn }
-        return c
-    }
 }
 
 /// What happened to a request, as far as the ban list / resolver care.

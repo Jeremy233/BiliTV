@@ -57,9 +57,23 @@ actor BiliAuthService: AuthService {
     }
 
     private var refreshChecked = false
+    /// The check under way, shared by everyone who asks meanwhile: at launch the shell and the home
+    /// screen both ask, and each used to send its own request.
+    private var checking: Task<BiliCredentials?, Never>?
+
+    func hasStoredLogin() async -> Bool { await client.cookies.isLoggedIn }
 
     func currentCredentials() async -> BiliCredentials? {
         if let cached { return cached }
+        if let checking { return await checking.value }
+        let check = Task { await self.check() }
+        checking = check
+        let result = await check.value
+        checking = nil
+        return result
+    }
+
+    private func check() async -> BiliCredentials? {
         if !refreshChecked {
             // Once per launch: renew the web cookies if Bilibili asks for it (needs the QR login's refresh_token).
             refreshChecked = true
@@ -83,24 +97,7 @@ actor BiliAuthService: AuthService {
 
 struct BiliBrowseService: BrowseService {
     let client: BiliClient
-    func recommended(index: Int) async throws -> [VideoCard] { try await client.recommended(index: index) }
-    func followed(offset: String?) async throws -> DynamicPage { try await client.followedVideos(offset: offset) }
-    func search(_ keyword: String, page: Int) async throws -> SearchPage { try await client.searchVideos(keyword, page: page) }
-    func history(after: HistoryCursor?) async throws -> HistoryPage { try await client.history(after: after) }
     func detail(bvid: String) async throws -> VideoView { try await client.view(bvid: bvid) }
-    func popular(page: Int) async throws -> (cards: [VideoCard], hasMore: Bool) { try await client.popular(page: page) }
-    func ranking(rid: Int) async throws -> [VideoCard] { try await client.ranking(rid: rid) }
-    func hotWords() async throws -> [String] { try await client.hotWords() }
-    func searchUsers(_ keyword: String, page: Int) async throws -> UserSearchPage { try await client.searchUsers(keyword, page: page) }
-    func related(bvid: String) async throws -> [VideoCard] { try await client.related(bvid: bvid) }
-    func qualities(bvid: String, page: Int) async throws -> [VideoQuality] {
-        let (_, play) = try await client.fetchPlayURL(bvid: bvid, page: page)
-        // Same rule as playback: >60 fps streams can't play on the Apple TV.
-        let streams = play.dash?.video ?? []
-        let playable = streams.filter { ($0.frameRateValue ?? 0) <= 61 }
-        let ids = Set((playable.isEmpty ? streams : playable).map(\.id))
-        return VideoQuality.allCases.filter { ids.contains($0.rawValue) }
-    }
 
     func videoDetail(bvid: String) async throws -> VideoDetail { try await client.videoDetail(bvid: bvid) }
 
@@ -122,23 +119,19 @@ struct BiliDanmakuService: DanmakuService {
     let client: BiliClient
     func cid(bvid: String, page: Int) async throws -> Int { try await client.cid(bvid: bvid, page: page) }
     func segment(cid: Int, index: Int) async throws -> [Danmaku] { try await client.danmakuSegment(cid: cid, segmentIndex: index) }
-    func filterRules() async throws -> [DanmakuFilterRule] { try await client.danmakuFilterRules() }
 }
 
 // MARK: - Interaction
 
 actor BiliInteractService: InteractService {
     let client: BiliClient
-    private var mid: Int?
 
     init(client: BiliClient) { self.client = client }
 
+    /// From the login cookie: no request, and never another account's id after signing in again.
     private func myMID() async throws -> Int {
-        if let mid { return mid }
-        let nav = try await client.nav()
-        guard nav.isLogin, let m = nav.mid else { throw BiliError.api(code: -101, message: "not logged in") }
-        mid = m
-        return m
+        guard let mid = await client.storedMID() else { throw BiliError.api(code: -101, message: "not logged in") }
+        return mid
     }
 
     func relation(bvid: String) async throws -> VideoRelation { try await client.relation(bvid: bvid) }
@@ -148,15 +141,8 @@ actor BiliInteractService: InteractService {
     func favFolders(aid: Int?) async throws -> [FavFolder] { try await client.favFolders(mid: try await myMID(), aid: aid) }
     func setFavourite(aid: Int, add: [Int], remove: [Int]) async throws { try await client.setFavourite(aid: aid, add: add, remove: remove) }
     func addToWatchLater(bvid: String) async throws { try await client.addToWatchLater(bvid: bvid) }
-    func watchLater() async throws -> [VideoCard] { try await client.watchLater() }
-    func folderContents(id: Int, page: Int) async throws -> SpacePage { try await client.favContents(folderID: id, page: page) }
     func reportProgress(aid: Int, cid: Int, seconds: Int) async throws { try await client.reportProgress(aid: aid, cid: cid, seconds: seconds) }
-    func comments(aid: Int, page: Int) async throws -> CommentPage { try await client.comments(aid: aid, page: page) }
-    func uploader(mid: Int) async throws -> UploaderCard { try await client.uploaderCard(mid: mid) }
-    func uploaderVideos(mid: Int, page: Int) async throws -> SpacePage { try await client.uploaderVideos(mid: mid, page: page) }
     func shortLink(_ url: String) async throws -> String { try await client.shortLink(for: url) }
-    func subtitleTracks(aid: Int, cid: Int) async throws -> [SubtitleTrack] { try await client.subtitleTracks(aid: aid, cid: cid) }
-    func subtitleLines(_ track: SubtitleTrack) async throws -> [SubtitleLine] { try await client.subtitleLines(track) }
     func followedMIDs() async throws -> Set<Int> { try await client.followedMIDs(mid: try await myMID()) }
 
     func videoComments(aid: Int, sort: CommentSort, after cursor: CommentCursor?) async throws -> CommentFeed {
@@ -198,7 +184,7 @@ actor BiliInteractService: InteractService {
 /// so this only carries the request through.
 struct BiliPlayURLService: PlayURLService {
     func playInfo(bvid: String, quality: VideoQuality) async throws -> PlayInfo {
-        PlayInfo(bvid: bvid, cid: 0, quality: quality, durationSeconds: 0, streams: [], directHLSURL: nil)
+        PlayInfo(bvid: bvid, quality: quality, directHLSURL: nil)
     }
 }
 
@@ -240,8 +226,38 @@ actor BiliPlaybackProxy: PlaybackProxy {
     private var warm: [String: Warm] = [:]
     /// Most recent last; at most `warmLimit` entries are kept.
     private var warmOrder: [String] = []
+    /// Prewarm requests on their way. `prepare` takes one over rather than ask again: Select pressed
+    /// just after the dwell used to throw the answer away and start from the beginning.
+    private var warming: [String: Task<(VideoView, PlayURLData)?, Never>] = [:]
+    /// An episode's streams, asked for while the player still loads the season.
+    private var episodeStreams: (epID: Int, asked: Date, fetch: Task<PlayURLData, Error>)?
+    /// Counts `prepare` calls, so a `stop()` still finishing leaves the next video alone.
+    private var prepares = 0
+    /// A video made ready by `preload`, waiting for `prepare` to take it.
+    private var preloaded: Preloaded?
+    /// A `preload` under way. `prepare` and `discardPreload` wait for it: the engine is set up for
+    /// one video at a time, and a preload that ended after 播放 had set it up again would undo that.
+    private var preloading: Task<Void, Never>?
+    /// `stop()` calls under way: a preload waits for them, or the end of the last video would
+    /// sweep away what it loads.
+    private var stopping = 0
+
+    private struct Preloaded {
+        let info: PlayInfo
+        let startPosition: Double
+        let playback: PreparedPlayback
+        let current: Current?
+        let made: Date
+
+        func matches(_ other: PlayInfo, startPosition start: Double) -> Bool {
+            info.bvid == other.bvid && info.page == other.page && info.quality == other.quality
+                && abs(startPosition - start) < 1 && Date().timeIntervalSince(made) < BiliPlaybackProxy.warmLifetime
+        }
+    }
     private static let warmLimit = 2
-    private static let warmLifetime: TimeInterval = 600
+    fileprivate static let warmLifetime: TimeInterval = 600
+    /// The settings the engine was last set up with: a preload made with others is not taken.
+    private var lastConfiguration: ProxyConfiguration?
 
     init(client: BiliClient) {
         self.client = client
@@ -295,10 +311,27 @@ actor BiliPlaybackProxy: PlaybackProxy {
     }
 
     func prepare(_ info: PlayInfo, startPosition: Double, configuration: ProxyConfiguration) async throws -> PreparedPlayback {
+        // 播放 pressed while the page was still loading the video: wait for it, then take it.
+        if let preloading { await preloading.value }
+        if let ready = preloaded {
+            preloaded = nil
+            if ready.matches(info, startPosition: startPosition), configuration == lastConfiguration {
+                // Everything is in place, and the first piece is on its way or here.
+                print("[Player] playing the preloaded video")
+                current = ready.current
+                return ready.playback
+            }
+        }
+        return try await prepareNow(info, startPosition: startPosition, configuration: configuration)
+    }
+
+    private func prepareNow(_ info: PlayInfo, startPosition: Double, configuration: ProxyConfiguration) async throws -> PreparedPlayback {
+        lastConfiguration = configuration
+        prepares += 1
         await player.apply(Self.settings(configuration))
         print("[Player] BTR acceleration \(configuration.btrEnabled ? "on" : "off")")
         let selection = Self.selection(quality: info.quality)
-        if let warm = takeWarm(bvid: info.bvid, page: info.page) {
+        if let warm = await takeWarm(bvid: info.bvid, page: info.page) {
             // The same steps as `BiliPlayer.prepare(bvid:page:selection:)`, from the prewarmed answers.
             guard let dash = warm.play.dash else { throw StreamSelection.SelectionError.noDash }
             let picked = try selection.pick(from: dash)
@@ -310,7 +343,7 @@ actor BiliPlaybackProxy: PlaybackProxy {
             return PreparedPlayback(url: url, aid: warm.view.aid, cid: cid, pageCount: max(pages.count, 1), quality: picked.video.id,
                                     availableQualities: Array(Set(dash.video.map(\.id))).sorted(by: >),
                                     expires: picked.video.deadline, videoHeight: picked.video.height,
-                                    frameRate: picked.video.frameRateValue)
+                                    videoWidth: picked.video.width, frameRate: picked.video.frameRateValue)
         }
         let prepared = try await player.prepare(bvid: info.bvid, page: info.page, selection: selection, startPosition: startPosition)
         current = Current(source: .video(bvid: info.bvid, cid: prepared.cid), selection: selection, video: prepared.video, audio: prepared.audio)
@@ -320,10 +353,18 @@ actor BiliPlaybackProxy: PlaybackProxy {
 
     func prepareEpisode(epID: Int, season: PGCSeason?, quality: VideoQuality, startPosition: Double,
                         configuration: ProxyConfiguration) async throws -> PreparedPlayback {
+        // The engine plays one thing at a time: a preloaded video does not survive this.
+        preloaded = nil
+        lastConfiguration = configuration
+        prepares += 1
         await player.apply(Self.settings(configuration))
         let selection = Self.selection(quality: quality)
         let prepared = if let season {
-            try await player.prepare(epID: epID, season: season, selection: selection, startPosition: startPosition)
+            if let play = try await takeEpisodeStreams(epID) {
+                try await player.prepare(epID: epID, play: play, season: season, selection: selection, startPosition: startPosition)
+            } else {
+                try await player.prepare(epID: epID, season: season, selection: selection, startPosition: startPosition)
+            }
         } else {
             try await player.prepare(epID: epID, selection: selection, startPosition: startPosition)
         }
@@ -335,7 +376,7 @@ actor BiliPlaybackProxy: PlaybackProxy {
     private static func playback(_ p: BiliPlayer.Prepared) -> PreparedPlayback {
         PreparedPlayback(url: p.masterURL, aid: p.aid, cid: p.cid, pageCount: p.pageCount, quality: p.video.id,
                          availableQualities: p.availableQualities, expires: p.expires, videoHeight: p.video.height,
-                         frameRate: p.video.frameRateValue)
+                         videoWidth: p.video.width, frameRate: p.video.frameRateValue)
     }
 
     /// Re-registers each playing stream under its id with fresh addresses: the playlists and the
@@ -361,18 +402,45 @@ actor BiliPlaybackProxy: PlaybackProxy {
     func prewarm(bvid: String, page: Int) async {
         let key = "\(bvid)#\(page)"
         if let w = warm[key], Date().timeIntervalSince(w.fetched) < Self.warmLifetime { return }
-        guard let (view, play) = try? await client.fetchPlayURL(bvid: bvid, page: page), !Task.isCancelled else { return }
+        guard warming[key] == nil else { return }
+        // A task of its own: the caller leaving (focus moved on, Select pressed) does not stop a
+        // request already sent, and `prepare` can wait for it.
+        let client = self.client
+        let fetch = Task { try? await client.fetchPlayURL(bvid: bvid, page: page) }
+        warming[key] = fetch
+        let result = await fetch.value
+        // Taken over by `prepare` meanwhile: playback has the answer.
+        guard warming[key] == fetch else { return }
+        warming[key] = nil
+        guard let (view, play) = result else { return }
         warm[key] = Warm(view: view, play: play, fetched: Date())
         warmOrder.removeAll { $0 == key }
         warmOrder.append(key)
         while warmOrder.count > Self.warmLimit { warm[warmOrder.removeFirst()] = nil }
     }
 
-    private func takeWarm(bvid: String, page: Int) -> Warm? {
+    private func takeWarm(bvid: String, page: Int) async -> Warm? {
         let key = "\(bvid)#\(page)"
-        defer { warm[key] = nil; warmOrder.removeAll { $0 == key } }
-        guard let w = warm[key], Date().timeIntervalSince(w.fetched) < Self.warmLifetime else { return nil }
-        return w
+        warmOrder.removeAll { $0 == key }
+        if let w = warm.removeValue(forKey: key), Date().timeIntervalSince(w.fetched) < Self.warmLifetime { return w }
+        guard let fetch = warming.removeValue(forKey: key), let (view, play) = await fetch.value else { return nil }
+        return Warm(view: view, play: play, fetched: Date())
+    }
+
+    func prewarmEpisode(epID: Int) async {
+        if let e = episodeStreams, e.epID == epID, Date().timeIntervalSince(e.asked) < Self.warmLifetime { return }
+        episodeStreams?.fetch.cancel()
+        let client = self.client
+        episodeStreams = (epID, Date(), Task { try await client.pgcPlayURL(episodeID: epID) })
+    }
+
+    /// The streams `prewarmEpisode` asked for, or nil when it was not called for this episode. Throws
+    /// what the request threw, as asking again would.
+    private func takeEpisodeStreams(_ epID: Int) async throws -> PlayURLData? {
+        guard let e = episodeStreams else { return nil }
+        episodeStreams = nil
+        guard e.epID == epID, Date().timeIntervalSince(e.asked) < Self.warmLifetime else { e.fetch.cancel(); return nil }
+        return try await e.fetch.value
     }
 
     /// Debug: `-masterPatch "from=>to;from2=>to2"` rewrites the master playlist (HLS bisecting).
@@ -398,9 +466,46 @@ actor BiliPlaybackProxy: PlaybackProxy {
 
     func reportStall() async { await player.session.downloader.reportStall() }
 
+    /// What is left is enough to step back a little without downloading again.
+    func releaseMemory() async { await player.session.downloader.trimCache(toBytes: 32 << 20) }
+
+    func preload(_ info: PlayInfo, startPosition: Double, configuration: ProxyConfiguration) async {
+        if let ready = preloaded, ready.matches(info, startPosition: startPosition) { return }
+        guard preloading == nil else { return }
+        let task = Task { await runPreload(info, startPosition: startPosition, configuration: configuration) }
+        preloading = task
+        await task.value
+        preloading = nil
+    }
+
+    private func runPreload(_ info: PlayInfo, startPosition: Double, configuration: ProxyConfiguration) async {
+        while stopping > 0 { try? await Task.sleep(for: .milliseconds(100)) }
+        guard let playback = try? await prepareNow(info, startPosition: startPosition, configuration: configuration) else { return }
+        preloaded = Preloaded(info: info, startPosition: startPosition, playback: playback, current: current, made: Date())
+    }
+
+    func discardPreload(bvid: String) async {
+        if let preloading { await preloading.value }
+        guard preloaded?.info.bvid == bvid else { return }
+        preloaded = nil
+        await stop()
+    }
+
     func stop() async {
+        preloaded = nil
+        stopping += 1
+        defer { stopping -= 1 }
         statsTask?.cancel()
         current = nil
+        episodeStreams?.fetch.cancel()
+        episodeStreams = nil
         player.stop()
+        // The video's bytes (up to 256 MB), its prefetches and its scrubbing thumbnails are of no use
+        // once the player is closed.
+        let seen = prepares
+        await player.session.downloader.endVideo()
+        // Another video started meanwhile: what is registered now is its own.
+        guard prepares == seen else { return }
+        await player.session.proxy.removeAll()
     }
 }

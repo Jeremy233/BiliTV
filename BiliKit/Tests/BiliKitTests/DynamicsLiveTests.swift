@@ -24,9 +24,5 @@ extension DiscoveryLive {
         @Test func portalNeedsLogin() async {
             await expectLoginRequired { _ = try await client.dynamicPortal() }
         }
-
-        @Test func uploaderListNeedsLogin() async {
-            await expectLoginRequired { _ = try await client.followedUploaders(after: "1") }
-        }
     }
 }

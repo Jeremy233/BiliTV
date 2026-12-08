@@ -239,7 +239,8 @@ private struct FolderRow: View {
             guard focused else { return }
             onFocus()
             // The room takes the colour of the folder's cover, as it would of a lockup.
-            if let cover = folder.cover { ambient?.focus(imageURL: cover, tint: nil) }
+            // Twelve colours are read from it: a small copy will do.
+            if let cover = folder.cover { ambient?.focus(imageURL: discoverSizedImage(cover, 320, 180), tint: nil) }
         }
         .reportsFocus()
     }

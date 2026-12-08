@@ -87,6 +87,8 @@ struct PopularRankedVideoGrid: View {
 /// A ranking of seasons, four to a row; Select opens the season.
 struct PopularRankedPosterGrid: View {
     let seasons: [RankedSeason]
+    /// 追番 for 番剧 and 国创, 追剧 for 电影, 电视剧, 纪录片 and 综艺.
+    var follows = "追番"
     var focus: FocusState<String?>.Binding
     let tracker: FocusTracker<String>
     let open: (RankedSeason) -> Void
@@ -96,7 +98,7 @@ struct PopularRankedPosterGrid: View {
                    prefetchPixels: Self.posterPixels) { season in
             HStack(alignment: .top, spacing: 0) {
                 PopularRankNumeral(rank: season.rank, layout: .posters)
-                PosterLockup(model: Self.model(season), width: PopularRankLayout.posters.artworkWidth) { open(season) }
+                PosterLockup(model: Self.model(season, follows: follows), width: PopularRankLayout.posters.artworkWidth) { open(season) }
                     .focused(focus, equals: Self.focusID(season))
                     .tracksFocus(Self.focusID(season), in: tracker)
                     .accessibilityValue("第 \(season.rank) 名")
@@ -113,9 +115,9 @@ struct PopularRankedPosterGrid: View {
     /// The poster at the size it is shown, 260 × 390 pt.
     private static func posterURL(_ season: RankedSeason) -> URL? { discoverSizedImage(season.cover, 520, 780) }
 
-    private static func model(_ season: RankedSeason) -> PosterModel {
+    private static func model(_ season: RankedSeason, follows: String) -> PosterModel {
         // "9.4分 · 525.9万追番", or the episode count when the season has no score yet.
-        let parts = [season.rating, season.followersText.map { "\($0)追番" }].compactMap { $0 }
+        let parts = [season.rating, season.followersText.map { "\($0)\(follows)" }].compactMap { $0 }
         return PosterModel(id: String(season.seasonID), title: season.title, posterURL: posterURL(season),
                            subtitle: parts.isEmpty ? season.episodesText : parts.joined(separator: " · "), badge: season.badge)
     }

@@ -30,7 +30,6 @@ public enum Quality: Int, Sendable, CaseIterable {
 public struct FnVal: OptionSet, Sendable {
     public let rawValue: Int
     public init(rawValue: Int) { self.rawValue = rawValue }
-    public static let mp4 = FnVal(rawValue: 1)
     public static let dash = FnVal(rawValue: 16)
     public static let hdr = FnVal(rawValue: 64)
     public static let fourK = FnVal(rawValue: 128)
@@ -68,14 +67,13 @@ public struct PlayURLData: Decodable, Sendable {
     public let acceptDescription: [String]
     public let videoCodecid: Int?
     public let dash: DashInfo?
-    public let supportFormats: [SupportFormat]?
     public let lastPlayTime: Int?
     public let lastPlayCid: Int?
 
     enum CodingKeys: String, CodingKey {
         case quality, format, timelength, dash
         case acceptQuality = "accept_quality", acceptDescription = "accept_description"
-        case videoCodecid = "video_codecid", supportFormats = "support_formats"
+        case videoCodecid = "video_codecid"
         case lastPlayTime = "last_play_time", lastPlayCid = "last_play_cid"
     }
 
@@ -88,22 +86,8 @@ public struct PlayURLData: Decodable, Sendable {
         acceptDescription = try c.decodeIfPresent([String].self, forKey: .acceptDescription) ?? []
         videoCodecid = try c.decodeIfPresent(Int.self, forKey: .videoCodecid)
         dash = try c.decodeIfPresent(DashInfo.self, forKey: .dash)
-        supportFormats = try c.decodeIfPresent([SupportFormat].self, forKey: .supportFormats)
         lastPlayTime = try c.decodeIfPresent(Int.self, forKey: .lastPlayTime)
         lastPlayCid = try c.decodeIfPresent(Int.self, forKey: .lastPlayCid)
-    }
-}
-
-public struct SupportFormat: Decodable, Sendable {
-    public let quality: Int
-    public let format: String?
-    public let newDescription: String?
-    public let displayDesc: String?
-    public let codecs: [String]?
-
-    enum CodingKeys: String, CodingKey {
-        case quality, format, codecs
-        case newDescription = "new_description", displayDesc = "display_desc"
     }
 }
 
@@ -152,11 +136,6 @@ public struct DashInfo: Decodable, Sendable {
         audio = try c.decodeIfPresent([DashStream].self, forKey: .audio) ?? []
         dolby = try c.decodeIfPresent(Dolby.self, forKey: .dolby)
         flac = try c.decodeIfPresent(Flac.self, forKey: .flac)
-    }
-
-    /// Normal + Dolby + FLAC audio, in that order.
-    public var allAudio: [DashStream] {
-        audio + (dolby?.audio ?? []) + (flac?.audio.map { [$0] } ?? [])
     }
 }
 
@@ -244,15 +223,9 @@ public struct DashStream: Decodable, Sendable, Hashable {
         segmentBase = seg
     }
 
-    /// Audio streams often carry `width: 0` / `height: 0`, so don't rely on presence of width.
-    public var isVideo: Bool {
-        if !mimeType.isEmpty { return mimeType.hasPrefix("video") }
-        return (width ?? 0) > 0
-    }
     public var quality: Quality? { Quality(rawValue: id) }
     public var audioQuality: AudioQuality? { AudioQuality(rawValue: id) }
     public var frameRateValue: Double? { frameRate.flatMap(Double.init) }
-    public var allURLs: [URL] { [baseURL] + backupURLs }
 
     /// `deadline` query param (unix seconds) of the base URL – when the signed URL expires.
     public var deadline: Date? {
@@ -297,19 +270,5 @@ extension BiliClient {
         let v = try await view(bvid: bvid)
         let cid = v.pages?.first { $0.page == page }?.cid ?? v.cid
         return (v, try await fetchPlayURL(bvid: bvid, cid: cid))
-    }
-
-    /// `pgc/player/web/playurl` (bangumi / film). No WBI; payload is under `result`.
-    public func fetchPGCPlayURL(epID: Int, qn: Int = Quality.uhd8K.rawValue,
-                                fnval: FnVal = .allDash, fourk: Bool = true) async throws -> PlayURLData {
-        try await get(PlayURLData.self, "https://api.bilibili.com/pgc/player/web/playurl", query: [
-            "ep_id": String(epID),
-            "qn": String(qn),
-            "fnval": String(fnval.rawValue),
-            "fnver": "0",
-            "fourk": fourk ? "1" : "0",
-            "from_client": "BROWSER",
-            "drm_tech_type": "2",
-        ])
     }
 }

@@ -127,9 +127,4 @@ struct DanmakuSettings: Equatable {
     private static func nearest<V: Comparable & SignedNumeric>(_ value: V, in options: [(V, String)]) -> V {
         options.min { abs($0.0 - value) < abs($1.0 - value) }?.0 ?? value
     }
-
-    /// The label of an option, for the player's menus.
-    static func label<V: Equatable>(_ value: V, in options: [(V, String)]) -> String {
-        options.first { $0.0 == value }?.1 ?? ""
-    }
 }

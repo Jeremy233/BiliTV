@@ -59,8 +59,7 @@ struct WatchLaterScreen: View {
             if hasAppeared { Task { await refresh() } }
             hasAppeared = true
         }
-        .onChange(of: player.current == nil) { _, closed in
-            guard closed else { return }
+        .onPlayerClosed {
             Task {
                 try? await Task.sleep(for: .seconds(1.5))
                 await refresh()
@@ -173,7 +172,7 @@ struct WatchLaterScreen: View {
         LockupGrid(items: shown.map { keys.cell($0) }, prefetch: { $0.item.card.coverURL(width: 672, height: 378) }) { cell in
             let video = cell.item
             VideoLockup(model: LockupModel(video.card, meta: Self.meta(video.card), isFollowed: follows.isFollowed(video.card.ownerMID))) {
-                player.play(.video(video.card))
+                player.open(.video(video.card))
             }
             .focused($focus, equals: .video(video.id))
             .tracksFocus(.video(video.id), in: tracker)

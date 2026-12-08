@@ -35,16 +35,6 @@ public enum VideoSearchDuration: Int, Sendable, CaseIterable, Identifiable {
     case over60 = 4
 
     public var id: Int { rawValue }
-
-    public var title: String {
-        switch self {
-        case .all: "全部时长"
-        case .under10: "10分钟以下"
-        case .from10To30: "10-30分钟"
-        case .from30To60: "30-60分钟"
-        case .over60: "60分钟以上"
-        }
-    }
 }
 
 /// Result types in the site's tab order (after 综合). Keys of ``SearchOverview/counts``.
@@ -56,16 +46,6 @@ public enum SearchType: String, Sendable, CaseIterable, Identifiable {
     case user = "bili_user"
 
     public var id: String { rawValue }
-
-    public var title: String {
-        switch self {
-        case .video: "视频"
-        case .bangumi: "番剧"
-        case .film: "影视"
-        case .liveRoom: "直播"
-        case .user: "用户"
-        }
-    }
 }
 
 // MARK: - Models
@@ -292,12 +272,13 @@ struct SearchLiveRoomItem: Decodable {
 
     var card: LiveRoomCard? {
         guard (type ?? "live_room") == "live_room", let id = roomid?.value, id > 0 else { return nil }
-        let watched = watched_show?.isOn?.value == true ? Lenient.text(watched_show?.text_large) : nil
+        let watched = watched_show?.isOn?.value == true ? Lenient.text(watched_show?.text_large).map(BiliFormat.siteCount) : nil
         return LiveRoomCard(roomID: id, title: BiliFormat.stripHTML(title ?? ""),
                             cover: BiliFormat.imageURL(Lenient.text(user_cover) ?? cover),
                             streamerName: BiliFormat.stripHTML(uname ?? ""), streamerMID: uid?.value ?? 0,
                             streamerFace: BiliFormat.imageURL(uface),
-                            viewersText: watched ?? online?.value.map(BiliFormat.count),
+                            // `online` alone is a bare number: "17" read as nothing on a card.
+                            viewersText: watched ?? online?.value.map { "\(BiliFormat.count($0))人在看" },
                             area: Lenient.text(cate_name).map(BiliFormat.stripHTML), isLive: live_status?.value == 1)
     }
 }

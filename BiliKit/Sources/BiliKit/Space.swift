@@ -217,7 +217,7 @@ struct MediaListDTO: Decodable {
 
 struct SeasonsSeriesDTO: Decodable {
     struct Lists: Decodable {
-        struct Page: Decodable { let page_num: FlexInt?; let page_size: FlexInt?; let total: FlexInt? }
+        struct Page: Decodable { let page_size: FlexInt?; let total: FlexInt? }
         struct Meta: Decodable {
             let season_id: FlexInt?
             let series_id: FlexInt?
@@ -254,7 +254,7 @@ struct SeasonsSeriesDTO: Decodable {
 /// `seasons_archives_list` (page_num/page_size) and `series/archives` (num/size) share the item shape.
 struct CollectionArchivesDTO: Decodable {
     struct Page: Decodable {
-        let page_num: FlexInt?, page_size: FlexInt?, num: FlexInt?, size: FlexInt?, total: FlexInt?
+        let page_size: FlexInt?, size: FlexInt?, total: FlexInt?
     }
     struct Archive: Decodable {
         struct Stat: Decodable { let view: FlexInt? }

@@ -23,18 +23,14 @@ struct ControlBar<Leading: View, Trailing: View>: View {
         HStack(alignment: .center, spacing: 24) {
             leading
             Spacer(minLength: 40)
+            // The controls are measured first: when the bar is full the leading side gives way, not
+            // a menu's label (番剧's index cut "年份：全部" to "年份：全").
             HStack(spacing: 20) { trailing }
+                .layoutPriority(1)
         }
         .padding(.horizontal, Theme.Metrics.safeH)
         .padding(.top, Theme.Metrics.controlBarTop)
         .focusSection()
-    }
-}
-
-extension ControlBar where Leading == EmptyView {
-    /// Only actions on the right.
-    init(@ViewBuilder trailing: () -> Trailing) {
-        self.init(leading: { EmptyView() }, trailing: trailing)
     }
 }
 

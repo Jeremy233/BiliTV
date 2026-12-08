@@ -68,7 +68,7 @@ extension LiveEvent {
                                             duration: Self.int(data["time"]) ?? 0))
         case "WATCHED_CHANGE":
             guard let text = data["text_large"] as? String else { return nil }
-            self = .viewers(count: Self.int(data["num"]) ?? 0, text: text)
+            self = .viewers(count: Self.int(data["num"]) ?? 0, text: BiliFormat.siteCount(text))
         case "LIVE":
             self = .liveStarted
         case "PREPARING", "CUT_OFF":

@@ -49,41 +49,17 @@ final class FeedDecodingTests: XCTestCase {
         XCTAssertNil(feed.page.nextOffset)
     }
 
-    func testSearchStripsHighlightAndNormalisesDuration() throws {
-        let r = try decode(SearchResult.self, """
-        {"code":0,"data":{"page":1,"numPages":3,"result":[
-          {"type":"video","bvid":"BV1cc","title":"<em class=\\"keyword\\">杜比</em>视界 &amp; 4K","pic":"//i2.hdslb.com/s.jpg",
-           "author":"up","mid":9,"play":2771000,"duration":"75:3","pubdate":1700000000}
-        ]}}
-        """)
-        let p = r.searchPage
-        XCTAssertEqual(p.cards[0].title, "杜比视界 & 4K")
-        XCTAssertEqual(p.cards[0].durationText, "1:15:03")
-        XCTAssertEqual(p.cards[0].viewsText, "277.1万")
-        XCTAssertEqual(p.numPages, 3)
-    }
-
-    func testHistoryKeepsArchivesAndCursor() throws {
-        let r = try decode(HistoryResult.self, """
-        {"code":0,"data":{"cursor":{"max":42,"view_at":1700000000,"business":"archive","ps":30},"list":[
-          {"title":"H","cover":"http://h.jpg","author_name":"up","author_mid":1,"view_at":1700000000,"progress":108,"duration":321,
-           "history":{"oid":1,"bvid":"BV1dd","cid":2,"business":"archive","page":2}},
-          {"title":"live","history":{"business":"live"}}
-        ]}}
-        """)
-        let p = r.page
-        XCTAssertEqual(p.cards.map(\.bvid), ["BV1dd"])
-        XCTAssertEqual(p.cards[0].progress, 108)
-        XCTAssertEqual(p.cards[0].page, 2)
-        XCTAssertEqual(p.cards[0].durationSeconds, 321)
-        XCTAssertEqual(p.next, HistoryCursor(max: 42, viewAt: 1_700_000_000))
-    }
-
     func testFormatting() {
         XCTAssertEqual(BiliFormat.duration(59), "0:59")
         XCTAssertEqual(BiliFormat.duration(3723), "1:02:03")
+        XCTAssertEqual(BiliFormat.normaliseDuration("75:3"), "1:15:03")
+        XCTAssertEqual(BiliFormat.stripHTML("<em class=\"keyword\">杜比</em>视界 &amp; 4K"), "杜比视界 & 4K")
         XCTAssertEqual(BiliFormat.count(9999), "9999")
         XCTAssertEqual(BiliFormat.count(10_000), "1万")
         XCTAssertEqual(BiliFormat.count(123_456_789), "1.2亿")
+        // The site's own text, past ten thousand 万.
+        XCTAssertEqual(BiliFormat.siteCount("35579.8万人看过"), "3.6亿人看过")
+        XCTAssertEqual(BiliFormat.siteCount("1.2万人看过"), "1.2万人看过")
+        XCTAssertEqual(BiliFormat.siteCount("3456人看过"), "3456人看过")
     }
 }

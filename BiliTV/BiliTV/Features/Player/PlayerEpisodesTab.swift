@@ -68,6 +68,8 @@ struct PlayerEpisodesTab: View {
                     session.play($0.target, title: $0.title, cover: $0.cover)
                 }
                 .padding(.vertical, PlayerPanelMetrics.inset)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("player.episodes")
             }
         }
     }

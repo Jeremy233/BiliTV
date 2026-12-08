@@ -2,7 +2,8 @@ import AVFoundation
 import CoreMedia
 import Combine
 
-/// Polls the current `AVPlayerItem` once a second and publishes human-readable stats.
+/// Polls the current `AVPlayerItem` once a second and publishes human-readable stats, while someone
+/// reads them: the overlay when it is shown and, in debug builds, the console.
 @MainActor
 final class PlaybackStatsMonitor: ObservableObject {
     struct Stats: Equatable {
@@ -24,6 +25,20 @@ final class PlaybackStatsMonitor: ObservableObject {
     }
 
     @Published private(set) var stats = Stats()
+
+    /// The overlay is on screen. While it is not, a release build polls nothing: the access log, the
+    /// tracks and a publish every second were all paid for a hidden view.
+    var isShown = false {
+        didSet { if isShown != oldValue { updatePolling() } }
+    }
+
+    private var wantsPolling: Bool {
+        #if DEBUG
+        true    // the `[Player]` console line and the A/B metrics
+        #else
+        isShown
+        #endif
+    }
 
     private weak var player: AVPlayer?
     private var pollTask: Task<Void, Never>?
@@ -59,6 +74,16 @@ final class PlaybackStatsMonitor: ObservableObject {
             }
         }
 
+        updatePolling()
+    }
+
+    private func updatePolling() {
+        guard player != nil, wantsPolling else {
+            pollTask?.cancel()
+            pollTask = nil
+            return
+        }
+        guard pollTask == nil else { return }
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()
@@ -70,6 +95,7 @@ final class PlaybackStatsMonitor: ObservableObject {
     func detach() {
         pollTask?.cancel()
         pollTask = nil
+        player = nil
         observers.forEach(NotificationCenter.default.removeObserver)
         observers.removeAll()
         variants = []
@@ -99,13 +125,14 @@ final class PlaybackStatsMonitor: ObservableObject {
             }
         }
 
-        let event = item.accessLog()?.events.last
+        let events = item.accessLog()?.events ?? []
+        let event = events.last
         if let event {
             s.indicatedBitrate = Self.mbps(event.indicatedBitrate)
             s.observedBitrate = Self.mbps(event.observedBitrate)
             s.droppedFrames = max(0, event.numberOfDroppedVideoFrames)
         }
-        let loggedStalls = item.accessLog()?.events.reduce(0) { $0 + max(0, $1.numberOfStalls) } ?? 0
+        let loggedStalls = events.reduce(0) { $0 + max(0, $1.numberOfStalls) }
         s.stalls = max(loggedStalls, notifiedStalls)
 
         if let range = item.loadedTimeRanges.first?.timeRangeValue {

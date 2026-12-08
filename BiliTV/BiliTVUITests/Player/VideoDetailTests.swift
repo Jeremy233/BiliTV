@@ -62,6 +62,20 @@ final class VideoDetailTests: BiliTVTestCase {
         waitForDisappearance(of: "screen.videoDetail")
     }
 
+    /// BV1mock0001 has no AI summary, 合集 or parts: the related videos come right under the top. Up
+    /// from one far to the right, under no button, goes back to 播放.
+    func testUpFromAVideoOnTheRightReachesPlay() {
+        openDetail("BV1mock0001")
+        press(.down)
+        XCTAssertTrue(focusedIdentifier.hasPrefix("video."), "focus is on '\(focusedIdentifier)', not on a related video")
+        press(.right, times: 4)
+        let far = focusedIdentifier
+        XCTAssertTrue(far.hasPrefix("video."), "focus is on '\(far)', not on a related video")
+        attachScreenshot("far-right")
+        press(.up)
+        assertFocused("videoDetail.play")
+    }
+
     func testPlayOpensThePlayerAndComesBack() {
         openDetail()
         press(.select)
@@ -93,6 +107,19 @@ final class VideoDetailTests: BiliTVTestCase {
         waitFor("player")
         closePlayer()
         assertFocused("videoDetail.episode.BV1mock0011")
+    }
+
+    /// The description shows three lines; Select shows all of it (SPEC 6.15), and Back closes it.
+    func testDescriptionOpensWhole() {
+        openDetail()
+        press(.up, times: 2)
+        assertFocused("videoDetail.description")
+        press(.select)
+        waitFor("videoDetail.descriptionSheet")
+        attachScreenshot("description")
+        press(.menu)
+        waitForDisappearance(of: "videoDetail.descriptionSheet")
+        assertFocused("videoDetail.description")
     }
 
     func testUploaderOpensAndFocusReturns() {
@@ -148,6 +175,37 @@ final class VideoDetailTests: BiliTVTestCase {
         waitFor("screen.videoDetail")
         waitFor("videoDetail.play")
         attachScreenshot("from-menu")
+    }
+
+    /// 设置 › 播放 › 选择视频后 set to 进入详情页: a video selected in a row opens its detail page, and
+    /// 播放 there plays it; Back from the player comes back to 播放. 继续观看 still resumes at once.
+    func testSelectingAVideoCanOpenItsDetailPage() {
+        launch(extra: ["-settings.videoOpening", "detail"])
+        waitFor("home.hero")
+        enterContent()
+        press(.down)
+        let card = focusedIdentifier
+        XCTAssertTrue(card.contains("follow"), "focus is on \(card), not in 关注更新")
+        press(.select)
+        waitFor("screen.videoDetail")
+        waitFor("videoDetail.play")
+        XCTAssertFalse(element("player").exists, "the video played instead of opening its page")
+        settle(1)
+        assertFocused("videoDetail.play")
+        attachScreenshot("detail-from-a-row")
+        press(.select)
+        waitFor("player")
+        waitForDisappearance(of: "player.loading", timeout: 30)
+        closePlayer()
+        assertFocusArrives(on: "videoDetail.play")
+        press(.menu)
+        waitForDisappearance(of: "screen.videoDetail")
+        assertFocusArrives(on: card)
+        // 继续观看 resumes without the page.
+        press(.up)
+        press(.select)
+        waitFor("player")
+        XCTAssertFalse(element("screen.videoDetail").exists, "继续观看 opened a detail page")
     }
 
     func testMultiPartVideoShowsParts() {

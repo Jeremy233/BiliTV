@@ -28,7 +28,7 @@ func envelope<T: Decodable>(_ json: String, as type: T.Type = T.self) throws -> 
         #expect(d.title == "示例：大西洋孤岛上的火山")
         #expect(d.cover?.absoluteString == "https://i2.hdslb.com/bfs/fixture/img-1.jpg")
         #expect(d.published == Date(timeIntervalSince1970: 1_753_934_400))
-        #expect(d.durationSeconds == 1375 && d.durationText == "22:55")
+        #expect(d.durationSeconds == 1375)
         #expect(d.stats == VideoStats(views: 4_356_907, danmaku: 8561, replies: 3614, favourites: 93670, coins: 101_932,
                                       shares: 30490, likes: 219_487))
         #expect(d.owner == VideoOwner(mid: 10001, name: "示例用户1", face: URL(string: "https://i2.hdslb.com/bfs/fixture/face-2.jpg"),
@@ -70,8 +70,6 @@ func envelope<T: Decodable>(_ json: String, as type: T.Type = T.self) throws -> 
         #expect(first.views == 3_216_605)
         #expect(first.cover?.absoluteString == "https://i1.hdslb.com/bfs/fixture/img-5.jpg")
         #expect(first.published == Date(timeIntervalSince1970: 1_668_177_832))
-        let space = c.spaceCollection
-        #expect(space.kind == .season && space.collectionID == 897_604 && space.ownerMID == 10001 && space.count == 31)
     }
 
     @Test func relatedSkipsOGV() throws {

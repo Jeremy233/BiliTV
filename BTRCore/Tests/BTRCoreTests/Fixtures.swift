@@ -111,3 +111,28 @@ final class MockTransport: RangeTransport, @unchecked Sendable {
 
 let mediaPath = "/upgcxcode/00/00/1/1-1-30080.m4s?deadline=0&os=x&upsig=REDACTED"
 func mediaURL(_ host: String) -> URL { URL(string: "https://\(host)\(mediaPath)")! }
+
+/// Bytes from a local file, standing in for the downloader behind the proxy.
+struct FileByteSource: ByteSource {
+    let url: URL
+    let chunkSize: Int
+    init(url: URL, chunkSize: Int = 64 * 1024) { self.url = url; self.chunkSize = chunkSize }
+
+    func read(_ range: ByteRange, priority: RequestPriority, deadline: Double?,
+                     onChunk: @escaping @Sendable (Data, Int?) async throws -> Void) async throws {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let total = Int(try handle.seekToEnd())
+        guard range.end < total else { throw TransferFailure(.http(416), "range beyond file") }
+        try handle.seek(toOffset: UInt64(range.start))
+        var remaining = range.length
+        while remaining > 0 {
+            let d = handle.readData(ofLength: min(chunkSize, remaining))
+            guard !d.isEmpty else { throw TransferFailure(.invalid, "short read") }
+            remaining -= d.count
+            try await onChunk(d, total)
+        }
+    }
+
+    func prefetch(_ range: ByteRange) async {}
+}

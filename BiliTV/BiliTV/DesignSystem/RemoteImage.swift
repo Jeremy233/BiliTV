@@ -37,6 +37,17 @@ actor ImagePipeline {
         config.httpAdditionalHeaders = ["Referer": BiliClient.referer + "/", "User-Agent": BiliClient.userAgent]
         session = URLSession(configuration: config)
         cache.totalCostLimit = 192 << 20
+        // A hero picture is about 6 MB decoded; this keeps the last dozen. Without a limit a walk
+        // along the first row of the home screen held every hero it had shown.
+        heroes.totalCostLimit = 72 << 20
+    }
+
+    /// Memory warning: everything that can be made again goes. Pictures on screen stay, their views
+    /// hold them.
+    nonisolated func releaseMemory() {
+        cache.removeAllObjects()
+        heroes.removeAllObjects()
+        lastSizeLock.withLock { lastSize.removeAll() }
     }
 
     /// The image if it is in memory already, without waiting. A view that is built again (a screen
@@ -56,17 +67,19 @@ actor ImagePipeline {
     /// Images already cached or loading are skipped.
     nonisolated func prefetch(_ urls: [URL], maxPixel: Int) {
         for url in urls where cached(for: url, maxPixel: maxPixel) == nil {
-            Task(priority: .utility) { _ = await self.image(for: url, maxPixel: maxPixel) }
+            Task(priority: .utility) { _ = await self.image(for: url, maxPixel: maxPixel, priority: .utility) }
         }
     }
 
-    /// The image at `url`, decoded so its longest side is at most `maxPixel` pixels.
-    func image(for url: URL, maxPixel: Int) async -> LoadedImage? {
+    /// The image at `url`, decoded so its longest side is at most `maxPixel` pixels. `priority` is
+    /// that of the download and the decoding: low for a prefetch, so it does not compete with the
+    /// pictures on screen; a view that then waits for the same picture raises it.
+    func image(for url: URL, maxPixel: Int, priority: TaskPriority = .userInitiated) async -> LoadedImage? {
         let key = "\(url.absoluteString)#\(maxPixel)"
         if let hit = cache.object(forKey: key as NSString) { return hit.value }
         if let running = inFlight[key] { return await running.value }
         let session = self.session
-        let task = Task<LoadedImage?, Never>.detached(priority: .userInitiated) {
+        let task = Task<LoadedImage?, Never>.detached(priority: priority) {
             if url.scheme == "mock" { return MockArt.render(url: url, maxPixel: maxPixel) }
             guard let (data, _) = try? await session.data(from: url) else { return nil }
             return ImagePipeline.decode(data, maxPixel: maxPixel)
@@ -166,7 +179,7 @@ actor ImagePipeline {
         if let hit = heroes.object(forKey: key) { return hit }
         guard let source = await image(for: url, maxPixel: 1600)?.image.cgImage else { return nil }
         let made = await Task.detached(priority: .userInitiated) { Self.fadingEdges(source) }.value
-        if let made { heroes.setObject(made, forKey: key) }
+        if let made { heroes.setObject(made, forKey: key, cost: (made.cgImage?.bytesPerRow ?? 0) * (made.cgImage?.height ?? 0)) }
         return made
     }
 
@@ -199,19 +212,21 @@ actor ImagePipeline {
 
     /// The picture a little softer toward its left and bottom edges, where it fades into the light:
     /// a blur that grows toward the edge. Many covers are a block of colour beside a photo; without
-    /// this, the line between them stood sharp in the middle of a hero, half faded.
+    /// this, the line between them stood sharp in the middle of a hero, half faded. The blur stays in
+    /// the part that is fading (the left 42 %, the bottom 30 %): reaching further, it softened faces
+    /// and the text of covers the picture shows clearly (SPEC 6.1).
     private static func softened(_ image: CGImage) -> CGImage? {
         let input = CIImage(cgImage: image)
         let extent = input.extent
         let left = CIFilter.linearGradient()
         left.point0 = CGPoint(x: extent.minX, y: 0)
-        left.point1 = CGPoint(x: extent.minX + extent.width * 0.58, y: 0)
+        left.point1 = CGPoint(x: extent.minX + extent.width * 0.42, y: 0)
         left.color0 = CIColor(red: 1, green: 1, blue: 1)
         left.color1 = CIColor(red: 0, green: 0, blue: 0)
         // Core Image counts y from the bottom.
         let bottom = CIFilter.linearGradient()
         bottom.point0 = CGPoint(x: 0, y: extent.minY)
-        bottom.point1 = CGPoint(x: 0, y: extent.minY + extent.height * 0.4)
+        bottom.point1 = CGPoint(x: 0, y: extent.minY + extent.height * 0.3)
         bottom.color0 = CIColor(red: 1, green: 1, blue: 1)
         bottom.color1 = CIColor(red: 0, green: 0, blue: 0)
         guard let leftRamp = left.outputImage, let bottomRamp = bottom.outputImage else { return nil }

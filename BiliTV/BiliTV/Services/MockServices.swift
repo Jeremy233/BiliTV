@@ -1,8 +1,7 @@
 import Foundation
 import BiliKit
 
-/// Returns Apple's public HLS sample streams so the player / overlay / Match Content path can be
-/// exercised before BiliKit + BTRCore exist.
+/// Returns Apple's public HLS sample streams, so the player can be exercised offline.
 struct MockPlayURLService: PlayURLService {
     static let sdrHEVC = URL(string: "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_adv_example_hevc/master.m3u8")!
     static let dolbyVision = URL(string: "https://devstreaming-cdn.apple.com/videos/streaming/examples/adv_dv_atmos/main.m3u8")!
@@ -17,7 +16,7 @@ struct MockPlayURLService: PlayURLService {
         case .p1080_60, .uhd4K, .p1080plus, .p1080, .p720, .p480: Self.sdrHEVC
         case .hdr, .dolbyVision: Self.dolbyVision   // contains HDR10 + DV variants
         }
-        return PlayInfo(bvid: bvid, cid: 0, quality: quality, durationSeconds: 0, streams: [], directHLSURL: url)
+        return PlayInfo(bvid: bvid, quality: quality, directHLSURL: url)
     }
 
     @MainActor private static func takeFailure() -> Bool {
