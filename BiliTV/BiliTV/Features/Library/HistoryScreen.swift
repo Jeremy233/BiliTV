@@ -197,7 +197,7 @@ struct HistoryScreen: View {
     private func play(_ entry: HistoryEntry) {
         switch entry.target {
         case .video:
-            if let card = entry.card { player.play(.video(card)) }
+            if let card = entry.card { player.open(.video(card)) }
         case .episode(let epid):
             var request = PlayRequest.episode(epID: epid, title: entry.title, cover: entry.cover)
             request.startPosition = entry.resumePosition

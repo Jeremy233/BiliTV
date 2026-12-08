@@ -60,7 +60,7 @@ struct BangumiFollowScreen: View {
         .ambientBackground(intensity: 0.36)
         .defaultFocus($focused, items.first?.id, priority: .userInitiated)
         .screenID("bangumi")
-        .onAppear { tracker.onMove = { _, new in focusMoved(to: new) } }
+        .onFocusMove(in: tracker) { _, new in focusMoved(to: new) }
         // A poster removed before the one with focus can move it up a row without a move of focus.
         .onChange(of: items) { focusMoved(to: tracker.current) }
         .pgcDestinations()

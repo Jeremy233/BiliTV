@@ -112,6 +112,16 @@ final class SettingsTests: BiliTVTestCase {
 
     /// 播放 › 默认画质 opens its choices with the current one focused; picking one goes back to the
     /// row, which shows it.
+    /// 选择视频后 is on the 播放 page, 直接播放 unless set otherwise.
+    func testVideoOpeningRow() {
+        openSettings()
+        open("settings.playback", screen: "settingsPlayback")
+        let row = element("settings.videoOpening")
+        XCTAssertTrue(row.exists, "选择视频后 is not on the page")
+        XCTAssertTrue(row.label.contains("直接播放"), "the row says \(row.label)")
+        attachScreenshot("video-opening")
+    }
+
     func testQualityChoices() {
         openSettings()
         open("settings.playback", screen: "settingsPlayback")

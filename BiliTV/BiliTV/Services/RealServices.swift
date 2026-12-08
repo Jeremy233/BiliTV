@@ -233,8 +233,31 @@ actor BiliPlaybackProxy: PlaybackProxy {
     private var episodeStreams: (epID: Int, asked: Date, fetch: Task<PlayURLData, Error>)?
     /// Counts `prepare` calls, so a `stop()` still finishing leaves the next video alone.
     private var prepares = 0
+    /// A video made ready by `preload`, waiting for `prepare` to take it.
+    private var preloaded: Preloaded?
+    /// A `preload` under way. `prepare` and `discardPreload` wait for it: the engine is set up for
+    /// one video at a time, and a preload that ended after 播放 had set it up again would undo that.
+    private var preloading: Task<Void, Never>?
+    /// `stop()` calls under way: a preload waits for them, or the end of the last video would
+    /// sweep away what it loads.
+    private var stopping = 0
+
+    private struct Preloaded {
+        let info: PlayInfo
+        let startPosition: Double
+        let playback: PreparedPlayback
+        let current: Current?
+        let made: Date
+
+        func matches(_ other: PlayInfo, startPosition start: Double) -> Bool {
+            info.bvid == other.bvid && info.page == other.page && info.quality == other.quality
+                && abs(startPosition - start) < 1 && Date().timeIntervalSince(made) < BiliPlaybackProxy.warmLifetime
+        }
+    }
     private static let warmLimit = 2
-    private static let warmLifetime: TimeInterval = 600
+    fileprivate static let warmLifetime: TimeInterval = 600
+    /// The settings the engine was last set up with: a preload made with others is not taken.
+    private var lastConfiguration: ProxyConfiguration?
 
     init(client: BiliClient) {
         self.client = client
@@ -288,6 +311,22 @@ actor BiliPlaybackProxy: PlaybackProxy {
     }
 
     func prepare(_ info: PlayInfo, startPosition: Double, configuration: ProxyConfiguration) async throws -> PreparedPlayback {
+        // 播放 pressed while the page was still loading the video: wait for it, then take it.
+        if let preloading { await preloading.value }
+        if let ready = preloaded {
+            preloaded = nil
+            if ready.matches(info, startPosition: startPosition), configuration == lastConfiguration {
+                // Everything is in place, and the first piece is on its way or here.
+                print("[Player] playing the preloaded video")
+                current = ready.current
+                return ready.playback
+            }
+        }
+        return try await prepareNow(info, startPosition: startPosition, configuration: configuration)
+    }
+
+    private func prepareNow(_ info: PlayInfo, startPosition: Double, configuration: ProxyConfiguration) async throws -> PreparedPlayback {
+        lastConfiguration = configuration
         prepares += 1
         await player.apply(Self.settings(configuration))
         print("[Player] BTR acceleration \(configuration.btrEnabled ? "on" : "off")")
@@ -314,6 +353,9 @@ actor BiliPlaybackProxy: PlaybackProxy {
 
     func prepareEpisode(epID: Int, season: PGCSeason?, quality: VideoQuality, startPosition: Double,
                         configuration: ProxyConfiguration) async throws -> PreparedPlayback {
+        // The engine plays one thing at a time: a preloaded video does not survive this.
+        preloaded = nil
+        lastConfiguration = configuration
         prepares += 1
         await player.apply(Self.settings(configuration))
         let selection = Self.selection(quality: quality)
@@ -427,7 +469,32 @@ actor BiliPlaybackProxy: PlaybackProxy {
     /// What is left is enough to step back a little without downloading again.
     func releaseMemory() async { await player.session.downloader.trimCache(toBytes: 32 << 20) }
 
+    func preload(_ info: PlayInfo, startPosition: Double, configuration: ProxyConfiguration) async {
+        if let ready = preloaded, ready.matches(info, startPosition: startPosition) { return }
+        guard preloading == nil else { return }
+        let task = Task { await runPreload(info, startPosition: startPosition, configuration: configuration) }
+        preloading = task
+        await task.value
+        preloading = nil
+    }
+
+    private func runPreload(_ info: PlayInfo, startPosition: Double, configuration: ProxyConfiguration) async {
+        while stopping > 0 { try? await Task.sleep(for: .milliseconds(100)) }
+        guard let playback = try? await prepareNow(info, startPosition: startPosition, configuration: configuration) else { return }
+        preloaded = Preloaded(info: info, startPosition: startPosition, playback: playback, current: current, made: Date())
+    }
+
+    func discardPreload(bvid: String) async {
+        if let preloading { await preloading.value }
+        guard preloaded?.info.bvid == bvid else { return }
+        preloaded = nil
+        await stop()
+    }
+
     func stop() async {
+        preloaded = nil
+        stopping += 1
+        defer { stopping -= 1 }
         statsTask?.cancel()
         current = nil
         episodeStreams?.fetch.cancel()

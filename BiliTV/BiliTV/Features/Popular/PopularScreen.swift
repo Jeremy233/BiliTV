@@ -33,7 +33,7 @@ struct PopularScreen: View {
                 discoverScrollToTop(proxy) { focus = store.flatMap(firstItem) }
             })
         }
-        .onAppear { tracker.onMove = { old, new in moved(from: old, to: new) } }
+        .onFocusMove(in: tracker) { old, new in moved(from: old, to: new) }
     }
 
     private var page: some View {
@@ -252,7 +252,7 @@ struct PopularScreen: View {
     /// Plays `card`; the videos after it in its list follow.
     private func play(_ card: VideoCard, after list: [VideoCard]) {
         let next = list.firstIndex(of: card).map { Array(list[(list.index(after: $0))...].prefix(20)) } ?? []
-        player.play(.video(card, queue: next))
+        player.open(.video(card, queue: next))
     }
 }
 

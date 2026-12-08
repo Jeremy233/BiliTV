@@ -11,7 +11,7 @@ struct VideoDetailSummary: View {
     let tracker: FocusTracker<VideoDetailFocus>
     let play: (_ seconds: Int) -> Void
 
-    private static let columns = Array(repeating: GridItem(.flexible(), spacing: Theme.Metrics.gutter, alignment: .top), count: 3)
+    private static let columns = 3
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
@@ -22,12 +22,21 @@ struct VideoDetailSummary: View {
                 .lineSpacing(6)
                 .lineLimit(4)
                 .frame(maxWidth: 1400, alignment: .leading)
-            LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 24) {
-                ForEach(Array(summary.outline.enumerated()), id: \.offset) { index, section in
-                    Button { play(section.start) } label: { VideoDetailOutlineLabel(section: section).reportsFocus() }
-                        .focused(focus, equals: .summary(index))
-                        .tracksFocus(.summary(index), in: tracker)
-                        .accessibilityIdentifier("videoDetail.summary.\(index)")
+            // Built whole, not lazy: the outline starts below the screen under the hero, and Down from
+            // 播放 found no card of a lazy grid there and went on to the next row.
+            Grid(alignment: .topLeading, horizontalSpacing: Theme.Metrics.gutter, verticalSpacing: 24) {
+                ForEach(Array(stride(from: 0, to: summary.outline.count, by: Self.columns)), id: \.self) { start in
+                    GridRow {
+                        ForEach(start..<min(start + Self.columns, summary.outline.count), id: \.self) { index in
+                            Button { play(summary.outline[index].start) } label: {
+                                VideoDetailOutlineLabel(section: summary.outline[index]).reportsFocus()
+                            }
+                            .frame(maxWidth: .infinity)
+                            .focused(focus, equals: .summary(index))
+                            .tracksFocus(.summary(index), in: tracker)
+                            .accessibilityIdentifier("videoDetail.summary.\(index)")
+                        }
+                    }
                 }
             }
             .padding(.top, 8)

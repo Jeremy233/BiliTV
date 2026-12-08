@@ -41,7 +41,7 @@ struct HomeScreen: View {
             }
             .padding(.bottom, Theme.Metrics.safeV)
         }
-        .onAppear { tracker.onMove = { old, new in focusMoved(from: old, to: new) } }
+        .onFocusMove(in: tracker) { old, new in focusMoved(from: old, to: new) }
         .modifier(FirstRowEffects(hero: hero, back: plan?.leads == true ? backToFirstRow : nil))
         // Focus coming into the page (the sidebar closing) lands on the item the hero shows: at launch
         // the first item of the first row.
@@ -104,7 +104,9 @@ struct HomeScreen: View {
             HomeHeroSkeleton()
         case let .lead(section):
             HomeHero(items: model.leadItems(section), section: section, model: model, hero: hero, showsLogin: !account.isLoggedIn,
-                     focus: $focus, tracker: tracker, play: { play($0) }, menu: { firstRowMenu($0, section: section, model: model) },
+                     // 继续观看 resumes; the other sections' videos open as 设置 says.
+                     focus: $focus, tracker: tracker, play: { section == .resume ? play($0) : open($0) },
+                     menu: { firstRowMenu($0, section: section, model: model) },
                      login: account.requireLogin)
         case .none:
             EmptyView()
@@ -180,6 +182,11 @@ struct HomeScreen: View {
         player.play(request)
     }
 
+    /// A video of the first row that is not 继续观看: played or opened as 设置 › 播放 says.
+    private func open(_ item: HomeStageItem) {
+        if let card = item.card { player.open(.video(card)) } else { play(item) }
+    }
+
     private func firstRowMenu(_ item: HomeStageItem, section: HomeSection, model: HomeModel) -> [MenuAction] {
         switch section {
         case .resume:
@@ -236,7 +243,7 @@ struct HomeScreen: View {
         case .following:
             Shelf("关注更新", name: "following", items: HomeShelfSlot.slots(model.following), prefetch: Self.cover) { slot in
                 if let card = slot.item {
-                    VideoLockup(model: LockupModel(card, meta: HomeFormat.ago(card.published))) { player.play(.video(card)) }
+                    VideoLockup(model: LockupModel(card, meta: HomeFormat.ago(card.published))) { player.open(.video(card)) }
                         .videoContextMenu(card)
                         .focused($focus, equals: .shelf(.following, card.bvid))
                         .tracksFocus(.shelf(.following, card.bvid), in: tracker)
@@ -250,7 +257,7 @@ struct HomeScreen: View {
         case .watchLater:
             Shelf("稍后再看", name: "watchLater", items: HomeShelfSlot.slots(model.watchLater), prefetch: Self.cover) { slot in
                 if let card = slot.item {
-                    VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { player.play(.video(card)) }
+                    VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { player.open(.video(card)) }
                         .videoContextMenu(card)
                         .focused($focus, equals: .shelf(.watchLater, card.bvid))
                         .tracksFocus(.shelf(.watchLater, card.bvid), in: tracker)
@@ -283,7 +290,7 @@ struct HomeScreen: View {
             // Not last: a row, ending in 换一批.
             Shelf("为你推荐", name: "recommended", items: HomeShelfSlot.slots(model.rowRecommendations), prefetch: Self.cover) { slot in
                 if let card = slot.item {
-                    VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { player.play(.video(card)) }
+                    VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { player.open(.video(card)) }
                         .videoContextMenu(card, extra: [notInterested(card, model: model, in: .row)])
                         .focused($focus, equals: .shelf(.recommended, card.bvid))
                         .tracksFocus(.shelf(.recommended, card.bvid), in: tracker)
@@ -316,7 +323,7 @@ struct HomeScreen: View {
         VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
             HomeGridHeader(title: grid == .rest ? "更多推荐" : "为你推荐", hero: hero)
             HomeGrid(model: model) { card in
-                VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { player.play(.video(card)) }
+                VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { player.open(.video(card)) }
                     .videoContextMenu(card, extra: [notInterested(card, model: model, in: .grid)])
                     .focused($focus, equals: .grid(card.bvid))
                     .tracksFocus(.grid(card.bvid), in: tracker)

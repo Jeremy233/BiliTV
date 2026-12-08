@@ -17,11 +17,12 @@ enum VideoDetailFocus: Hashable {
     }
 }
 
-/// The page of one video (SPEC 6.15), opened from "查看详情" in a long-press menu.
+/// The page of one video (SPEC 6.15), opened from "查看详情" in a long-press menu, and by selecting a
+/// video when 设置 › 播放 › 选择视频后 says so. The video loads while the page is open (`preload()`).
 ///
-/// The top is a hero, as on the home page: the cover sharp at the top right, fading into the light,
-/// and on the left what the player's 简介 shows (the title, the numbers, the description, the
-/// uploader) over a row of actions led by 播放, which has focus when the page opens. Below come the
+/// The top is the player's poster with the 简介 over it (`VideoDetailHero`): the cover over the
+/// whole screen, and at its lower left the title, the numbers, the description, the uploader and a
+/// row of actions led by 播放, which has focus when the page opens. Below come the
 /// AI summary, the parts or the 合集, related videos and the comments. Back from anywhere below the
 /// hero returns to 播放 before it leaves the page (SPEC 4).
 struct VideoDetailScreen: View {
@@ -38,6 +39,8 @@ struct VideoDetailScreen: View {
     @State private var model = VideoDetailModel()
     @State private var comments = PlayerCommentsModel()
     @State private var openedComment: CommentEntry?
+    /// Loading the video again after the player closed, cancelled if the page goes first.
+    @State private var reloading: Task<Void, Never>?
     /// Whether focus is in the hero: read only by `DetailTopEffects`, never by this body.
     @State private var top = DetailTopState()
     /// Moves focus; never read (see `FocusTracker`): `tracker` says where focus is.
@@ -52,13 +55,32 @@ struct VideoDetailScreen: View {
         // The light is strongest in the hero; Back from below it returns to 播放 first (SPEC 4).
         .modifier(DetailTopEffects(top: top) { focus = .play })
         .defaultFocus($focus, .play)
-        .onAppear { tracker.onMove = { old, new in focusMoved(from: old, to: new) } }
+        .onFocusMove(in: tracker) { old, new in focusMoved(from: old, to: new) }
         // ⏯ plays (or resumes) at once.
         .onPlayPauseCommand { play() }
         .fullScreenCover(item: $openedComment) { entry in
             if let aid = model.detail?.aid { PlayerCommentDetail(entry: entry, aid: aid, seek: nil) }
         }
-        .task { await load() }
+        .task {
+            await load()
+            await preload()
+        }
+        // Back from the player, which stopped the engine: the video loads again for the next 播放.
+        .onPlayerClosed {
+            reloading?.cancel()
+            reloading = Task {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }
+                await preload()
+            }
+        }
+        // Left without playing (popped, or another page pushed over it): what was loaded goes. Not
+        // when the player is opening over the page: it takes what was loaded.
+        .onDisappear {
+            reloading?.cancel()
+            guard player.current == nil else { return }
+            Task { [services, bvid] in await services.proxy.discardPreload(bvid: bvid) }
+        }
         // Signed in from here (an action asked for it): what the account sees, without reloading the page.
         .onChange(of: account.isLoggedIn) { _, isLoggedIn in
             guard isLoggedIn else { return }
@@ -94,7 +116,7 @@ struct VideoDetailScreen: View {
             if !detail.related.isEmpty {
                 Shelf("相关推荐", name: "related", items: Array(detail.related.prefix(20)),
                       prefetch: { $0.coverURL(width: 672, height: 378) }) { card in
-                    VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { player.play(.video(card)) }
+                    VideoLockup(model: LockupModel(card, isFollowed: follows.isFollowed(card.ownerMID))) { player.open(.video(card)) }
                         .onPlayPauseCommand { player.play(.video(card)) }
                         .videoContextMenu(card)
                         .focused($focus, equals: .related(card.bvid))
@@ -153,6 +175,24 @@ struct VideoDetailScreen: View {
         let art = VideoDetailArt.hero(detail.cover)
         return PlayRequest(kind: .video(bvid: bvid, page: model.resumePage ?? 1), title: detail.title, cover: art,
                            thumbnail: art, startPosition: start ?? model.resumeSeconds)
+    }
+
+    /// While the page is open the video loads (SPEC 6.18): its play address, the playlists and its
+    /// first seconds from where 播放 will start, so 播放 starts at once. Not while anything plays,
+    /// in picture in picture too: the engine plays one video at a time.
+    private func preload() async {
+        guard model.detail != nil, player.current == nil, PlaybackSessions.parked == nil else { return }
+        // A page passed through on the way somewhere else loads nothing.
+        try? await Task.sleep(for: .milliseconds(800))
+        guard !Task.isCancelled, player.current == nil, PlaybackSessions.parked == nil,
+              let request = playRequest() else { return }
+        let settings = SettingsStore.shared
+        guard var info = try? await services.playURL.playInfo(bvid: bvid, quality: settings.startQuality),
+              !Task.isCancelled else { return }
+        info.page = model.resumePage ?? 1
+        // Where the player will start: what `PlaybackSession` makes of the same request.
+        let start = request.startPosition.map { $0 > 5 ? $0 : 0 } ?? 0
+        await services.proxy.preload(info, startPosition: start, configuration: settings.proxy)
     }
 
     private func play(from start: Double? = nil) {

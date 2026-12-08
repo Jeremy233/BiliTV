@@ -8,11 +8,14 @@ struct BiliTVApp: App {
     @State private var services = AppServices.makeDefault()
     @State private var follows = FollowStore()
     @State private var account = AccountStore()
-    @State private var navigator = Navigator(tab: LaunchOptions.initialTab ?? .home)
-    @State private var player = PlayerCoordinator()
+    @State private var navigator: Navigator
+    @State private var player: PlayerCoordinator
     @State private var ambient = AmbientLight()
 
     init() {
+        let navigator = Navigator(tab: LaunchOptions.initialTab ?? .home)
+        _navigator = State(initialValue: navigator)
+        _player = State(initialValue: PlayerCoordinator(navigator: navigator))
         FramePacingProbe.shared.startIfAsked()
         #if DEBUG
         ExceptionLog.install()

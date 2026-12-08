@@ -117,6 +117,12 @@ struct SettingsPlaybackPage: View {
                                   summary: "杜比全景声和 Hi-Res 无损只在视频提供、\n设备也支持时使用，否则用普通音轨。")
                     .accessibilityIdentifier("settings.audio")
             }
+            SettingsSection(footer: "继续观看、播放全部和播放器里的推荐仍然直接播放。") {
+                SettingsChoiceRow(title: "选择视频后", selection: $store.videoOpening,
+                                  choices: VideoOpening.allCases.map { ($0, $0.label) },
+                                  summary: "在列表里按下一个视频时，\n直接开始播放，还是先打开它的详情页。\n详情页会先把视频加载好，\n按播放就能马上开始。")
+                    .accessibilityIdentifier("settings.videoOpening")
+            }
             SettingsSection(footer: "自动连播：快播完时显示下一个，倒数 5 秒后接着播放。\n续播提示：从上次的位置继续时，开头 8 秒提供“从头播放”。") {
                 SwitchRow(title: "自动连播", isOn: $store.autoplayNext)
                     .accessibilityIdentifier("settings.autoplay")

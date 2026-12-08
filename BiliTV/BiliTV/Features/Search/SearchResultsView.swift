@@ -214,7 +214,7 @@ struct SearchResultsView: View {
 
     private func play(_ card: VideoCard) {
         onOpen()
-        player.play(.video(card))
+        player.open(.video(card))
     }
 
     /// Plays a room with the other live rooms of the list as its neighbours, for channel surfing.

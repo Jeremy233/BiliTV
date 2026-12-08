@@ -250,6 +250,13 @@ protocol PlaybackProxy: Sendable {
     /// Asks for an episode's streams ahead of `prepareEpisode`, which then uses the answer: the
     /// player calls this before it loads the season, so the two requests run side by side.
     func prewarmEpisode(epID: Int) async
+    /// Makes a video ready to play before anyone asks (its detail page is open): the play URL, the
+    /// streams' indexes and playlists, and the first piece of video from `startPosition`. `prepare`
+    /// with the same video, quality and start takes it as it is. Downloads that one piece of media.
+    /// Call it only while nothing plays: the engine plays one video at a time.
+    func preload(_ info: PlayInfo, startPosition: Double, configuration: ProxyConfiguration) async
+    /// The page that preloaded `bvid` went away without playing it: what was loaded goes.
+    func discardPreload(bvid: String) async
     /// Playhead feed, twice a second: where playback is, how fast, and how many seconds are
     /// buffered ahead of it. The proxy prefetches past the playhead and sizes its connections by
     /// how full the buffer is.
@@ -268,4 +275,6 @@ extension PlaybackProxy {
     func renew() async throws -> Date? { nil }
     func prewarm(bvid: String, page: Int) async {}
     func prewarmEpisode(epID: Int) async {}
+    func preload(_ info: PlayInfo, startPosition: Double, configuration: ProxyConfiguration) async {}
+    func discardPreload(bvid: String) async {}
 }

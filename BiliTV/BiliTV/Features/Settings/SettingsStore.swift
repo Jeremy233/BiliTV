@@ -18,6 +18,7 @@ enum SettingsKeys {
     static let subtitlesOn = "settings.subtitlesOn"
     static let subtitleLanguage = "settings.subtitleLanguage"
     static let homeLayout = "settings.homeLayout"
+    static let videoOpening = "settings.videoOpening"
 
     /// The proxy settings as the playback services read them, off the main actor.
     static func proxyConfiguration(_ defaults: UserDefaults = .standard) -> ProxyConfiguration {
@@ -52,6 +53,22 @@ enum AudioMode: String, CaseIterable, Identifiable {
         // `-audio dolby|hiRes|aac` launch argument (testing) wins over the setting.
         if let raw = LaunchOptions.value("-audio"), let mode = AudioMode(rawValue: raw) { return mode }
         return UserDefaults.standard.string(forKey: SettingsKeys.audioMode).flatMap(AudioMode.init(rawValue:)) ?? .dolby
+    }
+}
+
+/// What selecting a video in a list does.
+enum VideoOpening: String, CaseIterable, Identifiable {
+    /// Plays it at once.
+    case play
+    /// Opens its detail page, which loads the video meanwhile; 播放 there starts it.
+    case detail
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .play: "直接播放"
+        case .detail: "进入详情页"
+        }
     }
 }
 
@@ -117,6 +134,8 @@ final class SettingsStore {
     var autoplayNext: Bool { didSet { defaults.set(autoplayNext, forKey: SettingsKeys.autoplayNextKey) } }
     /// After resuming, offer "从头播放" for the first seconds.
     var resumeHint: Bool { didSet { defaults.set(resumeHint, forKey: SettingsKeys.resumeHint) } }
+    /// What selecting a video in a list does: play it, or open its detail page.
+    var videoOpening: VideoOpening { didSet { defaults.set(videoOpening.rawValue, forKey: SettingsKeys.videoOpening) } }
 
     // MARK: Danmaku and subtitles
 
@@ -154,6 +173,7 @@ final class SettingsStore {
         audioMode = defaults.string(forKey: SettingsKeys.audioMode).flatMap(AudioMode.init(rawValue:)) ?? .dolby
         autoplayNext = defaults.object(forKey: SettingsKeys.autoplayNextKey) as? Bool ?? true
         resumeHint = defaults.object(forKey: SettingsKeys.resumeHint) as? Bool ?? true
+        videoOpening = defaults.string(forKey: SettingsKeys.videoOpening).flatMap(VideoOpening.init(rawValue:)) ?? .play
         danmaku = DanmakuSettings.load(defaults)
         subtitlesOn = defaults.object(forKey: SettingsKeys.subtitlesOn) as? Bool ?? false
         // `-subtitles on|off` (tests and screenshots) wins over the stored setting.

@@ -59,6 +59,23 @@ extension PlayRequest {
 @MainActor @Observable
 final class PlayerCoordinator {
     var current: PlayRequest?
+    /// Where `open(_:)` pushes a video's detail page.
+    @ObservationIgnored private weak var navigator: Navigator?
+
+    init(navigator: Navigator? = nil) {
+        self.navigator = navigator
+    }
+
+    /// A video chosen in a list: played at once, or its detail page opened, as 设置 › 播放 ›
+    /// 选择视频后 says. Anything else plays. Use `play(_:)` where playing is what was asked for
+    /// (播放, 继续观看, 播放全部, ⏯).
+    func open(_ request: PlayRequest) {
+        if case let .video(bvid, _) = request.kind, SettingsStore.shared.videoOpening == .detail, let navigator {
+            navigator.push(.videoDetail(bvid: bvid))
+        } else {
+            play(request)
+        }
+    }
 
     /// True while the player fades out over the page (`PlayerEntrance`), before its cover goes.
     private(set) var isLeaving = false

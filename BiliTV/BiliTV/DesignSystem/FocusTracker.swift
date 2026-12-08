@@ -16,7 +16,7 @@ import SwiftUI
 ///         .focused($focus, equals: .grid(card.bvid))
 ///         .tracksFocus(.grid(card.bvid), in: tracker)
 ///     …
-///     .onAppear { tracker.onMove = { old, new in … } }
+///     .onFocusMove(in: tracker) { old, new in … }
 ///
 /// The report comes from inside the item, where focus is known without a focus state of its own: the
 /// lockups report by themselves; a button of a page's own reports with `.reportsFocus()` on its label.
@@ -83,6 +83,17 @@ extension View {
         onFocusReport { focused in
             if focused { tracker.gained(value) } else { tracker.lost(value) }
         }
+    }
+
+    /// Calls `perform` as focus moves among the items of `tracker`, while this view is on screen. The
+    /// page's reaction captures the page, whose state holds the tracker: set for good, the two held
+    /// each other, and every pushed page stayed in memory after it was popped (a video's detail page
+    /// with its video lists, found with `leaks` in the simulator, 2026-12-07). Set on appearing,
+    /// taken away on disappearing.
+    func onFocusMove<Value: Hashable>(in tracker: FocusTracker<Value>,
+                                      perform: @escaping (_ old: Value?, _ new: Value?) -> Void) -> some View {
+        onAppear { tracker.onMove = perform }
+            .onDisappear { tracker.onMove = nil }
     }
 
     /// Calls `changed` when focus lands on this item (`true`) and leaves it (`false`), for something
