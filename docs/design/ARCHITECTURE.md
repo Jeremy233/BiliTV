@@ -155,15 +155,21 @@ struct PlayRequest: Identifiable, Hashable {
 
 @MainActor @Observable final class PlayerCoordinator {
     var current: PlayRequest?
-    func play(_ request: PlayRequest)
+    func open(_ request: PlayRequest)   // a video chosen in a list: plays, or pushes its detail page
+    func play(_ request: PlayRequest)   // plays, whatever the setting
     func stop()
 }
 ```
 
 ```swift
 @Environment(PlayerCoordinator.self) private var player
-player.play(.video(card))
+VideoLockup(model: LockupModel(card)) { player.open(.video(card)) }
 ```
+
+A video lockup in a list calls `open`: 设置 › 播放 › 选择视频后 decides whether that plays the video
+or pushes its detail page (`SettingsStore.videoOpening`). `play` is for what asks to play: 播放 on
+a detail page, 继续观看, 播放全部, ⏯ on a lockup, the player's own lists. The detail page loads the
+video while it is open (`PlaybackProxy.preload`), and `prepare` takes what it loaded.
 
 `RootView` presents `PlayerHost(request:)` for `current`. `PlayerHost` picks the player for the kind:
 
@@ -178,6 +184,18 @@ Whatever `PlayerHost` shows carries the accessibility identifier `player`, and o
 
 `PlayRequest.video(_:)` resumes from the card's watch progress. The old per-video request type of
 the existing player is now called `VideoPlayRequest`; only `PlayerHost` builds it.
+
+The video player is `AVPlayerViewController`; `PlayerChrome` gives it the transport bar's buttons
+and the info panel's tabs. Two things it must not count on:
+
+- tvOS closes a transport-bar menu after any choice in it, whatever the menu asks for
+  (`keepsMenuPresented` too), and a menu whose contents are made as it opens
+  (`UIDeferredMenuElement`) is left out or shows empty. So 更多 is a button that presents the app's
+  own list over the player (`PlayerMorePanel`), where a choice goes back to the list it came from.
+- AVKit keeps the `UIAction`s it was given in its toolbar's cells after the items are replaced or
+  the player closes. An action holds the session weakly, or every video played stays in memory
+  with its picture and its danmaku. The tabs are emptied when the player closes
+  (`PanelTabController.release()`) for the same reason.
 
 ### Account
 
@@ -251,6 +269,12 @@ BiliKit, and serves `MockCatalog` data from the mock. `AppServices`, `RealServic
 file. The shared `browse` and `interact` services hold only what the player and the shared actions
 (like, coin, favourite, follow, watch later, comments, the video's detail) need; lists and feeds
 belong to the domain services.
+
+Where two parts of the app ask Bilibili for the same thing at nearly the same time, BiliKit sends
+one request and both get its answer (`RecentAnswers`): `x/player/wbi/v2`, read for a part's
+subtitles, chapters and resume point and again for its person mask, is shared for 10 s; a video's
+details, read by 首页's top area, the detail page and the player it opens, for 60 s. The key holds
+the signed-in account, so a sign-in or a sign-out asks again; a failure is not kept.
 
 ### Mocks
 
@@ -381,13 +405,13 @@ A typical row and grid:
 ScreenScroll {
     VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
         Shelf("继续观看", name: "continue", items: history) { card in
-            VideoLockup(model: LockupModel(card)) { player.play(.video(card)) }
+            VideoLockup(model: LockupModel(card)) { player.open(.video(card)) }
                 .videoContextMenu(card)
         }
         VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
             SectionHeader(title: "为你推荐")
             LockupGrid(items: feed.cards) { card in
-                VideoLockup(model: LockupModel(card)) { player.play(.video(card)) }
+                VideoLockup(model: LockupModel(card)) { player.open(.video(card)) }
                     .videoContextMenu(card)
                     .onAppear { Task { await feed.loadMore(after: card) } }
             }
@@ -509,7 +533,10 @@ any root.
   and the live room hid its controls under an open menu that way. Keep the focus state only to
   move focus (`.focused(_:equals:)`, `.defaultFocus`, setting it). To know or react to focus, use a
   `FocusTracker` (`DesignSystem/FocusTracker.swift`): items carry `.tracksFocus(value, in: tracker)`,
-  the page reacts in `tracker.onMove`, and `tracker.current` says where focus is. The lockups report
+  the page reacts in `tracker.onMove`, and `tracker.current` says where focus is. Give a page's
+  `onMove` with `.onFocusMove(in: tracker) { old, new in … }`, which sets it while the page is on
+  screen and clears it after: a closure that names the page's state holds the page, the tracker is
+  that state, and a page that set `onMove` itself stayed in memory after every visit. The lockups report
   by themselves; a button of a page's own reports with `.reportsFocus()` on its label. A decoration
   that moves with an item's lift keeps a flag of its own, set with `.onFocusReport { … }` on the item.
   What must change on screen with focus reads a flag that `onMove` sets only when it changes.
@@ -523,6 +550,13 @@ any root.
   compare two builds with. "Lost per move" below is the time of the late frames of a walk beyond
   16.7 ms each, divided by its moves. Environment variables of the test run: `BILITV_ARGS` adds
   launch arguments, `BILITV_WAKE` presses Home first, for an Apple TV that has gone to sleep.
+  A walk should press and wait, not ask: every question a test asks of the screen (`hasFocus`,
+  `exists`, a `where` on an element) makes the app describe its whole screen to the test on the main
+  thread, about 200 ms in the simulator, and that shows as late frames that a person never sees.
+  The stacks name it: run-loop callouts into code loaded after launch, writing to the log.
+  The simulator still finds long waits on the main thread, such as the system player's: opening
+  it the first time waited about 1.3 s in AVKit, and taking its tabs and player away as it closes
+  (`PlayerChrome.tearDown()`) 0.25–0.6 s; leaving them for it to drop as it went made that 4 s.
 - What a move of focus costs on the Apple TV (A12, 4K), measured on 2026-12-04 with a walk of 4 rows
   of 12 `VideoLockup`s with covers, in main-thread time lost per move: about 7–9 ms in a plain
   `NavigationStack`, 11 ms inside a `TabView` with `.tabBarOnly`, and 21–23 ms inside the
