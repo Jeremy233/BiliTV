@@ -34,7 +34,7 @@ BiliFast was tuned on an iPhone on a network where Akamai gave a single connecti
 ## 1. Finding CDN nodes
 
 **BTRCore before.**
-- It uses BTR's built-in lists: 9 mainland `upos` hosts and 4 overseas ones (`CDNResolver.swift`, `Resources/cdn-hosts.json`). The mode picks a list: mainland (the default), overseas or custom.
+- It uses BTR's built-in lists: 9 mainland `upos` hosts and 4 overseas ones (`CDNHostConfig.builtIn` in `CDNResolver.swift`). The mode picks a list: mainland (the default), overseas or custom.
 - For each track, `CDN.representationURLs` keeps Bilibili's own addresses that suit the mode. It then moves a donor address (the first ordinary, non-Akamai one) onto every node of the mode. Relay addresses (`mcdn`, `/v1/resource/`, `os=mcdn`) are used only when Bilibili hands out nothing else (BTR #47). Akamai-only answers are swapped node by node.
 - BiliTV added one thing (`CDNResolver.allURLs`): Bilibili's own addresses that the mode leaves out are appended last. In mainland mode from abroad, those are the Akamai and overseas COS addresses.
 

@@ -2,25 +2,21 @@ import SwiftUI
 import Observation
 import BiliKit
 
-/// The rows of the home screen, top to bottom.
-enum HomeRow: Hashable {
-    case first, following, watchLater, live, grid
-}
-
 /// Where focus is on the home screen.
 enum HomeFocus: Hashable {
     /// An item of the first row, which the hero above it shows.
     case first(String)
     /// 扫码登录 under the hero's text, signed out.
     case login
-    case shelf(HomeRow, String)
+    /// An item of a row under the first.
+    case shelf(HomeSection, String)
     case grid(String)
 
-    var row: HomeRow {
+    /// In the first row, or on 扫码登录 above it.
+    var isInFirstRow: Bool {
         switch self {
-        case .first, .login: .first
-        case let .shelf(row, _): row
-        case .grid: .grid
+        case .first, .login: true
+        case .shelf, .grid: false
         }
     }
 }
@@ -40,6 +36,7 @@ final class HomeHeroState {
     /// and Back opens the sidebar.
     var inFirstRow = true
     @ObservationIgnored private var pending: Task<Void, Never>?
+    @ObservationIgnored private var preload: Task<Void, Never>?
     /// Covers that are ready to fade in at once.
     @ObservationIgnored private var ready: Set<URL> = []
 
@@ -48,9 +45,14 @@ final class HomeHeroState {
         pending?.cancel()
         guard item.id != shown else { return }
         let id = item.id, cover = item.heroCoverURL
-        // The cover loads while focus rests, so that it can lead the text when the hero changes.
+        // The cover loads while focus rests, so that it can lead the text when the hero changes. Not
+        // for an item focus only passes on its way along the row: the picture is a large download, a
+        // decode and a blur, and a run along the row started one for every item it crossed.
+        preload?.cancel()
         if let cover, !ready.contains(cover) {
-            Task(priority: .utility) { [weak self] in
+            preload = Task(priority: .utility) { [weak self] in
+                try? await Task.sleep(for: .milliseconds(150))
+                guard !Task.isCancelled else { return }
                 _ = await ImagePipeline.shared.hero(for: cover)
                 if self?.ready.count ?? 0 > 64 { self?.ready.removeAll() }
                 self?.ready.insert(cover)
@@ -72,6 +74,7 @@ final class HomeHeroState {
     /// Focus left the first row before it rested: the hero stays as it is.
     func stop() {
         pending?.cancel()
+        preload?.cancel()
     }
 
     /// Shows `id` at once: the first item when the row arrives, the next one when the shown one goes.
@@ -97,15 +100,9 @@ struct HeroDefaultFocus: ViewModifier {
 /// sharp, fading into the light along its left and bottom edges; the text block sits on the left; the
 /// first row runs along the bottom, over the faded edge, and drives both.
 struct HomeHero: View {
-    enum Kind: Equatable {
-        /// 继续观看: unfinished videos and episodes.
-        case resume
-        /// 为你推荐: nothing to resume, or nobody signed in.
-        case recommended
-    }
-
     let items: [HomeStageItem]
-    let kind: Kind
+    /// The section of the first row: 继续观看, 关注更新, 稍后再看 or 为你推荐.
+    let section: HomeSection
     let model: HomeModel
     let hero: HomeHeroState
     /// Signed out: 扫码登录 under the text.
@@ -121,7 +118,7 @@ struct HomeHero: View {
             VStack(alignment: .leading, spacing: 40) {
                 // Signed out, the line beside 扫码登录 takes the place of the hint: both do not fit
                 // above the row with a title of two lines.
-                HeroText(items: items, kind: kind, showsHint: !showsLogin, model: model, hero: hero)
+                HeroText(items: items, section: section, showsHint: !showsLogin, model: model, hero: hero)
                 if showsLogin {
                     HStack(spacing: 32) {
                         Button(action: login) { Label("扫码登录", systemImage: "qrcode").reportsFocus() }
@@ -216,7 +213,7 @@ private struct HeroCover: View {
 /// line instead of two.
 private struct HeroText: View {
     let items: [HomeStageItem]
-    let kind: HomeHero.Kind
+    let section: HomeSection
     let showsHint: Bool
     let model: HomeModel
     let hero: HomeHeroState
@@ -224,7 +221,7 @@ private struct HeroText: View {
     var body: some View {
         let item = items.first { $0.id == hero.shown } ?? items[0]
         ZStack(alignment: .bottomLeading) {
-            HeroLines(item: item, kind: kind, showsHint: showsHint, details: model.details[item.id])
+            HeroLines(item: item, section: section, showsHint: showsHint, details: model.details[item.id])
                 .id(item.id)
                 .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.15))))
         }
@@ -232,7 +229,7 @@ private struct HeroText: View {
         .task(id: item.id) {
             // The 合集 and play count of this item, then of its neighbours, so a step along the row
             // finds their lines ready. Recommendations carry their play count already.
-            guard kind == .resume, let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+            guard section != .recommended, let index = items.firstIndex(where: { $0.id == item.id }) else { return }
             for neighbour in [index, index + 1, index - 1] where items.indices.contains(neighbour) {
                 await model.loadDetails(for: items[neighbour])
             }
@@ -242,7 +239,7 @@ private struct HeroText: View {
 
 private struct HeroLines: View {
     let item: HomeStageItem
-    let kind: HomeHero.Kind
+    let section: HomeSection
     /// "按下继续播放" under the lines.
     let showsHint: Bool
     let details: HomeStageDetails?
@@ -268,7 +265,7 @@ private struct HeroLines: View {
                     .contentTransition(.opacity)
                     .animation(Theme.Motion.fade, value: details)
                     .padding(.top, 18)
-                if kind == .resume, let progress = item.progress, let duration = item.duration, let fraction = item.fraction {
+                if section == .resume, let progress = item.progress, let duration = item.duration, let fraction = item.fraction {
                     HStack(spacing: 20) {
                         HeroProgress(value: fraction).frame(width: 360)
                         Text(HomeFormat.remaining(progress: progress, duration: duration))
@@ -277,7 +274,7 @@ private struct HeroLines: View {
                     .padding(.top, 30)
                 }
                 if showsHint {
-                    Text(kind == .resume ? "按下继续播放" : "按下开始播放")
+                    Text(section == .resume ? "按下继续播放" : "按下开始播放")
                         .foregroundStyle(Theme.Palette.tertiaryText)
                         .padding(.top, 26)
                 }
@@ -292,13 +289,13 @@ private struct HeroLines: View {
         .onAppear { shown = true }
     }
 
-    /// "继续观看 · 昨晚在手机上看到 12:48", or "为你推荐".
+    /// "继续观看 · 昨晚在手机上看到 12:48", "关注更新 · 3 小时前", "为你推荐".
     private var kicker: some View {
         HStack(spacing: 12) {
-            Text(kind == .resume ? "继续观看" : "为你推荐")
+            Text(section.title)
                 .fontWeight(.semibold)
                 .foregroundStyle(Theme.Palette.primaryText)
-            if kind == .resume, let line = HomeFormat.resumeLine(device: item.device, viewedAt: item.viewedAt, progress: item.progress) {
+            if let line = kickerLine {
                 Text("·")
                 Text(line).monospacedDigit()
             }
@@ -306,6 +303,14 @@ private struct HeroLines: View {
         .font(Theme.Typography.meta)
         .foregroundStyle(Theme.Palette.secondaryText)
         .lineLimit(1)
+    }
+
+    private var kickerLine: String? {
+        switch section {
+        case .resume: HomeFormat.resumeLine(device: item.device, viewedAt: item.viewedAt, progress: item.progress)
+        case .following: HomeFormat.ago(item.card?.published)
+        case .watchLater, .live, .recommended: nil
+        }
     }
 }
 
@@ -357,11 +362,14 @@ private struct FirstRow: View {
 
     var body: some View {
         ScrollView(.horizontal) {
-            // At most twelve, built whole so every cover loads with the page.
+            // At most twelve, built whole so every cover loads with the page, and so a new batch
+            // (换一批, 不感兴趣) has its cards there at once to take focus from the old ones. Lazy, the
+            // card that had focus went with the old batch before the new first card was built, and
+            // focus was left nowhere.
             HStack(alignment: .top, spacing: Theme.Metrics.gutter) {
                 ForEach(items) { item in
                     VideoLockup(model: item.lockup(isFollowed: item.card.map { follows.isFollowed($0.ownerMID) } ?? false)) { play(item) }
-                        .firstRowMenu(item, extra: menu(item))
+                        .stageItemMenu(item, extra: menu(item))
                         .focused(focus, equals: .first(item.id))
                         .tracksFocus(.first(item.id), in: tracker)
                 }
@@ -378,12 +386,13 @@ private struct FirstRow: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.firstRow")
     }
+
 }
 
-private extension View {
+extension View {
     /// The long-press menu of a first-row item: the video menu with the row's extras, or, for an
     /// episode, the way to its season and the extras.
-    @ViewBuilder func firstRowMenu(_ item: HomeStageItem, extra: [MenuAction]) -> some View {
+    @ViewBuilder func stageItemMenu(_ item: HomeStageItem, extra: [MenuAction]) -> some View {
         switch item.target {
         case let .video(card):
             videoContextMenu(card, extra: extra)

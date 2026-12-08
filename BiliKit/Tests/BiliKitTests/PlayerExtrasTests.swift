@@ -13,13 +13,12 @@ import Testing
             VideoChapter(title: "开场", start: 0, end: 95, thumbnail: URL(string: "https://i0.hdslb.com/bfs/fixture/img-48.jpg")),
             VideoChapter(title: "第二章", start: 95, end: 300, thumbnail: URL(string: "https://i0.hdslb.com/bfs/fixture/img-47.jpg")),
         ])
-        #expect(e.chapters[1].startText == "1:35")
         #expect(e.highlights == [VideoChapter(title: "高能", start: 200, end: 210, thumbnail: nil)])
         #expect(e.subtitles.count == 1)
         let track = try #require(e.subtitles.first)
         #expect(track.isAI && track.lan == "ai-zh" && track.name == "中文（自动生成）")
         #expect(track.url.absoluteString == "https://aisubtitle.hdslb.com/bfs/ai_subtitle/prod/fixture.json")
-        #expect(!e.subtitlesNeedLogin && e.hasSubtitles)
+        #expect(!e.subtitlesNeedLogin)
         #expect(e.resumeCID == 834_952_180 && e.resumeSeconds == 95)
         #expect(e.isInteractive)
     }
@@ -30,7 +29,7 @@ import Testing
           "subtitle":{"subtitles":[]},"view_points":[{"type":2,"from":"10","to":20,"content":"a","img_url":"//i0.hdslb.com/x.jpg"}]}}
         """#, as: PlayerV2DTO.self).extras
         #expect(e.resumeCID == nil && e.resumeSeconds == nil)
-        #expect(e.subtitles.isEmpty && e.subtitlesNeedLogin && e.hasSubtitles)
+        #expect(e.subtitles.isEmpty && e.subtitlesNeedLogin)
         #expect(!e.isInteractive)
         #expect(e.chapters.first?.start == 10 && e.chapters.first?.thumbnail?.absoluteString == "https://i0.hdslb.com/x.jpg")
     }

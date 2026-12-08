@@ -283,7 +283,7 @@ struct LibraryFolderContent: View {
             case .page: LockupGrid(items: cells, onNearEnd: loadMore, prefetch: cover) { lockup($0.item) }
             case .pane: FolderPaneGrid(items: cells, columns: layout.columns, onNearEnd: loadMore, prefetch: cover) { lockup($0.item) }
             }
-            if model.isLoadingMore { FolderGridSkeleton(columns: layout.columns, rows: 1) }
+            LoadingMoreRow(isLoading: { model.isLoadingMore }) { FolderGridSkeleton(columns: layout.columns, rows: 1) }
         }
     }
 
@@ -293,7 +293,7 @@ struct LibraryFolderContent: View {
 
     @ViewBuilder private func lockup(_ video: LibraryVideo) -> some View {
         let lockup = VideoLockup(model: LockupModel(video.card, isFollowed: follows.isFollowed(video.card.ownerMID))) {
-            player.play(.video(video.card))
+            player.open(.video(video.card))
         }
         .focused(focus, equals: .video(video.id))
         .tracksFocus(.video(video.id), in: tracker)

@@ -326,19 +326,33 @@ final class HomeTests: BiliTVTestCase {
         assertFocused(third)
     }
 
-    /// Nothing to resume: the first row holds recommendations. 不感兴趣 there brings the next card into
-    /// the gap with focus and the hero on it; ⏯ brings a new batch into the row.
-    func testNothingToResume() {
+    /// Nothing to resume: the next section in the layout, 关注更新, is the first row, and 稍后再看 comes
+    /// after it.
+    func testNothingToResumeTheNextSectionLeads() {
         launch(extra: ["-homeNoResume"])
+        waitFor("home.hero")
+        enterContent()
+        XCTAssertTrue(focusedIdentifier.contains("follow"), "the first row shows \(focusedIdentifier), not 关注更新")
+        XCTAssertTrue(heroKicker.hasPrefix("关注更新"), "the hero says \(heroKicker)")
+        XCTAssertFalse(element("shelf.following").exists, "关注更新 is both the first row and a shelf")
+        attachScreenshot("no-resume")
+        press(.down)
+        XCTAssertTrue(focusedIdentifier.contains("later"), "Down from the first row went to \(focusedIdentifier)")
+    }
+
+    /// 为你推荐 first: recommendations in the first row, 继续观看 as a row under it, and no grid, as
+    /// 为你推荐 is not last. 不感兴趣 there brings the next card into the gap with focus and the hero on
+    /// it; ⏯ brings a new batch into the row.
+    func testRecommendationsLeading() {
+        launch(extra: ["-homeLayout", "recommended,resume,following,watchLater,live"])
         waitFor("home.hero")
         enterContent()
         let first = focusedIdentifier
         XCTAssertTrue(first.contains("rec"), "the first row shows \(first), not a recommendation")
-        XCTAssertFalse(element("home.login").exists)
-        attachScreenshot("no-resume")
+        XCTAssertTrue(heroKicker.hasPrefix("为你推荐"), "the hero says \(heroKicker)")
+        attachScreenshot("recommended-first")
         longPressSelect()
         waitFor("menu.dislike", timeout: 5)
-        attachScreenshot("no-resume-menu")
         press(.down, times: 4)
         press(.select)
         settle(1.5)
@@ -346,12 +360,80 @@ final class HomeTests: BiliTVTestCase {
         let next = focusedIdentifier
         XCTAssertTrue(next.contains("rec"), "focus went to \(next)")
         XCTAssertTrue(isInFirstRow(next), "\(next) is not in the first row")
-        attachScreenshot("no-resume-dismissed")
         press(.playPause)
         settle(1.5)
         XCTAssertTrue(isInFirstRow(focusedIdentifier), "after 换一批 focus is on \(focusedIdentifier), not in the first row")
         XCTAssertNotEqual(focusedIdentifier, next, "the first row did not get a new batch")
-        attachScreenshot("no-resume-new-batch")
+        press(.down)
+        XCTAssertTrue(element("shelf.resume").exists, "继续观看 is not a row under the first")
+        XCTAssertTrue(isIn("shelf.resume", focusedIdentifier), "Down from the first row went to \(focusedIdentifier), not 继续观看")
+        XCTAssertFalse(element("home.recommendations").exists, "为你推荐 is not last but the grid is there")
+        attachScreenshot("resume-as-row")
+    }
+
+    /// 为你推荐 in the middle: a row of recommendations ending in 换一批, with the sections after it
+    /// below it; sections turned off do not show.
+    func testRecommendationsAsARow() {
+        launch(extra: ["-homeLayout", "resume,recommended,following,~watchLater,~live"])
+        waitFor("home.hero")
+        enterContent()
+        press(.down)
+        XCTAssertTrue(focusedIdentifier.contains("rec"), "Down from the first row went to \(focusedIdentifier), not 为你推荐")
+        press(.down)
+        XCTAssertTrue(focusedIdentifier.contains("follow"), "Down from 为你推荐 went to \(focusedIdentifier), not 关注更新")
+        XCTAssertFalse(element("shelf.watchLater").exists, "稍后再看 is off but shows")
+        XCTAssertFalse(element("shelf.live").exists, "正在直播 is off but shows")
+        XCTAssertFalse(element("home.recommendations").exists, "为你推荐 is a row and a grid")
+        attachScreenshot("recommended-row")
+        press(.up)
+        press(.right, times: 13)
+        assertFocused("home.recommendedShuffle")
+    }
+
+    /// The shelves arriving after the first row and the recommendations (as the followed uploaders'
+    /// feed often does): until they are in, nothing below the first row takes focus, so Down cannot
+    /// go on into the grid and have the shelves appear above it, throwing the page back up.
+    func testLateShelvesHoldWhatIsBelowThem() {
+        launch(extra: ["-homeSlowShelves", "12", "-homePatience", "30"])
+        waitFor("home.hero")
+        enterContent()
+        let first = focusedIdentifier
+        XCTAssertFalse(element("home.recommendations").exists, "the grid shows before the shelves above it")
+        press(.down)
+        XCTAssertEqual(focusedIdentifier, first, "Down left the first row before the rows under it were in")
+        attachScreenshot("waiting-for-shelves")
+        waitFor("shelf.following", timeout: 15)
+        settle(1)
+        // Down with nothing to focus below scrolled the page to the placeholders; the shelves come in
+        // where they were, and focus has not moved.
+        assertFocused(first)
+        attachScreenshot("shelves-in")
+        press(.down)
+        XCTAssertTrue(focusedIdentifier.contains("follow"), "Down from the first row went to \(focusedIdentifier)")
+    }
+
+    /// Shelves that take longer than the page waits (5 s) are left out, and the grid comes up under
+    /// the first row. When they do arrive with focus in the grid, nothing moves; they take their
+    /// place once focus is back in the first row.
+    func testShelvesLaterThanThePageWaitsComeInAtTheTop() {
+        launch(extra: ["-homeSlowShelves", "14"])
+        waitFor("home.hero")
+        enterContent()
+        let deadline = Date().addingTimeInterval(10)
+        while !element("home.recommendations").exists, Date() < deadline { settle(0.5) }
+        XCTAssertFalse(element("shelf.following").exists)
+        press(.down)
+        let inGrid = focusedIdentifier
+        XCTAssertTrue(inGrid.contains("rec"), "Down from the first row went to \(inGrid), not the grid")
+        // The shelves arrive while focus is in the grid.
+        settle(10)
+        assertFocused(inGrid)
+        XCTAssertFalse(element("shelf.following").exists, "the late shelves came in above focus")
+        press(.menu)
+        settle(1)
+        XCTAssertTrue(element("shelf.following").waitForExistence(timeout: 3), "the late shelves did not come in at the top")
+        press(.down)
+        XCTAssertTrue(focusedIdentifier.contains("follow"), "Down from the first row went to \(focusedIdentifier)")
     }
 
     func testLoading() {
@@ -379,6 +461,13 @@ final class HomeTests: BiliTVTestCase {
 
     // MARK: - Helpers
 
+    /// The line over the hero's title: "继续观看 · …", "关注更新 · …", "为你推荐".
+    private var heroKicker: String {
+        let texts = element("home.hero").staticTexts.allElementsBoundByIndex.map(\.label)
+        guard let index = texts.firstIndex(where: { ["继续观看", "关注更新", "稍后再看", "为你推荐"].contains($0) }) else { return "" }
+        return texts[index...].prefix(3).joined(separator: " ")
+    }
+
     /// The title the hero shows, on one line.
     private var heroTitle: String {
         element("home.heroTitle").label.replacingOccurrences(of: "\n", with: "")
@@ -398,7 +487,9 @@ final class HomeTests: BiliTVTestCase {
         XCTAssertEqual(top, 540, accuracy: 12, "the first row starts at y \(top): the page is not at its top", file: file, line: line)
     }
 
-    private func isInFirstRow(_ identifier: String) -> Bool {
-        element("home.firstRow").descendants(matching: .any).matching(identifier: identifier).firstMatch.exists
+    private func isInFirstRow(_ identifier: String) -> Bool { isIn("home.firstRow", identifier) }
+
+    private func isIn(_ container: String, _ identifier: String) -> Bool {
+        element(container).descendants(matching: .any).matching(identifier: identifier).firstMatch.exists
     }
 }

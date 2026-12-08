@@ -1,7 +1,8 @@
 import Foundation
 
 // Write actions (like / coin / favourite / follow / watch later / progress) and the read
-// endpoints that go with them (relation state, comments, uploader space, favourite folders).
+// endpoints that go with them (relation state, favourite folders, watch later), plus the shared
+// models other files build on (`Comment`, `SpacePage`, `SubtitleTrack`).
 // All writes are POST forms with `csrf` = the `bili_jct` cookie.
 
 // MARK: - Relation state for one video
@@ -61,77 +62,7 @@ public struct Comment: Sendable, Identifiable, Hashable {
     }
 }
 
-public struct CommentPage: Sendable {
-    public let comments: [Comment]
-    public let total: Int
-    /// Next page number, or nil at the end.
-    public let nextPage: Int?
-    public init(comments: [Comment], total: Int, nextPage: Int?) { self.comments = comments; self.total = total; self.nextPage = nextPage }
-}
-
-struct ReplyList: Decodable {
-    struct Reply: Decodable {
-        struct Member: Decodable { let uname: String?; let avatar: String? }
-        struct Content: Decodable { let message: String? }
-        let rpid: Int
-        let ctime: Int?
-        let like: Int?
-        let rcount: Int?
-        let member: Member?
-        let content: Content?
-        let replies: [Reply]?
-
-        var comment: Comment {
-            Comment(id: rpid, userName: member?.uname ?? "", avatar: BiliFormat.imageURL(member?.avatar),
-                    message: content?.message ?? "", likes: like ?? 0,
-                    time: Date(timeIntervalSince1970: TimeInterval(ctime ?? 0)), replyCount: rcount ?? 0,
-                    replies: (replies ?? []).map(\.comment))
-        }
-    }
-    struct Page: Decodable { let num: Int?; let size: Int?; let count: Int? }
-    let page: Page?
-    let replies: [Reply]?
-
-    func commentPage(requested pn: Int) -> CommentPage {
-        let list = (replies ?? []).map(\.comment)
-        let total = page?.count ?? list.count
-        let size = page?.size ?? 20
-        let more = !list.isEmpty && pn * size < total
-        return CommentPage(comments: list, total: total, nextPage: more ? pn + 1 : nil)
-    }
-}
-
 // MARK: - Uploader
-
-/// `x/web-interface/card`: name, avatar, signature, follower count, and whether we follow.
-public struct UploaderCard: Sendable {
-    public let mid: Int
-    public let name: String
-    public let face: URL?
-    public let sign: String
-    public let fans: Int
-    public let archiveCount: Int?
-    public let following: Bool
-
-    public init(mid: Int, name: String, face: URL?, sign: String, fans: Int, archiveCount: Int?, following: Bool) {
-        self.mid = mid; self.name = name; self.face = face; self.sign = sign; self.fans = fans
-        self.archiveCount = archiveCount; self.following = following
-    }
-}
-
-struct CardResponse: Decodable {
-    struct Card: Decodable {
-        let mid: FlexInt?
-        let name: String?
-        let face: String?
-        let sign: String?
-        let fans: Int?
-    }
-    let card: Card
-    let following: Bool?
-    let archive_count: Int?
-    let follower: Int?
-}
 
 /// One page of an uploader's videos.
 public struct SpacePage: Sendable {
@@ -162,7 +93,7 @@ struct SpaceArcSearch: Decodable {
         let cards: [VideoCard] = (list?.vlist ?? []).compactMap { v in
             guard let bv = v.bvid, let t = v.title else { return nil }
             return VideoCard(bvid: bv, title: t, cover: BiliFormat.imageURL(v.pic), ownerName: v.author ?? "",
-                             ownerMID: v.mid ?? 0, durationText: v.length.map(SearchResult.normaliseDuration),
+                             ownerMID: v.mid ?? 0, durationText: v.length.map(BiliFormat.normaliseDuration),
                              viewsText: v.play?.value.map(BiliFormat.count),
                              published: v.created.map { Date(timeIntervalSince1970: TimeInterval($0)) })
         }
@@ -172,36 +103,6 @@ struct SpaceArcSearch: Decodable {
 }
 
 // MARK: - Favourites / watch later lists
-
-struct FavResourceList: Decodable {
-    struct Media: Decodable {
-        struct Upper: Decodable { let mid: Int?; let name: String?; let face: String? }
-        struct Cnt: Decodable { let play: Int? }
-        let bvid: String?
-        let type: Int?
-        let title: String?
-        let cover: String?
-        let duration: Int?
-        let upper: Upper?
-        let cnt_info: Cnt?
-        let pubtime: Int?
-    }
-    let medias: [Media]?
-    let has_more: Bool?
-
-    func page(requested pn: Int) -> SpacePage {
-        let cards: [VideoCard] = (medias ?? []).compactMap { m in
-            // type 2 = video; 12 = audio, 21 = collection.
-            guard m.type == nil || m.type == 2, let bv = m.bvid, !bv.isEmpty, let t = m.title else { return nil }
-            return VideoCard(bvid: bv, title: t, cover: BiliFormat.imageURL(m.cover), ownerName: m.upper?.name ?? "",
-                             ownerMID: m.upper?.mid ?? 0, ownerFace: BiliFormat.imageURL(m.upper?.face),
-                             durationText: m.duration.map(BiliFormat.duration), durationSeconds: m.duration,
-                             viewsText: m.cnt_info?.play.map(BiliFormat.count),
-                             published: m.pubtime.map { Date(timeIntervalSince1970: TimeInterval($0)) })
-        }
-        return SpacePage(cards: cards, nextPage: (has_more ?? false) ? pn + 1 : nil)
-    }
-}
 
 struct ToViewList: Decodable {
     struct Item: Decodable {
@@ -298,24 +199,7 @@ extension BiliClient {
                              form: ["aid": String(aid), "cid": String(cid), "progress": String(max(seconds, 0))])
     }
 
-    // Comments
-
-    /// Comments of a video, most liked first.
-    public func comments(aid: Int, page: Int = 1, pageSize: Int = 20) async throws -> CommentPage {
-        try await get(ReplyList.self, "https://api.bilibili.com/x/v2/reply", query: [
-            "type": "1", "oid": String(aid), "sort": "1", "pn": String(page), "ps": String(pageSize),
-        ]).commentPage(requested: page)
-    }
-
-    // Uploader
-
-    public func uploaderCard(mid: Int) async throws -> UploaderCard {
-        let r = try await get(CardResponse.self, "https://api.bilibili.com/x/web-interface/card",
-                              query: ["mid": String(mid), "photo": "false"])
-        return UploaderCard(mid: r.card.mid?.value ?? mid, name: r.card.name ?? "", face: BiliFormat.imageURL(r.card.face),
-                            sign: r.card.sign ?? "", fans: r.follower ?? r.card.fans ?? 0,
-                            archiveCount: r.archive_count, following: r.following ?? false)
-    }
+    // Uploader (legacy; kept on purpose, see docs/design/briefs/search-uploader.md — not called by the app)
 
     /// An uploader's videos, newest first. The endpoint wants a few browser-fingerprint params
     /// (`dm_*`) besides WBI, or it answers -352.
@@ -329,14 +213,6 @@ extension BiliClient {
             "dm_cover_img_str": "QU5HTEUgKEFwcGxlLCBBTkdMRSBNZXRhbCBSZW5kZXJlcjogQXBwbGUgTTEsIFVuc3BlY2lmaWVkIFZlcnNpb24pR29vZ2xlIEluYy4gKEFwcGxlKQ",
             "dm_img_inter": #"{"ds":[],"wh":[0,0,0],"of":[0,0,0]}"#,
         ]).spacePage(requested: page)
-    }
-
-    // Favourite folder contents
-
-    public func favContents(folderID: Int, page: Int = 1, pageSize: Int = 20) async throws -> SpacePage {
-        try await get(FavResourceList.self, "https://api.bilibili.com/x/v3/fav/resource/list", query: [
-            "media_id": String(folderID), "pn": String(page), "ps": String(pageSize), "platform": "web",
-        ]).page(requested: page)
     }
 }
 
@@ -390,37 +266,4 @@ public struct SubtitleTrack: Sendable, Hashable, Identifiable {
     public let url: URL
     public let isAI: Bool
     public var id: String { lan + url.absoluteString }
-}
-
-public struct SubtitleLine: Sendable, Hashable {
-    public let from: Double
-    public let to: Double
-    public let text: String
-}
-
-extension BiliClient {
-    /// Subtitle tracks from `x/player/wbi/v2` (AI ones need login).
-    public func subtitleTracks(aid: Int, cid: Int) async throws -> [SubtitleTrack] {
-        struct R: Decodable {
-            struct Sub: Decodable {
-                struct T: Decodable { let lan: String?; let lan_doc: String?; let subtitle_url: String?; let ai_type: Int?; let type: Int? }
-                let subtitles: [T]?
-            }
-            let subtitle: Sub?
-        }
-        let r = try await getSigned(R.self, "https://api.bilibili.com/x/player/wbi/v2",
-                                    query: ["aid": String(aid), "cid": String(cid)])
-        return (r.subtitle?.subtitles ?? []).compactMap { t in
-            guard let u = BiliFormat.imageURL(t.subtitle_url) else { return nil }
-            let lan = t.lan ?? ""
-            return SubtitleTrack(lan: lan, name: t.lan_doc ?? lan, url: u, isAI: lan.hasPrefix("ai-") || (t.type ?? 0) == 1)
-        }
-    }
-
-    /// The lines of one track (`{body:[{from,to,content}]}`).
-    public func subtitleLines(_ track: SubtitleTrack) async throws -> [SubtitleLine] {
-        struct R: Decodable { struct L: Decodable { let from: Double; let to: Double; let content: String }; let body: [L]? }
-        let (data, _) = try await session.data(from: track.url)
-        return (try decoder.decode(R.self, from: data).body ?? []).map { SubtitleLine(from: $0.from, to: $0.to, text: $0.content) }
-    }
 }

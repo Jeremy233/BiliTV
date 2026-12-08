@@ -40,8 +40,6 @@ public struct LiveRoomCard: Sendable, Hashable, Identifiable {
                   parentAreaID: nil, parentAreaName: nil, viewersText: viewersText, isLive: isLive)
     }
 
-    /// The streamer's user id under the name the rest of the app uses for uploaders.
-    public var streamerMID: Int { streamerUID }
     /// The area's name, e.g. "原神" or "单机游戏"; nil when unknown.
     public var area: String? { areaName }
 

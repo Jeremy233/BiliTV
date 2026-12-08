@@ -63,11 +63,13 @@ struct RealLibraryService: LibraryService {
     func clearWatchedFromWatchLater() async throws { try await client.removeWatchedFromWatchLater() }
 
     func favFolders() async throws -> LibraryFolderLists {
-        let nav = try await client.nav()
-        guard nav.isLogin, let mid = nav.mid else { throw BiliError.api(code: -101, message: "账号未登录") }
-        let created = try await allFolders { try await client.createdFavFolders(mid: mid, page: $0, pageSize: 50) }
-        let subscribed = try await allFolders { try await client.subscribedFavFolders(mid: mid, page: $0, pageSize: 50) }
-        return LibraryFolderLists(created: created, subscribed: subscribed)
+        // The account's id comes from the login cookie, and the two lists load side by side: one
+        // round trip of waiting where there were three.
+        guard let mid = await client.storedMID() else { throw BiliError.api(code: -101, message: "账号未登录") }
+        let client = self.client
+        async let created = allFolders { try await client.createdFavFolders(mid: mid, page: $0, pageSize: 50) }
+        async let subscribed = allFolders { try await client.subscribedFavFolders(mid: mid, page: $0, pageSize: 50) }
+        return LibraryFolderLists(created: try await created, subscribed: try await subscribed)
     }
 
     /// Up to five pages: enough for anyone's folders without stalling on a runaway list.

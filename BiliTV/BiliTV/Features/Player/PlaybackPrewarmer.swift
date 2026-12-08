@@ -1,8 +1,9 @@
 import Foundation
 
 /// Behind `PlayerCoordinator.prewarm(_:)` (SPEC 6.18): when focus rests on a video for 0.6 s, its
-/// play URL is fetched so pressing Select skips that round trip. Leaving the video cancels a fetch
-/// still running; the proxy keeps the last two results. No media is downloaded.
+/// play URL is fetched so pressing Select skips that round trip. Leaving the video before the 0.6 s
+/// are over cancels it; a request already sent is left to finish, so that Select pressed while it is
+/// on its way can use the answer. The proxy keeps the last two results. No media is downloaded.
 @MainActor
 final class PlaybackPrewarmer {
     static let shared = PlaybackPrewarmer()

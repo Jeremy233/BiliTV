@@ -64,6 +64,9 @@ enum PGCText {
 
     /// Bilibili images are resized by the CDN when a size suffix follows the URL; artwork is
     /// requested close to the size it is shown at. Other URLs (mock art) are left alone.
+    /// The poster of a season at the size a `PosterLockup` shows it, for the lockup and for loading ahead.
+    static func posterURL(_ card: PGCSeasonCard) -> URL? { image(card.cover, width: 390, height: 585) }
+
     static func image(_ url: URL?, width: Int, height: Int) -> URL? {
         guard let url, url.host?.hasSuffix("hdslb.com") == true else { return url }
         return URL(string: "\(url.absoluteString)@\(width)w_\(height)h_1c.webp")

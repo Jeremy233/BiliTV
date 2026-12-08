@@ -51,31 +51,6 @@ public struct DownloaderByteSource: ByteSource {
     public func retarget(_ keep: ByteRange) async { await downloader.retarget(id: id, keep: keep) }
 }
 
-/// Bytes from a local file (tests, offline cache).
-public struct FileByteSource: ByteSource {
-    public let url: URL
-    public let chunkSize: Int
-    public init(url: URL, chunkSize: Int = 64 * 1024) { self.url = url; self.chunkSize = chunkSize }
-
-    public func read(_ range: ByteRange, priority: RequestPriority, deadline: Double?,
-                     onChunk: @escaping @Sendable (Data, Int?) async throws -> Void) async throws {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        let total = Int(try handle.seekToEnd())
-        guard range.end < total else { throw TransferFailure(.http(416), "range beyond file") }
-        try handle.seek(toOffset: UInt64(range.start))
-        var remaining = range.length
-        while remaining > 0 {
-            let d = handle.readData(ofLength: min(chunkSize, remaining))
-            guard !d.isEmpty else { throw TransferFailure(.invalid, "short read") }
-            remaining -= d.count
-            try await onChunk(d, total)
-        }
-    }
-
-    public func prefetch(_ range: ByteRange) async {}
-}
-
 /// A media file served by the proxy.
 public struct ProxyResource: Sendable {
     public var source: ByteSource
@@ -197,20 +172,6 @@ public final class LocalProxy: @unchecked Sendable {
         var s = await state.snapshot()
         s.downloader = await statsProvider?()
         return s
-    }
-
-    /// Live stats every `interval` seconds.
-    public func statsStream(interval: Double = 1) -> AsyncStream<ProxyStats> {
-        AsyncStream { continuation in
-            let task = Task {
-                while !Task.isCancelled {
-                    continuation.yield(await self.stats())
-                    try? await Task.sleep(nanoseconds: UInt64(interval * 1e9))
-                }
-                continuation.finish()
-            }
-            continuation.onTermination = { _ in task.cancel() }
-        }
     }
 
     // MARK: Connections
@@ -595,7 +556,12 @@ actor ProxyState {
 
     func setPlaylist(_ p: String, _ b: String) { playlists[p] = b }
     func setResource(_ p: String, _ r: ProxyResource) { resources[p] = r; patchedInits[p] = nil }
-    func clear() { playlists.removeAll(); resources.removeAll(); patchedInits.removeAll(); lastSegment.removeAll(); sessionServed = 0 }
+    func clear() {
+        playlists.removeAll(); resources.removeAll(); patchedInits.removeAll(); lastSegment.removeAll(); sessionServed = 0
+        // Keyed by media path and fragment index, and the path is the same for every video at one
+        // quality and codec: kept across videos, the next one's scrubbing showed this one's frames.
+        keyframes.removeAll(); keyframeBytes = 0
+    }
     func playlist(_ p: String) -> String? { playlists[p] }
     func resource(_ p: String) -> ProxyResource? { resources[p] }
 

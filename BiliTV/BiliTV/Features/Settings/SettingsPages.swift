@@ -3,10 +3,11 @@ import BiliKit
 
 /// The pages of 设置, pushed onto the tab's stack by `SettingsLinkRow`.
 enum SettingsPage: String, Hashable {
-    case playback, sponsorSkip, danmaku, subtitles, network, about, licenses, debugPlay
+    case home, playback, sponsorSkip, danmaku, subtitles, network, about, licenses, debugPlay
 
     @MainActor @ViewBuilder var screen: some View {
         switch self {
+        case .home: SettingsHomePage()
         case .playback: SettingsPlaybackPage()
         case .sponsorSkip: SponsorSkipSettingsScreen()
         case .danmaku: SettingsDanmakuPage()
@@ -20,6 +21,78 @@ enum SettingsPage: String, Hashable {
 
     /// The page that opens this one, when it is not 设置 itself.
     var parent: SettingsPage? { self == .licenses || self == .debugPlay ? .about : nil }
+}
+
+// MARK: - 首页
+
+/// 首页: which sections the home screen shows, and in what order. Select on a row turns it on or off;
+/// the arrows beside it move it up or down, and focus stays on the arrow as the row moves.
+struct SettingsHomePage: View {
+    var body: some View {
+        @Bindable var store = SettingsStore.shared
+        let entries = store.homeLayout.entries
+        SettingsPageLayout(name: "settingsHome", title: "首页",
+                           summary: "首页从上到下显示哪些内容。\n排在最前面、又有内容的一栏在大图下面；\n为你推荐放在最后，可以一直往下翻。") {
+            SettingsSection(footer: "按确认键打开或关闭；在右边的箭头上按确认键调整顺序。\n未登录时只显示为你推荐。") {
+                ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                    HStack(spacing: 8) {
+                        Button {
+                            if !store.homeLayout.toggle(entry.section) {
+                                ToastCenter.shared.show("至少保留一栏", systemImage: "exclamationmark.circle")
+                            }
+                        } label: {
+                            SettingsRowLabel(title: entry.section.title, value: entry.isOn ? "开" : "关")
+                        }
+                        .settingsRow()
+                        .accessibilityIdentifier("settings.home.\(entry.section.rawValue)")
+                        arrow("chevron.up", enabled: index > 0) { move(entry.section, by: -1, in: $store.homeLayout) }
+                            .accessibilityLabel("上移")
+                            .accessibilityIdentifier("settings.home.\(entry.section.rawValue).up")
+                        arrow("chevron.down", enabled: index < entries.count - 1) { move(entry.section, by: 1, in: $store.homeLayout) }
+                            .accessibilityLabel("下移")
+                            .accessibilityIdentifier("settings.home.\(entry.section.rawValue).down")
+                    }
+                }
+            }
+            SettingsSection {
+                SettingsActionRow(title: "恢复默认") {
+                    withAnimation(Theme.Motion.snap) { store.homeLayout = .standard }
+                }
+                .accessibilityIdentifier("settings.home.reset")
+            }
+        }
+    }
+
+    /// An arrow that moves its row. At the end of the list it stays focusable and does nothing: a
+    /// disabled button would hand focus to the row beside it.
+    private func arrow(_ systemImage: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            SettingsArrowLabel(systemImage: systemImage, enabled: enabled)
+        }
+        .settingsRow()
+        .frame(width: 96)
+    }
+
+    private func move(_ section: HomeSection, by offset: Int, in layout: Binding<HomeLayout>) {
+        withAnimation(Theme.Motion.snap) { _ = layout.wrappedValue.move(section, by: offset) }
+    }
+}
+
+/// An arrow on a settings row, dark on the focus platter, quiet when it has nowhere to go.
+private struct SettingsArrowLabel: View {
+    let systemImage: String
+    let enabled: Bool
+
+    @Environment(\.isFocused) private var isFocused
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(isFocused ? SettingsMetrics.ink.opacity(enabled ? 1 : 0.3)
+                                       : Theme.Palette.secondaryText.opacity(enabled ? 1 : 0.4))
+            .frame(maxWidth: .infinity)
+            .reportsFocus()
+    }
 }
 
 // MARK: - 播放
@@ -43,6 +116,12 @@ struct SettingsPlaybackPage: View {
                                   choices: AudioMode.allCases.map { ($0, $0.label) },
                                   summary: "杜比全景声和 Hi-Res 无损只在视频提供、\n设备也支持时使用，否则用普通音轨。")
                     .accessibilityIdentifier("settings.audio")
+            }
+            SettingsSection(footer: "继续观看、播放全部和播放器里的推荐仍然直接播放。") {
+                SettingsChoiceRow(title: "选择视频后", selection: $store.videoOpening,
+                                  choices: VideoOpening.allCases.map { ($0, $0.label) },
+                                  summary: "在列表里按下一个视频时，\n直接开始播放，还是先打开它的详情页。\n详情页会先把视频加载好，\n按播放就能马上开始。")
+                    .accessibilityIdentifier("settings.videoOpening")
             }
             SettingsSection(footer: "自动连播：快播完时显示下一个，倒数 5 秒后接着播放。\n续播提示：从上次的位置继续时，开头 8 秒提供“从头播放”。") {
                 SwitchRow(title: "自动连播", isOn: $store.autoplayNext)

@@ -184,6 +184,6 @@ struct ZoneScreen: View {
 
     private func play(_ card: VideoCard, after cards: [VideoCard]) {
         let next = cards.firstIndex(of: card).map { Array(cards[(cards.index(after: $0))...].prefix(20)) } ?? []
-        player.play(.video(card, queue: next))
+        player.open(.video(card, queue: next))
     }
 }

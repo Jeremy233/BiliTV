@@ -82,7 +82,7 @@ struct SearchResultsView: View {
         case .bangumi: grid(session.bangumi, columns: 6, aspect: 1.5, prefetch: Self.posterURL) { poster($0) }
         case .film: grid(session.films, columns: 6, aspect: 1.5, prefetch: Self.posterURL) { poster($0) }
         case .live: grid(session.live, prefetch: { $0.coverURL(width: 672, height: 378) }) { liveLockup($0) }
-        case .user: grid(session.users, columns: 6, aspect: 1, prefetch: Self.avatarURL) { uploaderCard($0) }
+        case .user: grid(session.users, columns: 6, aspect: 1, pixels: 320, prefetch: Self.avatarURL) { uploaderCard($0) }
         }
     }
 
@@ -123,7 +123,8 @@ struct SearchResultsView: View {
     }
 
     private func grid<Item: Identifiable & Sendable, Cell: View>(
-        _ list: SearchPagedList<Item, Int>, columns: Int = 4, aspect: CGFloat = 9 / 16, prefetch: @escaping (Item) -> URL?,
+        _ list: SearchPagedList<Item, Int>, columns: Int = 4, aspect: CGFloat = 9 / 16, pixels: Int? = nil,
+        prefetch: @escaping (Item) -> URL?,
         @ViewBuilder cell: @escaping (Item) -> Cell
     ) -> some View {
         Group {
@@ -138,7 +139,8 @@ struct SearchResultsView: View {
                 // Built with the page: Back from deep in a lazy grid scrolled the focused result away
                 // as the system took the page to its top, focus went with it, and nothing had focus.
                 LockupGrid(items: list.items, columns: columns, onNearEnd: { Task { await list.loadMore() } }, prefetch: prefetch,
-                           prefetchPixels: columns == 4 ? 840 : 780, eager: true, content: cell)
+                           // The size the cell's own picture is decoded to, or the prefetch is of no use to it.
+                           prefetchPixels: pixels ?? (columns == 4 ? 840 : 780), eager: true, content: cell)
                     .padding(.horizontal, Theme.Metrics.safeH)
             }
         }
@@ -222,7 +224,7 @@ struct SearchResultsView: View {
 
     private func play(_ card: VideoCard) {
         onOpen()
-        player.play(.video(card))
+        player.open(.video(card))
     }
 
     /// Plays a room with the other live rooms of the list as its neighbours, for channel surfing.

@@ -215,7 +215,7 @@ struct ReplyMainDTO: Decodable {
 }
 
 struct ReplyThreadDTO: Decodable {
-    struct Page: Decodable { let num: FlexInt?; let size: FlexInt?; let count: FlexInt? }
+    struct Page: Decodable { let size: FlexInt?; let count: FlexInt? }
     struct Upper: Decodable { let mid: FlexInt? }
     let page: Page?
     let replies: LossyArray<ReplyDTO>?

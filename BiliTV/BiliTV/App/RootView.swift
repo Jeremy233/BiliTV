@@ -73,6 +73,12 @@ struct RootView: View {
         .task(id: account.isLoggedIn) {
             await FollowingBadge.shared.track(services, signedIn: account.isLoggedIn)
         }
+        // Memory warning: decoded pictures and the video bytes kept for seeking back can be made or
+        // fetched again; the system ending the app cannot be undone.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            ImagePipeline.shared.releaseMemory()
+            Task { await services.proxy.releaseMemory() }
+        }
     }
 
     /// `count` is a number of new items to show with the tab. tvOS has no badge for a sidebar tab,

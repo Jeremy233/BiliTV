@@ -11,21 +11,22 @@ What's left to do is tracked in [TODO.md](TODO.md).
 | `BiliKit/` | Swift package: the Bilibili web API (QR login, WBI signing, `playurl`, user/feeds). Comes with a `bilikit-cli` for testing. |
 | `BTRCore/` | Swift package: multi-connection range downloader, SIDX/fMP4 parsing, local HTTP proxy, and DASH → HLS playlist generation. Comes with a `btr-bench` CLI. |
 | `BiliPlayback/` | Swift package gluing the two: BV id → playurl → stream pick → BTRCore session → master playlist URL. Comes with `bili-play`, a macOS end-to-end test player. |
-| `BiliTV/` | The tvOS app (SwiftUI, tvOS 17+). The Xcode project is generated from `BiliTV/project.yml` by [XcodeGen](https://github.com/yonaskolb/XcodeGen). |
+| `BiliTV/` | The tvOS app (SwiftUI, tvOS 26+). The Xcode project is generated from `BiliTV/project.yml` by [XcodeGen](https://github.com/yonaskolb/XcodeGen). |
 | `docs/` | Notes such as `api-notes.md` (the API endpoints and the rules for calling them). |
 
 ### App structure (`BiliTV/BiliTV/`)
 
 ```
-App/BiliTVApp.swift              TabView: Login · Debug Play · Settings; `-tab login|play|settings` launch arg
-Services/ServiceProtocols.swift  AuthService, PlayURLService, PlaybackProxy (+ models)
-Services/RealServices.swift      BiliKit + BTRCore adapters (default)
-Services/MockServices.swift      Mocks, used with the `-useMocks` launch argument
-Services/AppServices.swift       The ONE place that picks implementations
-Features/Login/                  QR code (CIQRCodeGenerator) + poll status
-Features/DebugPlay/              BV id + quality (120/125/126) → AVPlayerViewController + stats overlay
-Features/Settings/               BTR settings: CDN mode, threads (auto / 4–128), buffer ahead, audio acceleration
+App/            the shell: app entry, sidebar, routes, launch options, shared stores
+DesignSystem/   tokens and the components every screen is built from
+Services/       AppServices (the ONE place that picks implementations) and one folder per feature
+                domain: protocol + real (BiliKit / BTRCore) + mock (`-useMocks`)
+Features/       one folder per feature: Home, Following, Popular, Zones, Search, PGC, Live, Library,
+                Uploader, VideoDetail, Player, Account, Settings, Gallery
+Resources/      Info.plist, asset catalog
 ```
+
+The details are in [docs/design/ARCHITECTURE.md](docs/design/ARCHITECTURE.md).
 
 ## Build
 
@@ -90,7 +91,7 @@ The player sets `AVPlayerViewController.appliesPreferredDisplayCriteriaAutomatic
 2. Open `BiliTV/BiliTV.xcodeproj`, pick the **BiliTV** scheme and your Apple TV as the destination, and press ⌘R.
 3. Command line alternative: `xcodebuild -scheme BiliTV -destination 'platform=tvOS,name=<Apple TV name>' -allowProvisioningUpdates build`, then install from Xcode.
 
-Debug Play opens with `BV19u8BzREBk` (public, has 杜比视界 qn 126). Log in on the Login tab first. With `-useMocks`, the quality setting maps to Apple's public sample streams instead. The overlay shows BTR on/off, resolution, video range, codec, frame rate, indicated/observed bitrate, stall count, dropped frames and buffer.
+The debug player (设置 › 关于 › 调试播放, or `-tab settings -settingsPage debugPlay`) opens with `BV19u8BzREBk` (public, has 杜比视界 qn 126). Sign in first. With `-useMocks`, the quality setting maps to Apple's public sample streams instead. The stats overlay shows BTR on/off, resolution, video range, codec, frame rate, indicated/observed bitrate, stall count, dropped frames and buffer.
 
 Debug launch arguments (Debug builds; put them after `--` with `xcrun devicectl device process launch … com.example.bilitv -- …`):
 
@@ -98,7 +99,7 @@ Debug launch arguments (Debug builds; put them after `--` with `xcrun devicectl 
 |---|---|
 | `-autoplay <BV> [-qn 126]` | Open the player at once (qn 116 1080P60, 120 4K, 125 HDR, 126 Dolby Vision) |
 | `-btr on\|off` | Override Settings › BTR acceleration. Off = plain player baseline: one request per player range to Bilibili's own URL, no extra connections, hedging or prefetch |
-| `-tab login\|play\|settings` | Start on that tab |
+| `-tab <tab>` | Start on that sidebar tab (`home`, `popular`, `settings`, …); the full list of launch options is in `docs/design/ARCHITECTURE.md` |
 | `-probe <BV> [-qn N]` | Console-only CDN bandwidth probe (1 vs N connections per host) |
 | `-useMocks` | Offline mocks instead of BiliKit + BTRCore |
 
@@ -120,7 +121,7 @@ It opens a window with AVPlayer playing through the local BTR proxy and prints o
 scripts/ab-benchmark.sh [BV] [qn] [hours] [seconds-per-run]   # defaults: BV19u8BzREBk 126 24 120
 ```
 
-Every hour it plays the video headless and muted with `bili-play --btr off` and `--btr on` (order alternates) and appends a row to `~/Library/Caches/bilitv-ab/<start>/summary.tsv`: local and Beijing time, startup, stalls, stall time, min/avg buffer. Run it under `caffeinate -i -s` so the Mac doesn't sleep. To run it on another Mac without Xcode, build universal binaries (`swift build -c release --arch arm64 --arch x86_64`), copy `bili-play`, `bilikit-cli` and `BTRCore_BTRCore.bundle` next to the script, and set `BILI_PLAY` to the `bili-play` path.
+Every hour it plays the video headless and muted with `bili-play --btr off` and `--btr on` (order alternates) and appends a row to `~/Library/Caches/bilitv-ab/<start>/summary.tsv`: local and Beijing time, startup, stalls, stall time, min/avg buffer. Run it under `caffeinate -i -s` so the Mac doesn't sleep. To run it on another Mac without Xcode, build universal binaries (`swift build -c release --arch arm64 --arch x86_64`), copy `bili-play` and `bilikit-cli` next to the script, and set `BILI_PLAY` to the `bili-play` path.
 
 ## How the app uses the packages
 

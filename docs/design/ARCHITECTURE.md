@@ -40,8 +40,8 @@ scripts/          sim-build.sh, sim-shot.sh, ui-test.sh
 | `Features/Settings` | `SettingsScreen` |
 | `Features/Gallery` | `GalleryScreen`, every shared component in one place |
 
-Several of these screens are still a `PlaceholderScreen` or a first simple version. Their type names,
-initialisers and screen identifiers are the contract; replace the bodies, keep the names.
+Their type names, initialisers and screen identifiers are the contract; change the bodies, keep the
+names.
 
 ## The shell
 
@@ -105,7 +105,7 @@ enum Route: Hashable {
     var path: NavigationPath                     // the stack of the tab on screen
     func push(_ route: Route)
     func push<Value: Hashable>(_ value: Value)   // a feature's private destination type
-    func popToRoot()
+    var top: Route? { get }                      // the route on top of that stack, if a `Route` is
 }
 ```
 
@@ -127,7 +127,10 @@ uses stays private to it: declare a `Hashable` type, register it with `navigatio
 on the feature's root screen, and push it with `navigator.push(value)`.
 
 Views presented over the tabs (the player, a sheet) reach the same navigator. A push from there lands
-on the tab underneath and shows once the cover closes.
+on the tab underneath and shows once the cover closes. The player's info tabs are hosting
+controllers of their own and get no navigator from the environment: `PlaybackSession` holds it, and
+`openUploader(_:)` pushes the uploader's page (unless `top` already is that page) and closes the
+player.
 
 ### Playback
 
@@ -152,15 +155,21 @@ struct PlayRequest: Identifiable, Hashable {
 
 @MainActor @Observable final class PlayerCoordinator {
     var current: PlayRequest?
-    func play(_ request: PlayRequest)
+    func open(_ request: PlayRequest)   // a video chosen in a list: plays, or pushes its detail page
+    func play(_ request: PlayRequest)   // plays, whatever the setting
     func stop()
 }
 ```
 
 ```swift
 @Environment(PlayerCoordinator.self) private var player
-player.play(.video(card))
+VideoLockup(model: LockupModel(card)) { player.open(.video(card)) }
 ```
+
+A video lockup in a list calls `open`: 设置 › 播放 › 选择视频后 decides whether that plays the video
+or pushes its detail page (`SettingsStore.videoOpening`). `play` is for what asks to play: 播放 on
+a detail page, 继续观看, 播放全部, ⏯ on a lockup, the player's own lists. The detail page loads the
+video while it is open (`PlaybackProxy.preload`), and `prepare` takes what it loaded.
 
 `RootView` presents `PlayerHost(request:)` for `current`. `PlayerHost` picks the player for the kind:
 
@@ -175,6 +184,18 @@ Whatever `PlayerHost` shows carries the accessibility identifier `player`, and o
 
 `PlayRequest.video(_:)` resumes from the card's watch progress. The old per-video request type of
 the existing player is now called `VideoPlayRequest`; only `PlayerHost` builds it.
+
+The video player is `AVPlayerViewController`; `PlayerChrome` gives it the transport bar's buttons
+and the info panel's tabs. Two things it must not count on:
+
+- tvOS closes a transport-bar menu after any choice in it, whatever the menu asks for
+  (`keepsMenuPresented` too), and a menu whose contents are made as it opens
+  (`UIDeferredMenuElement`) is left out or shows empty. So 更多 is a button that presents the app's
+  own list over the player (`PlayerMorePanel`), where a choice goes back to the list it came from.
+- AVKit keeps the `UIAction`s it was given in its toolbar's cells after the items are replaced or
+  the player closes. An action holds the session weakly, or every video played stays in memory
+  with its picture and its danmaku. The tabs are emptied when the player closes
+  (`PanelTabController.release()`) for the same reason.
 
 ### Account
 
@@ -242,11 +263,18 @@ struct RealZoneService: ZoneService { let client: BiliClient }     // BiliKit
 struct MockZoneService: ZoneService {}                             // MockCatalog, offline
 ```
 
-The protocols start empty. Whoever builds the feature adds methods to the protocol, implements them
-in the real service with BiliKit, and serves `MockCatalog` data from the mock. `AppServices`,
-`RealServices` and `MockServices` already construct all of them, so adding a method touches only the
-domain's own file. Until a domain service has methods, screens use the older `browse` and `interact`
-services, which cover the existing features.
+Whoever builds a feature adds methods to its protocol, implements them in the real service with
+BiliKit, and serves `MockCatalog` data from the mock. `AppServices`, `RealServices` and
+`MockServices` already construct all of them, so adding a method touches only the domain's own
+file. The shared `browse` and `interact` services hold only what the player and the shared actions
+(like, coin, favourite, follow, watch later, comments, the video's detail) need; lists and feeds
+belong to the domain services.
+
+Where two parts of the app ask Bilibili for the same thing at nearly the same time, BiliKit sends
+one request and both get its answer (`RecentAnswers`): `x/player/wbi/v2`, read for a part's
+subtitles, chapters and resume point and again for its person mask, is shared for 10 s; a video's
+details, read by 首页's top area, the detail page and the player it opens, for 60 s. The key holds
+the signed-in account, so a sign-in or a sign-out asks again; a failure is not kept.
 
 ### Mocks
 
@@ -279,9 +307,9 @@ can be opened directly (`-useMocks -tab history -state empty`). Every mock load 
 gate and honours `isEmpty`:
 
 ```swift
-func history() async throws -> [VideoCard] {
+func followedVideos() async throws -> [VideoCard] {
     try await MockState.gate()        // never returns for loading, throws for error
-    return MockState.isEmpty ? [] : MockCatalog.history
+    return MockState.isEmpty ? [] : MockCatalog.homeFollowing
 }
 ```
 
@@ -305,7 +333,7 @@ Theme.Metrics.columnWidth(4)   // 410; 5 → 320; 6 → 260
 Theme.Palette.accent           // #FB7299
 Theme.Palette.primaryText / .secondaryText / .tertiaryText / .surface / .hairline / .placeholder
 Theme.Typography.heroTitle / .pageTitle / .section / .cardTitle / .meta / .button / .chip
-Theme.Motion.snap / .glide / .fade / .ambient   // .focus is .snap; nothing bounces
+Theme.Motion.snap / .glide / .fade             // .focus is .snap; nothing bounces
 ```
 
 Text uses the roles of `Theme.Typography` and no others (SPEC 3.2). They are system text styles, so
@@ -313,8 +341,9 @@ Dynamic Type applies; only `chip`, drawn on artwork, has a fixed size.
 
 Motion uses the curves of `Theme.Motion` (SPEC 3.5): `snap` for state changes (a caption making room
 under lifted artwork, a selection moving), `glide` for movement (panels coming and going), `fade` for
-one piece of content replacing another, `ambient` for the light. All are critically damped or eased:
-nothing in the app bounces or overshoots.
+one piece of content replacing another. The ambient light changes in Core Animation, with times of
+its own (`AmbientField.changeDuration`). All are critically damped or eased: nothing in the app
+bounces or overshoots.
 
 Colour comes from content. The interface is dark and neutral; the accent marks watched progress, the
 one primary button of a screen, and 直播中, nothing else (SPEC 3.1). There is no app-wide tint: a
@@ -335,7 +364,9 @@ global tint turns every button label pink.
 | `VideoLockup(model:width:action:)` | A 16:9 video with title, uploader and meta. |
 | `PosterLockup(model:width:action:)` | A 2:3 poster for anime, film and TV. |
 | `AvatarLockup(model:size:action:)` | A round avatar; draws the live ring when `isLive`. |
-| `Shelf(_:name:note:items:onShowAll:content:)` | A titled horizontal row. |
+| `Lockup(artwork:shape:spokenText:identifier:action:onFocusChange:content:caption:)` | What the three are built on, for a lockup of a feature's own: a button whose label is the artwork alone, with the caption drawn over it (see "Focus, and what the system does for us"). |
+| `CoverArtwork(url:size:radius:maxPixel:topLeading:topTrailing:bottomTrailing:progress:dot:ring:onLoad:)` | The artwork of a lockup, drawn by UIKit: picture, chips, progress line, new-episode dot, live ring. |
+| `Shelf(_:name:note:items:onShowAll:prefetch:content:)` | A titled horizontal row; lazy when given `prefetch`, which loads every picture of the row as it appears. |
 | `LockupGrid(items:columns:onNearEnd:content:)` | A lazy grid, 4, 5 or 6 columns. `eager: true` builds every item with the page (see Focus, below). |
 | `SectionHeader(title:note:)` | The title above a row or grid. |
 | `GlassSegmented(selection:choices:)` | Segmented picker at the top of a screen. |
@@ -343,7 +374,6 @@ global tint turns every button label pink.
 | `.primaryAction()` | Styles the one primary button of a screen. |
 | `SkeletonLockup`, `ShelfSkeleton`, `GridSkeleton` | Loading, in the shape of what is coming. Still: nothing pulses. |
 | `EmptyStateView`, `ErrorStateView`, `LoginRequiredView` | Empty, failed, needs an account. |
-| `PlaceholderScreen(title:name:)` | A screen that is not built yet. |
 | `ToastCenter.shared.show(_:systemImage:)` | A short confirmation at the top of the screen. |
 | `.videoContextMenu(_:extra:)` | The long-press menu of a video: 稍后再看, 收藏, UP 主页, 查看详情, then the extras, each a `MenuAction(id:title:systemImage:isDestructive:perform:)`. |
 
@@ -375,13 +405,13 @@ A typical row and grid:
 ScreenScroll {
     VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
         Shelf("继续观看", name: "continue", items: history) { card in
-            VideoLockup(model: LockupModel(card)) { player.play(.video(card)) }
+            VideoLockup(model: LockupModel(card)) { player.open(.video(card)) }
                 .videoContextMenu(card)
         }
         VStack(alignment: .leading, spacing: Theme.Metrics.headerSpacing) {
             SectionHeader(title: "为你推荐")
             LockupGrid(items: feed.cards) { card in
-                VideoLockup(model: LockupModel(card)) { player.play(.video(card)) }
+                VideoLockup(model: LockupModel(card)) { player.open(.video(card)) }
                     .videoContextMenu(card)
                     .onAppear { Task { await feed.loadMore(after: card) } }
             }
@@ -449,9 +479,34 @@ any root.
 
 ### Focus, and what the system does for us
 
-- Lockups are `Button`s with `.buttonStyle(.borderless)`; the artwork carries
-  `.hoverEffect(.highlight)`. tvOS draws the lift, the specular highlight and the glass rim.
-  `.buttonBorderShape` sets the shape of the lift (a circle for avatars).
+- A lockup is a `Button` with `.buttonStyle(.borderless)` whose label is the artwork alone, which
+  carries `.hoverEffect(.highlight)`. tvOS draws the lift, the specular highlight and the glass rim.
+  `.buttonBorderShape` sets the shape of the lift (a circle for avatars). The artwork is one UIKit
+  view (`CoverArtwork`): to SwiftUI the label is that view, `.hoverEffect` and `.reportsFocus()`,
+  and nothing else. What a lockup does as it gains or loses focus (the ambient light, the prewarm of
+  a video) runs in `Lockup`'s `onFocusChange`, outside the label.
+- The caption (title, uploader, meta) is drawn over the button, outside its label (`Lockup` in
+  `DesignSystem/Lockups.swift`). Keep what is inside the label of a focusable button small: at every
+  move of focus SwiftUI marks everything inside every focusable button on the page as changed and
+  checks it again (`ViewGraph.setFocusedItem`), the buttons that neither gained nor lost focus
+  included. A move costs in proportion to the buttons alive on the page times what their labels
+  hold, so rows are lazy and build only the lockups in view (`Shelf` with `prefetch`, `LockupGrid`).
+  Not the first row of 首页: it swaps its whole content (换一批), and lazy, the card with focus went
+  with the old content before the new first card was built, and focus was left nowhere
+  (`HomeTests.testRecommendationsLeading`). The caption cannot read `\.isFocused` out
+  there: the artwork reports focus (`.reportsFocus()`), the lockup hears it (`.onFocusReport`) and
+  keeps it in a `LockupFocus`, which only the caption reads, so a move runs the bodies of two
+  captions and no others.
+- The button is as large as the whole lockup all the same, caption included: it is the lockup's
+  background, with the artwork at the top of its label. Focus scrolls the page by the frame of the
+  focused item. With a button only as tall as its artwork, each row scrolled the page less, and Down
+  from the live shelf of 首页 stopped short of the grid, whose first row had not been built yet
+  (`HomeTests.testFocusPathDownAndUp`).
+- Nothing may appear above focus. A row that arrives after the rows below it are on screen pushes
+  them down, focus with them, and the page jumps. 首页 shows a section only once every section
+  above it has loaded (`HomeModel.plan`); one that takes longer than 5 s is left out, and comes in
+  when focus is next in the first row (`HomeTests.testLateShelvesHoldWhatIsBelowThem`,
+  `testShelvesLaterThanThePageWaitsComeInAtTheTop`).
 - A lockup reports to `AmbientLight` when it gains focus. The light follows once focus has rested
   0.6 s (`Theme.Motion.ambientDelay`) and takes 1.6 s to change, so skimming along a row leaves the
   room as it is.
@@ -459,9 +514,16 @@ any root.
   `Theme.Motion.focus` so it moves with the system lift.
 - Focus is the system's lift, tilt and highlight and nothing else. No glow, sweep or dimming of our
   own, and no live blur that changes with focus: the Apple TV draws the interface at 4K, and every
-  such effect cost it frames on each move. The ambient light is a mesh gradient through twelve
-  colours sampled from the cover ahead of time (`ImagePipeline.ambientColours(for:)`), all covers
-  evened to one brightness, so no cover makes the room flash.
+  such effect cost it frames on each move. The ambient light is a field of twelve colours sampled
+  from the cover ahead of time (`ImagePipeline.ambientColours(for:)`), all covers evened to one
+  brightness, so no cover makes the room flash. Core Animation draws it (`AmbientFieldView`): a
+  picture of 32 × 18 pixels stretched over the screen, replaced thirty times a second while the
+  light changes. Two ways of changing it cost frames, and anything else that changes over the whole
+  screen will cost the same. As a SwiftUI `MeshGradient` with animated colours, the light was drawn
+  again at 4K on the main thread for every frame of every change. As an animation of the layer's
+  contents in the render server, the whole 4K screen was composed again sixty times a second for
+  1.6 s, and a move of focus during that took a frame longer; steps from the main thread wait
+  while a move of focus keeps it busy.
 - Never read a `@FocusState`, or its binding, in any view or modifier body (`.onChange(of: focus)`,
   `focus.wrappedValue == id`, a computed property a body uses). Wherever the read is, the view that
   declares the focus state then runs its body on every move of focus, and with it every child that
@@ -471,15 +533,30 @@ any root.
   and the live room hid its controls under an open menu that way. Keep the focus state only to
   move focus (`.focused(_:equals:)`, `.defaultFocus`, setting it). To know or react to focus, use a
   `FocusTracker` (`DesignSystem/FocusTracker.swift`): items carry `.tracksFocus(value, in: tracker)`,
-  the page reacts in `tracker.onMove`, and `tracker.current` says where focus is. The lockups report
+  the page reacts in `tracker.onMove`, and `tracker.current` says where focus is. Give a page's
+  `onMove` with `.onFocusMove(in: tracker) { old, new in … }`, which sets it while the page is on
+  screen and clears it after: a closure that names the page's state holds the page, the tracker is
+  that state, and a page that set `onMove` itself stayed in memory after every visit. The lockups report
   by themselves; a button of a page's own reports with `.reportsFocus()` on its label. A decoration
   that moves with an item's lift keeps a flag of its own, set with `.onFocusReport { … }` on the item.
   What must change on screen with focus reads a flag that `onMove` sets only when it changes.
 - The page scrolls by focus alone. Do not `scrollTo` when focus moves: a second animation runs over
   the system's and the page lurches. To bring the page back to the top, move focus there.
-- Measure motion on the Apple TV, not in the simulator, which draws with the Mac's GPU:
-  `MotionTests` with `-framePacing` (see `FramePacingProbe`), or a programmatic walk of focus with
-  `-useMocks` so that nothing reaches Bilibili.
+- Measure motion on the Apple TV, not in the simulator, which draws with the Mac's GPU. With
+  `-framePacing` the app counts late frames and moves of focus (`FramePacingProbe`), and a debug
+  build also notes where the main thread was during each late frame (`MainThreadSampler`).
+  `MotionTests` and `MotionAfterUseTests` walk focus with `-useMocks`, so that nothing reaches
+  Bilibili, and print when each walk began and ended (`MOTIONMARK`); `testShortWalk` is the one to
+  compare two builds with. "Lost per move" below is the time of the late frames of a walk beyond
+  16.7 ms each, divided by its moves. Environment variables of the test run: `BILITV_ARGS` adds
+  launch arguments, `BILITV_WAKE` presses Home first, for an Apple TV that has gone to sleep.
+  A walk should press and wait, not ask: every question a test asks of the screen (`hasFocus`,
+  `exists`, a `where` on an element) makes the app describe its whole screen to the test on the main
+  thread, about 200 ms in the simulator, and that shows as late frames that a person never sees.
+  The stacks name it: run-loop callouts into code loaded after launch, writing to the log.
+  The simulator still finds long waits on the main thread, such as the system player's: opening
+  it the first time waited about 1.3 s in AVKit, and taking its tabs and player away as it closes
+  (`PlayerChrome.tearDown()`) 0.25–0.6 s; leaving them for it to drop as it went made that 4 s.
 - What a move of focus costs on the Apple TV (A12, 4K), measured on 2026-12-04 with a walk of 4 rows
   of 12 `VideoLockup`s with covers, in main-thread time lost per move: about 7–9 ms in a plain
   `NavigationStack`, 11 ms inside a `TabView` with `.tabBarOnly`, and 21–23 ms inside the
@@ -488,6 +565,17 @@ any root.
   hiding the sidebar's pill does not help. The home screen lost about 28 ms a move after the focus
   fixes (45 before). The user chose to keep the sidebar for now; moving to the top tab bar would need
   the twelve destinations folded into about seven.
+- The same for the whole of 首页 with mocks (hero, three shelves, the grid; a debug build, so the
+  numbers are larger than the ones above), measured on 2026-12-06 with `testShortWalk`, lost per
+  move in the first rows and in the grid: 94 and 62 ms at the commit before this work; 79 and 72 with
+  the light as an animation in the render server; 64–69 and 56–60 with the captions out of the
+  labels; 58–64 and 38–41 with the light changing in steps; 37–40 and 31–32 with the artwork one
+  UIKit view; 26–32 and 21–28 with the rows under the first lazy. Two runs of one build differ by about 4 ms. A
+  release build measured within a few milliseconds of a debug one: the time is in SwiftUI and the
+  render server, not in the app's code. Of what is left, found by switching things off before the
+  last two steps: the captions' answer to focus (the step down and the title turning white) was 13
+  and 10 ms, the drift of the hero picture 8 ms in the first rows. In the first rows about a third
+  of the late frames' time the main thread is idle: the render server is the slower one there.
 - Give every row of a screen `.focusSection()` (`Shelf` and `LockupGrid` have it), so Down reaches
   the next row even when nothing is straight below the focused item.
 - Focus can only move to a view that is built, and a lazy stack or grid builds its items only as
@@ -513,7 +601,9 @@ any root.
   When such a view is replaced soon after it appears, the animation leaks into the views that
   replace it: they look normal but never show focus, although the system has focused them. Loading
   placeholders are still. Endless motion that must exist, such as the slow drift of a hero picture,
-  runs in Core Animation (`DriftingImage`) and costs the main thread nothing. A `TimelineView`
+  runs in Core Animation (`DriftingImage`) and gives the main thread no work. It is not free: the
+  render server composes the picture's part of the screen again for every frame, and moves of
+  focus near it take longer (see the measurements above). A `TimelineView`
   redraws on the main thread 30 times a second: what it moves stutters, and UI tests never see the
   app idle while one is on screen.
 - Nothing grows into the player. It fades in over the page in a quarter of a second
@@ -575,9 +665,12 @@ Measured in the tvOS 27.2 simulator. Back is partly ours (SPEC 4); the rest is t
 | `-route live:<roomid>` | Open a live room. |
 | `-route login` | Show the QR login. |
 | `-gallerySection <1…6>` | With `-route gallery`: scroll to a section. |
-| `-settingsPage <page>` | With `-tab settings`: open a settings page, one of `playback`, `sponsorSkip`, `danmaku`, `subtitles`, `network`, `about`, `licenses`, `debugPlay`. |
+| `-settingsPage <page>` | With `-tab settings`: open a settings page, one of `home`, `playback`, `sponsorSkip`, `danmaku`, `subtitles`, `network`, `about`, `licenses`, `debugPlay`. |
+| `-homeLayout <spec>` | 首页's sections for this launch, not saved: in order, separated by commas, `~` before one that is off (`following,resume,~watchLater,live,recommended`), or `default`. With `-useMocks` the layout is never saved. |
+| `-homeSlowShelves <seconds>` | With `-useMocks`: 关注更新, 稍后再看 and 正在直播 arrive this much later. |
+| `-homePatience <seconds>` | How long 首页 waits for a section before it shows the ones below without it (5 s). |
 | `-<defaults key> <value>` | Sets a stored setting for this launch only, without saving it (UserDefaults' argument domain): `-settings.cdnMode custom`. |
-| `-framePacing` | Counts late frames and moves of focus and writes them to `Library/Caches/frame-pacing.json` (`FramePacingProbe`), for measuring motion on the Apple TV. |
+| `-framePacing` | Counts late frames and moves of focus and writes them to `Library/Caches/frame-pacing.json` (`FramePacingProbe`), for measuring motion on the Apple TV. A debug build also writes the main thread's call stacks during late frames to `Library/Caches/frame-stacks.bin` (`MainThreadSampler`). |
 
 `-route` opens its destination on top of the starting tab. Features read their own arguments with
 `LaunchOptions.value("-name")` and `LaunchOptions.flag("-name")`. The older debug arguments
@@ -682,17 +775,20 @@ Tests find things by accessibility identifier. These are stable; changing one me
 
 Screen names in use: the twelve tab names, plus `uploader`, `collection`, `videoDetail`, `season`,
 `pgcIndex`, `pgcTimetable`, `zone`, `favFolder`, `followingList`, `liveArea`, `login`, `gallery`, the
-settings pages `settingsPlayback`, `settingsDanmaku`, `settingsSubtitles`, `settingsNetwork`,
+settings pages `settingsHome`, `settingsPlayback`, `settingsDanmaku`, `settingsSubtitles`, `settingsNetwork`,
 `settingsAbout`, `settingsLicenses`, `settingsDebugPlay`, `settingsChoices`, and `sponsorSkip`.
 
 Controls with identifiers of their own:
 
-- 首页: `home.hero`, `home.heroTitle`, `home.firstRow`, `home.login`, `home.recommendations`, the
-  trailing cards `home.followingAll`, `home.watchLaterAll`, `home.liveAll`, and the states
-  `home.loading`, `home.empty`, `home.error`.
+- 首页: `home.hero`, `home.heroTitle`, `home.firstRow`, `home.login`, `home.recommendations` (the
+  grid), the rows `shelf.resume`, `shelf.following`, `shelf.watchLater`, `shelf.live`,
+  `shelf.recommended`, their trailing cards `home.resumeAll`, `home.followingAll`,
+  `home.watchLaterAll`, `home.liveAll`, `home.recommendedShuffle`, and the states `home.loading`,
+  `home.empty`, `home.error`.
 - 设置: `settings.account`, `settings.following` or `settings.signIn`, `settings.signOut`, one row per
-  page (`settings.playback`, `settings.sponsorSkip`, `settings.danmaku`, `settings.subtitles`,
+  page (`settings.home`, `settings.playback`, `settings.sponsorSkip`, `settings.danmaku`, `settings.subtitles`,
   `settings.network`, `settings.about`), and inside the pages `settings.quality`, `settings.codec`,
+  `settings.home.<section>` with `.up` and `.down` for its arrows, `settings.home.reset`,
   `settings.audio`, `settings.autoplay`, `settings.resumeHint`, `settings.danmaku.enabled`,
   `settings.danmakuMask`, `settings.subtitles.enabled`, `settings.network.enabled`,
   `settings.version`, `settings.licenses`, `settings.stats`, `settings.debugPlay`,
@@ -729,6 +825,14 @@ Use the same derived-data directory as `sim-build.sh`; the build is shared.
 Screenshots attached with `attachScreenshot(_:)` are exported to
 `<derived-data parent>/ui-test-screenshots/<Class>.<test>/<name>.png`. Each run replaces the
 previous run's screenshots. Look at them: a passing test with a broken picture is still broken.
+
+The tests also run on an Apple TV, which is the only place to measure motion and the only way to
+run them on a Mac without a tvOS simulator runtime: `xcodebuild build-for-testing` for the device,
+then `test-without-building` with the `.xctestrun` file it wrote, and `BILITV_WAKE` set in that
+file's `EnvironmentVariables` so that a sleeping Apple TV is woken first. A test takes about 18
+seconds there. On a device the tests use the settings the app has stored: one that takes a default
+for granted fails where the owner changed it, and a test that changes a setting and fails halfway
+leaves it changed.
 
 ### What the scripted remote can and cannot do
 

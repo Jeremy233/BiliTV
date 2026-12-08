@@ -142,8 +142,6 @@ public actor Downloader {
                                     priors: { memory?.prior(host: $0)?.bytesPerSecond ?? 0 })
     }
 
-    public func unregister(id: String) { resolvers[id] = nil; audioIDs.remove(id) }
-
     /// Drop cached bytes down to `bytes` (least recently used first), e.g. on a memory warning.
     public func trimCache(toBytes bytes: Int = 0) {
         let keep = cache.limit
@@ -152,6 +150,17 @@ public actor Downloader {
     }
 
     public var cacheSize: Int { cache.size }
+
+    /// BiliTV: playback ended. Stops what is still downloading (prefetches past the playhead went on
+    /// after the player closed) and gives the video's memory back: without this, up to `cacheBytes`
+    /// of the last video stayed held until the next one started.
+    public func endVideo() {
+        prefetchQueue.removeAll()
+        windows.removeAll()
+        for d in Array(inflight.values) { cancel(d) }
+        cache.clear()
+        memory?.saveIfDue(force: true)
+    }
 
     /// A new video: ban list, cache and resolvers start over; auto concurrency opens a session.
     public func newVideo() {
@@ -432,20 +441,6 @@ public actor Downloader {
             connectionsOpened: connectionsOpened, distinctConnections: allConnections.count)
     }
 
-    /// Stats once per `interval` seconds until the consumer stops listening.
-    public nonisolated func statsStream(interval: Double = 1) -> AsyncStream<DownloaderStats> {
-        AsyncStream { continuation in
-            let task = Task {
-                while !Task.isCancelled {
-                    continuation.yield(await self.stats())
-                    try? await Task.sleep(nanoseconds: UInt64(interval * 1e9))
-                }
-                continuation.finish()
-            }
-            continuation.onTermination = { _ in task.cancel() }
-        }
-    }
-
     // MARK: One attempt
 
     struct AttemptError: Error { let failure: TransferFailure; let partial: Data }
@@ -513,7 +508,7 @@ public actor Downloader {
             note(response.connection)
             if let t = response.contentRange.total { outTotal.set(t) }
             if settings.autoConcurrency { auto.activity() }
-            return base + body
+            return base.isEmpty ? body : base + body
         } catch {
             var failure = (error as? TransferFailure) ?? TransferFailure(.network, "\(error)")
             if let r = reason.value { failure = TransferFailure(.timeout, r) }
@@ -1074,9 +1069,13 @@ public actor Downloader {
         let resolver = try self.resolver(id)
         let urls = CDN.unique(([resolver.source.primary] + resolver.source.backups.map { Optional($0) }).compactMap { $0 })
         let worker = passthroughWorkers[id] ?? { let w = 10_000 + passthroughWorkers.count; passthroughWorkers[id] = w; return w }()
-        var out = Data(), total: Int?, hosts: [String] = []
+        var out = Data(capacity: range.length), total: Int?, hosts: [String] = []
         var lastError: Error = TransferFailure(.network, "no URL")
         for url in urls {
+            // A URL that failed after passing on every byte leaves nothing to ask the next one for.
+            if out.count >= range.length {
+                return FetchResult(data: out.prefix(range.length), total: total, hosts: hosts, pieceCount: 1, fromCache: false)
+            }
             let ask = ByteRange(start: range.start + out.count, end: range.end)
             let recorder = ByteRecorder(clock: clock)
             let key = ObjectIdentifier(recorder)

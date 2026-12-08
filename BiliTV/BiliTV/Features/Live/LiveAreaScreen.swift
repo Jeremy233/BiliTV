@@ -115,7 +115,7 @@ struct LiveAreaScreen: View {
                 }
                 .focused($focusedRoom, equals: card.roomID)
             }
-            if feed.isLoadingMore { GridSkeleton(rows: 1) }
+            LoadingMoreRow(isLoading: { feed.isLoadingMore }) { GridSkeleton(rows: 1) }
         }
     }
 

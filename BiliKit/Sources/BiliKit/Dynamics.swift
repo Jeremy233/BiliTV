@@ -17,14 +17,6 @@ public enum DynamicFeedType: String, Sendable, CaseIterable, Identifiable {
     case pgc
 
     public var id: String { rawValue }
-
-    public var title: String {
-        switch self {
-        case .all: "全部"
-        case .video: "视频投稿"
-        case .pgc: "追番追剧"
-        }
-    }
 }
 
 /// A new episode of a followed season.
@@ -211,7 +203,7 @@ struct DynamicFeedResult: Decodable {
         if let a = major.archive, let bv = Lenient.text(a.bvid), let title = a.title {
             content = .video(VideoCard(bvid: bv, title: title, cover: BiliFormat.imageURL(a.cover), ownerName: name,
                                        ownerMID: mid, ownerFace: face,
-                                       durationText: a.duration_text.map(SearchResult.normaliseDuration),
+                                       durationText: a.duration_text.map(BiliFormat.normaliseDuration),
                                        viewsText: Lenient.text(a.stat?.play?.value), published: published))
         } else if let p = major.pgc, let season = p.season_id?.value, let ep = p.epid?.value {
             content = .episode(DynamicEpisode(seasonID: season, episodeID: ep, title: p.title ?? "",
@@ -326,13 +318,5 @@ extension BiliClient {
         try await ensureBuvid()
         return try await get(DynamicPortalResult.self, "https://api.bilibili.com/x/polymer/web-dynamic/v1/portal",
                              query: ["up_list_more": "1"]).portal
-    }
-
-    /// The rest of the followed-uploader list, from ``DynamicPortal/moreUploaders``. Needs login.
-    public func followedUploaders(after offset: String) async throws -> (uploaders: [FollowedUploader], nextOffset: String?) {
-        try await ensureBuvid()
-        let r = try await get(DynamicPortalResult.UpList.self, "https://api.bilibili.com/x/polymer/web-dynamic/v1/uplist",
-                              query: ["offset": offset, "platform": "web"])
-        return (r.uploaders, r.nextOffset)
     }
 }

@@ -2,10 +2,10 @@ import SwiftUI
 import BiliKit
 
 /// 设置 (SPEC 6.17): who is signed in on the left; on the right the account's rows, then one row
-/// per page (播放, 空降助手, 弹幕, 字幕, 网络加速, 关于), each showing where it stands. Every value
+/// per page (首页, 播放, 空降助手, 弹幕, 字幕, 网络加速, 关于), each showing where it stands. Every value
 /// lives in `SettingsStore` and applies at once.
 ///
-/// `-settingsPage <playback|sponsorSkip|danmaku|subtitles|network|about|licenses|debugPlay>` opens a
+/// `-settingsPage <home|playback|sponsorSkip|danmaku|subtitles|network|about|licenses|debugPlay>` opens a
 /// page at launch, for screenshots.
 struct SettingsScreen: View {
     private enum Focus: Hashable { case account, signOut }
@@ -54,6 +54,10 @@ struct SettingsScreen: View {
                         .transition(.asymmetric(insertion: .opacity.animation(Theme.Motion.fade.delay(0.15)),
                                                 removal: .opacity.animation(.easeOut(duration: 0.2))))
                 }
+            }
+            SettingsSection {
+                SettingsLinkRow(title: "首页", value: store.homeLayout.sections.first?.title, page: .home)
+                    .accessibilityIdentifier("settings.home")
             }
             SettingsSection {
                 SettingsLinkRow(title: "播放", value: store.preferredQuality.label, page: .playback)

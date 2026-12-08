@@ -173,7 +173,7 @@ private struct SeasonContent: View {
                                 }
                             }
                             if !model.related.isEmpty {
-                                Shelf("相关推荐", name: "related", items: model.related) { card in
+                                Shelf("相关推荐", name: "related", items: model.related, prefetch: PGCText.posterURL, prefetchPixels: 780) { card in
                                     PosterLockup(model: PosterModel.pgc(card)) { open(card.seasonID) }
                                 }
                             }

@@ -151,8 +151,7 @@ Writes (POST form with `csrf` = `bili_jct`, never called):
 ### `pgc/player/web/playurl` (v1) — verified
 
 `pgc/player/web/playurl?ep_id=<id>&qn=127&fnval=4048&fnver=0&fourk=1&from_client=BROWSER&drm_tech_type=2`
-(no WBI; Referer `https://www.bilibili.com`). This is `fetchPGCPlayURL(epID:)`;
-`pgcPlayURL(episodeID:)` sends the same request and checks the answer.
+(no WBI; Referer `https://www.bilibili.com`). `pgcPlayURL(episodeID:)` sends this request and checks the answer.
 
 Answers seen:
 

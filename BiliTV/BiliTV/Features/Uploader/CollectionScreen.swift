@@ -59,7 +59,7 @@ struct CollectionScreen: View {
         // One light for the whole page; Back from the grid goes to 播放全部 first (SPEC 4).
         .modifier(DetailTopEffects(top: top, light: (0.36, 0.36)) { focus = .playAll })
         .defaultFocus($focus, .playAll)
-        .onAppear { tracker.onMove = { old, new in focusMoved(from: old, to: new) } }
+        .onFocusMove(in: tracker) { old, new in focusMoved(from: old, to: new) }
         .screenID("collection")
         .task {
             await model.load(collection, service: services.uploader)
@@ -173,7 +173,7 @@ struct CollectionScreen: View {
     /// Plays `card`, then the rest of the collection in order.
     private func play(from card: VideoCard) {
         guard let items = model.videos?.items, let index = items.firstIndex(of: card) else { return }
-        player.play(.video(card, queue: Array(items[(index + 1)...])))
+        player.open(.video(card, queue: Array(items[(index + 1)...])))
     }
 }
 

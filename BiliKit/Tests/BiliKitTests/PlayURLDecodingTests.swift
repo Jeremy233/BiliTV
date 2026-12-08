@@ -16,7 +16,6 @@ import Testing
         let p = try load()
         #expect(p.quality == 127)
         #expect(p.acceptQuality == [126, 125, 120, 80, 64, 32, 16])
-        #expect(p.supportFormats?.first?.codecs == ["dvh1.08.07"])
     }
 
     @Test func videoStreams() throws {
@@ -50,7 +49,6 @@ import Testing
     @Test func audioDolbyFlac() throws {
         let dash = try #require(try load().dash)
         #expect(dash.audio.map(\.id) == [30280, 30216])
-        #expect(dash.audio[0].isVideo == false)
         let dolby = try #require(dash.dolby)
         #expect(dolby.type == 2)
         #expect(dolby.audio.first?.audioQuality == .dolbyAtmos)
@@ -58,7 +56,6 @@ import Testing
         let flac = try #require(dash.flac)
         #expect(flac.display)
         #expect(flac.audio?.audioQuality == .hiResFlac)
-        #expect(dash.allAudio.map(\.id) == [30280, 30216, 30250, 30251])
     }
 
     @Test func nullDolbyAndFlac() throws {

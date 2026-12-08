@@ -32,6 +32,8 @@ final class PlaybackSession {
     @ObservationIgnored let account: AccountStore
     @ObservationIgnored let follows: FollowStore
     @ObservationIgnored let coordinator: PlayerCoordinator
+    /// The app's navigation, for leaving the player for another page (the uploader's).
+    @ObservationIgnored let navigator: Navigator?
     @ObservationIgnored let settings = SettingsStore.shared
 
     private(set) var phase: Phase = .preparing
@@ -50,7 +52,7 @@ final class PlaybackSession {
     private(set) var speed: Float = 1
     /// The "接下来播放" card or the finished state. Danmaku step back meanwhile.
     private(set) var ending: PlayerEnding? {
-        didSet { if (ending == nil) != (oldValue == nil) { chrome?.refreshOverlay(duration: 0.3) } }
+        didSet { if (ending == nil) != (oldValue == nil) { chrome?.updateDanmakuVisibility() } }
     }
     /// The QR login over the player, for an action that needs an account.
     var showsLogin = false
@@ -85,7 +87,9 @@ final class PlaybackSession {
     @ObservationIgnored private var itemObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
     @ObservationIgnored private var timeControlObservation: NSKeyValueObservation?
-    /// Asks every tenth of a second whether the first frame is ready, until it is.
+    /// The part whose danmaku are loaded.
+    @ObservationIgnored private var danmakuCID = 0
+    /// Asks every tenth of a second whether the first frame is ready, until it is (`revealPicture()`).
     @ObservationIgnored private var revealTask: Task<Void, Never>?
     @ObservationIgnored private var timeObserver: Any?
     /// Where the item started when it resumed from history, for "从头播放".
@@ -118,13 +122,14 @@ final class PlaybackSession {
     static let nextEpisodeLead = 15.0
 
     init(request: PlayRequest, target: PlaybackTarget, services: AppServices, account: AccountStore, follows: FollowStore,
-         coordinator: PlayerCoordinator) {
+         coordinator: PlayerCoordinator, navigator: Navigator? = nil) {
         self.request = request
         self.target = target
         self.services = services
         self.account = account
         self.follows = follows
         self.coordinator = coordinator
+        self.navigator = navigator
         quality = SettingsStore.shared.startQuality
         playMode = SettingsStore.shared.autoplayNext ? .autoNext : .pauseAtEnd
         queue = request.queue.isEmpty ? PlaybackSession.launchQueue() : request.queue
@@ -280,6 +285,8 @@ final class PlaybackSession {
                 p = try await services.proxy.prepare(playInfo, startPosition: startPosition, configuration: settings.proxy)
             case let .episode(epID):
                 if season?.episode(id: epID) == nil {
+                    // The streams are asked for now, next to the season, not after it.
+                    await services.proxy.prewarmEpisode(epID: epID)
                     let loaded = try await services.browse.season(episodeID: epID)
                     season = loaded
                     seasonFollowed = loaded.user.isFollowing
@@ -346,9 +353,14 @@ final class PlaybackSession {
         let cid = p.cid
         let bvid = target.bvid
         let page = currentPart?.page ?? 1
-        danmaku.reload { index in
-            let resolved = cid > 0 ? cid : try await danmakuService.cid(bvid: bvid ?? "", page: page)
-            return try await danmakuService.segment(cid: resolved, index: index)
+        // Another quality, a lower one after a failure or renewed addresses of the same part keep
+        // the comments on screen: reloading them took every comment off at each of those.
+        if cid <= 0 || cid != danmakuCID {
+            danmaku.reload { index in
+                let resolved = cid > 0 ? cid : try await danmakuService.cid(bvid: bvid ?? "", page: page)
+                return try await danmakuService.segment(cid: resolved, index: index)
+            }
+            danmakuCID = cid
         }
         DanmakuMaskView.begin(on: danmaku.view, player: player, aid: aid, cid: self.cid)
         resumedAt = nil
@@ -388,13 +400,18 @@ final class PlaybackSession {
             let loaded = await infoResult
             guard !Task.isCancelled, self.target == target else { return }
             info = loaded
-            await captions.setTracks(loaded?.subtitles ?? [], turnOn: settings.subtitlesOn, language: settings.subtitleLanguage)
+            // Before the subtitles, which may be downloaded here: the jump to where the account
+            // stopped last time should not wait for them (and is not made at all once 15 s have played).
             applyResumeFromHistory(loaded)
             chrome.refreshChapters()
+            await captions.setTracks(loaded?.subtitles ?? [], turnOn: settings.subtitlesOn, language: settings.subtitleLanguage)
+            guard !Task.isCancelled, self.target == target else { return }
             chrome.refreshMenus()
             watching = await watchingResult ?? nil
             if let bvid = target.bvid, account.isLoggedIn, let mid = detail?.owner.mid {
-                summary = try? await services.interact.aiSummary(bvid: bvid, cid: cid, uploaderMID: mid)
+                let loadedSummary = try? await services.interact.aiSummary(bvid: bvid, cid: cid, uploaderMID: mid)
+                guard !Task.isCancelled, self.target == target else { return }
+                summary = loadedSummary
                 chrome.refreshTabs()
             }
         }
@@ -433,6 +450,7 @@ final class PlaybackSession {
                                                                     object: item, queue: .main) { _ in
             Task { await stallProxy.reportStall() }
         })
+        watchForFirstFrame()
         timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
             DispatchQueue.main.async {
                 guard let self, player.timeControlStatus == .playing else { return }
@@ -456,31 +474,25 @@ final class PlaybackSession {
         }
     }
 
-    /// The first frame is on screen and playback is under way: the poster gives way to the picture.
-    ///
-    /// Playback can start a moment before the first frame is ready; then readiness is asked for again
-    /// every tenth of a second. It is not observed: `isReadyForDisplay` follows the controller's own
-    /// picture view (`playerLayerView.readyForDisplay`), so observing it observed that view's layer,
-    /// and when the system let go of the layer (the player closing, another video starting) with the
-    /// observation still on it, the app aborted (`NSKVODeallocate` in a Core Animation commit, three
-    /// times on the Apple TV).
-    private func revealPicture() {
-        guard !showsPicture, !isClosed, phase == .playing, player.timeControlStatus == .playing else { return }
-        guard controller.isReadyForDisplay else {
-            guard revealTask == nil else { return }
-            revealTask = Task { [weak self] in
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: .milliseconds(100))
-                    guard let self, !Task.isCancelled else { return }
-                    if self.controller.isReadyForDisplay {
-                        self.revealTask = nil
-                        self.revealPicture()
-                        return
-                    }
-                }
+    /// Asks the system player ten times a second, until the picture shows, whether its first frame
+    /// is ready. Not key-value observing its `isReadyForDisplay`, which follows the player layer
+    /// inside the system player (`keyPathsForValuesAffectingValue(forKey: "readyForDisplay")` is
+    /// `playerLayerView.readyForDisplay`), so the observation reached that layer; it was never
+    /// removed. Three crashes on the Apple TV (2026-12-07) were a layer freed while still key-value
+    /// observed, during playback of real videos.
+    private func watchForFirstFrame() {
+        revealTask?.cancel()
+        revealTask = Task { [weak self] in
+            while let self, !Task.isCancelled, !self.isClosed, !self.showsPicture {
+                self.revealPicture()
+                try? await Task.sleep(for: .milliseconds(100))
             }
-            return
         }
+    }
+
+    /// The first frame is on screen and playback is under way: the poster gives way to the picture.
+    private func revealPicture() {
+        guard !showsPicture, !isClosed, phase == .playing, controller.isReadyForDisplay, player.timeControlStatus == .playing else { return }
         withAnimation(Theme.Motion.fade) { showsPicture = true }
     }
 
@@ -638,6 +650,15 @@ final class PlaybackSession {
               player.rate > 0, let left = remaining(at: time), left <= Self.upNextLead, left >= Self.upNextLeast, time > Self.upNextLead,
               let next = nextUp() else { return }
         ending = .nextUp(next, countdown: left)
+        prewarm(next)
+    }
+
+    /// The card is up: the next video's addresses are fetched while the last seconds play, so it
+    /// starts without the two requests `prepare` would make first.
+    private func prewarm(_ next: PlayerNextUp) {
+        guard case let .video(bvid, page) = next.target else { return }
+        let proxy = services.proxy
+        Task { await proxy.prewarm(bvid: bvid, page: page) }
     }
 
     private func itemEnded() {
@@ -664,6 +685,7 @@ final class PlaybackSession {
             // The end came without the card (a very short item, or a jump to the end): offer it now,
             // with its whole countdown.
             ending = .nextUp(next, countdown: Self.upNextLead)
+            prewarm(next)
             countdownTask?.cancel()
             countdownTask = Task {
                 try? await Task.sleep(for: .seconds(Self.upNextLead))
@@ -841,6 +863,18 @@ final class PlaybackSession {
         }
     }
 
+    // MARK: - Leaving for another page
+
+    /// 简介's uploader: the player closes over the uploader's page. Opened from that very page, the
+    /// player only closes, so Back does not walk through the same page twice.
+    func openUploader(_ owner: VideoOwner) {
+        guard owner.mid > 0, let navigator else { return }
+        if case let .uploader(mid, _)? = navigator.top, mid == owner.mid {} else {
+            navigator.push(.uploader(mid: owner.mid, name: owner.name))
+        }
+        coordinator.stop()
+    }
+
     // MARK: - Picture in picture
 
     /// The picture went into the corner: close the cover so the user can browse, and keep the
@@ -884,6 +918,7 @@ final class PlaybackSession {
         revealTask?.cancel()
         revealTask = nil
         finishItem()
+        DanmakuMaskView.end(on: danmaku.view)
         danmaku.detach()
         captions.detach()
         monitor.detach()

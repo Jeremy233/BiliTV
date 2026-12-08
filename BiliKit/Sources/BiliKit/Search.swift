@@ -35,16 +35,6 @@ public enum VideoSearchDuration: Int, Sendable, CaseIterable, Identifiable {
     case over60 = 4
 
     public var id: Int { rawValue }
-
-    public var title: String {
-        switch self {
-        case .all: "全部时长"
-        case .under10: "10分钟以下"
-        case .from10To30: "10-30分钟"
-        case .from30To60: "30-60分钟"
-        case .over60: "60分钟以上"
-        }
-    }
 }
 
 /// Result types in the site's tab order (after 综合). Keys of ``SearchOverview/counts``.
@@ -56,16 +46,6 @@ public enum SearchType: String, Sendable, CaseIterable, Identifiable {
     case user = "bili_user"
 
     public var id: String { rawValue }
-
-    public var title: String {
-        switch self {
-        case .video: "视频"
-        case .bangumi: "番剧"
-        case .film: "影视"
-        case .liveRoom: "直播"
-        case .user: "用户"
-        }
-    }
 }
 
 // MARK: - Models

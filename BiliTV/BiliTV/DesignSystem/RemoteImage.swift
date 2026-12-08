@@ -37,6 +37,17 @@ actor ImagePipeline {
         config.httpAdditionalHeaders = ["Referer": BiliClient.referer + "/", "User-Agent": BiliClient.userAgent]
         session = URLSession(configuration: config)
         cache.totalCostLimit = 192 << 20
+        // A hero picture is about 6 MB decoded; this keeps the last dozen. Without a limit a walk
+        // along the first row of the home screen held every hero it had shown.
+        heroes.totalCostLimit = 72 << 20
+    }
+
+    /// Memory warning: everything that can be made again goes. Pictures on screen stay, their views
+    /// hold them.
+    nonisolated func releaseMemory() {
+        cache.removeAllObjects()
+        heroes.removeAllObjects()
+        lastSizeLock.withLock { lastSize.removeAll() }
     }
 
     /// The image if it is in memory already, without waiting. A view that is built again (a screen
@@ -56,17 +67,19 @@ actor ImagePipeline {
     /// Images already cached or loading are skipped.
     nonisolated func prefetch(_ urls: [URL], maxPixel: Int) {
         for url in urls where cached(for: url, maxPixel: maxPixel) == nil {
-            Task(priority: .utility) { _ = await self.image(for: url, maxPixel: maxPixel) }
+            Task(priority: .utility) { _ = await self.image(for: url, maxPixel: maxPixel, priority: .utility) }
         }
     }
 
-    /// The image at `url`, decoded so its longest side is at most `maxPixel` pixels.
-    func image(for url: URL, maxPixel: Int) async -> LoadedImage? {
+    /// The image at `url`, decoded so its longest side is at most `maxPixel` pixels. `priority` is
+    /// that of the download and the decoding: low for a prefetch, so it does not compete with the
+    /// pictures on screen; a view that then waits for the same picture raises it.
+    func image(for url: URL, maxPixel: Int, priority: TaskPriority = .userInitiated) async -> LoadedImage? {
         let key = "\(url.absoluteString)#\(maxPixel)"
         if let hit = cache.object(forKey: key as NSString) { return hit.value }
         if let running = inFlight[key] { return await running.value }
         let session = self.session
-        let task = Task<LoadedImage?, Never>.detached(priority: .userInitiated) {
+        let task = Task<LoadedImage?, Never>.detached(priority: priority) {
             if url.scheme == "mock" { return MockArt.render(url: url, maxPixel: maxPixel) }
             guard let (data, _) = try? await session.data(from: url) else { return nil }
             return ImagePipeline.decode(data, maxPixel: maxPixel)
@@ -166,7 +179,7 @@ actor ImagePipeline {
         if let hit = heroes.object(forKey: key) { return hit }
         guard let source = await image(for: url, maxPixel: 1600)?.image.cgImage else { return nil }
         let made = await Task.detached(priority: .userInitiated) { Self.fadingEdges(source) }.value
-        if let made { heroes.setObject(made, forKey: key) }
+        if let made { heroes.setObject(made, forKey: key, cost: (made.cgImage?.bytesPerRow ?? 0) * (made.cgImage?.height ?? 0)) }
         return made
     }
 

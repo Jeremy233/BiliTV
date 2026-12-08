@@ -76,7 +76,7 @@ public final class BiliPlayer: @unchecked Sendable {
     }
 
     /// The second half of ``prepare(epID:selection:)``: streams and season already fetched.
-    func prepare(epID: Int, play: PlayURLData, season: PGCSeason, selection: StreamSelection,
+    public func prepare(epID: Int, play: PlayURLData, season: PGCSeason, selection: StreamSelection,
                  startPosition: Double? = nil) async throws -> Prepared {
         guard let dash = play.dash else { throw StreamSelection.SelectionError.noDash }
         let picked = try selection.pick(from: dash)

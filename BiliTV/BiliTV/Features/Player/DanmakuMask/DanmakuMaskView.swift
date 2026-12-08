@@ -22,6 +22,23 @@ final class DanmakuMaskView: UIView {
         view.begin(item: player.currentItem, aid: aid, cid: cid)
     }
 
+    /// The player is closing: stop watching its item before the item can go. An item freed while
+    /// it is still key-value observed ends the app.
+    static func end(on danmaku: DanmakuView) {
+        for view in danmaku.subviews.compactMap({ $0 as? DanmakuMaskView }) { view.end() }
+    }
+
+    private func end() {
+        videoObservation?.invalidate()
+        videoObservation = nil
+        item = nil
+        timebase = nil
+        track = nil
+        link?.invalidate()
+        link = nil
+        show(nil)
+    }
+
     private weak var danmaku: DanmakuView?
     private var track: DanmakuMaskTrack?
     private weak var item: AVPlayerItem?

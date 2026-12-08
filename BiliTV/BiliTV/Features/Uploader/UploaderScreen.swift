@@ -68,7 +68,7 @@ struct UploaderScreen: View {
         // Back from the grid goes to the header first (SPEC 4).
         .modifier(DetailTopEffects(top: top) { focus = .follow })
         .defaultFocus($focus, .follow)
-        .onAppear { tracker.onMove = { old, new in focusMoved(from: old, to: new) } }
+        .onFocusMove(in: tracker) { old, new in focusMoved(from: old, to: new) }
         .navigationDestination(item: $openCollection) { collection in
             CollectionScreen(mid: collection.ownerMID, id: collection.collectionID, title: collection.title,
                              isSeries: collection.kind == .series, known: collection.title.isEmpty ? nil : collection)
@@ -273,7 +273,7 @@ struct UploaderScreen: View {
             case .videos:
                 list(videos, empty: "还没有投稿", other: ("看看合集和系列", .collections),
                      prefetch: { $0.coverURL(width: 672, height: 378) }) { card in
-                    VideoLockup(model: Self.lockup(card)) { player.play(.video(card)) }
+                    VideoLockup(model: Self.lockup(card)) { player.open(.video(card)) }
                         .onPlayPauseCommand { player.play(.video(card)) }
                         .videoContextMenu(Self.withoutOwner(card))
                         .focused($focus, equals: .item(card.bvid))

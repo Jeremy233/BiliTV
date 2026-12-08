@@ -1,10 +1,10 @@
 import SwiftUI
 import BiliKit
 
-/// 简介: the title and numbers with the uploader, the actions under them, then the description and,
-/// when the video has one, the AI summary as a section (SPEC 6.14). The actions come before the
-/// description, so Down from the tab row lands on 点赞, and the text that goes on below them
-/// is reached by going on down.
+/// 简介: the title and numbers, the uploader, the actions, then the description and, when the video
+/// has one, the AI summary as a section (SPEC 6.14). The uploader and the actions come before the
+/// description: Down from the tab row lands on the uploader, Down again on 点赞, and the text that
+/// goes on below them is reached by going on down.
 struct PlayerIntroTab: View {
     let session: PlaybackSession
 
@@ -16,7 +16,8 @@ struct PlayerIntroTab: View {
                         EpisodeIntro(season: season, episode: episode, actions: session.actions, session: session)
                     } else if let detail = session.detail {
                         VStack(alignment: .leading, spacing: 40) {
-                            PlayerIntroHeader(detail: detail, watching: session.watching, actions: session.actions)
+                            PlayerIntroHeader(detail: detail, watching: session.watching)
+                            PlayerUploaderRow(owner: detail.owner, actions: session.actions) { session.openUploader(detail.owner) }
                             PlayerActionRow(actions: session.actions, aid: detail.aid, shareTitle: detail.title, shareURL: shareURL(detail))
                             if !detail.description.isEmpty, detail.description != "-" {
                                 PlayerDescription(text: detail.description)
@@ -42,24 +43,20 @@ struct PlayerIntroTab: View {
     }
 }
 
-/// Title and numbers on the left; the uploader on the right.
+/// Title and numbers.
 struct PlayerIntroHeader: View {
     let detail: VideoDetail
     var watching: String? = nil
-    let actions: PlayerVideoActions
 
     var body: some View {
-        HStack(alignment: .top, spacing: 64) {
-            VStack(alignment: .leading, spacing: 16) {
-                Text(detail.title)
-                    .font(Theme.Typography.section)
-                    .foregroundStyle(Theme.Palette.primaryText)
-                    .lineLimit(2)
-                PlayerStatLine(detail: detail, watching: watching)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            PlayerUploaderButton(owner: detail.owner, actions: actions)
+        VStack(alignment: .leading, spacing: 16) {
+            Text(detail.title)
+                .font(Theme.Typography.section)
+                .foregroundStyle(Theme.Palette.primaryText)
+                .lineLimit(2)
+            PlayerStatLine(detail: detail, watching: watching)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -111,30 +108,24 @@ struct PlayerDescription: View {
     }
 }
 
-/// The uploader: avatar, name and followers, with the 关注 button. Unfollowing asks first.
-struct PlayerUploaderButton: View {
+/// The uploader, in a row of its own over the actions. The avatar with the name and followers is a
+/// button that leaves the player for the uploader's page; 关注 beside it follows at once.
+/// Unfollowing asks first.
+struct PlayerUploaderRow: View {
     let owner: VideoOwner
     let actions: PlayerVideoActions
+    /// Leaves the player for the uploader's page.
+    let open: () -> Void
     @Environment(AccountStore.self) private var account
     @State private var confirmUnfollow = false
     @State private var showsLogin = false
 
     var body: some View {
-        HStack(spacing: 20) {
-            AvatarImage(url: owner.face, size: 80)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(owner.name)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.Palette.primaryText)
-                    .lineLimit(1)
-                if owner.followers > 0 {
-                    Text("\(BiliFormat.count(owner.followers)) 粉丝")
-                        .font(Theme.Typography.meta)
-                        .monospacedDigit()
-                        .foregroundStyle(Theme.Palette.secondaryText)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(spacing: 24) {
+            Button(action: open) { PlayerUploaderLabel(owner: owner) }
+                .buttonStyle(PlayerPanelButtonStyle(height: 88))
+                .disabled(owner.mid <= 0)
+                .accessibilityIdentifier("player.uploader")
             Button {
                 if !account.isLoggedIn { showsLogin = true }
                 else if actions.isFollowingUploader { confirmUnfollow = true } else { actions.toggleFollow() }
@@ -142,16 +133,46 @@ struct PlayerUploaderButton: View {
                 Label(actions.isFollowingUploader ? "已关注" : "关注",
                       systemImage: actions.isFollowingUploader ? "checkmark" : "plus")
             }
-            .buttonStyle(PlayerPanelButtonStyle(height: 64))
-            .accessibilityIdentifier("player.uploader")
+            .buttonStyle(PlayerPanelButtonStyle())
+            .accessibilityIdentifier("player.followUploader")
         }
-        .frame(width: 520)
+        .focusSection()
         .confirmationDialog("不再关注 \(owner.name)？", isPresented: $confirmUnfollow, titleVisibility: .visible) {
             Button("取消关注", role: .destructive) { actions.toggleFollow() }
             Button("再想想", role: .cancel) {}
         }
         .playerLogin(isPresented: $showsLogin)
     }
+}
+
+/// Avatar, name and followers in the uploader's button, with a chevron: it opens a page.
+private struct PlayerUploaderLabel: View {
+    let owner: VideoOwner
+    @Environment(\.isFocused) private var isFocused
+
+    var body: some View {
+        HStack(spacing: 18) {
+            AvatarImage(url: owner.face, size: 64)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(owner.name)
+                    .font(.body.weight(.semibold))
+                if owner.followers > 0 {
+                    Text("\(BiliFormat.count(owner.followers)) 粉丝")
+                        .font(Theme.Typography.meta)
+                        .foregroundStyle(quiet)
+                }
+            }
+            Image(systemName: "chevron.right")
+                .font(Theme.Typography.meta.weight(.semibold))
+                .foregroundStyle(quiet)
+                .padding(.leading, 6)
+        }
+        // The avatar sits in the round end of the capsule.
+        .padding(.leading, -20)
+        .padding(.trailing, -4)
+    }
+
+    private var quiet: Color { isFocused ? PlayerPanelPalette.ink.opacity(0.6) : Theme.Palette.secondaryText }
 }
 
 /// 点赞 · 投币 · 收藏 · 稍后再看 · 分享. Holding Select on 点赞 runs the ring around the first three

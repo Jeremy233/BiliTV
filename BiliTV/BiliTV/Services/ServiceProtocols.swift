@@ -2,8 +2,7 @@ import Foundation
 import BiliKit
 
 // App-side seams. The real implementations live in ../BiliKit (auth, play URLs) and
-// ../BTRCore (multi-connection downloader + local HLS proxy). Until those packages are
-// wired in (see README "Wiring the real packages"), the app runs on the mocks in MockServices.swift.
+// ../BTRCore (multi-connection downloader + local HLS proxy); `-useMocks` swaps in the mocks.
 
 // MARK: - Auth
 
@@ -30,6 +29,9 @@ protocol AuthService: Sendable {
     func createQRLogin() async throws -> QRLoginTicket
     func poll(key: String) async throws -> QRPollStatus
     func currentCredentials() async -> BiliCredentials?
+    /// Whether a login is stored on this device, without asking the server: enough to start loading
+    /// a signed-in page at launch. `currentCredentials()` says whether the server still accepts it.
+    func hasStoredLogin() async -> Bool
     /// Avatar, level, membership, coins and counts of the signed-in account; nil when signed out
     /// or when the request fails.
     func accountProfile() async -> AccountProfile?
@@ -65,29 +67,13 @@ enum VideoQuality: Int, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// One DASH representation as returned by `x/player/wbi/playurl` (fnval=4048).
-struct MediaStream: Equatable, Sendable {
-    enum Kind: Sendable { case video, audio }
-    let kind: Kind
-    let qualityID: Int
-    let codecs: String          // e.g. "hvc1.2.4.L153.90", "dvh1.08.07", "mp4a.40.2", "ec-3"
-    let bandwidth: Int
-    let width: Int?
-    let height: Int?
-    let frameRate: String?
-    let baseURL: URL
-    let backupURLs: [URL]
-}
-
+/// What to play. The real proxy fetches the streams itself (it needs the full DASH data).
 struct PlayInfo: Equatable, Sendable {
     let bvid: String
     /// 1-based part of a multi-part video.
     var page: Int = 1
-    let cid: Int
     let quality: VideoQuality
-    let durationSeconds: Double
-    let streams: [MediaStream]
-    /// Only used by mocks / debugging: an HLS URL AVPlayer can play directly, bypassing the proxy.
+    /// Mocks only: an HLS URL AVPlayer can play directly, bypassing the proxy.
     let directHLSURL: URL?
 }
 
@@ -140,7 +126,7 @@ struct PlayerEpisodeProgress: Sendable {
 
 // MARK: - Interaction (needs login)
 
-/// Likes, coins, favourites, follows, watch later, progress, comments, uploader pages.
+/// Likes, coins, favourites, follows, watch later, progress, comments.
 protocol InteractService: Sendable {
     func relation(bvid: String) async throws -> VideoRelation
     func setLike(bvid: String, _ on: Bool) async throws
@@ -150,14 +136,7 @@ protocol InteractService: Sendable {
     func favFolders(aid: Int?) async throws -> [FavFolder]
     func setFavourite(aid: Int, add: [Int], remove: [Int]) async throws
     func addToWatchLater(bvid: String) async throws
-    func watchLater() async throws -> [VideoCard]
-    func folderContents(id: Int, page: Int) async throws -> SpacePage
     func reportProgress(aid: Int, cid: Int, seconds: Int) async throws
-    func comments(aid: Int, page: Int) async throws -> CommentPage
-    func uploader(mid: Int) async throws -> UploaderCard
-    func uploaderVideos(mid: Int, page: Int) async throws -> SpacePage
-    func subtitleTracks(aid: Int, cid: Int) async throws -> [SubtitleTrack]
-    func subtitleLines(_ track: SubtitleTrack) async throws -> [SubtitleLine]
     /// b23.tv short link for a page URL.
     func shortLink(_ url: String) async throws -> String
     /// mids of all uploaders the user follows.
@@ -183,22 +162,9 @@ protocol InteractService: Sendable {
 
 // MARK: - Browsing
 
-/// Home / followed / search / history lists and video details (BiliKit `VideoCard`s).
+/// What the player and the detail page show about a video or an episode.
 protocol BrowseService: Sendable {
-    func recommended(index: Int) async throws -> [VideoCard]
-    func followed(offset: String?) async throws -> DynamicPage
-    func search(_ keyword: String, page: Int) async throws -> SearchPage
-    func history(after: HistoryCursor?) async throws -> HistoryPage
     func detail(bvid: String) async throws -> VideoView
-    func popular(page: Int) async throws -> (cards: [VideoCard], hasMore: Bool)
-    func ranking(rid: Int) async throws -> [VideoCard]
-    func hotWords() async throws -> [String]
-    func searchUsers(_ keyword: String, page: Int) async throws -> UserSearchPage
-    /// Qualities this video (part) offers, best first.
-    func qualities(bvid: String, page: Int) async throws -> [VideoQuality]
-
-    // The player and the detail page.
-
     /// View data, uploader, tags, related videos and the whole 合集, in one request.
     func videoDetail(bvid: String) async throws -> VideoDetail
     func playerInfo(aid: Int, cid: Int) async throws -> PlayerInfo
@@ -282,18 +248,34 @@ protocol PlaybackProxy: Sendable {
     /// Fetches a video's play URL ahead of time (focus resting on its lockup); `prepare` uses it
     /// while it is fresh. Downloads no media.
     func prewarm(bvid: String, page: Int) async
+    /// Asks for an episode's streams ahead of `prepareEpisode`, which then uses the answer: the
+    /// player calls this before it loads the season, so the two requests run side by side.
+    func prewarmEpisode(epID: Int) async
+    /// Makes a video ready to play before anyone asks (its detail page is open): the play URL, the
+    /// streams' indexes and playlists, and the first piece of video from `startPosition`. `prepare`
+    /// with the same video, quality and start takes it as it is. Downloads that one piece of media.
+    /// Call it only while nothing plays: the engine plays one video at a time.
+    func preload(_ info: PlayInfo, startPosition: Double, configuration: ProxyConfiguration) async
+    /// The page that preloaded `bvid` went away without playing it: what was loaded goes.
+    func discardPreload(bvid: String) async
     /// Playhead feed, twice a second: where playback is, how fast, and how many seconds are
     /// buffered ahead of it. The proxy prefetches past the playhead and sizes its connections by
     /// how full the buffer is.
     func updatePlayback(position: Double, rate: Double, bufferedAhead: Double) async
     /// The player ran dry and is waiting for data.
     func reportStall() async
+    /// Memory warning: gives back most of the bytes kept for seeking back.
+    func releaseMemory() async
     func stop() async
 }
 
 extension PlaybackProxy {
+    func releaseMemory() async {}
     func updatePlayback(position: Double, rate: Double, bufferedAhead: Double) async {}
     func reportStall() async {}
     func renew() async throws -> Date? { nil }
     func prewarm(bvid: String, page: Int) async {}
+    func prewarmEpisode(epID: Int) async {}
+    func preload(_ info: PlayInfo, startPosition: Double, configuration: ProxyConfiguration) async {}
+    func discardPreload(bvid: String) async {}
 }

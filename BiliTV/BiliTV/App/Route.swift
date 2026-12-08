@@ -56,25 +56,41 @@ final class Navigator {
     /// The tab on screen. Set it to switch tabs.
     var tab: AppTab
     private var paths: [AppTab: NavigationPath] = [:]
+    /// What each tab's stack holds, as far as it is known: the routes pushed with `push(_:)`, and nil
+    /// for a feature's own destination. A `NavigationPath` does not say what is in it.
+    @ObservationIgnored private var routes: [AppTab: [Route?]] = [:]
 
     init(tab: AppTab = .home) { self.tab = tab }
 
     /// The stack of the tab on screen.
     var path: NavigationPath {
         get { paths[tab, default: NavigationPath()] }
-        set { paths[tab] = newValue }
+        set { set(newValue, of: tab) }
     }
 
-    func push(_ route: Route) { path.append(route) }
+    /// The page on top of the stack of the tab on screen, when it is one of the shared routes.
+    var top: Route? { routes[tab]?.last ?? nil }
+
+    func push(_ route: Route) {
+        path.append(route)
+        routes[tab]?[path.count - 1] = route
+    }
 
     /// For a feature's private destination type.
     func push<Value: Hashable>(_ value: Value) { path.append(value) }
 
-    func popToRoot() { path = NavigationPath() }
-
     /// One tab's stack, for its `NavigationStack`.
     func path(of tab: AppTab) -> Binding<NavigationPath> {
-        Binding(get: { self.paths[tab, default: NavigationPath()] }, set: { self.paths[tab] = $0 })
+        Binding(get: { self.paths[tab, default: NavigationPath()] }, set: { self.set($0, of: tab) })
+    }
+
+    /// Stores a stack and keeps `routes` as long as it: Back drops the last, a push adds one.
+    private func set(_ path: NavigationPath, of tab: AppTab) {
+        paths[tab] = path
+        var known = routes[tab] ?? []
+        if known.count > path.count { known.removeLast(known.count - path.count) }
+        while known.count < path.count { known.append(nil) }
+        routes[tab] = known
     }
 }
 

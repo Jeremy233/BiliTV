@@ -20,6 +20,12 @@ class BiliTVTestCase: XCTestCase {
     override func setUp() {
         super.setUp()
         continueAfterFailure = false
+        // An Apple TV that has gone to sleep refuses to launch an app ("System is asleep"). With
+        // `BILITV_WAKE` set in the test run's environment, Home wakes it first.
+        if ProcessInfo.processInfo.environment["BILITV_WAKE"] != nil {
+            XCUIRemote.shared.press(.home)
+            Thread.sleep(forTimeInterval: 4)
+        }
     }
 
     // MARK: - Launch
@@ -35,6 +41,14 @@ class BiliTVTestCase: XCTestCase {
         app.launchArguments = arguments + extra
         app.launch()
         self.app = app
+        // Woken by `BILITV_WAKE`, the Apple TV may ask "Who's watching?" over the app: Select takes
+        // the profile in focus, the one last used. Not when the app opens in a player, where nothing
+        // has focus while it loads and Select would reach the player.
+        let opensInPlayer = route.map { $0.hasPrefix("play:") || $0.hasPrefix("live:") } ?? false
+        if ProcessInfo.processInfo.environment["BILITV_WAKE"] != nil, !opensInPlayer, !waitForFocus(timeout: 4) {
+            remote.press(.select)
+            settle(3)
+        }
         return app
     }
 

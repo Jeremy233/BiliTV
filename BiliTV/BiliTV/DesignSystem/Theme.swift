@@ -55,7 +55,8 @@ enum Theme {
         /// Fill of an image that has not loaded yet.
         static let placeholder = Color.white.opacity(0.06)
         /// Caption title while its lockup is not focused.
-        static let restingTitle = Color.white.opacity(0.86)
+        static let restingTitle = Color.white.opacity(restingTitleOpacity)
+        static let restingTitleOpacity = 0.86
     }
 
     /// The only text roles of the app (SPEC 3.2). System styles, so Dynamic Type still applies.
@@ -87,10 +88,7 @@ enum Theme {
         static let focus = snap
         /// Older names, kept so existing screens move without bounce: nothing in the app bounces.
         static let spring = glide
-        static let soft = glide
         static let quick = Animation.easeOut(duration: 0.25)
-        /// The ambient light changing with focus: slow, so the room never flickers.
-        static let ambient = Animation.easeInOut(duration: 1.6)
         /// How long focus must rest on an item before the ambient light follows it. Skimming along a
         /// row leaves the room as it is; it changes once the eye settles.
         static let ambientDelay: Duration = .milliseconds(600)

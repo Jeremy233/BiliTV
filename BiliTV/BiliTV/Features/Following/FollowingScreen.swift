@@ -38,7 +38,7 @@ struct FollowingScreen: View {
                 discoverScrollToTop(proxy) { focus = store.flatMap { firstItem($0) } }
             })
         }
-        .onAppear { tracker.onMove = { old, new in moved(from: old, to: new) } }
+        .onFocusMove(in: tracker) { old, new in moved(from: old, to: new) }
     }
 
     private var page: some View {
@@ -241,7 +241,7 @@ struct FollowingScreen: View {
     private func play(_ card: VideoCard, in items: [DynamicItem]) {
         let videos = items.compactMap { if case let .video(c) = $0.content { c } else { nil } }
         let next = videos.firstIndex(of: card).map { Array(videos[(videos.index(after: $0))...].prefix(20)) } ?? []
-        player.play(.video(card, queue: next))
+        player.open(.video(card, queue: next))
     }
 
     // MARK: - The following list

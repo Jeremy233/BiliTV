@@ -50,7 +50,7 @@ Checked 2026-12-02 (Beijing time 12-03) by the `api-discovery` agent. Code:
 - Trending: `search/square` has no `word_type`; the marker is the `icon` image the site shows:
   `…/20221118/…/UF7B1wVKT2.png` 新, `…/20221213/…/lrx9rnKo24.png` 热, `…/20240304/…/0ZVm0aB2HV.png` 首发,
   `…/20251027/…/VaxAnHMq6w.gif` live. The lead `https://s.search.bilibili.com/main/hotword?limit=10`
-  (used by the older `hotWords`) still answers and adds `word_type` (4 新, 5 热, 7 live, 8 none, 13 首发),
+  (the older lead) still answers and adds `word_type` (4 新, 5 热, 7 live, 8 none, 13 首发),
   but no page calls it any more.
 - The site's 直播 tab sends `search_type=live` (rooms and streamers together); `live_room` alone is what
   `searchLiveRooms` needs and is a valid `search_type` in the site's own enum.

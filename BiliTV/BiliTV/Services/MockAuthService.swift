@@ -62,6 +62,8 @@ actor MockAuthService: AuthService {
 
     func currentCredentials() async -> BiliCredentials? { Self.signedIn.withLock { $0 } }
 
+    func hasStoredLogin() async -> Bool { Self.isSignedIn }
+
     func accountProfile() async -> AccountProfile? {
         guard let credentials = await currentCredentials() else { return nil }
         return AccountProfile(mid: credentials.mid, name: credentials.displayName, face: URL(string: "mock://avatar/3"), level: 6,

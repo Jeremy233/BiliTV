@@ -209,10 +209,4 @@ public final class AutoConcurrency {
         if target > level { setLevel(target, "开头先用 \(Self.ladder[target]) 线程", trial: nil) }
         startup = level > base ? Startup(base: base, until: at + Self.startupMaxMs) : nil
     }
-
-    public func reset() {
-        level = 0; changedAt = -.infinity; reason = "起步"; steps = 0; trial = nil; resting.removeAll(); buckets.removeAll()
-        lastActivityAt = -.infinity; saturated = false; saturatedSince = 0; saturatedSpans.removeAll()
-        aheadSamples.removeAll(); pressureSince = 0; startup = nil
-    }
 }
