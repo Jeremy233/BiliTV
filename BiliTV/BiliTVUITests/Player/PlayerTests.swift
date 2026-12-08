@@ -470,7 +470,7 @@ final class PlayerTests: BiliTVTestCase {
     func testSheetsOpenTheSameTwice() {
         play()
         openInfoTab(showing: "player.like")
-        press(.down)
+        downToActions()
         press(.right, times: 2)
         assertFocused("player.favorite")
         var frames: [CGRect] = []
