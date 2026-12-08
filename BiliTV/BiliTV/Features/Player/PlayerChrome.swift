@@ -122,8 +122,13 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
     func tearDown() {
         controller.transportBarCustomMenuItems = []
         controller.contextualActions = []
+        // Both make the system player wait on the main thread, 0.25–0.6 s in all at a close in the
+        // simulator (2026-12-07); left to go with the player, the wait was 4 s.
         controller.customInfoViewControllers = []
         controller.player = nil
+        // The tabs' pages hold the session, and the system player may keep the tabs after it lets
+        // them go: emptied, they hold nothing.
+        for tab in tabs.values { (tab as? PanelTabController)?.release() }
         tabs = [:]
         tabOrder = []
     }
@@ -309,7 +314,7 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
     /// as its image: words the user can read, where the system would put a symbol.
     func refreshMenus() {
         guard !session.isClosed else { return }
-        controller.transportBarCustomMenuItems = [danmakuToggle(), qualityMenu(), moreMenu()].compactMap { $0 }
+        controller.transportBarCustomMenuItems = [danmakuToggle(), qualityMenu(), moreButton()].compactMap { $0 }
     }
 
     /// 弹幕: one press turns danmaku on or off; struck through while they are off.
@@ -327,95 +332,33 @@ final class PlayerChrome: NSObject, AVPlayerViewControllerDelegate {
         let options = p.availableQualities.compactMap(VideoQuality.init(rawValue:))
         let current = p.quality.flatMap(VideoQuality.init(rawValue:)) ?? session.quality
         guard !options.isEmpty else { return nil }
+        // Weak: the system player keeps the actions in its toolbar after they are taken away, and the
+        // session owns the system player, so an action holding the session kept every closed player
+        // alive (found with `heap` in the simulator, 2026-12-07).
         let session = self.session
         return UIMenu(title: "画质：\(current.label)", image: TransportLabel.image("画质"), children: options.map { q in
-            UIAction(title: q.label, state: q == current ? .on : .off) { _ in session.switchQuality(q) }
+            UIAction(title: q.label, state: q == current ? .on : .off) { [weak session] _ in session?.switchQuality(q) }
         })
     }
 
-    /// 更多, in the order of SPEC 6.14: 倍速, 字幕, 播放方式, 弹幕设置, 空降助手, 人像防挡, 统计信息.
-    private func moreMenu() -> UIMenu {
-        let session = self.session
-        let stats = UIAction(title: "统计信息", image: UIImage(systemName: "chart.bar.xaxis"),
-                             state: session.settings.showStats ? .on : .off) { _ in session.setShowStats(!session.settings.showStats) }
-        let items: [UIMenuElement?] = [speedMenu(), subtitleMenu(), playModeMenu(), danmakuSettingsMenu(), sponsorSkipMenu(),
-                                       DanmakuMaskMenu.toggle(session), stats]
-        return UIMenu(title: "更多", image: TransportLabel.image("更多"), children: items.compactMap { $0 })
+    /// 更多: opens the app's own list over the picture (`PlayerMorePanel`), where a choice goes back
+    /// to the list it came from. A menu of the transport bar closes as soon as anything in it is chosen.
+    private func moreButton() -> UIAction {
+        UIAction(title: "更多", image: TransportLabel.image("更多")) { [weak self] _ in self?.showMore() }
     }
 
-    /// A submenu that picks one value; its subtitle says which.
-    private func picker<V: Equatable>(_ title: String, image: String, _ choices: [(V, String)], current: V,
-                                      set: @escaping (V) -> Void) -> UIMenu {
-        UIMenu(title: title, subtitle: choices.first { $0.0 == current }?.1, image: UIImage(systemName: image),
-               children: choices.map { value, label in
-                   UIAction(title: label, state: value == current ? .on : .off) { _ in set(value) }
-               })
-    }
-
-    private func speedMenu() -> UIMenu {
+    private func showMore() {
+        guard controller.presentedViewController == nil else { return }
         let session = self.session
-        let rates: [(Float, String)] = [0.5, 0.75, 1, 1.25, 1.5, 2].map { ($0, String(format: "%g×", $0)) }
-        return picker("倍速", image: "gauge.with.dots.needle.67percent", rates, current: session.speed) { session.setSpeed($0) }
-    }
-
-    private func subtitleMenu() -> UIMenu? {
-        let captions = session.captions
-        let session = self.session
-        if captions.tracks.isEmpty {
-            guard session.info?.subtitlesNeedLogin == true else { return nil }
-            return UIMenu(title: "字幕", subtitle: "登录后可用", image: UIImage(systemName: "captions.bubble"), children: [
-                UIAction(title: "扫码登录", image: UIImage(systemName: "qrcode")) { _ in session.showsLogin = true },
-            ])
-        }
-        let choices: [(PlayerSubtitleOption?, String)] = [(nil, "关闭")] + captions.tracks.map { ($0, $0.name) }
-        return picker("字幕", image: "captions.bubble", choices, current: captions.current) { session.selectCaptions($0) }
-    }
-
-    /// 播放方式, with 定时暂停 under it.
-    private func playModeMenu() -> UIMenu {
-        let session = self.session
-        let modes = PlayerPlayMode.allCases.map { mode in
-            UIAction(title: mode.label, state: session.playMode == mode ? .on : .off) { _ in session.playMode = mode }
-        }
-        let timers = [UIAction(title: "不开启", state: session.sleepTimer == nil ? .on : .off) { _ in session.setSleepTimer(nil) }]
-            + PlayerSleepTimer.choices.map { timer in
-                UIAction(title: timer.label, state: session.sleepTimer == timer ? .on : .off) { _ in session.setSleepTimer(timer) }
-            }
-        return UIMenu(title: "播放方式", subtitle: session.playMode.label, image: UIImage(systemName: "repeat"), children: [
-            UIMenu(title: "", options: .displayInline, children: modes),
-            UIMenu(title: "定时暂停", options: .displayInline, children: timers),
-        ])
-    }
-
-    /// 弹幕设置: area, size, opacity, speed and density, as in 设置.
-    private func danmakuSettingsMenu() -> UIMenu {
-        let d = session.settings.danmaku
-        let session = self.session
-        func set<V>(_ apply: @escaping (inout DanmakuSettings, V) -> Void) -> (V) -> Void {
-            { value in session.setDanmaku { apply(&$0, value) } }
-        }
-        return UIMenu(title: "弹幕设置", image: UIImage(systemName: "slider.horizontal.3"), children: [
-            picker("显示区域", image: "rectangle.tophalf.filled", DanmakuSettings.Area.allCases.map { ($0, $0.label) }, current: d.area,
-                   set: set { $0.area = $1 }),
-            picker("字号", image: "textformat.size", DanmakuSettings.fontScales, current: d.fontScale, set: set { $0.fontScale = $1 }),
-            picker("不透明度", image: "circle.lefthalf.filled", DanmakuSettings.opacities, current: d.opacity, set: set { $0.opacity = $1 }),
-            picker("速度", image: "hare", DanmakuSettings.speeds, current: d.scrollDuration, set: set { $0.scrollDuration = $1 }),
-            picker("密度", image: "square.grid.3x3", DanmakuSettings.densities, current: d.maxOnScreen, set: set { $0.maxOnScreen = $1 }),
-        ])
-    }
-
-    /// 空降助手: off, or on in one of its modes. While it is off, the menu says what turning it on
-    /// sends, as 设置 does (SPEC 6.20).
-    private func sponsorSkipMenu() -> UIMenu {
-        let s = SponsorSkipSettings.shared
-        let session = self.session
-        let current: SponsorSkipSettings.Mode? = s.isOn ? s.mode : nil
-        let choices: [(SponsorSkipSettings.Mode?, String)] = [(nil, "关闭")] + SponsorSkipSettings.Mode.allCases.map { ($0, $0.label) }
-        let options = UIMenu(title: s.isOn ? "" : "片段数据来自第三方社区。开启后会把在播视频的编号发送给该服务。",
-                             options: .displayInline, children: choices.map { mode, label in
-                                 UIAction(title: label, state: mode == current ? .on : .off) { _ in session.setSponsorSkip(mode) }
-                             })
-        return UIMenu(title: "空降助手", subtitle: current?.label ?? "关闭", image: UIImage(systemName: "forward.end"), children: [options])
+        let host = UIHostingController(rootView: AnyView(
+            PlayerMorePanel(session: session) { [weak controller] then in controller?.dismiss(animated: true, completion: then) }
+                .playerEnvironment(session)
+        ))
+        host.modalPresentationStyle = .overFullScreen
+        // Fades in and out over the picture, as the system's own menus do, rather than sliding up.
+        host.modalTransitionStyle = .crossDissolve
+        host.view.backgroundColor = .clear
+        controller.present(host, animated: true)
     }
 
     // MARK: - AVPlayerViewControllerDelegate
@@ -530,6 +473,12 @@ private final class PanelTabController: UIViewController {
     /// Where focus goes coming in from the tab row: wherever the page says (选集 starts on the video
     /// playing), not the container's first item.
     override var preferredFocusEnvironments: [UIFocusEnvironment] { [host] }
+
+    /// The player has closed: the page goes, and with it what it holds.
+    func release() {
+        onVisibilityChange = nil
+        host.rootView = AnyView(EmptyView())
+    }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)

@@ -205,32 +205,65 @@ final class PlayerTests: BiliTVTestCase {
     }
 
     /// 更多 holds, in order, 倍速, 字幕, 播放方式, 弹幕设置, 空降助手, 人像防挡, 统计信息; 倍速 changes the speed.
+    /// 更多 opens the app's list over the picture. A choice in 倍速 applies and comes back to the
+    /// list with focus on 倍速; 弹幕设置 is a list of its own, and a choice there comes back to it;
+    /// Back goes up one level at a time, from the list closes the panel, and the player plays on.
     func testMoreMenu() {
         play()
         focusTransportItem("更多")
         press(.select)
-        settle(1.5)
-        for item in ["倍速", "字幕", "播放方式", "弹幕设置", "空降助手", "人像防挡", "统计信息"] {
-            XCTAssertTrue(app.staticTexts[item].exists, "更多 has no \(item)")
+        waitFor("player.more", timeout: 5)
+        settle(0.8)
+        for row in ["speed", "subtitles", "playMode", "sleepTimer", "danmaku", "sponsorSkip", "danmakuMask", "stats"] {
+            XCTAssertTrue(element("player.more.\(row)").exists, "更多 has no \(row)")
         }
+        assertFocused("player.more.speed")
         attachScreenshot("more-menu")
-        XCTAssertTrue(focusedElement.label.contains("倍速"), "focus is on \(focusedElement.label)")
         press(.select)
-        settle(1.2)
+        waitFor("player.more.speed.0", timeout: 3)
+        settle(0.6)
+        assertFocused("player.more.speed.2")
         attachScreenshot("speed-menu")
-        for _ in 0..<5 where !focusedElement.label.contains("1.5×") { press(.down) }
+        press(.down, times: 2)
         press(.select)
-        settle(1)
+        settle(0.8)
+        assertFocused("player.more.speed")
+        XCTAssertTrue(element("player.more.speed").label.contains("1.5×"), "倍速 says \(element("player.more.speed").label)")
+        attachScreenshot("back-in-more")
+        for _ in 0..<6 where focusedIdentifier != "player.more.danmaku" { press(.down) }
+        press(.select)
+        settle(0.8)
+        assertFocused("player.more.area")
+        press(.down)
+        press(.select)
+        settle(0.6)
+        let chosen = focusedIdentifier
+        XCTAssertTrue(chosen.hasPrefix("player.more.fontScale."), "字号 did not open: focus is on \(chosen)")
+        press(.down)
+        press(.select)
+        settle(0.8)
+        assertFocused("player.more.fontScale")
+        attachScreenshot("back-in-danmaku")
+        press(.menu)
+        settle(0.8)
+        assertFocused("player.more.danmaku")
+        press(.menu)
+        waitForDisappearance(of: "player.more", timeout: 5)
+        XCTAssertTrue(player.exists, "Back from 更多 closed the player")
+        // The setting changed in the panel is the one 设置 keeps: put it back.
         focusTransportItem("更多")
         press(.select)
-        settle(1.5)
-        XCTAssertTrue(app.staticTexts["1.5×"].exists, "倍速 does not say 1.5×")
-        for _ in 0..<4 where !focusedElement.label.contains("空降助手") { press(.down) }
+        waitFor("player.more", timeout: 5)
+        settle(0.8)
+        for _ in 0..<6 where focusedIdentifier != "player.more.danmaku" { press(.down) }
         press(.select)
-        settle(1.2)
-        attachScreenshot("sponsor-skip-menu")
-        press(.menu)
-        press(.menu)
+        settle(0.8)
+        press(.down)
+        press(.select)
+        settle(0.6)
+        press(.up)
+        press(.select)
+        settle(0.6)
     }
 
     // MARK: - Info panel
