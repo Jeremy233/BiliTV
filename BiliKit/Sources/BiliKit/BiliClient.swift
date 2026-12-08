@@ -20,6 +20,10 @@ public final class BiliClient: Sendable {
     let session: URLSession
     let decoder = JSONDecoder()
     let wbi: WBIKeyCache
+    /// `x/player/wbi/v2` answers, read by both ``playerExtras(aid:cid:)`` and ``danmakuMask(aid:cid:)``.
+    let playerAnswers = RecentAnswers<PlayerV2Answer>(lifetime: .seconds(10))
+    /// Video details, read by the detail page, the player it opens and 首页's top area.
+    let detailAnswers = RecentAnswers<VideoDetail>(lifetime: .seconds(60))
 
     public init(persistence: CookiePersistence = KeychainCookiePersistence(),
                 configuration: URLSessionConfiguration = .ephemeral) {
@@ -46,6 +50,12 @@ public final class BiliClient: Sendable {
     }
 
     // MARK: - Low level
+
+    /// Part of a ``RecentAnswers`` key: answers that depend on the account (the resume point, which
+    /// subtitles are offered) are not shared across a sign-in or a sign-out.
+    func accountKey() async -> String {
+        await cookies.value(named: "DedeUserID") ?? "-"
+    }
 
     static func makeURL(_ base: String, _ query: [String: String]) -> URL {
         var comps = URLComponents(string: base)!

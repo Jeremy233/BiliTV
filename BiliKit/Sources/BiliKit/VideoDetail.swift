@@ -378,12 +378,15 @@ struct ViewDetailResponse: Decodable {
 // MARK: - Request
 
 extension BiliClient {
-    /// Everything the detail page shows, in one WBI-signed request. Works logged out.
+    /// Everything the detail page shows, in one WBI-signed request. Works logged out. The page, the
+    /// player it opens and 首页's top area share an answer for a minute.
     public func videoDetail(bvid: String) async throws -> VideoDetail {
-        let r = try await getSigned(ViewDetailResponse.self, "https://api.bilibili.com/x/web-interface/wbi/view/detail",
-                                    query: ["bvid": bvid, "platform": "web", "need_view": "1"])
-        guard let detail = r.detail else { throw BiliError.emptyPayload }
-        return detail
+        try await detailAnswers.value(for: "\(bvid)#\(await accountKey())") { [self] in
+            let r = try await getSigned(ViewDetailResponse.self, "https://api.bilibili.com/x/web-interface/wbi/view/detail",
+                                        query: ["bvid": bvid, "platform": "web", "need_view": "1"])
+            guard let detail = r.detail else { throw BiliError.emptyPayload }
+            return detail
+        }
     }
 }
 
