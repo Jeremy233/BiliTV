@@ -12,10 +12,12 @@ struct MockPlayURLService: PlayURLService {
     func playInfo(bvid: String, quality: VideoQuality) async throws -> PlayInfo {
         try await Task.sleep(for: .milliseconds(300))
         if await Self.takeFailure() { throw URLError(.notConnectedToInternet) }
-        let url: URL = switch quality {
+        var url: URL = switch quality {
         case .p1080_60, .uhd4K, .p1080plus, .p1080, .p720, .p480: Self.sdrHEVC
         case .hdr, .dolbyVision: Self.dolbyVision   // contains HDR10 + DV variants
         }
+        // `-mockHLS <url>`: another stream instead, for instance one served from this Mac.
+        if let other = LaunchOptions.value("-mockHLS").flatMap(URL.init(string:)) { url = other }
         return PlayInfo(bvid: bvid, quality: quality, directHLSURL: url)
     }
 

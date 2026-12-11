@@ -91,6 +91,8 @@ final class PlaybackSession {
     @ObservationIgnored private var danmakuCID = 0
     /// Checks for the first frame until the picture shows (`revealPicture()`).
     @ObservationIgnored private var revealTask: Task<Void, Never>?
+    /// When the current item went into the player, for the start's log lines.
+    @ObservationIgnored private var itemBegan = ContinuousClock.now
     @ObservationIgnored private var timeObserver: Any?
     /// Where the item started when it resumed from history, for "从头播放".
     @ObservationIgnored private var resumedAt: Double?
@@ -342,6 +344,11 @@ final class PlaybackSession {
         sponsorSkip.itemStarted(in: self)
         captions.reset()
         let item = AVPlayerItem(url: p.url)
+        itemBegan = .now
+        logStart("\(target.bvid ?? target.episodeID.map { "ep\($0)" } ?? "?") P\(currentPart?.page ?? 1), "
+                 + "\(p.pictureText ?? "?") \(p.frameRate.map { String(format: "%.2f fps", $0) } ?? "? fps"), "
+                 + "from \(startAt.map { String(format: "%.1f s", $0) } ?? "the start"), Match Content "
+                 + "\(displayManager.map { $0.isDisplayCriteriaMatchingEnabled ? "on" : "off" } ?? "?")")
         observe(item)
         player.replaceCurrentItem(with: item)
         chrome.refreshMetadata()
@@ -364,9 +371,12 @@ final class PlaybackSession {
         // Resume only between 5 s and 95 % of the item (SPEC 6.14); later than that starts over.
         if let startAt, startAt > 5, let duration = try? await item.asset.load(.duration).seconds, duration.isFinite,
            startAt < duration * 0.95 {
-            await player.seek(to: CMTime(seconds: startAt, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+            logStart(String(format: "seeking to %.2f s", startAt))
+            let finished = await player.seek(to: CMTime(seconds: startAt, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+            logStart(finished ? "sought" : "seek not finished")
             resumedAt = startAt
         }
+        await waitForDisplayModeSwitch()
         guard !Task.isCancelled else { return }
         phase = .playing
         ending = nil
@@ -447,10 +457,28 @@ final class PlaybackSession {
                                                                     object: item, queue: .main) { _ in
             Task { await stallProxy.reportStall() }
         })
+        // Match Content: the TV changes its frame rate or dynamic range for the video.
+        itemObservers.append(NotificationCenter.default.addObserver(forName: .AVDisplayManagerModeSwitchStart, object: nil,
+                                                                    queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.logStart("display mode switch starts") }
+        })
+        itemObservers.append(NotificationCenter.default.addObserver(forName: .AVDisplayManagerModeSwitchEnd, object: nil,
+                                                                    queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.logStart("display mode switch ends") }
+        })
         watchForFirstFrame()
         timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
             DispatchQueue.main.async {
-                guard let self, player.timeControlStatus == .playing else { return }
+                guard let self else { return }
+                if !self.showsPicture {
+                    let status = switch player.timeControlStatus {
+                    case .paused: "paused"
+                    case .playing: "playing"
+                    default: "waiting (\(player.reasonForWaitingToPlay?.rawValue ?? "?"))"
+                    }
+                    self.logStart(status)
+                }
+                guard player.timeControlStatus == .playing else { return }
                 self.revealPicture()
                 self.chrome.publishArtwork()
             }
@@ -489,7 +517,46 @@ final class PlaybackSession {
     /// The first frame is on screen and playback is under way: the poster gives way to the picture.
     private func revealPicture() {
         guard !showsPicture, phase == .playing, controller.isReadyForDisplay, player.timeControlStatus == .playing else { return }
+        logStart("first frame")
         withAnimation(Theme.Motion.fade) { showsPicture = true }
+    }
+
+    /// One line about the start of an item: how long since it went into the player, where the
+    /// playhead is, and whether the item and a frame are ready. Debug builds also keep the lines in
+    /// `Library/Caches/player-start.log`, to be read from the Apple TV afterwards.
+    private func logStart(_ what: String) {
+        let since = ContinuousClock.now - itemBegan
+        let item = switch player.currentItem?.status {
+        case .readyToPlay: "ready"
+        case .failed: "failed"
+        default: "unknown"
+        }
+        let line = String(format: "[Player] start +%.2f s: %@ at %.2f s, item %@, frame %@", Double(since.components.seconds)
+                          + Double(since.components.attoseconds) / 1e18, what, currentTime, item,
+                          controller.isReadyForDisplay ? "ready" : "not ready")
+        PlayerStartLog.write(line)
+    }
+
+    /// The display manager of the window the player is in: with Match Content on, the TV changes
+    /// its frame rate or dynamic range for the video.
+    private var displayManager: AVDisplayManager? {
+        let window = controller.viewIfLoaded?.window
+            ?? UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        return window?.avDisplayManager
+    }
+
+    private var displayModeSwitching: Bool { displayManager?.isDisplayModeSwitchInProgress ?? false }
+
+    /// While the TV changes its display mode, the picture cannot show yet: started then, the sound
+    /// would play alone and the picture join it later, past what was heard. Waits for the change,
+    /// 8 s at most.
+    private func waitForDisplayModeSwitch() async {
+        guard displayModeSwitching else { return }
+        logStart("waiting for the display mode switch")
+        let deadline = ContinuousClock.now + .seconds(8)
+        while displayModeSwitching, ContinuousClock.now < deadline, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
     }
 
     /// Seconds left in the item, when its duration is known.
@@ -548,23 +615,37 @@ final class PlaybackSession {
     /// waits ~50 s before the first frame, although the proxy keeps prefetching 45 s ahead faster
     /// than real time. So once `startBufferSeconds` are buffered, start (or resume after a stall)
     /// right away; AVPlayer still handles a real underrun.
+    ///
+    /// Not while the TV changes its display mode (see `waitForDisplayModeSwitch`), and not before a
+    /// frame is ready, for `frameWaitTicks` at most: forced earlier, the sound plays alone while the
+    /// picture is still on its way.
     private func startKicker() {
         kickTask?.cancel()
-        kickTask = Task { [weak player] in
+        kickTask = Task { [weak self] in
+            var waitedForFrame = 0
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(500))
-                guard let player, let item = player.currentItem,
+                guard let self else { return }
+                let player = self.player
+                guard let item = player.currentItem, item.status != .failed,
                       player.timeControlStatus == .waitingToPlayAtSpecifiedRate,
-                      player.reasonForWaitingToPlay == .toMinimizeStalls else { continue }
-                let ahead = Self.bufferedAhead(item)
+                      player.reasonForWaitingToPlay == .toMinimizeStalls else { waitedForFrame = 0; continue }
                 // (The item stays `.unknown` during this initial wait, so don't gate on readyToPlay.)
-                if ahead >= Self.startBufferSeconds && item.status != .failed {
-                    // Keep the speed picked in the 倍速 menu (it sets defaultRate).
-                    player.playImmediately(atRate: player.defaultRate > 0 ? player.defaultRate : 1)
+                let ahead = Self.bufferedAhead(item)
+                guard ahead >= Self.startBufferSeconds, !self.displayModeSwitching else { continue }
+                if !self.controller.isReadyForDisplay, waitedForFrame < Self.frameWaitTicks {
+                    waitedForFrame += 1
+                    continue
                 }
+                if !self.showsPicture { self.logStart(String(format: "kicked with %.1f s loaded", ahead)) }
+                // Keep the speed picked in the 倍速 menu (it sets defaultRate).
+                player.playImmediately(atRate: player.defaultRate > 0 ? player.defaultRate : 1)
             }
         }
     }
+
+    /// How many of the kicker's half seconds it waits for a frame before starting without one.
+    private static let frameWaitTicks = 6
 
     /// Seconds loaded ahead of the playhead.
     private static func bufferedAhead(_ item: AVPlayerItem) -> Double {
@@ -953,4 +1034,32 @@ final class PlaybackSession {
             player.play()
         }
     }
+}
+
+/// The lines about how each item starts: printed, and in debug builds also kept in
+/// `Library/Caches/player-start.log` (it starts over past 256 KB), to be read from the Apple TV
+/// afterwards with `xcrun devicectl device copy from --domain-type appDataContainer`.
+enum PlayerStartLog {
+    static func write(_ line: String) {
+        print(line)
+        #if DEBUG
+        let stamped = "\(Date().formatted(.iso8601.time(includingFractionalSeconds: true))) \(line)\n"
+        queue.async {
+            let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+            guard size < 256 << 10, let handle = try? FileHandle(forWritingTo: url) else {
+                try? Data(stamped.utf8).write(to: url)
+                return
+            }
+            handle.seekToEndOfFile()
+            handle.write(Data(stamped.utf8))
+            try? handle.close()
+        }
+        #endif
+    }
+
+    #if DEBUG
+    private static let queue = DispatchQueue(label: "player-start.log")
+    private static let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("player-start.log")
+    #endif
 }
