@@ -58,6 +58,13 @@ public enum BiliFormat {
         return String(n)
     }
 
+    /// A count the site wrote itself, with ten thousand 万 or more said in 亿, as `count` says it:
+    /// "35579.8万人看过" → "3.6亿人看过". Anything else comes back as it was.
+    public static func siteCount(_ text: String) -> String {
+        guard let match = text.firstMatch(of: /^(\d+(?:\.\d+)?)万/), let wan = Double(match.1), wan >= 10_000 else { return text }
+        return count(Int((wan * 10_000).rounded())) + text[match.range.upperBound...]
+    }
+
     private static func trimmed(_ v: Double) -> String {
         let s = String(format: "%.1f", v)
         return s.hasSuffix(".0") ? String(s.dropLast(2)) : s

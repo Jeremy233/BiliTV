@@ -322,7 +322,7 @@ private struct SeasonHeader: View {
                                 .transition(.pgcHeroLine(3))
                         }
                     }
-                    .buttonStyle(PGCSynopsisButtonStyle())
+                    .buttonStyle(QuietTextButtonStyle())
                     .focused(focus, equals: .synopsis)
                     .publishesFocus(.synopsis, on: place)
                     .accessibilityIdentifier("season.synopsis")
@@ -411,32 +411,6 @@ struct PGCSeasonFacts: View {
         }
         if let follow = season.stats.followText { parts.append(follow) }
         return parts
-    }
-}
-
-/// The synopsis as a quiet button: focus brings up a soft platter behind it and full-strength text.
-/// Nothing moves or grows; the platter reaches past the text, so the layout stays as it is.
-private struct PGCSynopsisButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { SynopsisLabel(configuration: configuration) }
-}
-
-private struct SynopsisLabel: View {
-    let configuration: ButtonStyleConfiguration
-
-    @Environment(\.isFocused) private var isFocused
-
-    var body: some View {
-        configuration.label
-            .foregroundStyle(isFocused ? Theme.Palette.primaryText : Theme.Palette.secondaryText)
-            .background {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    // A surface lit by focus: brighter than the resting surface of a button.
-                    .fill(Color.white.opacity(configuration.isPressed ? 0.1 : 0.14))
-                    .padding(.horizontal, -24)
-                    .padding(.vertical, -16)
-                    .opacity(isFocused ? 1 : 0)
-            }
-            .animation(Theme.Motion.snap, value: isFocused)
     }
 }
 

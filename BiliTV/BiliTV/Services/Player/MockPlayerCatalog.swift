@@ -94,7 +94,7 @@ extension MockCatalog {
     private static let playerCommentRows: [(String, String, Int, Int)] = [
         ("山海纪行", "感谢大家喜欢这一期！下一站去冰岛，想看什么在评论区告诉我。背景音乐是《海上来的风》。", 52_000, 318),
         ("看海的鲸", "0:41 火山口那段日出我暂停看了好久，这就是坐在电视前看 4K 的意义。", 38_200, 96),
-        ("夜航船", "跟着镜头走了一趟，像自己也在岛上住了七天。", 21_400, 41),
+        ("夜航船", "跟着镜头走了一趟，像自己也在岛上住了七天[大哭]太好看了[嗑瓜子]", 21_400, 41),
         ("一只柚子", "1:10 鲸鱼出来的时候我在沙发上叫出了声", 18_900, 27),
         ("北方有雪", "台风夜那段好真实，小卖部老板太可爱了。", 12_300, 18),
         ("吃面不加香菜", "求无人机型号！0:25 那个俯冲镜头太稳了", 9_870, 64),
@@ -129,9 +129,16 @@ extension MockCatalog {
                               likes: row.2, time: Date(timeIntervalSince1970: 1_796_000_000 - Double(hoursAgo) * 3600),
                               replyCount: row.3, replies: [])
         return CommentEntry(comment: comment, mid: mid, level: 5, isPinned: pinned, upLiked: id == 5_000, isByUploader: mid == 101,
+                            pictures: row.1.contains("[大哭]") ? [URL(string: "mock://cover/4"), URL(string: "mock://cover/7")].compactMap { $0 } : [],
                             timeText: hoursAgo < 24 ? "\(max(1, hoursAgo)) 小时前" : "\(hoursAgo / 24) 天前",
                             replyText: row.3 > 0 ? "共 \(row.3) 条回复" : nil, labels: id == 5_000 ? ["UP主觉得很赞"] : [],
-                            timestamps: playerTimestamps(row.1))
+                            timestamps: playerTimestamps(row.1), emotes: playerEmotes(row.1))
+    }
+
+    /// The mock emotes, drawn as small avatars.
+    private static func playerEmotes(_ text: String) -> [String: URL] {
+        let codes = ["[大哭]": "mock://avatar/31", "[嗑瓜子]": "mock://avatar/34"]
+        return codes.filter { text.contains($0.key) }.compactMapValues(URL.init(string:))
     }
 
     /// "4:05" → 245 s. (BiliKit's parser is internal; the mocks only need the simple form.)
@@ -169,7 +176,9 @@ extension MockCatalog {
     // MARK: Seasons to play
 
     /// Episodes are numbered `seasonID * 10 + n`. 9000 plays; 9002 is region-locked here; 9003 must be
-    /// bought. Any other episode id gets a one-episode season of its own, so lists built elsewhere play.
+    /// bought; 9100 has 26 episodes, more than the two dozen after which 选集 builds its row lazily (its
+    /// ids run on to 91026). Any other episode id gets a one-episode season of its own, so lists built
+    /// elsewhere play.
     static func playbackSeason(episodeID: Int) -> PGCSeason {
         let seasonID = episodeID / 10
         switch seasonID {
@@ -184,6 +193,8 @@ extension MockCatalog {
                           titles: ["雪线以上", "牧场", "河谷", "山里的学校", "迁徙", "回响"], regionLimited: true)
         case 9003:
             return playerSeasonFixture(id: 9003, title: "深海来信", type: 2, poster: 6, cover: 6, titles: ["正片"], status: 8)
+        case 9100...9102:
+            return playerSeasonFixture(id: 9100, title: "长夜行舟", type: 1, poster: 2, cover: 2, titles: (1...26).map { "航段 \($0)" })
         default:
             return playerSeasonFixture(id: seasonID, title: "示例剧集", type: 1, poster: 4, cover: 7, titles: ["第一集"], firstEpisode: episodeID)
         }

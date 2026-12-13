@@ -380,7 +380,13 @@ private struct LiveRoomView: View {
         }
         if let since = model.room?.liveSince {
             let minutes = max(1, Int(Date().timeIntervalSince(since) / 60))
-            parts.append(minutes < 60 ? "已播 \(minutes) 分钟" : "已播 \(minutes / 60) 小时 \(minutes % 60) 分")
+            // A room that never stops said "已播 506 小时 45 分": past a day, days.
+            let length = switch minutes {
+            case ..<60: "已播 \(minutes) 分钟"
+            case ..<(24 * 60): "已播 \(minutes / 60) 小时 \(minutes % 60) 分"
+            default: "已播 \(minutes / (24 * 60)) 天"
+            }
+            parts.append(length)
         }
         return parts.joined(separator: " · ")
     }

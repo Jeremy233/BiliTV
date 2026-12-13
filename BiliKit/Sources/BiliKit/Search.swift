@@ -272,12 +272,13 @@ struct SearchLiveRoomItem: Decodable {
 
     var card: LiveRoomCard? {
         guard (type ?? "live_room") == "live_room", let id = roomid?.value, id > 0 else { return nil }
-        let watched = watched_show?.isOn?.value == true ? Lenient.text(watched_show?.text_large) : nil
+        let watched = watched_show?.isOn?.value == true ? Lenient.text(watched_show?.text_large).map(BiliFormat.siteCount) : nil
         return LiveRoomCard(roomID: id, title: BiliFormat.stripHTML(title ?? ""),
                             cover: BiliFormat.imageURL(Lenient.text(user_cover) ?? cover),
                             streamerName: BiliFormat.stripHTML(uname ?? ""), streamerMID: uid?.value ?? 0,
                             streamerFace: BiliFormat.imageURL(uface),
-                            viewersText: watched ?? online?.value.map(BiliFormat.count),
+                            // `online` alone is a bare number: "17" read as nothing on a card.
+                            viewersText: watched ?? online?.value.map { "\(BiliFormat.count($0))人在看" },
                             area: Lenient.text(cate_name).map(BiliFormat.stripHTML), isLive: live_status?.value == 1)
     }
 }

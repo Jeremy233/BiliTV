@@ -46,6 +46,21 @@ final class ZonesTests: BiliTVTestCase {
         XCTAssertTrue(focusedIdentifier.hasPrefix("tab."), "Back at the top does not open the sidebar")
     }
 
+    /// Back from every lower row brings focus to the first tile. From the sixth, scrolled off the
+    /// screen as the page went back to its top, the tile once took focus away with it: nothing had
+    /// focus. Every row is tried before the test fails.
+    func testBackFromEveryRowGoesToTheFirstTile() {
+        continueAfterFailure = true
+        for rows in 1...6 {
+            openTiles()
+            press(.down, times: rows)
+            let from = focusedIdentifier
+            press(.menu)
+            settle(1.5)
+            XCTAssertEqual(focusedIdentifier, "zone.hd", "Back from \(from) (\(rows) rows down) left focus on '\(focusedIdentifier)'")
+        }
+    }
+
     /// A zone opens its feed; Menu comes back to the tile.
     func testZoneOpensAndFocusComesBack() {
         openTiles()

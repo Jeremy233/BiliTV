@@ -37,6 +37,26 @@ final class NavigationTests: BiliTVTestCase {
         attachScreenshot("sidebar-count")
     }
 
+    /// Left from where focus lands on each tab reaches the sidebar, as from the start of any row
+    /// (番剧影视's featured area once paged back around without end). Every tab is tried before the
+    /// test fails.
+    func testLeftReachesTheSidebarFromEveryTab() {
+        continueAfterFailure = true
+        var stuck: [String] = []
+        for tab in ["home", "following", "popular", "zones", "pgc", "live", "history", "watchLater", "favorites", "bangumi", "settings"] {
+            launch(tab: tab)
+            waitFor("screen.\(tab)")
+            enterContent()
+            settle(1)
+            for _ in 0..<16 where !focusedIdentifier.hasPrefix("tab.") { press(.left) }
+            if !focusedIdentifier.hasPrefix("tab.") {
+                stuck.append("\(tab) (focus on \(focusedIdentifier))")
+                attachScreenshot("stuck-\(tab)")
+            }
+        }
+        XCTAssertTrue(stuck.isEmpty, "Left does not reach the sidebar on: \(stuck.joined(separator: ", "))")
+    }
+
     /// SPEC 4: Back walks up one level per press. From a page of another tab: the sidebar, then 首页,
     /// and only then out of the app.
     func testBackWalksUpBeforeLeavingTheApp() {

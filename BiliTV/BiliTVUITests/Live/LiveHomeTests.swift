@@ -143,6 +143,25 @@ final class LiveHomeTests: BiliTVTestCase {
         assertFocused("tab.live")
     }
 
+    /// The same signed out, from six rows down the grid: the first room is the grid's own, which had
+    /// scrolled far out of view. Back once did nothing there, however often it was pressed.
+    func testBackFromDeepInTheGridSignedOut() {
+        launch(tab: "live", extra: ["-loggedOut"])
+        waitFor("screen.live")
+        enterContent()
+        settle(1)
+        let first = focusedIdentifier
+        XCTAssertTrue(first.hasPrefix("live."), "focus starts on \(first), not on a room")
+        press(.down, times: 6)
+        XCTAssertNotEqual(focusedIdentifier, first)
+        press(.menu)
+        settle(1.5)
+        assertFocused(first)
+        press(.menu)
+        settle(1)
+        assertFocused("tab.live")
+    }
+
     func testLoadingShowsSkeletons() {
         launch(tab: "live", extra: ["-state", "loading"])
         waitFor("screen.live")

@@ -5,7 +5,7 @@ import BiliKit
 /// first and last button of the featured area: moving onto one turns the stage to the neighbouring
 /// season and puts focus back on its buttons, so Left and Right page through the featured seasons
 /// with plain focus movement (presses and swipes alike). They only take focus while the buttons have
-/// it. `entry` is an invisible strip across the top of the area that only takes focus while the
+/// it. The first season has no `previous`: Left from it goes on to the sidebar. `entry` is an invisible strip across the top of the area that only takes focus while the
 /// picker has it: Down from any channel lands there and goes on to the primary button, instead of
 /// to whichever button happens to be below that channel.
 ///
@@ -123,7 +123,9 @@ struct PGCFeaturedHero: View {
                 .focusedValue(\.pgcChannelFocus, .info)
         }
         .overlay(alignment: .leading) {
-            if model.banners.count > 1 {
+            // None before the first season: Left there goes on to the sidebar, as it does from the start
+            // of any row. Paging back wrapped around, and Left never left the featured area.
+            if model.banners.count > 1, model.featured > 0 {
                 PGCFocusStop(which: .previous, takesFocusIn: .hero, focus: focus, place: place)
                     .frame(width: 4, height: PGCMetrics.buttonHeight)
                     .offset(x: -64)

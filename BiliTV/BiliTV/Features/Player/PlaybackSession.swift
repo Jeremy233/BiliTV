@@ -89,7 +89,7 @@ final class PlaybackSession {
     @ObservationIgnored private var timeControlObservation: NSKeyValueObservation?
     /// The part whose danmaku are loaded.
     @ObservationIgnored private var danmakuCID = 0
-    /// Checks for the first frame until the picture shows (`revealPicture()`).
+    /// Asks every tenth of a second whether the first frame is ready, until it is (`revealPicture()`).
     @ObservationIgnored private var revealTask: Task<Void, Never>?
     /// When the current item went into the player, for the start's log lines.
     @ObservationIgnored private var itemBegan = ContinuousClock.now
@@ -144,7 +144,7 @@ final class PlaybackSession {
         actions.requireLogin = { [weak self] in self?.showsLogin = true }
         danmaku.attach(to: player)
         captions.attach(to: player)
-        captions.onVisibilityChange = { [weak self] visible in self?.danmaku.subtitlesVisible = visible }
+        captions.onSwitch = { [weak self] on in self?.danmaku.subtitlesOn = on }
         // A film's audio session: plays with the silent switch and allows picture in picture.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         chrome = PlayerChrome(session: self)
@@ -269,6 +269,8 @@ final class PlaybackSession {
         target = next
         phase = .preparing
         // Another item: its poster fades in over the picture of the last one.
+        revealTask?.cancel()
+        revealTask = nil
         if !inPlace, showsPicture { withAnimation(Theme.Motion.fade) { showsPicture = false } }
         // Where `begin` will put the playhead, as far as is known before the duration is: the engine
         // fetches that part first.
@@ -307,7 +309,8 @@ final class PlaybackSession {
         } catch {
             guard !Task.isCancelled, !(error is CancellationError) else { return }
             print("[Player] prepare failed: \(error)")
-            phase = .failed(playbackErrorText(error))
+            // A video that is gone or hidden cannot be tried again: said plainly, with no 重试.
+            phase = playbackUnavailableReason(error).map(Phase.unavailable) ?? .failed(playbackErrorText(error))
         }
     }
 
@@ -501,7 +504,8 @@ final class PlaybackSession {
 
     /// Asks the system player ten times a second, until the picture shows, whether its first frame
     /// is ready. Not key-value observing its `isReadyForDisplay`, which follows the player layer
-    /// inside the system player, so the observation most likely reached that layer; it was never
+    /// inside the system player (`keyPathsForValuesAffectingValue(forKey: "readyForDisplay")` is
+    /// `playerLayerView.readyForDisplay`), so the observation reached that layer; it was never
     /// removed. Three crashes on the Apple TV (2026-12-07) were a layer freed while still key-value
     /// observed, during playback of real videos.
     private func watchForFirstFrame() {
@@ -516,7 +520,7 @@ final class PlaybackSession {
 
     /// The first frame is on screen and playback is under way: the poster gives way to the picture.
     private func revealPicture() {
-        guard !showsPicture, phase == .playing, controller.isReadyForDisplay, player.timeControlStatus == .playing else { return }
+        guard !showsPicture, !isClosed, phase == .playing, controller.isReadyForDisplay, player.timeControlStatus == .playing else { return }
         logStart("first frame")
         withAnimation(Theme.Motion.fade) { showsPicture = true }
     }
@@ -993,6 +997,7 @@ final class PlaybackSession {
         isClosed = true
         loadTask?.cancel()
         revealTask?.cancel()
+        revealTask = nil
         finishItem()
         DanmakuMaskView.end(on: danmaku.view)
         danmaku.detach()

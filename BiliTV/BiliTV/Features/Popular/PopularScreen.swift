@@ -183,6 +183,12 @@ struct PopularScreen: View {
         .discoverSettledTask { await list.loadIfNeeded() }
     }
 
+    /// What following a season of this ranking is called: 追番 for 番剧 and 国创, 追剧 for the rest.
+    private static func followWord(_ tab: RankingTab) -> String {
+        if case let .seasons(seasonType) = tab.kind, seasonType == 1 || seasonType == 4 { return "追番" }
+        return "追剧"
+    }
+
     private func ranking(_ model: PopularRankingModel) -> some View {
         DiscoverCrossFade(key: model.tab.route) {
             let list = model.entries
@@ -190,7 +196,9 @@ struct PopularScreen: View {
                               skeleton: model.ranksSeasons ? .rankedPosters : .rankedVideos) {
                 let seasons = list.items.compactMap { if case let .season(s) = $0 { s } else { nil } }
                 if !seasons.isEmpty {
-                    PopularRankedPosterGrid(seasons: seasons, focus: $focus, tracker: tracker) { navigator?.push(.season(.season($0.seasonID))) }
+                    PopularRankedPosterGrid(seasons: seasons, follows: Self.followWord(model.tab), focus: $focus, tracker: tracker) {
+                        navigator?.push(.season(.season($0.seasonID)))
+                    }
                 } else {
                     let videos = list.items.compactMap { if case let .video(v) = $0 { v } else { nil } }
                     PopularRankedVideoGrid(items: videos, focus: $focus, tracker: tracker) { play($0.card, after: videos.map(\.card)) }

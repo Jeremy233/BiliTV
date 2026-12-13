@@ -383,7 +383,7 @@ global tint turns every button label pink.
 | `Lockup(artwork:shape:spokenText:identifier:action:onFocusChange:content:caption:)` | What the three are built on, for a lockup of a feature's own: a button whose label is the artwork alone, with the caption drawn over it (see "Focus, and what the system does for us"). |
 | `CoverArtwork(url:size:radius:maxPixel:topLeading:topTrailing:bottomTrailing:progress:dot:ring:onLoad:)` | The artwork of a lockup, drawn by UIKit: picture, chips, progress line, new-episode dot, live ring. |
 | `Shelf(_:name:note:items:onShowAll:prefetch:content:)` | A titled horizontal row; lazy when given `prefetch`, which loads every picture of the row as it appears. |
-| `LockupGrid(items:columns:onNearEnd:content:)` | A lazy grid, 4, 5 or 6 columns. |
+| `LockupGrid(items:columns:onNearEnd:content:)` | A lazy grid, 4, 5 or 6 columns. `eager: true` builds every item with the page (see Focus, below). |
 | `SectionHeader(title:note:)` | The title above a row or grid. |
 | `GlassSegmented(selection:choices:)` | Segmented picker at the top of a screen. |
 | `FilterMenuButton(title:selection:choices:)` | A button that opens a menu to pick one value. |
@@ -594,6 +594,25 @@ any root.
   of the late frames' time the main thread is idle: the render server is the slower one there.
 - Give every row of a screen `.focusSection()` (`Shelf` and `LockupGrid` have it), so Down reaches
   the next row even when nothing is straight below the focused item.
+- Focus can only move to a view that is built, and a lazy stack or grid builds its items only as
+  the page scrolls near them. The page scrolls after focus, and pressed quickly Down outruns it: a
+  lazy grid under tall rows (首页's hero and shelves, the search results' shelves) stopped focus in
+  its first row, because the rows below were not built yet. `LockupGrid(eager: true)` builds all its
+  items with the page, and loads more and prefetches as items come into view
+  (`onScrollVisibilityChange`), not as they are built. A grid at the top of its page keeps up lazily
+  (`QuickInputTests` flicks Down with `pressQuickly` and compares with the same presses made slowly).
+  A lazy grid can also let go of the focused item: when Back took the page to its top, the item
+  scrolled off with its row, focus went with it, and nothing had focus (分区's tiles from the sixth
+  row, the search results from the third). 分区's 32 tiles are laid out by `EagerColumns`, and the
+  search results' and 直播's grids are `eager`.
+- 首页's grid stays lazy, and a Down flicked from the top of 首页 can stop in the grid's first rows.
+  Built whole, the endless feed kept everything it had scrolled past: in the simulator five pages,
+  a cover for each video, took the app from 294 to 904 MB (a lazy grid levels off near 583, mostly
+  the image cache; measure with `footprint -p <pid>` on the simulator's app process while a UI test
+  scrolls). On the Apple TV it also scrolled worse, measured on 2026-12-05 with `MotionTests` and
+  `-framePacing` (XCUITest adds main-thread work after every press, so only the comparison counts):
+  deep into the grid and back, 210 ms of main-thread time lost per move built whole against 167
+  lazy, the worst frame 412 ms against 302; the usual browse, 113 against 106.
 - Never start a repeat-forever animation from `onAppear` (a pulsing skeleton, a spinning ring).
   When such a view is replaced soon after it appears, the animation leaks into the views that
   replace it: they look normal but never show focus, although the system has focused them. Loading
@@ -850,6 +869,9 @@ Does not work or is not available:
 - Touch-surface gestures. `XCUIRemote` has button presses only, so swipes, the click-wheel scrub
   gesture and the parallax tilt of a focused item cannot be driven.
 - Holding a direction for accelerated scrolling. Press repeatedly (`press(.down, times: 6)`).
+- Pressing as fast as a person in a hurry. The scripted remote waits for the app to go idle after
+  each press, which spaces presses about 0.24 s apart on the Apple TV; `pressQuickly(.down, times: 4)`
+  switches that wait off (a private method of XCTest, found by name) and sends them back to back.
 - The Siri, TV, volume and power buttons.
 - Text entry in the system keyboard: move focus over the on-screen keys and press Select, or pass
   the text in with a launch argument.

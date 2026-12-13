@@ -51,7 +51,11 @@ final class PlayerTests: BiliTVTestCase {
             press(.right)
             settle(1.2)
         }
-        XCTAssertTrue(element(marker).exists, "the tab with \(marker) did not open", file: file, line: line)
+        guard !element(marker).exists else { return }
+        attachScreenshot("no-\(marker)")
+        let focused = focusedElement
+        XCTFail("the tab with \(marker) did not open; focus is on \(focusedIdentifier) \(focused.exists ? focused.label : "")",
+                file: file, line: line)
     }
 
     /// From 简介's tab row down to 点赞: the uploader's row comes first.
@@ -295,6 +299,68 @@ final class PlayerTests: BiliTVTestCase {
         assertFocused("player.like")
     }
 
+    /// What the debug build says is over the picture: "danmaku shown 12 · dim off".
+    private var overlayState: String { element("player.overlay").value as? String ?? "(no overlay)" }
+
+    /// Danmaku step back and the picture dims while an info tab is open; both come back when the
+    /// panel closes, by Back or by Up from the tab row. As the panel closes, the system moves the tab
+    /// into a hidden container under the player and makes it appear there: counting appearances kept
+    /// the danmaku hidden on the Apple TV once 简介 had been open.
+    func testDanmakuComeBackAfterThePanel() {
+        play(extra: ["-danmaku", "on"])
+        XCTAssertTrue(overlayState.hasPrefix("danmaku shown"), "while playing: \(overlayState)")
+        openInfoTab(showing: "player.like")
+        settle(1)
+        XCTAssertTrue(overlayState.hasPrefix("danmaku hidden") && overlayState.hasSuffix("dim on"), "with 简介 open: \(overlayState)")
+        press(.menu)
+        settle(1.5)
+        XCTAssertTrue(overlayState.hasPrefix("danmaku shown") && overlayState.hasSuffix("dim off"), "after Back: \(overlayState)")
+        // Once more, over to 选集 (the picture stays dim from one tab to the next), closed with Up.
+        openInfoTab(showing: "player.like")
+        press(.right)
+        settle(1)
+        XCTAssertTrue(element("player.episode.BV1mock0011").exists, "选集 did not open")
+        XCTAssertTrue(overlayState.hasSuffix("dim on"), "with 选集 open: \(overlayState)")
+        press(.up)
+        settle(1.5)
+        XCTAssertTrue(overlayState.hasPrefix("danmaku shown") && overlayState.hasSuffix("dim off"), "after Up: \(overlayState)")
+        attachScreenshot("danmaku-back")
+    }
+
+    /// Danmaku keep crossing while subtitles come and go. They used to lay their lanes out again, and
+    /// clear the screen, each time a line appeared or went: every few seconds in a talk. The mock
+    /// subtitles change every 5 s with a short gap between lines.
+    func testDanmakuStayAsSubtitlesChange() {
+        play(extra: ["-danmaku", "on", "-subtitles", "on"])
+        settle(10)
+        var counts: [Int] = []
+        for _ in 0..<12 {
+            // "danmaku shown 12 · dim off"
+            let words = overlayState.split(separator: " ")
+            counts.append(words.count > 2 ? Int(words[2]) ?? -1 : -1)
+            settle(0.4)
+        }
+        XCTAssertGreaterThanOrEqual(counts.min() ?? -1, 4, "danmaku on screen while the subtitles changed: \(counts)")
+    }
+
+    /// 选集 and 推荐 hold one row of covers, and their glass card is as tall as the row with its insets
+    /// (all the card holds). Past two dozen episodes the row is lazy, and a lazy row took the whole
+    /// area under the tab row: on the Apple TV the glass of a 38-video 合集 ran down to the bottom of
+    /// the screen. One launch per tab, as the mock video is short.
+    func testRowTabsFitTheirCard() {
+        let cases = [("play:BV1mock0011", "player.episode.BV1mock0011", "player.episodes"),
+                     ("play:ep91001", "player.episode.ep91001", "player.episodes"),   // 26 episodes
+                     ("play:BV1mock0011", "player.related", "player.related")]
+        for (route, marker, row) in cases {
+            play(route)
+            openInfoTab(showing: marker)
+            settle(1)
+            let height = waitFor(row, timeout: 5).frame.height
+            attachScreenshot("card-\(marker)")
+            XCTAssertLessThan(height, 600, "the card of \(row) is \(height) pt tall")
+        }
+    }
+
     /// 简介's uploader row, over the actions: 关注 follows at once, and the uploader opens their page
     /// with the player closing over it. Back from that page is the page the video was played from,
     /// with focus on its card. The video is played from a card, as a person would: started with
@@ -356,7 +422,8 @@ final class PlayerTests: BiliTVTestCase {
         play()
         openInfoTab(showing: "player.like")
         settle(1)
-        let titleFirst = element("player.like").frame
+        // Waited for: on a busy machine the panel's elements drop out of the snapshot for a moment.
+        let titleFirst = waitFor("player.like", timeout: 5).frame
         attachScreenshot("first-open")
         downToActions()
         attachScreenshot("first-like")
@@ -369,12 +436,89 @@ final class PlayerTests: BiliTVTestCase {
         openInfoTab(showing: "player.like")
         settle(1)
         attachScreenshot("second-open")
-        let titleSecond = element("player.like").frame
+        let titleSecond = waitFor("player.like", timeout: 5).frame
         XCTAssertEqual(titleSecond.minY, titleFirst.minY, accuracy: 4, "点赞 moved from \(titleFirst) to \(titleSecond) on the second opening")
         press(.down, times: 2)
         settle(1)
         attachScreenshot("second-like")
         XCTAssertGreaterThan(element("player.like").frame.minY, 200, "the actions went up past the tab row: \(element("player.like").frame)")
+    }
+
+    /// Every info tab opened, closed and opened again is where it was the first time (the system
+    /// caches the tabs; 简介 once came back pushed off the top of the screen). One launch per tab: the
+    /// mock video is under two minutes long and would end, and the next one start, before the fourth.
+    func testEveryInfoTabOpensTheSameTwice() {
+        for marker in ["player.like", "player.episode.BV1mock0011", "player.related", "player.comments.sort"] {
+            play("play:BV1mock0011")
+            openInfoTab(showing: marker)
+            settle(1)
+            let first = waitFor(marker, timeout: 5).frame
+            press(.menu)
+            settle(1.5)
+            press(.menu)
+            settle(2)
+            openInfoTab(showing: marker)
+            settle(1)
+            attachScreenshot("second-\(marker)")
+            let second = waitFor(marker, timeout: 5).frame
+            XCTAssertEqual(second.minY, first.minY, accuracy: 4, "\(marker) moved from \(first) to \(second) on the second opening")
+        }
+    }
+
+    /// The sheets over the panel (收藏, 分享, a comment's replies) open the same the second time,
+    /// and Back closes only the sheet each time.
+    func testSheetsOpenTheSameTwice() {
+        play()
+        openInfoTab(showing: "player.like")
+        downToActions()
+        press(.right, times: 2)
+        assertFocused("player.favorite")
+        var frames: [CGRect] = []
+        for _ in 0..<2 {
+            press(.select)
+            waitFor("favorite.sheet", timeout: 6)
+            settle(1)
+            frames.append(element("favorite.sheet").frame)
+            press(.menu)
+            waitForDisappearance(of: "favorite.sheet")
+            assertFocused("player.favorite")
+        }
+        XCTAssertEqual(frames[1].minY, frames[0].minY, accuracy: 4, "收藏 moved from \(frames[0]) to \(frames[1])")
+        press(.right, times: 2)
+        assertFocused("player.share")
+        frames = []
+        for _ in 0..<2 {
+            press(.select)
+            waitFor("share.sheet", timeout: 6)
+            settle(1)
+            frames.append(element("share.sheet").frame)
+            press(.select)
+            waitForDisappearance(of: "share.sheet")
+            assertFocused("player.share")
+        }
+        XCTAssertEqual(frames[1].minY, frames[0].minY, accuracy: 4, "分享 moved from \(frames[0]) to \(frames[1])")
+        attachScreenshot("after-sheets")
+    }
+
+    /// A comment's replies, opened twice from the same comment.
+    func testCommentDetailOpensTheSameTwice() {
+        play()
+        openInfoTab(showing: "player.comments.sort")
+        press(.down)
+        settle(1)
+        let comment = focusedIdentifier
+        XCTAssertTrue(comment.hasPrefix("player.comment."), "focus is on \(comment), not on a comment")
+        var frames: [CGRect] = []
+        for _ in 0..<2 {
+            press(.select)
+            waitFor("comment.detail", timeout: 6)
+            settle(1.5)
+            frames.append(element("comment.detail").frame)
+            press(.menu)
+            waitForDisappearance(of: "comment.detail")
+            assertFocused(comment)
+        }
+        XCTAssertEqual(frames[1].minY, frames[0].minY, accuracy: 4, "the replies moved from \(frames[0]) to \(frames[1])")
     }
 
     /// The description, under the actions, folds out on Select, and back.
@@ -564,12 +708,16 @@ final class PlayerTests: BiliTVTestCase {
         waitForDisappearance(of: "player.finished")
     }
 
+    /// Select on 接下来播放 plays the next video. Danmaku step back while the card shows and come back
+    /// with the next video.
     func testNextUpPlaysTheNextVideo() {
         launch(route: "play:BV1mock0000", extra: ["-playerSeek", "end"] + autoplay)
         waitForTheNextUpCard()
+        XCTAssertTrue(overlayState.hasPrefix("danmaku hidden"), "with 接下来播放 up: \(overlayState)")
         press(.select)
         waitForDisappearance(of: "player.nextUp")
         waitForDisappearance(of: "player.loading", timeout: 30)
+        XCTAssertTrue(overlayState.hasPrefix("danmaku shown"), "on the next video: \(overlayState)")
         press(.up)
         settle(1)
         XCTAssertTrue(text(startingWith: "去地球的尽头 · 第 2 集").exists, "the next video of the 合集 did not start")

@@ -14,6 +14,17 @@ import Testing
         try JSONDecoder().decode(Envelope<T>.self, from: Data(json.utf8)).unwrap()
     }
 
+    /// A refusal, `code:0, data:{v_voucher}`, decodes as an empty 综合 result, which read as 没有找到:
+    /// the client looks for the voucher before it decodes.
+    @Test func riskControlAnswerIsNotAnEmptyResult() throws {
+        let refusal = Data(#"{"code":0,"message":"0","ttl":1,"data":{"v_voucher":"voucher_00000000-0000"}}"#.utf8)
+        let overview = try JSONDecoder().decode(Envelope<SearchAllResult>.self, from: refusal).unwrap().overview
+        #expect(overview.videos.cards.isEmpty && overview.users.isEmpty)
+        #expect(BiliClient.voucher(in: refusal) == "voucher_00000000-0000")
+        let url = try #require(Bundle.module.url(forResource: "search-all-season", withExtension: "json", subdirectory: "Fixtures"))
+        #expect(BiliClient.voucher(in: try Data(contentsOf: url)) == nil)
+    }
+
     @Test func videos() throws {
         let r = try load("search-video", as: SearchTypeResult<SearchVideoItem>.self)
         #expect(r.page?.value == 1 && r.numPages?.value == 50)
@@ -69,7 +80,7 @@ import Testing
         #expect(room.streamerFace?.absoluteString == "https://i0.hdslb.com/bfs/face/fake-face-1.jpg")
         // The streamer's own cover, not the key frame in `cover`.
         #expect(room.cover?.absoluteString == "https://i0.hdslb.com/bfs/archive/fake-cover-2.jpg")
-        #expect(room.viewersText == "1.4万" && rooms[1].viewersText == "17")
+        #expect(room.viewersText == "1.4万人在看" && rooms[1].viewersText == "17人在看")
         #expect(room.area == "原神" && room.isLive)
     }
 

@@ -57,6 +57,16 @@ import Testing
         #expect(ended.next == nil && ended.total == 0)
     }
 
+    /// Emote codes in the text come with their pictures.
+    @Test func emotes() throws {
+        let feed = try envelope(#"""
+        {"code":0,"data":{"cursor":{"is_end":true},"replies":[{"rpid":1,"member":{"mid":"5","uname":"a"},
+          "content":{"message":"好看[大哭][妙啊]","emote":{"[大哭]":{"url":"https://i0.hdslb.com/bfs/emote/cry.png","meta":{"size":1}},
+          "[妙啊]":{"url":"","meta":{"size":1}}}}}]}}
+        """#, as: ReplyMainDTO.self).feed
+        #expect(feed.comments.first?.emotes == ["[大哭]": try #require(URL(string: "https://i0.hdslb.com/bfs/emote/cry.png"))])
+    }
+
     @Test func replies() throws {
         let page = try fixture("comments-replies", as: ReplyThreadDTO.self).replyPage(requested: 1)
         #expect(page.root?.id == 269_527_348_193)

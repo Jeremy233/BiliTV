@@ -130,9 +130,10 @@ enum PGCDecode {
         return v
     }
 
+    /// Trimmed, or nil when nothing is left: a banner title came as " 凡人修仙传" and stood indented.
     static func nonEmpty(_ s: String?) -> String? {
-        guard let s, !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        return s
+        guard let trimmed = s?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        return trimmed
     }
 
     /// Unix seconds → Date; nil for missing or 0.

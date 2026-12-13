@@ -166,12 +166,13 @@ struct PlayerCommentRow: View {
                 AvatarImage(url: entry.comment.avatar, size: 56)
                 VStack(alignment: .leading, spacing: 10) {
                     PlayerCommentHeader(entry: entry)
-                    Text(PlayerCommentText.attributed(entry))
+                    PlayerCommentMessage(entry: entry)
                         .font(.body)
                         .foregroundStyle(Theme.Palette.primaryText)
                         .lineSpacing(6)
                         .lineLimit(5)
                         .multilineTextAlignment(.leading)
+                    if !entry.pictures.isEmpty { PlayerCommentPictures(urls: entry.pictures) }
                     if entry.comment.replyCount > 0 {
                         Text("\(BiliFormat.count(entry.comment.replyCount)) 条回复")
                             .font(Theme.Typography.meta)
@@ -244,6 +245,76 @@ enum PlayerCommentText {
     }
 }
 
+/// A comment's text with its time marks in semibold and its emotes as pictures: "[大哭]" read as code.
+/// The text shows at once; the pictures take the codes' places as they arrive.
+struct PlayerCommentMessage: View {
+    let entry: CommentEntry
+    @State private var emotes: [String: UIImage] = [:]
+
+    var body: some View {
+        Self.text(PlayerCommentText.attributed(entry), emotes: emotes)
+            .task(id: entry.id) {
+                guard !entry.emotes.isEmpty else { return }
+                emotes = await Self.load(entry.emotes)
+            }
+    }
+
+    /// As tall as a line of body text, sitting on its baseline.
+    private static let emoteSide: CGFloat = 40
+
+    private static func text(_ attributed: AttributedString, emotes: [String: UIImage]) -> Text {
+        guard !emotes.isEmpty else { return Text(attributed) }
+        var result = Text(verbatim: "")
+        var rest = attributed[attributed.startIndex..<attributed.endIndex]
+        while let (code, range) = emotes.keys
+            .compactMap({ code in rest.range(of: code).map { (code, $0) } })
+            .min(by: { $0.1.lowerBound < $1.1.lowerBound }),
+            let image = emotes[code] {
+            result = result + Text(AttributedString(rest[rest.startIndex..<range.lowerBound]))
+                + Text(Image(uiImage: image)).baselineOffset(-8)
+            rest = rest[range.upperBound..<rest.endIndex]
+        }
+        return result + Text(AttributedString(rest))
+    }
+
+    private static func load(_ urls: [String: URL]) async -> [String: UIImage] {
+        var images: [String: UIImage] = [:]
+        for (code, url) in urls {
+            guard let loaded = await ImagePipeline.shared.image(for: url, maxPixel: 96) else { continue }
+            let size = CGSize(width: emoteSide, height: emoteSide)
+            images[code] = UIGraphicsImageRenderer(size: size).image { _ in loaded.image.draw(in: CGRect(origin: .zero, size: size)) }
+        }
+        return images
+    }
+}
+
+/// Up to three of a comment's pictures, small, under its text; "+2" for more.
+struct PlayerCommentPictures: View {
+    let urls: [URL]
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ForEach(urls.prefix(3), id: \.self) { url in
+                RemoteImage(url: Self.thumbnail(url), maxPixel: 360)
+                    .frame(width: 180, height: 120)
+                    .clipShape(.rect(cornerRadius: 12, style: .continuous))
+            }
+            if urls.count > 3 {
+                Text("+\(urls.count - 3)")
+                    .font(Theme.Typography.meta)
+                    .foregroundStyle(Theme.Palette.secondaryText)
+            }
+        }
+        .padding(.top, 4)
+        .accessibilityHidden(true)
+    }
+
+    /// The picture at the size it is shown, from the site's image service.
+    private static func thumbnail(_ url: URL) -> URL? {
+        url.scheme == "mock" ? url : URL(string: "\(url.absoluteString)@360w_240h_1c.webp")
+    }
+}
+
 /// Still rows in the shape of comments while they load.
 private struct CommentSkeleton: View {
     let columns: Int
@@ -291,13 +362,14 @@ struct PlayerCommentDetail: View {
                         AvatarImage(url: entry.comment.avatar, size: 64)
                         PlayerCommentHeader(entry: entry)
                     }
-                    Text(PlayerCommentText.attributed(entry))
+                    PlayerCommentMessage(entry: entry)
                         .font(.body)
                         .foregroundStyle(Theme.Palette.primaryText)
                         .lineSpacing(8)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         // Focusable, so a long comment scrolls with the remote.
                         .focusable()
+                    if !entry.pictures.isEmpty { PlayerCommentPictures(urls: entry.pictures) }
                     if let seek, !entry.timestamps.isEmpty {
                         HStack(spacing: 20) {
                             ForEach(entry.timestamps, id: \.self) { mark in
@@ -373,11 +445,12 @@ struct PlayerCommentDetail: View {
                 AvatarImage(url: reply.comment.avatar, size: 48)
                 VStack(alignment: .leading, spacing: 8) {
                     PlayerCommentHeader(entry: reply)
-                    Text(PlayerCommentText.attributed(reply))
+                    PlayerCommentMessage(entry: reply)
                         .font(.body)
                         .foregroundStyle(Theme.Palette.primaryText)
                         .lineSpacing(6)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                    if !reply.pictures.isEmpty { PlayerCommentPictures(urls: reply.pictures) }
                 }
             }
             .padding(.horizontal, 24)

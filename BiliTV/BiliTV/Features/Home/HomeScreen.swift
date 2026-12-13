@@ -428,6 +428,9 @@ private struct HomeGrid<Cell: View>: View {
     var body: some View {
         let cards = model.gridCards
         if !cards.isEmpty {
+            // Lazy, though Down flicked from the top can outrun the page's scrolling and stop in the
+            // grid's first rows (see `eager`): built whole, the endless feed scrolled worse on the
+            // Apple TV and kept more memory (ARCHITECTURE.md, Focus).
             LockupGrid(items: cards, prefetch: { $0.coverURL(width: 672, height: 378) }) { card in
                 cell(card).onAppear { Task { await model.feed.loadMore(after: card) } }
             }

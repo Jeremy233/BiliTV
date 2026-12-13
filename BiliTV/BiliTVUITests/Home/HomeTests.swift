@@ -98,30 +98,37 @@ final class HomeTests: BiliTVTestCase {
         attachScreenshot("back-in-first-row")
     }
 
-    /// Down pressed quickly, as a swipe does, goes on from the live row into the grid: the grid's
-    /// first rows are there before the page has scrolled to them.
-    func testQuickDownFromTheLiveRowReachesTheGrid() {
-        launch()
+    /// Down pressed quickly from the middle of a long live shelf (thirty streamers: the shelf is lazy)
+    /// goes on into the grid.
+    func testQuickDownFromALongLiveRowReachesTheGrid() {
+        launch(extra: ["-homeManyLive"])
         waitFor("home.hero")
         enterContent()
         press(.down, times: 3)
+        press(.right, times: 4)
         XCTAssertTrue(focusedIdentifier.hasPrefix("live."), "focus is on \(focusedIdentifier), not on a live avatar")
-        // No pause between the presses.
         for _ in 0..<3 { remote.press(.down) }
         settle(1.5)
-        attachScreenshot("quick-down-from-live")
+        attachScreenshot("quick-down-from-long-live-row")
         XCTAssertTrue(focusedIdentifier.contains("rec"), "quick Down from the live row stopped on \(focusedIdentifier)")
     }
 
-    /// Down pressed quickly from the first row goes all the way down into the grid.
-    func testQuickDownFromTheTopReachesTheGrid() {
-        launch()
-        waitFor("home.hero")
-        enterContent()
-        for _ in 0..<7 { remote.press(.down) }
-        settle(1.5)
-        attachScreenshot("quick-down-from-top")
-        XCTAssertTrue(focusedIdentifier.contains("rec"), "quick Down from the first row stopped on \(focusedIdentifier)")
+    /// Down flicked as fast as a thumb goes (`pressQuickly`) gets into the grid, from the live row and
+    /// from the first row. It can stop a few rows short of where the same presses made one at a time
+    /// go: the grid is lazy, and builds its rows only as the page scrolls toward them. Built whole, the
+    /// grid kept up with the flick but scrolled worse on the Apple TV and kept more memory
+    /// (ARCHITECTURE.md, Focus).
+    func testFlickedDownReachesTheGrid() {
+        for (shelves, presses) in [(3, 3), (0, 6), (0, 9)] {
+            launch()
+            waitFor("home.hero")
+            enterContent()
+            press(.down, times: shelves)
+            pressQuickly(.down, times: presses)
+            settle(2)
+            attachScreenshot("flicked-\(shelves)-\(presses)")
+            XCTAssertTrue(focusedIdentifier.contains("rec"), "\(presses) Downs flicked after \(shelves) stopped on \(focusedIdentifier), not in the grid")
+        }
     }
 
     /// Up from the start of a shelf lands on the item the hero shows, not on the item straight above.
@@ -223,6 +230,28 @@ final class HomeTests: BiliTVTestCase {
         XCTAssertFalse(element(dismissed).exists, "\(dismissed) is still on screen")
         XCTAssertTrue(focusedIdentifier.contains("rec"), "focus went to \(focusedIdentifier)")
         attachScreenshot("grid-dismissed")
+    }
+
+    /// 不感兴趣 on the last card of a row: the next card moves up from the row below into its place
+    /// and keeps focus. (When the grid's first rows were built apart from the rest, it was rebuilt
+    /// as it moved up, and focus fell back to the top of the page.)
+    func testNotInterestedAtTheEndOfARow() {
+        launch()
+        waitFor("home.hero")
+        enterContent()
+        press(.down, times: 7)
+        press(.right, times: 3)
+        let dismissed = focusedIdentifier
+        XCTAssertEqual(dismissed, "video.BV1mock0020rec1-20", "focus is not on the last card of the grid's fourth row")
+        longPressSelect()
+        waitFor("menu.dislike", timeout: 5)
+        press(.down, times: 4)
+        press(.select)
+        waitFor("toast", timeout: 3)
+        settle(1)
+        XCTAssertFalse(element(dismissed).exists, "\(dismissed) is still on screen")
+        attachScreenshot("dismissed-at-the-end-of-a-row")
+        assertFocused("video.BV1mock0021rec1-21")
     }
 
     /// A live avatar plays its room; Menu comes back to the avatar.
