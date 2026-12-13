@@ -317,7 +317,7 @@ actor BiliPlaybackProxy: PlaybackProxy {
             preloaded = nil
             if ready.matches(info, startPosition: startPosition), configuration == lastConfiguration {
                 // Everything is in place, and the first piece is on its way or here.
-                print("[Player] playing the preloaded video")
+                PlayerStartLog.write("[Player] playing the preloaded video")
                 current = ready.current
                 return ready.playback
             }

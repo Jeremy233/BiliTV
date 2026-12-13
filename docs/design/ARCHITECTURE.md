@@ -197,6 +197,22 @@ and the info panel's tabs. Two things it must not count on:
   with its picture and its danmaku. The tabs are emptied when the player closes
   (`PanelTabController.release()`) for the same reason.
 
+How an item starts (`PlaybackSession.begin`): the poster stays up until the system player has a
+frame and is playing. AVPlayer waits long before starting Bilibili's bursty 4K streams, so once 10 s
+are loaded the session starts it with `playImmediately` (the start kicker). That forced start must
+not come while the TV changes its display mode for the video (Match Content:
+`window.avDisplayManager.isDisplayModeSwitchInProgress`), nor before a frame is ready (3 s at most):
+started then, the sound plays alone and the picture joins seconds later, past what was heard. The
+session also waits for a switch under way before its own `play()`; one that starts after it is
+AVKit's to handle. On the Apple TV (2026-12-10, 40-odd starts from history videos' pages) a resume
+seek took 0.3–2 s and the first frame came with the sound, except once: the seek returned unfinished,
+and the kicker started playback before a frame was ready. Each start writes lines like
+`[Player] start +0.61 s: first frame at 0.00 s, item ready, frame ready` to the console, and in debug
+builds to `Library/Caches/player-start.log` (fetch it from the Apple TV with
+`xcrun devicectl device copy from --domain-type appDataContainer`). The simulator decodes fast and
+switches no display mode, so a start that is late only on the TV shows only there; `-mockHLS <url>`
+plays any HLS stream (one served from the Mac, for instance) with the mock data.
+
 ### Account
 
 ```swift
